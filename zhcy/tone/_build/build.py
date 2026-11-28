@@ -3,23 +3,25 @@
 
 The header, footer row and stylesheet are taken from zhcy/_build/template.html at build
 time, so the tone page keeps the /zhcy look. The 40 words come from words.json (from /zh20).
-Audio: every MP3 in assets/echo/zh/ is grouped by its leading word and inlined as a map.
+Audio: every MP3 in assets/echo/zh/ and zh2/ is grouped by its leading word and inlined as a map.
 
 Run from the repo root: python3 zhcy/tone/_build/build.py   (needs: pip install opencc)
 """
-import json, re, unicodedata
+import hashlib, json, re, unicodedata
 from pathlib import Path
 import opencc
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
 ZHCY = ROOT / "zhcy" / "_build" / "template.html"
-AUDIO = ROOT / "assets" / "echo" / "zh"
+# Audio folders under assets/echo/. GitHub caps a folder at 1000 files, so recordings are split across folders.
+AUDIO_DIRS = ["zh", "zh2"]
+AUDIO = ROOT / "assets" / "echo"
 OUT = HERE.parent / "index.html"
 
 PAT = re.compile(
     r"^(?P<word>[^.,\-]+)[.,\-](?P<py>[^.,\-]+?)"
-    r"(?:[.\-]+[a-z]?ondoku3_\d{8}-\d{6}_(?P<voice>.+))?\.mp3$",
+    r"(?:[._\-]+(?:[a-z]?ondoku3_)?\d{8}-\d{6}_(?P<voice>.+))?\.mp3$",
     re.IGNORECASE,
 )
 
@@ -102,12 +104,14 @@ def zhcy_parts():
 def clips():
     out = {}
     skipped = []
-    for f in sorted(AUDIO.glob("*.mp3")):
-        m = PAT.match(unicodedata.normalize("NFC", f.name))
-        if not m:
-            skipped.append(f.name)
-            continue
-        out.setdefault(m.group("word").strip(), []).append(f.name)
+    for d in AUDIO_DIRS:
+        for f in sorted((AUDIO / d).glob("*.mp3")):
+            m = PAT.match(unicodedata.normalize("NFC", f.name))
+            if not m:
+                skipped.append(f"{d}/{f.name}")
+                continue
+            # zh/ names stay bare (saved "heard" progress keys on them); other folders carry a prefix.
+            out.setdefault(m.group("word").strip(), []).append(f.name if d == "zh" else f"{d}/{f.name}")
     return out, skipped
 
 
@@ -119,7 +123,25 @@ def main():
         w["hs"], w["ht"] = t2s.convert(w["w"]), s2t.convert(w["w"])
         w["zht"] = s2t.convert(w["zh"])
     cl, skipped = clips()
-    clip = {w["w"]: cl.get(w["w"], []) for w in words}
+    # A card also gets recordings filed under its other script (学校 files on the 學校 card),
+    # unless that other form is a card of its own (银行 and 銀行 stay separate).
+    cards = {w["w"] for w in words}
+    clip, dupes = {}, 0
+    for w in words:
+        k = w["w"]
+        v = list(cl.get(k, []))
+        for o in {w["hs"], w["ht"]} - {k}:
+            if o not in cards:
+                v += cl.get(o, [])
+        # Drop byte-identical recordings (zh2/ repeats some zh/ uploads); the first, zh/, copy stays.
+        seen, uniq = set(), []
+        for f in v:
+            h = hashlib.md5((AUDIO / (f if "/" in f else "zh/" + f)).read_bytes()).hexdigest()
+            if h not in seen:
+                seen.add(h)
+                uniq.append(f)
+        dupes += len(v) - len(uniq)
+        clip[k] = uniq
     missing = [w for w, v in clip.items() if not v]
 
     tpl = (HERE / "template.html").read_text(encoding="utf-8")
@@ -132,7 +154,7 @@ def main():
                .replace("/*GAPS*/{}", json.dumps({k: v for k, v in json.loads((HERE / "font_gaps.json").read_text(encoding="utf-8")).items()
                                                   if not k.startswith("_")}, ensure_ascii=False)))
     OUT.write_text(html, encoding="utf-8")
-    print(f"{len(words)} words, {sum(map(len, clip.values()))} clips -> {OUT.relative_to(ROOT)}")
+    print(f"{len(words)} words, {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
     if missing:
         print("no recording (falls back to speech):", " ".join(missing))
     if skipped:
