@@ -86,11 +86,10 @@ def zhcy_parts():
     actions = sub(actions, '<a class="n36 nfc" id="bfc" href="tone/" lang="zh-Hant" aria-label="Tone practice" data-ta="bfc">發財</a>',
                   '<button class="n36 nfc" id="bfc" type="button" aria-controls="vBooks" aria-label="Word grid">'
                   '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="' + GAME + '"/></svg></button>')
-    # No play button on Tone Pairs: tapping the word (or a grid tile) plays it.
-    m = re.search(r'\s*<button class="play" id="play".*?</button>', actions, re.S)
-    if not m:
-        raise SystemExit("zhcy template changed, cannot find the play button")
-    actions = actions.replace(m.group(0), '')
+    # The top row (play over the deck bowl, font chevron over the game controller, auto-play speaker over the empty
+    # star slot) comes across as is; the Tone Pairs script wires it up.
+    if 'id="trow"' not in actions:
+        raise SystemExit("zhcy template changed, cannot find the top row (play, fonts, auto-play)")
     # Copy becomes the robot (Phosphor): it plays every tone pair in random order, three rounds.
     m = re.search(r'<button class="ibtn copy" id="copy".*?</button>', actions, re.S)
     if not m:

@@ -226,7 +226,7 @@ main>.wrap{flex:1;display:flex;flex-direction:column}
 
 
 /* More */
-/* Play sits on its own line, centred just above the bottom row (its margins fill the line, so the row wraps under it).
+/* (Superseded by .trow below: play now sits over translate.) Play sat on its own line, centred just above the bottom row (its margins fill the line, so the row wraps under it).
    Bottom row: translate, 36, 發財, copy, star, spread edge to edge (translate and star glyphs align with the page edges).
    Status messages float just above play. */
 .actions{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;row-gap:var(--s1);margin:auto -12px 0;
@@ -239,7 +239,7 @@ main>.wrap{flex:1;display:flex;flex-direction:column}
    iPhone the icon centres line up with back, forward, share, bookmarks and tabs below. Tone Pairs' empty end slots keep its icons over the middle three.
    The padding centres the glyph in its slot; hover tints only the 44px button, not the whole slot. */
 .actions{padding-left:20px;padding-right:23.5px}   /* measured from Safari on iPhone: slot centres 58, 128, 193, 262, 332 (393pt screen) */
-.actions>:not(.note):not(.rule):not(.play){flex:0 0 20%;box-sizing:border-box;min-width:0;
+.actions>:not(.note):not(.rule):not(.play):not(.trow){flex:0 0 20%;box-sizing:border-box;min-width:0;
   padding-left:max(0px,calc((20% - var(--tap)) / 2));padding-right:max(0px,calc((20% - var(--tap)) / 2));background-clip:content-box}
 .actions>.n36{padding-left:0;padding-right:0}
 .actions .note{position:absolute;left:0;right:0;bottom:100%;margin:0;text-align:center;pointer-events:none}
@@ -248,6 +248,37 @@ main>.wrap{flex:1;display:flex;flex-direction:column}
 .actions{position:sticky;bottom:0;z-index:5;background:var(--paper)}
 .top[data-pg="tone"]~main .actions{position:relative;z-index:auto;background:none}
 .actions>.play[hidden]{display:none}
+/* Top row: five columns that line up with the bottom row's five slots. Play over translate, chevron over 發財, auto-play over star. */
+.actions>.trow{order:-1;flex:0 0 100%;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:0;--n:5}
+.actions>.trow[hidden]{display:none}
+.trow>.play{grid-column:1;justify-self:center}
+.trow>.fchev{grid-column:3;justify-self:center}
+.trow>.auto{grid-column:5;justify-self:center}
+.fchev svg,.auto svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fchev svg{transition:transform 320ms var(--spr-ease,cubic-bezier(.34,1.5,.64,1))}
+.fchev[aria-expanded="true"] svg{transform:rotate(180deg)}
+.auto .spk{fill:currentColor;stroke:none}
+.auto .on{display:none}
+.auto[aria-pressed="true"]{color:var(--primary)}
+.auto[aria-pressed="true"] .on{display:inline}
+.auto[aria-pressed="true"] .off{display:none}
+/* Font panel: opens upward from the top row (grid 0fr to 1fr). Tiles show one random chengyu in each font; tap one to use it. */
+.actions>.trow{position:relative}
+/* Floats over the card (does not push it), from the top of this row up. */
+.fpanel{position:absolute;left:-20px;right:-23.5px;bottom:100%;z-index:6;display:grid;grid-template-rows:0fr;background:var(--paper);
+  transition:grid-template-rows 320ms cubic-bezier(.22,.61,.36,1),box-shadow 320ms}
+.fpanel.open{box-shadow:0 -10px 24px -14px rgba(0,0,0,.25);border-top:1px solid var(--line,#e6e1d8)}
+.fpanel.open{grid-template-rows:1fr}
+.fpin{min-height:0;overflow:hidden}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:var(--s1);max-height:min(52vh,440px);overflow-y:auto;overscroll-behavior:contain;width:min(100%,560px);margin:0 auto;
+  padding:var(--s1) 12px var(--s2);box-sizing:border-box}
+.ftile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px 8px;border:1px solid var(--line,#e6e1d8);border-radius:var(--r-sm);
+  background:var(--paper);color:var(--ink);cursor:pointer;font:inherit;min-width:0}
+.ftile:hover{background:var(--primary-tint)}
+.ftile[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.ftile .fz{font-size:30px;line-height:1.25;overflow-wrap:anywhere;text-align:center}
+.ftile .fl{font-size:var(--fs-cap);color:var(--ink-2);text-align:center}
+@media (prefers-reduced-motion: reduce){.fpanel,.fchev svg{transition:none}}
 /* 36: Thirty-Six Stratagems switch. In 36 mode it reads 成语 and switches back. */
 .n36{min-width:var(--tap);height:var(--tap);padding:0 var(--s1);border:0;background:transparent;border-radius:var(--r-sm);cursor:pointer;
   font:600 var(--fs-body)/1 var(--font);letter-spacing:.02em;color:var(--ink-2)}
@@ -536,8 +567,18 @@ label{display:block;font-weight:600;font-size:var(--fs-sm);margin-bottom:var(--s
   <!-- Bottom row: shared by every view, pinned to the screen bottom (see .actions). Tone Pairs puts its row in the same place. -->
   <div class="actions">
       <p class="note" id="note" role="status"></p>
-      <button class="play" id="play" type="button" aria-label="Play pronunciation" data-ta="play">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></button>
+      <!-- Top row, over the bottom row's slots: play over translate, the font chevron over 發財, auto-play over star.
+           The chevron opens the font panel (a random chengyu in every font) above this row. -->
+      <div class="trow" id="trow">
+        <div class="fpanel" id="fpanel" inert><div class="fpin"><div class="fgrid" id="fgrid" role="group" data-ta="fonts"></div></div></div>
+        <button class="play" id="play" type="button" aria-label="Play pronunciation" data-ta="play">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></button>
+        <button class="ibtn fchev" id="fchev" type="button" aria-expanded="false" aria-controls="fpanel" aria-label="Font styles" data-ta="fonts">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+        <button class="ibtn auto" id="auto" type="button" aria-pressed="false" aria-label="Auto-play on swipe" data-ta="auto">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>
+            <path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+      </div>
       <hr class="rule">
       <button class="ibtn lang" id="lang" type="button" aria-label="切换到简体中文" lang="zh-Hans">
       <svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M247.15,212.42l-56-112a8,8,0,0,0-14.31,0l-21.71,43.43A88,88,0,0,1,108,126.93,103.65,103.65,0,0,0,135.69,64H160a8,8,0,0,0,0-16H104V32a8,8,0,0,0-16,0V48H32a8,8,0,0,0,0,16h87.63A87.76,87.76,0,0,1,96,116.35a87.74,87.74,0,0,1-19-31,8,8,0,1,0-15.08,5.34A103.63,103.63,0,0,0,84,127a87.55,87.55,0,0,1-52,17,8,8,0,0,0,0,16,103.46,103.46,0,0,0,64-22.08,104.18,104.18,0,0,0,51.44,21.31l-26.6,53.19a8,8,0,0,0,14.31,7.16L148.94,192h70.11l13.79,27.58A8,8,0,0,0,240,224a8,8,0,0,0,7.15-11.58ZM156.94,176,184,121.89,211.05,176Z"/></svg></button>
@@ -585,7 +626,7 @@ let MODE = 'cy', LIST = D, cyCur = 0;
 const NF = N.toLocaleString('en-US');
 const T = {
   en: {seal:'成', seal36:'计', sub:'每日成语', sub36:'三十六计', fn:{cao:'caoshu (cursive script)', xing:'xingshu (running script)', msz:'Ma Shan Zheng brush kaishu', ou:'Ouyang Xun style regular script', kai:'Kaiti', song:'Songti', hei:'modern sans', yuan:'GenSen Rounded Heavy', mao:'Maoken hand-drawn sans', kl:'ZCOOL KuaiLe'},
-    home:'Chengyu of the day, home', brand:'Chengyu', search:'Search', books:'Meaning and search', works:'Projects', backCard:w => `${w}. Back to the card`, play:'Play pronunciation', copy:'Copy chengyu', meaning:'Meaning', info:'Info', close:'Close',
+    home:'Chengyu of the day, home', brand:'Chengyu', search:'Search', books:'Meaning and search', works:'Projects', backCard:w => `${w}. Back to the card`, play:'Play pronunciation', fonts:'Font styles', auto:'Auto-play on swipe', copy:'Copy chengyu', meaning:'Meaning', info:'Info', close:'Close',
     ph:'画蛇, hua she, snake', qlabel:'Search by characters, pinyin or English', count:`This dataset holds ${NF} chengyu.`,
     data:'Data: Davey, J. (2026). Chengyu dataset: Information and native speaker ratings. OSF. <a href="https://doi.org/10.17605/OSF.IO/3TDA7">doi.org/10.17605/OSF.IO/3TDA7</a>. Licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>. Explanations from Zdic; English from Pleco and Jiao et al., as compiled there.',
     fonts:'Fonts: Liu Jian Mao Cao, Zhi Mang Xing, Ma Shan Zheng and ZCOOL KuaiLe (Google Fonts, OFL); GenSen Rounded (<a href="fonts/gensen-rounded-OFL.txt">OFL</a>); Maoken hand-drawn sans, from Maoken Assorted Sans (<a href="fonts/maoken-OFL.txt">OFL</a>); LXGW WenKai (<a href="fonts/lxgw-wenkai-OFL.txt">OFL</a>); AR PL UKai CN (<a href="fonts/ar-pl-ukai-LICENSE.txt">Arphic Public License</a>). Kaiti, Ouyang Xun style, GenSen and Maoken use subsets. Icons: <a href="https://phosphoricons.com">Phosphor</a> (MIT).',
@@ -609,7 +650,7 @@ const T = {
     info36A:'The Thirty-Six Stratagems (三十六计): 36 proverbs on strategy and deception, in six chapters of six.',
     info36B:'Names, readings and chapter titles follow <a href="https://en.wikipedia.org/wiki/Thirty-Six_Stratagems">Wikipedia</a> and <a href="https://www.chinastrategies.com/wp-content/uploads/2017/04/The-Thirty-Six-Strategies.pdf">The Thirty-Six Strategies (China Strategies, PDF)</a>. The short explanations are written for this page.'},
   /*ZH*/zh: {seal:'成', seal36:'计', sub:'每日成语', sub36:'三十六计', fn:{cao:'草书', xing:'行书', msz:'马善政楷书', ou:'欧体', kai:'楷体', song:'宋体', hei:'黑体', yuan:'源泉圆体 特粗', mao:'猫啃什锦黑', kl:'站酷快乐体'},
-    home:'每日成语，首页', brand:'每日成语', search:'搜索', books:'释义与搜索', works:'作品', backCard:w => `${w}。返回卡片`, play:'播放读音', copy:'复制成语', meaning:'释义', info:'说明', close:'关闭',
+    home:'每日成语，首页', brand:'每日成语', search:'搜索', books:'释义与搜索', works:'作品', backCard:w => `${w}。返回卡片`, play:'播放读音', fonts:'字体样式', auto:'滑动时自动播放', copy:'复制成语', meaning:'释义', info:'说明', close:'关闭',
     ph:'画蛇、hua she、snake', qlabel:'按汉字、拼音或英文搜索', count:`本数据集共收录成语 ${NF} 条。`,
     data:'数据：Davey, J. (2026). Chengyu dataset: Information and native speaker ratings. OSF. <a href="https://doi.org/10.17605/OSF.IO/3TDA7">doi.org/10.17605/OSF.IO/3TDA7</a>。采用 <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a> 许可。释义来自汉典（Zdic），英文来自 Pleco 与 Jiao 等，均由该数据集汇编。',
     fonts:'字体：刘建毛草、志莽行书、马善政楷书、站酷快乐体（Google Fonts，OFL）；源泉圆体（<a href="fonts/gensen-rounded-OFL.txt">OFL</a>）；猫啃什锦黑（<a href="fonts/maoken-OFL.txt">OFL</a>）；霞鹜文楷（<a href="fonts/lxgw-wenkai-OFL.txt">OFL</a>）；文鼎PL中楷（<a href="fonts/ar-pl-ukai-LICENSE.txt">Arphic Public License</a>）。楷体、欧体、源泉圆体与猫啃什锦黑使用子集。图标：<a href="https://phosphoricons.com">Phosphor</a>（MIT）。',
@@ -633,7 +674,7 @@ const T = {
     info36A:'三十六计：关于谋略与计策的三十六条成语，共六套，每套六计。',
     info36B:'计名、读音与各套名称参考 <a href="https://en.wikipedia.org/wiki/Thirty-Six_Stratagems">维基百科</a> 与 <a href="https://www.chinastrategies.com/wp-content/uploads/2017/04/The-Thirty-Six-Strategies.pdf">The Thirty-Six Strategies（China Strategies，PDF）</a>。简短释义为本页所写。'}/*ZHEND*/,
   zht: {seal:'成', seal36:'計', sub:'每日成語', sub36:'三十六計', fn:{cao:'草書', xing:'行書', msz:'馬善政楷書', ou:'歐體', kai:'楷體', song:'宋體', hei:'黑體', yuan:'源泉圓體 特粗', mao:'貓啃什錦黑', kl:'站酷快樂體'},
-    home:'每日成語，首頁', brand:'每日成語', search:'搜索', books:'釋義與搜索', works:'作品', backCard:w => `${w}。返回卡片`, play:'播放讀音', copy:'複製成語', meaning:'釋義', info:'說明', close:'關閉',
+    home:'每日成語，首頁', brand:'每日成語', search:'搜索', books:'釋義與搜索', works:'作品', backCard:w => `${w}。返回卡片`, play:'播放讀音', fonts:'字體樣式', auto:'滑動時自動播放', copy:'複製成語', meaning:'釋義', info:'說明', close:'關閉',
     ph:'畫蛇、hua she、snake', qlabel:'按漢字、拼音或英文搜索', count:`本數據集共收錄成語 ${NF} 條。`,
     data:'數據：Davey, J. (2026). Chengyu dataset: Information and native speaker ratings. OSF. <a href="https://doi.org/10.17605/OSF.IO/3TDA7">doi.org/10.17605/OSF.IO/3TDA7</a>。採用 <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a> 許可。釋義來自漢典（Zdic），英文來自 Pleco 與 Jiao 等，均由該數據集彙編。',
     fonts:'字體：劉建毛草、志莽行書、馬善政楷書、站酷快樂體（Google Fonts，OFL）；源泉圓體（<a href="fonts/gensen-rounded-OFL.txt">OFL</a>）；貓啃什錦黑（<a href="fonts/maoken-OFL.txt">OFL</a>）；霞鶩文楷（<a href="fonts/lxgw-wenkai-OFL.txt">OFL</a>）；文鼎PL中楷（<a href="fonts/ar-pl-ukai-LICENSE.txt">Arphic Public License</a>）。楷體、歐體、源泉圓體與貓啃什錦黑使用子集。圖標：<a href="https://phosphoricons.com">Phosphor</a>（MIT）。',
@@ -690,6 +731,7 @@ function applyLang(){
   // Three-way switch: English, then Simplified, then Traditional, then back to English. The label names the next one.
   const nx = {en: ['切换到简体中文', 'zh-Hans'], zh: ['切換到繁體中文', 'zh-Hant'], zht: ['Switch to English', 'en']}[LANG];
   lb.setAttribute('aria-label', nx[0]); lb.setAttribute('lang', nx[1]);
+  if(typeof paintFonts === 'function' && fpOpen) paintFonts();
 }
 const $ = s => document.querySelector(s);
 const store = {
@@ -736,6 +778,40 @@ $('#chars').addEventListener('click', () => {
   const f = FONTS_[i][0]; store.set('font2', f);
   const ch = $('#chars');
   fontFor(f, plain(tr(LIST[cur], 'e'))).then(() => { setFont(f); from(ch, 'none', `opacity 450ms ${EASE}`); });
+  if(fpOpen) $('#fgrid').querySelectorAll('.ftile').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.f === f)));
+});
+
+/* Font panel (chevron over 發財): one random chengyu from the current list, shown in every font available in this
+   language. A new one each time it opens. Tapping a tile uses that font on the card. */
+let fpOpen = false, fpRow = null;
+function paintFonts(){
+  if(!fpRow) return;
+  const txt = tr(fpRow, 'e'), g = $('#fgrid'), cur_ = effFont(font);
+  g.innerHTML = '';
+  fontsNow().forEach(([k]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'ftile'; b.dataset.f = k; b.setAttribute('aria-pressed', String(k === cur_));
+    const z = document.createElement('span'); z.className = 'fz'; z.lang = LT(); z.textContent = plain(txt);
+    z.style.fontFamily = `var(--${k})`; z.style.fontWeight = k === 'song' || k === 'hei' ? 500 : 400;
+    const l = document.createElement('span'); l.className = 'fl'; l.textContent = t('fn')[k];
+    b.append(z, l); b.setAttribute('aria-label', t('fontLbl', plain(txt), t('fn')[k]));
+    g.append(b);
+    fontFor(k, plain(txt));
+  });
+}
+function fontPanel(open){
+  if(open === fpOpen) return;
+  fpOpen = open;
+  if(open){ fpRow = LIST[Math.floor(Math.random() * LIST.length)]; paintFonts(); $('#fgrid').scrollTop = 0; }
+  $('#fpanel').classList.toggle('open', open); $('#fpanel').inert = !open;
+  $('#fchev').setAttribute('aria-expanded', String(open));
+}
+$('#fchev').addEventListener('click', () => fontPanel(!fpOpen));
+$('#fgrid').addEventListener('click', ev => {
+  const b = ev.target.closest('.ftile'); if(!b) return;
+  const f = b.dataset.f; store.set('font2', f);
+  fontFor(f, plain(tr(LIST[cur], 'e'))).then(() => { setFont(f); from($('#chars'), 'none', `opacity 450ms ${EASE}`); });
+  $('#fgrid').querySelectorAll('.ftile').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
 });
 
 /* ---------- stars ---------- */
@@ -991,6 +1067,7 @@ function show(i, dir, focus){
   const hash = MODE === 's36' ? '#36-' + r.n : (cur === today ? '' : '#' + encodeURIComponent(plain(r.e)));
   try{ history.replaceState(null, '', location.pathname + hash); }catch(e){}
   if(focus) $('#when').focus({preventScroll:false});
+  if(autoPlay && dir && VIEW === 'home') speak();
 }
 document.addEventListener('keydown', ev => {
   if(document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA)$/.test(ev.target.tagName) || ev.target.closest('#pmenu')) return;
@@ -1068,7 +1145,8 @@ function setView(v, focus, quiet){
   // from a little larger, so it reads as shrinking in place.
   const fadeTo = quiet || !canSwoop() ? null
     : prev === 'home' && v === 'books' ? '#mHead b' : prev === 'books' && v === 'home' ? '#chars' : null;
-  $('#play').hidden = v !== 'home';   // the bottom row is shared; play belongs to the card
+  $('#trow').hidden = v !== 'home';   // the bottom row is shared; the top row (play, fonts, auto-play) belongs to the card
+  if(v !== 'home') fontPanel(false);
   [['home', '#vHome'], ['books', '#vBooks'], ['info', '#vInfo']].forEach(([k, id]) => {
     const el = $(id), on = k === v; el.hidden = !on;
     el.classList.remove('in'); if(on && v !== 'home') into = el;
@@ -1104,7 +1182,7 @@ function stopSpeech(){ if(SS && (SS.speaking || SS.pending)) SS.cancel(); }
 // Going to Tone Pairs and back can leave the iPhone speech engine stuck; clear it when leaving and on return.
 addEventListener('pagehide', () => { try{ if(SS) SS.cancel(); }catch(e){} });
 addEventListener('pageshow', () => { try{ if(SS){ SS.cancel(); if(SS.paused) SS.resume(); } }catch(e){} });
-$('#play').addEventListener('click', () => {
+function speak(){
   if(!SS){ note(t('noSpeech')); return; }
   // iPhone: play with the silent switch on (Safari 16.4+), and wake a speech engine left paused.
   try{ if(navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; }catch(e){}
@@ -1115,7 +1193,18 @@ $('#play').addEventListener('click', () => {
   u.onerror = e => { if(e.error !== 'interrupted' && e.error !== 'canceled') note(t('noPlay')); };
   SS.speak(u);
   if(!voice && SS.getVoices().length) note(t('noVoice'));
+}
+$('#play').addEventListener('click', speak);
+/* Auto-play (speaker, over the star): on by default, so each swipe (or arrow key) to another chengyu speaks it. One
+   setting (zhcy:auto) for chengyu, 36 and Tone Pairs. Turning it on is a tap, which also unlocks iPhone speech. */
+let autoPlay = !!store.get('auto', true);
+function paintAuto(){ $('#auto').setAttribute('aria-pressed', String(autoPlay)); }
+addEventListener('storage', e => { if(e.key === APP + 'auto'){ autoPlay = !!store.get('auto', true); paintAuto(); } });
+$('#auto').addEventListener('click', () => {
+  autoPlay = !autoPlay; store.set('auto', autoPlay); paintAuto();
+  if(autoPlay) speak();
 });
+paintAuto();
 
 /* ---------- dialogs ---------- */
 let opener = null;
