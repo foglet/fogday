@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Refresh the tone page's font data after words.json or snacks.json gains characters.
+
+1. font_gaps.json: the characters each web font lacks (a word with any of them shows whole in Kaiti).
+2. ../fonts/lxgw-wenkai-tone.woff2: LXGW WenKai glyphs the /zhcy Kaiti subset lacks, plus the
+   unicode-range of its @font-face in template.html.
+
+Needs the npm packages (any folder): npm i lxgw-wenkai-webfont @fontsource/liu-jian-mao-cao@5.3.0 @fontsource/zhi-mang-xing@5.3.0
+and pip install fonttools brotli opencc.
+Run from the repo root: python3 zhcy/tone/_build/fonts.py /path/to/node_modules   then build.py.
+"""
+import glob, json, re, sys
+from pathlib import Path
+import opencc
+from fontTools.ttLib import TTFont
+from fontTools import subset
+from fontTools.merge import Merger
+
+HERE = Path(__file__).resolve().parent
+NM = Path(sys.argv[1] if len(sys.argv) > 1 else "node_modules")
+ZHCY_FONTS = HERE.parent.parent / "fonts"
+OUT = HERE.parent / "fonts" / "lxgw-wenkai-tone.woff2"
+DECKS = ["words.json", "snacks.json"]
+
+
+def page_chars():
+    s2t, t2s = opencc.OpenCC("s2tw"), opencc.OpenCC("tw2s")
+    out = set()
+    for d in DECKS:
+        for w in json.loads((HERE / d).read_text(encoding="utf-8")):
+            for v in (w["w"], s2t.convert(w["w"]), t2s.convert(w["w"])):
+                out |= set(v)
+    return out
+
+
+def cmap(files):
+    s = set()
+    for f in files:
+        s |= {chr(c) for c in TTFont(f).getBestCmap()}
+    return s
+
+
+def main():
+    chars = page_chars()
+    cov = {
+        "cao": cmap(glob.glob(str(NM / "@fontsource/liu-jian-mao-cao/files/*-400-normal.woff2"))),
+        "xing": cmap(glob.glob(str(NM / "@fontsource/zhi-mang-xing/files/*-400-normal.woff2"))),
+        "ou": cmap([ZHCY_FONTS / "ar-pl-ukai-cn-zhcy.woff2"]),
+    }
+    if not cov["cao"] or not cov["xing"]:
+        raise SystemExit(f"font packages not found under {NM}")
+    gp = HERE / "font_gaps.json"
+    gaps = json.loads(gp.read_text(encoding="utf-8"))
+    for k, c in cov.items():
+        gaps[k] = "".join(sorted(x for x in chars if x not in c))
+    gp.write_text(json.dumps(gaps, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+    # Kaiti: glyphs the /zhcy subset lacks, cut from the LXGW WenKai webfont pieces and merged into one file.
+    need = sorted(x for x in chars if x not in cmap([ZHCY_FONTS / "lxgw-wenkai-zhcy.woff2"]))
+    parts, left = [], set(need)
+    for f in sorted(glob.glob(str(NM / "lxgw-wenkai-webfont/files/lxgwwenkai-regular-subset-*.woff2"))):
+        has = sorted(left & cmap([f]))
+        if not has:
+            continue
+        ft = TTFont(f)
+        opt = subset.Options(); opt.flavor = None; opt.layout_features = []; opt.name_IDs = ["*"]; opt.notdef_outline = True
+        sb = subset.Subsetter(opt); sb.populate(unicodes=[ord(c) for c in has]); sb.subset(ft)
+        p = Path(f"/tmp/tone-part-{len(parts)}.ttf"); ft.save(p); parts.append(str(p))
+        left -= set(has)
+    if left:
+        raise SystemExit("LXGW WenKai lacks: " + "".join(sorted(left)))
+    m = Merger().merge(parts) if len(parts) > 1 else TTFont(parts[0])
+    m.flavor = "woff2"; m.save(OUT)
+    got = cmap([OUT])
+    assert set(need) <= got, "merged font is missing glyphs"
+
+    tp = HERE / "template.html"
+    t = tp.read_text(encoding="utf-8")
+    rng = ",".join(f"U+{ord(c):04X}" for c in need)
+    t, n = re.subn(r'(src:url\(fonts/lxgw-wenkai-tone\.woff2\)[^}]*unicode-range:)[^}]*}', lambda mm: mm.group(1) + rng + "}", t)
+    if n != 1:
+        raise SystemExit("cannot find the tone @font-face in template.html")
+    tp.write_text(t, encoding="utf-8")
+    print(f"{len(chars)} page characters; Kaiti fill {len(need)} glyphs, {OUT.stat().st_size // 1024} KB -> {OUT.name}")
+    for k in cov:
+        print(f"  {k} lacks {len(gaps[k])}")
+
+
+if __name__ == "__main__":
+    main()
