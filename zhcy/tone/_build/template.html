@@ -486,11 +486,11 @@ $('#auto').addEventListener('click', () => {
 paintAuto();
 $('#play').setAttribute('aria-label', 'Play this word'); $('#fchev').setAttribute('aria-label', 'Font styles');
 $('#auto').setAttribute('aria-label', 'Auto-play on swipe'); $('#fgrid').setAttribute('aria-label', 'Font styles');
-/* Font panel (chevron): one random word from this deck in every font; tap a tile to use that font here and on the
-   chengyu page. The word is one every font can draw, so no tile falls back to Kaiti. */
+/* Font panel (chevron): a list of one random word from this deck in every font (names only for screen readers); tap a
+   row to use that font here and on the chengyu page; the panel closes and the word plays (if auto-play is on). The word is one every font can draw, so no tile falls back to Kaiti. */
 const FONT_NAMES = {cao:'Caoshu', xing:'Xingshu', msz:'Ma Shan Zheng', ou:'Ouyang Xun', kai:'Kaiti', song:'Songti', hei:'Sans',
   yuan:'GenSen Rounded', mao:'Maoken', kl:'ZCOOL KuaiLe'};
-let fpOpen = false;
+let fpOpen = false, fpTimer = 0;
 function paintFonts(){
   const ok = W.filter(w => !FONT_IDS.some(k => GAPS[k] && Array.from(form(w)).some(c => GAPS[k].includes(c))));
   const L = ok.length ? ok : W, w = L[Math.floor(Math.random() * L.length)], txt = form(w), on = document.body.dataset.font;
@@ -499,8 +499,7 @@ function paintFonts(){
     b.setAttribute('aria-pressed', String(k === on)); b.setAttribute('aria-label', txt + ' in ' + FONT_NAMES[k]);
     const z = document.createElement('span'); z.className = 'fz'; z.lang = LT(); z.textContent = txt;
     z.style.fontFamily = `var(--${k})`; z.style.fontWeight = k === 'song' || k === 'hei' ? 500 : 400;
-    const l = document.createElement('span'); l.className = 'fl'; l.textContent = FONT_NAMES[k];
-    b.append(z, l); return b;
+    b.append(z); return b;
   }));
 }
 function fontPanel(open){
@@ -508,11 +507,14 @@ function fontPanel(open){
   fpOpen = open; if(open){ paintFonts(); $('#fgrid').scrollTop = 0; }
   $('#fpanel').classList.toggle('open', open); $('#fpanel').inert = !open; $('#fchev').setAttribute('aria-expanded', String(open));
 }
-$('#fchev').addEventListener('click', () => fontPanel(!fpOpen));
+$('#fchev').addEventListener('click', () => { clearTimeout(fpTimer); fontPanel(!fpOpen); });
 $('#fgrid').addEventListener('click', ev => {
   const b = ev.target.closest('.ftile'); if(!b) return;
   store.set('zhcy:font2', b.dataset.f); applyFont();
   $('#fgrid').querySelectorAll('.ftile').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  // Close shortly after the pick, then play the current word if auto-play is on.
+  clearTimeout(fpTimer);
+  fpTimer = setTimeout(() => { fontPanel(false); if(autoPlay && VIEW !== 'info') setTimeout(() => play(), 350); }, 900);
 });
 
 /* Robot: plays every tone pair once in random order, each in a random voice, then deals a new random order;

@@ -264,7 +264,8 @@ main>.wrap{flex:1;display:flex;flex-direction:column}
 .auto[aria-pressed="true"]{color:var(--primary)}
 .auto[aria-pressed="true"] .on{display:inline}
 .auto[aria-pressed="true"] .off{display:none}
-/* Font panel: opens upward from the top row (grid 0fr to 1fr). Tiles show one random chengyu in each font; tap one to use it. */
+/* Font panel: opens upward from the top row (grid 0fr to 1fr). A list: one random chengyu in each font, no font names
+   (screen readers get the name). Tap a row to use it: the panel closes and the card plays (if auto-play is on). */
 .actions>.trow{position:relative}
 /* Floats over the card (does not push it), from the top of this row up. */
 .fpanel{position:absolute;left:-20px;right:-23.5px;bottom:100%;z-index:6;display:grid;grid-template-rows:0fr;background:var(--paper);
@@ -272,13 +273,13 @@ main>.wrap{flex:1;display:flex;flex-direction:column}
 .fpanel.open{box-shadow:0 -10px 24px -14px rgba(0,0,0,.25);border-top:1px solid var(--line,#e6e1d8)}
 .fpanel.open{grid-template-rows:1fr}
 .fpin{min-height:0;overflow:hidden}
-.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:var(--s1);max-height:min(52vh,440px);overflow-y:auto;overscroll-behavior:contain;width:min(100%,560px);margin:0 auto;
+.fgrid{display:grid;grid-template-columns:1fr;gap:var(--s1);max-height:min(52vh,440px);overflow-y:auto;overscroll-behavior:contain;width:min(100%,560px);margin:0 auto;
   padding:var(--s1) 12px var(--s2);box-sizing:border-box}
-.ftile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px 8px;border:1px solid var(--line,#e6e1d8);border-radius:var(--r-sm);
+.ftile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 6px 8px;border:1px solid var(--line,#e6e1d8);border-radius:var(--r-sm);
   background:var(--paper);color:var(--ink);cursor:pointer;font:inherit;min-width:0}
 .ftile:hover{background:var(--primary-tint)}
 .ftile[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.ftile .fz{font-size:30px;line-height:1.25;overflow-wrap:anywhere;text-align:center}
+.ftile .fz{font-size:34px;line-height:1.25;overflow-wrap:anywhere;text-align:center}
 .ftile .fl{font-size:var(--fs-cap);color:var(--ink-2);text-align:center}
 @media (prefers-reduced-motion: reduce){.fpanel,.fchev svg{transition:none}}
 /* 36: Thirty-Six Stratagems switch. In 36 mode it reads 成语 and switches back. */
@@ -1005,11 +1006,11 @@ $('#auto').addEventListener('click', () => {
 paintAuto();
 $('#play').setAttribute('aria-label', 'Play this word'); $('#fchev').setAttribute('aria-label', 'Font styles');
 $('#auto').setAttribute('aria-label', 'Auto-play on swipe'); $('#fgrid').setAttribute('aria-label', 'Font styles');
-/* Font panel (chevron): one random word from this deck in every font; tap a tile to use that font here and on the
-   chengyu page. The word is one every font can draw, so no tile falls back to Kaiti. */
+/* Font panel (chevron): a list of one random word from this deck in every font (names only for screen readers); tap a
+   row to use that font here and on the chengyu page; the panel closes and the word plays (if auto-play is on). The word is one every font can draw, so no tile falls back to Kaiti. */
 const FONT_NAMES = {cao:'Caoshu', xing:'Xingshu', msz:'Ma Shan Zheng', ou:'Ouyang Xun', kai:'Kaiti', song:'Songti', hei:'Sans',
   yuan:'GenSen Rounded', mao:'Maoken', kl:'ZCOOL KuaiLe'};
-let fpOpen = false;
+let fpOpen = false, fpTimer = 0;
 function paintFonts(){
   const ok = W.filter(w => !FONT_IDS.some(k => GAPS[k] && Array.from(form(w)).some(c => GAPS[k].includes(c))));
   const L = ok.length ? ok : W, w = L[Math.floor(Math.random() * L.length)], txt = form(w), on = document.body.dataset.font;
@@ -1018,8 +1019,7 @@ function paintFonts(){
     b.setAttribute('aria-pressed', String(k === on)); b.setAttribute('aria-label', txt + ' in ' + FONT_NAMES[k]);
     const z = document.createElement('span'); z.className = 'fz'; z.lang = LT(); z.textContent = txt;
     z.style.fontFamily = `var(--${k})`; z.style.fontWeight = k === 'song' || k === 'hei' ? 500 : 400;
-    const l = document.createElement('span'); l.className = 'fl'; l.textContent = FONT_NAMES[k];
-    b.append(z, l); return b;
+    b.append(z); return b;
   }));
 }
 function fontPanel(open){
@@ -1027,11 +1027,14 @@ function fontPanel(open){
   fpOpen = open; if(open){ paintFonts(); $('#fgrid').scrollTop = 0; }
   $('#fpanel').classList.toggle('open', open); $('#fpanel').inert = !open; $('#fchev').setAttribute('aria-expanded', String(open));
 }
-$('#fchev').addEventListener('click', () => fontPanel(!fpOpen));
+$('#fchev').addEventListener('click', () => { clearTimeout(fpTimer); fontPanel(!fpOpen); });
 $('#fgrid').addEventListener('click', ev => {
   const b = ev.target.closest('.ftile'); if(!b) return;
   store.set('zhcy:font2', b.dataset.f); applyFont();
   $('#fgrid').querySelectorAll('.ftile').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  // Close shortly after the pick, then play the current word if auto-play is on.
+  clearTimeout(fpTimer);
+  fpTimer = setTimeout(() => { fontPanel(false); if(autoPlay && VIEW !== 'info') setTimeout(() => play(), 350); }, 900);
 });
 
 /* Robot: plays every tone pair once in random order, each in a random voice, then deals a new random order;
