@@ -726,10 +726,10 @@ const FONT_IDS = ['cao', 'xing', 'msz', 'ou', 'kai', 'song', 'hei', 'yuan', 'mao
 /* Fonts never mix inside a word: if the chosen font lacks any of its characters (the cursive fonts, Ma Shan Zheng and
    ZCOOL KuaiLe have no traditional forms; the Ouyang subset is small), that whole word is shown in Kaiti instead. */
 const GAPS = {"cao": "們傘問國圓圖報場媽學師慶捲撻時東條機歡湯漢漿瀋燒禮筆紙綠習腦腸臘臺興蝦裡見視覺詞語調謝貓貢貼賣賽車這遊遲鄭鉛銀鍋開間陽電頭題飛飩飯飲餃餅餛饅魚鳳麗麵麼點", "xing": "們傘問國圓圖報場媽學師慶捲撻時東條機歡湯漢漿瀋燒禮筆紙綠習腦腸臘臺興蝦裡見視覺詞語調謝貓貢貼賣賽車這遊遲鄭鉛銀鍋開間陽電頭題飛飩飯飲餃餅餛饅魚鳳麗麵麼點", "ou": "么习乾京什们伞你們傘包卖友台唱啤圆圓圳场場奶妈媽孩州庆床慶挞撻旅昆朋杏果校桌棍椅汽沈浆漿瀋炒煎熊片猫球睡笔筆米粽糕糖習肥腊臘臺芝苔莞薯虹虾蛋蝦謝谢豆貓貢貼賣賽贡贴赛这迟這遲郑都鄭鉛銀鍋铅银锅霓飩餃餅餛饅饨饺饼馄馒麵麻麼", "msz": "們傘問國圓圖報場媽學師慶捲撻時東條機歡湯漢漿瀋燒禮筆紙綠習腦腸臘臺興蝦裡見視覺詞語調謝貓貢貼賣賽車這遊遲鄭鉛銀鍋開間陽電頭題飛飩飯飲餃餅餛饅魚鳳麗麵麼點", "kl": "們傘問國圓圖報場媽學師慶捲撻時東條機歡湯漢漿瀋燒禮筆紙綠習腦腸臘臺興蝦裡見視覺詞語調謝貓貢貼賣賽車這遊遲鄭鉛銀鍋開間陽電頭題飛飩飯飲餃餅餛饅魚鳳麗麵麼點", "yuan": "", "mao": "", "px": ""};
-/* Zihi Kai (font panel, last tile): its own switch (tone:bpmf), so the chengyu page font (zhcy:font2) stays as it was and
-   the small grid tiles keep it. BPMF: per word, the stylistic set that picks each character's reading (bpmf.json). */
+/* Zihi Kai with zhuyin is always on for the word card and the selected 2 x 2 grid tile (not a font choice); every other tile
+   uses the chosen font. BPMF: per word, the stylistic set that picks each character's reading (bpmf.json). */
 const BPMF = {"媽媽": [0, 1], "銀行": [0, 1], "睡覺": [0, 1], "謝謝": [0, 1], "弟弟": [0, 1], "東西": [0, 1], "桌子": [0, 1], "孩子": [0, 1], "椅子": [0, 1], "包子": [0, 1], "餃子": [0, 1], "粽子": [0, 1], "意思": [0, 2], "高興": [0, 1], "饅頭": [0, 1], "蛋卷": [0, 1], "東莞": [0, 1], "深圳": [0, 1], "重慶": [1, 0]};
-let bpmf = store.get('tone:bpmf', false) === true;
+const bpmf = true;
 const bpSet = (w, i) => (BPMF[w.ht] || [])[i] || 0;
 function bpSpans(w){
   return Array.from(w.ht).map((c, i) => { const s = document.createElement('span'); s.textContent = c;
@@ -743,7 +743,6 @@ function paintTile(li){
   h.classList.toggle('tp-bp', on); h.lang = on ? 'zh-Hant' : LT();
   if(on) h.replaceChildren(...bpSpans(w)); else h.textContent = form(w);
 }
-function setBpmf(on){ bpmf = on; store.set('tone:bpmf', on); render(); paintTile(lit); }
 const mixes = text => { const g = GAPS[document.body.dataset.font]; return !!g && Array.from(text).some(c => g.includes(c)); };
 function fontFor(el, text){ el.classList.toggle('tp-kai', mixes(text)); }
 function applyFont(){
@@ -751,7 +750,7 @@ function applyFont(){
   document.querySelectorAll('.tp-word,.tp-tile .hz').forEach(el => fontFor(el, el.textContent.replace(/[^\u3400-\u9fff]/g, '')));
 }
 applyFont();
-addEventListener('storage', e => { if(e.key === 'zhcy:font2') applyFont(); if(e.key === 'tone:bpmf'){ bpmf = store.get('tone:bpmf', false) === true; render(); paintTile(lit); } if(e.key === 'zhcy:auto'){ autoPlay = store.get('zhcy:auto', true) !== false; paintAuto(); } });
+addEventListener('storage', e => { if(e.key === 'zhcy:font2') applyFont(); if(e.key === 'zhcy:auto'){ autoPlay = store.get('zhcy:auto', true) !== false; paintAuto(); } });
 
 let noteTimer;
 function note(msg){ const n = $('#note'); n.textContent = msg; clearTimeout(noteTimer); if(msg) noteTimer = setTimeout(() => n.textContent = '', 2500); }
@@ -1050,23 +1049,18 @@ $('#auto').setAttribute('aria-label', 'Auto-play on swipe'); $('#fgrid').setAttr
 /* Font panel (chevron): a list of one random word from this deck in every font (names only for screen readers); tap a
    row to use that font here and on the chengyu page; the panel closes and the word plays (if auto-play is on). The word is one every font can draw, so no tile falls back to Kaiti. */
 const FONT_NAMES = {cao:'Caoshu', xing:'Xingshu', msz:'Ma Shan Zheng', ou:'Ouyang Xun', kai:'Kaiti', song:'Songti', hei:'Sans',
-  yuan:'GenSen Rounded', mao:'Maoken', kl:'ZCOOL KuaiLe', px:'Fusion Pixel', bpmf:'Zihi Kai with zhuyin'};
+  yuan:'GenSen Rounded', mao:'Maoken', kl:'ZCOOL KuaiLe', px:'Fusion Pixel'};
 let fpOpen = false, fpTimer = 0;
 function paintFonts(){
   const ok = W.filter(w => !FONT_IDS.some(k => GAPS[k] && Array.from(form(w)).some(c => GAPS[k].includes(c))));
-  const L = ok.length ? ok : W, w = L[Math.floor(Math.random() * L.length)], txt = form(w), on = bpmf ? 'bpmf' : document.body.dataset.font;
+  const L = ok.length ? ok : W, w = L[Math.floor(Math.random() * L.length)], txt = form(w), on = document.body.dataset.font;
   $('#fgrid').replaceChildren(...FONT_IDS.map(k => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'ftile'; b.dataset.f = k;
     b.setAttribute('aria-pressed', String(k === on)); b.setAttribute('aria-label', txt + ' in ' + FONT_NAMES[k]);
     const z = document.createElement('span'); z.className = 'fz'; z.lang = LT(); z.textContent = txt;
     z.style.fontFamily = `var(--${k})`; z.style.fontWeight = k === 'song' || k === 'hei' ? 500 : 400;
     b.append(z); return b;
-  }), (() => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'ftile'; b.dataset.f = 'bpmf';
-    b.setAttribute('aria-pressed', String(on === 'bpmf')); b.setAttribute('aria-label', w.ht + ' in ' + FONT_NAMES.bpmf);
-    const z = document.createElement('span'); z.className = 'fz tp-bp'; z.lang = 'zh-Hant'; z.replaceChildren(...bpSpans(w));
-    b.append(z); return b;
-  })());
+  }));
 }
 function fontPanel(open){
   if(open === fpOpen) return;
@@ -1076,7 +1070,7 @@ function fontPanel(open){
 $('#fchev').addEventListener('click', () => { clearTimeout(fpTimer); fontPanel(!fpOpen); });
 $('#fgrid').addEventListener('click', ev => {
   const b = ev.target.closest('.ftile'); if(!b) return;
-  if(b.dataset.f === 'bpmf') setBpmf(true); else { store.set('zhcy:font2', b.dataset.f); applyFont(); if(bpmf) setBpmf(false); }
+  store.set('zhcy:font2', b.dataset.f); applyFont();
   $('#fgrid').querySelectorAll('.ftile').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   // Close shortly after the pick, then play the current word if auto-play is on.
   clearTimeout(fpTimer);
