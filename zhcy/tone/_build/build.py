@@ -152,12 +152,16 @@ def main():
     seafood = json.loads((HERE / "seafood.json").read_text(encoding="utf-8"))   # the 海鲜 deck
     cities = json.loads((HERE / "cities.json").read_text(encoding="utf-8"))
     yoyo = json.loads((HERE / "yoyo.json").read_text(encoding="utf-8"))   # words.json words, chart order
-    seen = {}
+    # A word may sit in more than one deck (北京 is in Tone Pairs and cities); heard marks and voice turns key on the
+    # word, so they are shared. Its entries must then agree, and Yoyo 20 words must come from Tone Pairs.
+    seen, entry = {}, {}
     for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("cities", cities)):
         for w in deck:
-            if w["w"] in seen:
-                raise SystemExit(f"{w['w']} is in both {seen[w['w']]} and {name} (heard and voice progress key on the word)")
-            seen[w["w"]] = name
+            k = w["w"]
+            if k in entry and {**entry[k], "last": None} != {**w, "last": None}:
+                raise SystemExit(f"{k} is in {seen[k]} and {name} with different entries")
+            seen.setdefault(k, name)
+            entry.setdefault(k, dict(w))
     lost = [y for y in yoyo if seen.get(y) != "tone"]
     if lost:
         raise SystemExit("yoyo.json words must be words.json words: " + " ".join(lost))
