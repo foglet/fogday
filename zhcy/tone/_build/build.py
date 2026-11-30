@@ -79,9 +79,9 @@ def zhcy_parts():
         raise SystemExit("zhcy template changed, cannot find the books button")
     header = header.replace(m.group(0), '')
 
-    # Footer row: 36 opens the stratagems on the chengyu page; 發財 is the current page.
+    # Footer row: the 36 slot holds 20, the Yoyo 20 deck switch (Yoyo Chinese chart words); 發財 is the current page.
     actions = sub(actions, '<button class="n36" id="b36" type="button" aria-label="Thirty-Six Stratagems" data-ta="b36">36</button>',
-                  '<a class="n36 nfc" id="b36" href="../#36-1" aria-label="Thirty-Six Stratagems">36</a>')
+                  '<button class="n36 nfc yoyo" id="yoyo" type="button" aria-pressed="false" aria-label="Yoyo 20">20</button>')
     # The language button's slot holds the deck switch (Phosphor bowl-steam): Tone Pairs or 點心 snacks and dim sum.
     m = re.search(r'<button class="ibtn lang" id="lang".*?</button>', actions, re.S)
     if not m:
@@ -105,7 +105,7 @@ def zhcy_parts():
         '<button class="ibtn copy robot" id="robot" type="button" aria-pressed="false" aria-label="Play all tone pairs">\n'
         '        <svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="' + ROBOT + '"/></svg></button>')
     # Tone pairs cannot be starred; the star's slot holds the cities deck switch (a skyline, drawn in Phosphor's
-    # 16-unit line style to sit beside the bowl). Visible row: bowl, 36, game controller or 發財, robot, cities.
+    # 16-unit line style to sit beside the bowl). Visible row: bowl, 20, game controller or 發財, robot, cities.
     m = re.search(r'<button class="ibtn star" id="star".*?</button>', actions, re.S)
     if not m:
         raise SystemExit("zhcy template changed, cannot find the star button")
