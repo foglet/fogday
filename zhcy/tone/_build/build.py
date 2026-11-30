@@ -2,7 +2,8 @@
 """Build zhcy/tone/index.html (Tone Pairs).
 
 The header, footer row and stylesheet are taken from zhcy/_build/template.html at build
-time, so the tone page keeps the /zhcy look. The words come from words.json (from /zh20), the 點心 deck from snacks.json.
+time, so the tone page keeps the /zhcy look. The words come from words.json (from /zh20), the 點心 deck from snacks.json, the cities deck from
+cities.json, and the Yoyo 20 deck (yoyo.json) is a list of words.json words in Yoyo Chinese's chart order.
 Audio: every MP3 in assets/echo/zh/, zh2/ and zh3/ is grouped by its leading word and inlined as a map.
 
 Run from the repo root: python3 zhcy/tone/_build/build.py   (needs: pip install opencc)
@@ -103,12 +104,19 @@ def zhcy_parts():
     actions = actions.replace(m.group(0),
         '<button class="ibtn copy robot" id="robot" type="button" aria-pressed="false" aria-label="Play all tone pairs">\n'
         '        <svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="' + ROBOT + '"/></svg></button>')
-    # Tone pairs cannot be starred; its slot stays empty too. Visible row: 36, game controller or 發財, robot.
+    # Tone pairs cannot be starred; the star's slot holds the cities deck switch (a skyline, drawn in Phosphor's
+    # 16-unit line style to sit beside the bowl). Visible row: bowl, 36, game controller or 發財, robot, cities.
     m = re.search(r'<button class="ibtn star" id="star".*?</button>', actions, re.S)
     if not m:
         raise SystemExit("zhcy template changed, cannot find the star button")
-    actions = actions.replace(m.group(0), '<span class="ibtn tp-gap" aria-hidden="true"></span>')
+    actions = actions.replace(m.group(0),
+        '<button class="ibtn deck city" id="city" type="button" aria-pressed="false" aria-label="Cities">'
+        '<svg class="city-ic" viewBox="0 0 256 256" aria-hidden="true"><path d="' + CITY + '"/></svg></button>')
     return style, header, actions
+
+
+CITY = ("M24 216H232M48 216V112H104V216M104 216V48H168V216M168 216V144H208V216"
+        "M128 88H144M128 120H144M128 152H144M72 144H80M72 176H80M184 176H192")
 
 
 def clips():
@@ -129,19 +137,27 @@ def main():
     style, header, actions = zhcy_parts()
     words = json.loads((HERE / "words.json").read_text(encoding="utf-8"))
     snacks = json.loads((HERE / "snacks.json").read_text(encoding="utf-8"))   # the 點心 deck
-    dup = {w["w"] for w in words} & {w["w"] for w in snacks}
-    if dup:
-        raise SystemExit("in both decks (heard and voice progress key on the word): " + " ".join(dup))
+    cities = json.loads((HERE / "cities.json").read_text(encoding="utf-8"))
+    yoyo = json.loads((HERE / "yoyo.json").read_text(encoding="utf-8"))   # words.json words, chart order
+    seen = {}
+    for name, deck in (("tone", words), ("dimsum", snacks), ("cities", cities)):
+        for w in deck:
+            if w["w"] in seen:
+                raise SystemExit(f"{w['w']} is in both {seen[w['w']]} and {name} (heard and voice progress key on the word)")
+            seen[w["w"]] = name
+    lost = [y for y in yoyo if seen.get(y) != "tone"]
+    if lost:
+        raise SystemExit("yoyo.json words must be words.json words: " + " ".join(lost))
     s2t, t2s = opencc.OpenCC("s2tw"), opencc.OpenCC("tw2s")
-    for w in words + snacks:
+    for w in words + snacks + cities:
         w["hs"], w["ht"] = t2s.convert(w["w"]), s2t.convert(w["w"])
         w["zht"] = s2t.convert(w["zh"])
     cl, skipped = clips()
     # A card also gets recordings filed under its other script (学校 files on the 學校 card),
     # unless that other form is a card of its own (银行 and 銀行 stay separate).
-    cards = {w["w"] for w in words + snacks}
+    cards = {w["w"] for w in words + snacks + cities}
     clip, dupes = {}, 0
-    for w in words + snacks:
+    for w in words + snacks + cities:
         k = w["w"]
         v = list(cl.get(k, []))
         for o in {w["hs"], w["ht"]} - {k}:
@@ -165,11 +181,13 @@ def main():
                .replace("<!--GAME_ICON-->", '<svg class="ph tp-icon" viewBox="0 0 256 256" role="img" aria-label="(game controller icon)"><path d="' + GAME + '"/></svg>')
                .replace("/*WORDS*/[]", json.dumps(words, ensure_ascii=False, separators=(",", ":")))
                .replace("/*SNACKS*/[]", json.dumps(snacks, ensure_ascii=False, separators=(",", ":")))
+               .replace("/*CITIES*/[]", json.dumps(cities, ensure_ascii=False, separators=(",", ":")))
+               .replace("/*YOYO*/[]", json.dumps(yoyo, ensure_ascii=False, separators=(",", ":")))
                .replace("/*CLIPS*/{}", json.dumps(clip, ensure_ascii=False, separators=(",", ":")))
                .replace("/*GAPS*/{}", json.dumps({k: v for k, v in json.loads((HERE / "font_gaps.json").read_text(encoding="utf-8")).items()
                                                   if not k.startswith("_")}, ensure_ascii=False)))
     OUT.write_text(html, encoding="utf-8")
-    print(f"{len(words)} words + {len(snacks)} snacks, {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
+    print(f"{len(words)} words + {len(snacks)} snacks + {len(cities)} cities (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
     if missing:
         print("no recording (falls back to speech):", " ".join(missing))
     if skipped:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh the tone page's font data after words.json or snacks.json gains characters.
+"""Refresh the tone page's font data after words.json, snacks.json or cities.json gains characters.
 
 1. font_gaps.json: the characters each web font lacks (a word with any of them shows whole in Kaiti).
 2. ../fonts/lxgw-wenkai-tone.woff2: LXGW WenKai glyphs the /zhcy Kaiti subset lacks, plus the
@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 NM = Path(sys.argv[1] if len(sys.argv) > 1 else "node_modules")
 ZHCY_FONTS = HERE.parent.parent / "fonts"
 OUT = HERE.parent / "fonts" / "lxgw-wenkai-tone.woff2"
-DECKS = ["words.json", "snacks.json"]
+DECKS = ["words.json", "snacks.json", "cities.json"]
 
 
 def page_chars():
