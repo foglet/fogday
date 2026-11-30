@@ -869,6 +869,7 @@ function prime(){
 }
 function unlock(){
   if(!AC){ prime(); return null; }
+  if(ctx && ctx.state === 'closed') ctx = null;   // a closed context never plays again: make a fresh one in this tap
   try{ if(navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; }catch(e){}
   prime();
   if(!ctx){
@@ -953,8 +954,11 @@ function play(k, o){
   stopAll();
   const c = unlock();   // inside the tap
   if(!c){ playEl(src, done); return; }
-  /* Not running even after unlock() tried to resume it (a swipe cannot): use the primed player now, not 300ms later. */
-  if(c.state !== 'running' && primed){ playEl(src, done); if(!o) prefetch(k == null ? cur : k); return; }
+  /* Not running even after unlock() tried to resume it (a swipe cannot, and after a lock or an app switch iPhone can
+     keep it asleep until a reload): use the <audio> player now, not 300ms later. A real tap may always use it, even
+     before the silent priming clip has finished (that gap left a tap silent until a refresh); a swipe needs it primed. */
+  const tap = !o && !!(navigator.userActivation && navigator.userActivation.isActive);
+  if(c.state !== 'running' && (primed || tap)){ playEl(src, done); if(!o) prefetch(k == null ? cur : k); return; }
   decoded(src).then(buf => {
     if(t !== token) return;   // a newer tap won
     if(!buf){ playEl(src, done); return; }
