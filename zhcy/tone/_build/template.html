@@ -588,6 +588,7 @@ let VIEW = 'home';
 const GAME_SVG = '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M176,112H152a8,8,0,0,1,0-16h24a8,8,0,0,1,0,16ZM104,96H96V88a8,8,0,0,0-16,0v8H72a8,8,0,0,0,0,16h8v8a8,8,0,0,0,16,0v-8h8a8,8,0,0,0,0-16ZM241.48,200.65a36,36,0,0,1-54.94,4.81c-.12-.12-.24-.24-.35-.37L146.48,160h-37L69.81,205.09l-.35.37A36.08,36.08,0,0,1,44,216,36,36,0,0,1,8.56,173.75a.68.68,0,0,1,0-.14L24.93,89.52A59.88,59.88,0,0,1,83.89,40H172a60.08,60.08,0,0,1,59,49.25c0,.06,0,.12,0,.18l16.37,84.17a.68.68,0,0,1,0,.14A35.74,35.74,0,0,1,241.48,200.65ZM172,144a44,44,0,0,0,0-88H83.89A43.9,43.9,0,0,0,40.68,92.37l0,.13L24.3,176.59A20,20,0,0,0,58,194.3l41.92-47.59a8,8,0,0,1,6-2.71Zm59.7,32.59-8.74-45A60,60,0,0,1,172,160h-4.2L198,194.31a20.09,20.09,0,0,0,17.46,5.39,20,20,0,0,0,16.23-23.11Z"/></svg>';
 function view(v){
   VIEW = v;
+  if(v !== 'info'){ try{ sessionStorage.setItem('tone:view', v); }catch(e){} }   // a refresh comes back to this view
   $('#vHome').hidden = v !== 'home'; $('#vBooks').hidden = v !== 'books'; $('#vInfo').hidden = v !== 'info';
   const el = $({home: '#vHome', books: '#vBooks', info: '#vInfo'}[v]);
   $('#bInfo').toggleAttribute('aria-current', v === 'info'); if(v === 'info') $('#bInfo').setAttribute('aria-current', 'page');
@@ -658,8 +659,11 @@ $('#fgrid').addEventListener('click', ev => {
   fpTimer = setTimeout(() => { fontPanel(false); if(autoPlay && VIEW !== 'info') setTimeout(() => play(), 350); }, 900);
 });
 
-/* Robot: plays every tone pair once in random order, each in a random voice, then deals a new random order;
-   three full rounds, then it stops. Tap again to stop; tapping a word or swiping also stops it. */
+/* Robot, in the grid: plays every tone pair once in random order, each in a random voice, then deals a new random
+   order; three full rounds, then it stops.
+   Robot, on the single card (voice practice): plays every voice of this word, in random order, then swipes to the
+   next word (within the chosen tone pair, if any) and plays all of its voices; once through the deck, then it stops.
+   Tap again to stop; tapping a word or swiping also stops it. */
 const ROUNDS = 3, GAP = 700;
 let robo = null;
 function robotPaint(on){
@@ -682,8 +686,25 @@ function show(k){   // follow along: the single word, or the lit tile in the gri
   if(VIEW === 'home') render(1);
   else if(VIEW === 'books'){ const b = [...document.querySelectorAll('.tp-tile')].find(x => x.dataset.w === W[k].w); if(b && b.parentNode !== lit) pick(b.parentNode, true); }
 }
+function voicesOf(k){   // every voice of a word, shuffled; a word with no recording speaks once
+  const n = (CLIPS[W[k].w] || []).length, o = n ? [...Array(n).keys()] : [null];
+  for(let j = o.length - 1; j > 0; j--){ const r = Math.floor(Math.random() * (j + 1)); [o[j], o[r]] = [o[r], o[j]]; }
+  return o;
+}
+function nextWord(k){ for(let s = 0; s < W.length; s++){ k = (k + 1) % W.length; if(inTone(k)) return k; } return k; }
+function robotVoices(){
+  const me = robo;
+  if(me.vpos >= me.voices.length){
+    if(++me.done >= me.total){ robotStop(); return; }
+    me.k = nextWord(me.k); me.voices = voicesOf(me.k); me.vpos = 0; show(me.k);
+  }
+  const idx = me.voices[me.vpos++], k = me.k;
+  play(k, {idx, onEnd: () => { if(robo === me) me.timer = setTimeout(robotNext, GAP); }});
+  const ni = me.voices[me.vpos]; if(ni != null) load(srcOf(W[k], ni));
+}
 function robotNext(){
   if(!robo) return;
+  if(robo.single){ robotVoices(); return; }
   if(robo.pos >= robo.order.length){
     if(++robo.round >= ROUNDS){ robotStop(); return; }
     robo.order = deal(robo.order[robo.order.length - 1].k); robo.pos = 0;
@@ -743,7 +764,12 @@ const RLOOK = (() => {
 $('#robot').addEventListener('click', () => {
   RLOOK.go();   // every tap: a new look
   if(robo){ robotStop(); return; }
-  robo = {order: deal(-1), pos: 0, round: 0, timer: 0}; robotPaint(true);
+  if(VIEW === 'home'){   // single card: every voice of this word, then the next word
+    const k = inTone(cur) ? cur : nextWord(cur);
+    robo = {single: true, k, voices: voicesOf(k), vpos: 0, done: 0, total: W.filter((_, i) => inTone(i)).length, timer: 0};
+    if(k !== cur) show(k);
+  } else robo = {order: deal(-1), pos: 0, round: 0, timer: 0};
+  robotPaint(true);
   robotNext();   // inside the tap, so iPhone lets the sound play
 });
 
@@ -835,7 +861,10 @@ $('#rd').addEventListener('click', () => {
 });
 paintRd();
 applyLang();
-view('books');   // Tone Pairs opens on the word grid; 單 switches to the single word.
+/* Tone Pairs opens on the word grid; 單 switches to the single word. A refresh (or the title) keeps the single word
+   if that is where you were (sessionStorage, so a new visit still starts on the grid). */
+let v0 = null; try{ v0 = sessionStorage.getItem('tone:view'); }catch(e){}
+view(v0 === 'home' ? 'home' : 'books');
 })();
 </script>
 </body>
