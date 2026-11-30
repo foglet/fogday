@@ -7,6 +7,8 @@ itself from each word's own zhuyin (words.json "z"), as a small column at the ri
 
   pip install fonttools brotli opencc
   python3 zhcy/tone/_build/bpmf_font.py /path/to/BpmfZihiKaiStd-Regular.ttf   then build.py
+  (or the npm copy: npm i @fontsource/bpmf-zihi-kai-std, then pass
+   node_modules/@fontsource/bpmf-zihi-kai-std/files/bpmf-zihi-kai-std-chinese-traditional-400-normal.woff2)
 """
 import json, sys
 from pathlib import Path
@@ -22,7 +24,7 @@ def main():
     src = Path(sys.argv[1])
     s2t = opencc.OpenCC("s2tw")
     chars = set()
-    for d in ("words.json", "snacks.json", "seafood.json", "cities.json"):
+    for d in ("words.json", "snacks.json", "seafood.json", "cities.json", "lotus.json"):
         for w in json.loads((HERE / d).read_text(encoding="utf-8")):
             chars |= set(s2t.convert(w["w"]))
     ft = TTFont(src)
@@ -37,6 +39,9 @@ def main():
             for i in fr.Feature.LookupListIndex:
                 for st in g.LookupList.Lookup[i].SubTable:
                     plain.update(getattr(st, "mapping", None) or st.ExtSubTable.mapping)
+    if not plain:   # the npm @fontsource/bpmf-zihi-kai-std woff2 has no ss10 feature, but keeps the plain glyphs as <name>.ss00
+        names = set(ft.getGlyphOrder())
+        plain = {g: g + ".ss00" for g in names if g + ".ss00" in names}
     for t in ft["cmap"].tables:
         if t.isUnicode() and hasattr(t, "cmap"):
             for u in [ord(c) for c in chars if ord(c) in t.cmap]:

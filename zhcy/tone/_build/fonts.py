@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 NM = Path(sys.argv[1] if len(sys.argv) > 1 else "node_modules")
 ZHCY_FONTS = HERE.parent.parent / "fonts"
 OUT = HERE.parent / "fonts" / "lxgw-wenkai-tone.woff2"
-DECKS = ["words.json", "snacks.json", "seafood.json", "cities.json"]
+DECKS = ["words.json", "snacks.json", "seafood.json", "cities.json", "lotus.json"]
 
 
 def page_chars():
