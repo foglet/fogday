@@ -473,8 +473,12 @@ html,body{overscroll-behavior-y:auto}
 .tp-tile .py{color:var(--primary);font-weight:400;font-size:clamp(.625rem,2.9vw,.8125rem);line-height:1.2;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:clip}
 @media (prefers-reduced-motion:reduce){.tp-tile,.tp-tile .hz,.tp-tile .py{transition:none}}
 .tp-gap{visibility:hidden}
-/* The chosen tone pair's tiles come first in the grid, in red, with tone numbers set like the zhuyin; the rest fade
-   back. Pinyin still follows the 拼 / 注音 toggle. */
+/* Tone label (e.g. 4-4) above the characters: on the big tile, and on every tile of the chosen tone pair. The chosen
+   pair's tiles come first in the grid, in red; the rest fade back. Pinyin still follows the 拼 / 注音 toggle. */
+/* Sized and set like the zhuyin on the big tile (.16 of its characters, same face), on every tile. */
+.tp-tile .tn{display:none;font:400 calc(clamp(2rem,12vw,3.6rem) * .16)/1.1 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+  color:#e34234;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.tp-grid>li.big .tn,.tp-grid>li[data-m="1"] .tn{display:block}
 .tp-grid>li[data-m="1"] .tp-tile .hz,.tp-grid>li[data-m="1"] .tp-tile .py{color:#e34234}
 .tp-grid>li[data-m="0"]{opacity:.3;transition:opacity 400ms var(--ease)}
 .yoyo[aria-pressed="true"],.yoyo[aria-pressed="true"]:hover,.yoyo[aria-pressed="true"]:active{color:var(--accent)}
@@ -518,9 +522,6 @@ body[data-rd="none"] .tp-py,body[data-rd="none"] .tp-tile .py{visibility:hidden}
 .bp-s{position:relative}
 .bp-t{position:absolute;left:100%;top:-.42em;margin-left:.02em}
 .bp-dot{line-height:.55}
-/* Tone number (1-4, 0 neutral) in the zhuyin column: same face and size, under the symbols; alone when zhuyin is off. */
-.bp-n{font-variant-numeric:tabular-nums;line-height:1.1}
-.bp-zn{font-size:max(.16em,9px);margin-left:.08em;align-self:center}
 .tp-allh{display:flex;align-items:center;gap:var(--s1);margin:var(--s3) 0 var(--s2);font-size:var(--fs-sm);font-weight:600;color:var(--primary)}
 .tp-all{list-style:none;margin:0 0 var(--s3);padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px var(--s2);
   font-family:var(--song);font-size:1.0625rem;color:var(--ink)}
@@ -805,13 +806,7 @@ function paintTile(li){
   const h = li.querySelector('.hz'), w = W.find(x => x.w === li.firstChild.dataset.w); if(!w) return;
   const on = bpmf && li.classList.contains('big');
   h.classList.toggle('tp-bp', on); h.lang = on ? 'zh-Hant' : LT();
-  /* Tone numbers (big tile, and tiles of the chosen pair) sit like the zhuyin: a small column at each character's right,
-     under the zhuyin when it shows. */
-  const showN = li.classList.contains('big') || li.dataset.m === '1', ns = toneOf(w).split('-');
-  const num = i => { const n = sp('bp-n', ns[i] || ''); n.setAttribute('aria-hidden', 'true'); return n; };
-  if(on) h.replaceChildren(...bpSpans(w).map((s, i) => { if(showN) s.lastChild.append(num(i)); return s; }));
-  else if(showN) h.replaceChildren(...Array.from(form(w)).map((c, i) => { const s = sp('bp'), z = sp('bp-z bp-zn'); z.append(num(i)); s.append(sp('bp-h', c), z); return s; }));
-  else h.textContent = form(w);
+  if(on) h.replaceChildren(...bpSpans(w)); else h.textContent = form(w);
 }
 const mixes = text => { const g = GAPS[document.body.dataset.font]; return !!g && Array.from(text).some(c => g.includes(c)); };
 function fontFor(el, text){ el.classList.toggle('tp-kai', mixes(text)); }
@@ -1041,14 +1036,15 @@ function list(){
     const li = document.createElement('li'), b = document.createElement('button'); if(w.last) li.dataset.last = '1';
     b.type = 'button'; b.className = 'tp-tile' + (allHeard(w) ? ' heard' : ''); b.dataset.w = w.w; b.setAttribute('aria-pressed', 'false');
     b.setAttribute('aria-label', form(w) + ', ' + w.p + ', play');
+    const t = document.createElement('span'); t.className = 'tn'; t.textContent = toneOf(w); t.setAttribute('aria-hidden', 'true');
     const h = document.createElement('span'); h.className = 'hz'; h.lang = LT(); h.textContent = form(w); fontFor(h, form(w));
     const p = document.createElement('span'); p.className = 'py'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.p;
-    b.append(h, p); if(TONE) li.dataset.m = toneOf(w) === TONE ? '1' : '0';
+    b.append(t, h, p); if(TONE) li.dataset.m = toneOf(w) === TONE ? '1' : '0';
     b.addEventListener('click', () => {
       if(lit !== li) pick(li, true);
       cur = i; store.set(CK(), cur); play(i);
     });
-    li.append(b); if(li.dataset.m === '1') paintTile(li); if(i === cur) start = li; return li;
+    li.append(b); if(i === cur) start = li; return li;
   }));
   if(TONE && (!start || start.dataset.m !== '1')) start = $('#list').querySelector('li[data-m="1"]') || start;   // a word of the chosen pair is the big one
   if(start) pick(start, false);
