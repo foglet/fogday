@@ -992,8 +992,16 @@ function render(dir){
   s.replaceChildren(...(w.sandhi || []).map(t => { const x = document.createElement('div'); x.textContent = t; return x; }));
   store.set(CK(), cur);
 }
+/* With a tone pair chosen (e.g. 3-2), a swipe steps through that pair's words only, round and round. */
+const inTone = i => !TONE || toneOf(W[i]) === TONE;
 function move(delta){
-  const n = cur + delta; if(n < 0 || n >= W.length) return;
+  let n = cur + delta;
+  if(TONE){
+    n = cur;
+    for(let k = 0; k < W.length; k++){ n = (n + delta + W.length) % W.length; if(inTone(n)) break; }
+    if(n === cur) return;
+  }
+  else if(n < 0 || n >= W.length) return;
   cur = n; render(delta); if(autoPlay) play(); prefetchAround();
 }
 
@@ -1112,6 +1120,10 @@ function view(v){
   const f = $('#bfc');
   if(v === 'home'){ f.innerHTML = GAME_SVG; f.removeAttribute('lang'); f.setAttribute('aria-label', 'Word grid'); }
   else { f.textContent = '單'; f.lang = 'zh-Hant'; f.setAttribute('aria-label', 'Single word'); }
+  if(v === 'home' && !inTone(cur)){   // single card with a tone pair chosen: start on the big grid tile, or the pair's first word
+    const lw = lit && lit.dataset.m === '1' ? W.findIndex(w => w.w === lit.firstChild.dataset.w) : -1;
+    cur = lw >= 0 ? lw : Math.max(0, W.findIndex((_, i) => inTone(i)));
+  }
   if(v === 'books'){ list(); prefetchAll(); } else if(v === 'home') render(0);
 }
 /* The game controller (on the single card) opens the grid of every word on the site; 單 opens the single card. */
