@@ -52,6 +52,7 @@ def main():
         # GenSen and Maoken subsets (zhcy/fonts) are cut to include the tone characters, so these should stay empty.
         "yuan": cmap([ZHCY_FONTS / "gensen-rounded-l-zhcy.woff2"]),
         "mao": cmap([ZHCY_FONTS / "maoken-sans-zhcy.woff2", ZHCY_FONTS / "maoken-sans-tc-zhcy.woff2"]),
+        "px": cmap([ZHCY_FONTS / "fusion-pixel-sc-zhcy.woff2", ZHCY_FONTS / "fusion-pixel-tc-zhcy.woff2"]),
     }
     if not all(cov[k] for k in ("cao", "xing", "msz", "kl")):
         raise SystemExit(f"font packages not found under {NM}")
