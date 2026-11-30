@@ -16,6 +16,7 @@
 /* Font: the chengyu page's choice (body[data-font], set from zhcy:font2). The chengyu Kaiti and Ouyang subsets lack
    19 characters used here, so a small LXGW WenKai (OFL) subset fills them in for Kaiti, and Ouyang falls back to it too. */
 @font-face{font-family:"zhcy kai";src:url(fonts/lxgw-wenkai-tone.woff2) format("woff2");font-display:block;unicode-range:U+4E48,U+4E60,U+4E7E,U+4EAC,U+4EC0,U+4EEC,U+4F1E,U+4F60,U+5011,U+5098,U+5305,U+5356,U+53CB,U+53F0,U+5531,U+5564,U+5706,U+5713,U+5733,U+573A,U+5834,U+5976,U+5988,U+5ABD,U+5B69,U+5DDE,U+5E86,U+5E8A,U+6176,U+631E,U+64BB,U+65C5,U+6606,U+670B,U+674F,U+679C,U+6821,U+684C,U+68CD,U+6905,U+6C7D,U+6C88,U+6D46,U+6F3F,U+700B,U+7092,U+714E,U+718A,U+7247,U+732B,U+7403,U+7761,U+7B14,U+7B46,U+7C73,U+7CBD,U+7CD5,U+7CD6,U+7FD2,U+80A5,U+814A,U+81D8,U+81FA,U+829D,U+82D4,U+839E,U+85AF,U+8679,U+867E,U+86CB,U+8766,U+8B1D,U+8C22,U+8C46,U+8C93,U+8CA2,U+8CBC,U+8CE3,U+8CFD,U+8D21,U+8D34,U+8D5B,U+8FD9,U+8FDF,U+9019,U+9072,U+90D1,U+90FD,U+912D,U+925B,U+9280,U+934B,U+94C5,U+94F6,U+9505,U+9713,U+98E9,U+9903,U+9905,U+991B,U+9945,U+9968,U+997A,U+997C,U+9984,U+9992,U+9EB5,U+9EBB,U+9EBC}
+@font-face{font-family:"tone bpmf";src:url(fonts/bpmf-zihi-kai-tone.woff2) format("woff2");font-display:block}
 :root{--ou:"FZOuYangXunKaiShuS","FZOuYangXunKaiShu-S","方正欧阳询楷书 简","DFOuYangXun-W5","華康歐陽詢體W5","zhcy ou","zhcy kai","Noto Serif SC",serif}
 /* Header and footer scroll with the page (not pinned), so the whole grid can scroll. */
 .top{position:static}
@@ -90,6 +91,13 @@ html,body{overscroll-behavior-y:auto}
 @media (prefers-reduced-motion:reduce){.robot.go svg{animation:none}}
 .tp-word.tp-kai,.tp-tile .hz.tp-kai{font-family:var(--kai)}
 .tp-word.tp-kai{font-weight:400}
+/* Zihi Kai with zhuyin (Bpmf Zihi Kai Std, OFL; traditional only): only on the word card and the selected 2 x 2 grid tile.
+   Its glyphs are 1.5em wide (the zhuyin sits at the right), so the type is two-thirds the size; the card's own zhuyin row hides. */
+.tp-bp{font-family:"tone bpmf",var(--kai)!important;font-weight:400!important;font-synthesis:none}
+.tp-word.tp-bp{font-size:clamp(3.4rem,15.5vw,5.4rem)}
+.tp-word.tp-bp .tp-col{min-width:1.5em}
+.tp-word.tp-bp .tp-zy{display:none}
+.tp-grid>li.big .hz.tp-bp{font-size:clamp(1.6rem,10vw,2.9rem)}
 .tp-allh{display:flex;align-items:center;gap:var(--s1);margin:var(--s3) 0 var(--s2);font-size:var(--fs-sm);font-weight:600;color:var(--primary)}
 .tp-all{list-style:none;margin:0 0 var(--s3);padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px var(--s2);
   font-family:var(--song);font-size:1.0625rem;color:var(--ink)}
@@ -193,6 +201,24 @@ const FONT_IDS = ['cao', 'xing', 'msz', 'ou', 'kai', 'song', 'hei', 'yuan', 'mao
 /* Fonts never mix inside a word: if the chosen font lacks any of its characters (the cursive fonts, Ma Shan Zheng and
    ZCOOL KuaiLe have no traditional forms; the Ouyang subset is small), that whole word is shown in Kaiti instead. */
 const GAPS = /*GAPS*/{};
+/* Zihi Kai (font panel, last tile): its own switch (tone:bpmf), so the chengyu page font (zhcy:font2) stays as it was and
+   the small grid tiles keep it. BPMF: per word, the stylistic set that picks each character's reading (bpmf.json). */
+const BPMF = /*BPMF*/{};
+let bpmf = store.get('tone:bpmf', false) === true;
+const bpSet = (w, i) => (BPMF[w.ht] || [])[i] || 0;
+function bpSpans(w){
+  return Array.from(w.ht).map((c, i) => { const s = document.createElement('span'); s.textContent = c;
+    if(bpSet(w, i)) s.style.fontFeatureSettings = `"ss0${bpSet(w, i)}"`; return s; });
+}
+/* The big (selected) grid tile shows Zihi Kai when it is on; every other tile shows the chosen font. */
+function paintTile(li){
+  if(!li) return;
+  const h = li.querySelector('.hz'), w = W.find(x => x.w === li.firstChild.dataset.w); if(!w) return;
+  const on = bpmf && li.classList.contains('big');
+  h.classList.toggle('tp-bp', on); h.lang = on ? 'zh-Hant' : LT();
+  if(on) h.replaceChildren(...bpSpans(w)); else h.textContent = form(w);
+}
+function setBpmf(on){ bpmf = on; store.set('tone:bpmf', on); render(); paintTile(lit); }
 const mixes = text => { const g = GAPS[document.body.dataset.font]; return !!g && Array.from(text).some(c => g.includes(c)); };
 function fontFor(el, text){ el.classList.toggle('tp-kai', mixes(text)); }
 function applyFont(){
@@ -200,7 +226,7 @@ function applyFont(){
   document.querySelectorAll('.tp-word,.tp-tile .hz').forEach(el => fontFor(el, el.textContent.replace(/[^\u3400-\u9fff]/g, '')));
 }
 applyFont();
-addEventListener('storage', e => { if(e.key === 'zhcy:font2') applyFont(); if(e.key === 'zhcy:auto'){ autoPlay = store.get('zhcy:auto', true) !== false; paintAuto(); } });
+addEventListener('storage', e => { if(e.key === 'zhcy:font2') applyFont(); if(e.key === 'tone:bpmf'){ bpmf = store.get('tone:bpmf', false) === true; render(); paintTile(lit); } if(e.key === 'zhcy:auto'){ autoPlay = store.get('zhcy:auto', true) !== false; paintAuto(); } });
 
 let noteTimer;
 function note(msg){ const n = $('#note'); n.textContent = msg; clearTimeout(noteTimer); if(msg) noteTimer = setTimeout(() => n.textContent = '', 2500); }
@@ -338,11 +364,13 @@ function play(k, o){
 /* ---------- word ---------- */
 function render(dir){
   const w = W[cur], b = $('#word');
-  b.lang = LT(); fontFor(b, form(w));
+  b.lang = bpmf ? 'zh-Hant' : LT(); fontFor(b, form(w)); b.classList.toggle('tp-bp', bpmf);
   b.setAttribute('aria-label', 'Play ' + form(w) + ', ' + w.p); b.classList.toggle('heard', allHeard(w));
-  const cols = Array.from(form(w)).map((ch, i) => {
+  const chars = Array.from(bpmf ? w.ht : form(w));
+  const cols = chars.map((ch, i) => {
     const col = document.createElement('span'); col.className = 'tp-col';
     const g = document.createElement('span'); g.className = 'tp-g'; g.textContent = ch;
+    if(bpmf && bpSet(w, i)) g.style.fontFeatureSettings = `"ss0${bpSet(w, i)}"`;
     const z = document.createElement('span'); z.className = 'tp-zy'; z.lang = 'zh-Bopo'; z.textContent = w.z[i] || '';
     const p = document.createElement('span'); p.className = 'tp-py'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.s[i] || '';
     if(dir && !matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -369,7 +397,7 @@ function pick(li, animate){
   const grid = $('#list'), items = [...grid.children];
   const reduce = !animate || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const first = reduce ? null : new Map(items.map(e => [e, e.getBoundingClientRect()]));
-  if(lit && lit !== li){ lit.classList.remove('big'); lit.firstChild.setAttribute('aria-pressed', 'false'); }
+  if(lit && lit !== li){ lit.classList.remove('big'); lit.firstChild.setAttribute('aria-pressed', 'false'); paintTile(lit); }
   /* 自摸 sits last; while it is selected it moves up to the middle of the grid, centred (columns 2 and 3). */
   if(lit && lit !== li && lit.dataset.last){ lit.style.gridArea = ''; grid.append(lit); }
   if(li.dataset.last){
@@ -387,7 +415,7 @@ function pick(li, animate){
       grid.insertBefore(li, grid.children[i - 1]);
     }
   }
-  lit = li; li.classList.add('big'); li.firstChild.setAttribute('aria-pressed', 'true');
+  lit = li; li.classList.add('big'); li.firstChild.setAttribute('aria-pressed', 'true'); paintTile(li);
   if(reduce) return;
   items.forEach(e => {
     const a = first.get(e), b = e.getBoundingClientRect();
@@ -497,18 +525,23 @@ $('#auto').setAttribute('aria-label', 'Auto-play on swipe'); $('#fgrid').setAttr
 /* Font panel (chevron): a list of one random word from this deck in every font (names only for screen readers); tap a
    row to use that font here and on the chengyu page; the panel closes and the word plays (if auto-play is on). The word is one every font can draw, so no tile falls back to Kaiti. */
 const FONT_NAMES = {cao:'Caoshu', xing:'Xingshu', msz:'Ma Shan Zheng', ou:'Ouyang Xun', kai:'Kaiti', song:'Songti', hei:'Sans',
-  yuan:'GenSen Rounded', mao:'Maoken', kl:'ZCOOL KuaiLe', px:'Fusion Pixel'};
+  yuan:'GenSen Rounded', mao:'Maoken', kl:'ZCOOL KuaiLe', px:'Fusion Pixel', bpmf:'Zihi Kai with zhuyin'};
 let fpOpen = false, fpTimer = 0;
 function paintFonts(){
   const ok = W.filter(w => !FONT_IDS.some(k => GAPS[k] && Array.from(form(w)).some(c => GAPS[k].includes(c))));
-  const L = ok.length ? ok : W, w = L[Math.floor(Math.random() * L.length)], txt = form(w), on = document.body.dataset.font;
+  const L = ok.length ? ok : W, w = L[Math.floor(Math.random() * L.length)], txt = form(w), on = bpmf ? 'bpmf' : document.body.dataset.font;
   $('#fgrid').replaceChildren(...FONT_IDS.map(k => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'ftile'; b.dataset.f = k;
     b.setAttribute('aria-pressed', String(k === on)); b.setAttribute('aria-label', txt + ' in ' + FONT_NAMES[k]);
     const z = document.createElement('span'); z.className = 'fz'; z.lang = LT(); z.textContent = txt;
     z.style.fontFamily = `var(--${k})`; z.style.fontWeight = k === 'song' || k === 'hei' ? 500 : 400;
     b.append(z); return b;
-  }));
+  }), (() => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ftile'; b.dataset.f = 'bpmf';
+    b.setAttribute('aria-pressed', String(on === 'bpmf')); b.setAttribute('aria-label', w.ht + ' in ' + FONT_NAMES.bpmf);
+    const z = document.createElement('span'); z.className = 'fz tp-bp'; z.lang = 'zh-Hant'; z.replaceChildren(...bpSpans(w));
+    b.append(z); return b;
+  })());
 }
 function fontPanel(open){
   if(open === fpOpen) return;
@@ -518,7 +551,7 @@ function fontPanel(open){
 $('#fchev').addEventListener('click', () => { clearTimeout(fpTimer); fontPanel(!fpOpen); });
 $('#fgrid').addEventListener('click', ev => {
   const b = ev.target.closest('.ftile'); if(!b) return;
-  store.set('zhcy:font2', b.dataset.f); applyFont();
+  if(b.dataset.f === 'bpmf') setBpmf(true); else { store.set('zhcy:font2', b.dataset.f); applyFont(); if(bpmf) setBpmf(false); }
   $('#fgrid').querySelectorAll('.ftile').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   // Close shortly after the pick, then play the current word if auto-play is on.
   clearTimeout(fpTimer);
