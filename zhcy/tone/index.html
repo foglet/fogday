@@ -760,7 +760,7 @@ let W = DECKS[DECK];
 const toneOf = w => DECK === 'yoyo' && DECKS.yoyo.includes(w) ? TONES[DECKS.yoyo.indexOf(w)] : toneRaw(w);
 const toneRaw = w => w.s.map(x => { const d = x.normalize('NFD'); return d.includes('\u0304') ? 1 : d.includes('\u0301') ? 2 : d.includes('\u030C') ? 3 : d.includes('\u0300') ? 4 : 0; }).join('-');
 const TONES = [1, 2, 3, 4].flatMap(a => [1, 2, 3, 4, 0].map(b => a + '-' + b));
-let TONE = '';   // '' = all
+let TONE = '', offTaps = 0;   // TONE '' = all; offTaps: words played in a row from outside the chosen pair
 const CK = () => DECK === 'tone' ? 'tone:cur' : 'tone:cur:' + DECK;
 const loadCur = () => Math.min(Math.max(+store.get(CK(), 0) || 0, 0), W.length - 1);
 let cur = loadCur();
@@ -1060,6 +1060,8 @@ function list(){
     const p = document.createElement('span'); p.className = 'py'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.p;
     b.append(t, h, p); if(TONE) li.dataset.m = toneOf(w) === TONE ? '1' : '0';
     b.addEventListener('click', () => {
+      /* With a tone pair chosen, a third word in a row from outside it drops the filter (back to all, in place). */
+      if(TONE){ if(toneOf(w) === TONE) offTaps = 0; else if(++offTaps > 2){ setTone(''); $('#list').querySelectorAll('li[data-m]').forEach(x => { delete x.dataset.m; }); } }
       if(lit !== li) pick(li, true);
       cur = i; store.set(CK(), cur); play(i);
     });
@@ -1318,7 +1320,7 @@ function tonePanel(open){
   $('#tpanel').classList.toggle('open', open); $('#tpanel').inert = !open; $('#tnb').setAttribute('aria-expanded', String(open));
 }
 function setTone(t){
-  TONE = t; const b = $('#tnb'); b.textContent = t || '聲'; b.toggleAttribute('data-on', !!t);
+  TONE = t; offTaps = 0; const b = $('#tnb'); b.textContent = t || '聲'; b.toggleAttribute('data-on', !!t);
   b.setAttribute('aria-label', t ? 'Tone pairs: ' + t : 'Tone pairs: all');
 }
 $('#tnb').addEventListener('click', () => tonePanel(!tpOpen));
