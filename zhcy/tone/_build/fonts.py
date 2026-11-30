@@ -50,7 +50,7 @@ def main():
         "msz": cmap(glob.glob(str(NM / "@fontsource/ma-shan-zheng/files/*-400-normal.woff2"))),
         "kl": cmap(glob.glob(str(NM / "@fontsource/zcool-kuaile/files/*-400-normal.woff2"))),
         # GenSen and Maoken subsets (zhcy/fonts) are cut to include the tone characters, so these should stay empty.
-        "yuan": cmap([ZHCY_FONTS / "gensen-rounded-h-zhcy.woff2"]),
+        "yuan": cmap([ZHCY_FONTS / "gensen-rounded-l-zhcy.woff2"]),
         "mao": cmap([ZHCY_FONTS / "maoken-sans-zhcy.woff2", ZHCY_FONTS / "maoken-sans-tc-zhcy.woff2"]),
     }
     if not all(cov[k] for k in ("cao", "xing", "msz", "kl")):
