@@ -6,7 +6,7 @@ time, so the tone page keeps the /zhcy look. The words come from words.json (fro
 seafood.json, the cities deck from cities.json, and the Yoyo 20 deck (yoyo.json) is a list of words.json words in Yoyo Chinese's chart order.
 Audio: every MP3 in assets/echo/zh/, zh2/ and zh3/ is grouped by its leading word and inlined as a map.
 
-Run from the repo root: python3 zhcy/tone/_build/build.py   (needs: pip install opencc)
+Run from the repo root: python3 zhcy/tone/_build/build.py   (needs: pip install opencc pypinyin)
 """
 import hashlib, json, re, unicodedata
 from pathlib import Path
@@ -149,13 +149,64 @@ def clips():
     return out, skipped
 
 
+LOTUS_DIR = "zh8"
+TONE_MARK = {"\u0304": 1, "\u0301": 2, "\u030c": 3, "\u0300": 4}
+BPMF_MARK = {1: "", 2: "ˊ", 3: "ˇ", 4: "ˋ"}
+
+
+def lotus_scan():
+    """The lotus deck is whatever is recorded in assets/echo/zh8/: one card per word there, in lotus.json order, new
+    words last. A card already in lotus.json keeps its entry (pinyin, zhuyin, meanings). A new word gets one made from
+    its file name (pinyin and tones as recorded, zhuyin from pypinyin with those tones) and empty meanings to fill in.
+    Words no longer in zh8 drop out. lotus.json is rewritten, so fonts.py and bpmf_font.py see the same words."""
+    from pypinyin import pinyin, Style
+    path = HERE / "lotus.json"
+    old = {w["w"]: w for w in json.loads(path.read_text(encoding="utf-8"))} if path.exists() else {}
+    found = {}
+    for f in sorted((AUDIO / LOTUS_DIR).glob("*.mp3")):
+        m = PAT.match(unicodedata.normalize("NFC", f.name))
+        if m and m.group("word") not in found:
+            found[m.group("word")] = unicodedata.normalize("NFC", m.group("py") or "")
+    out, new, bad = [], [], []
+    for k in [k for k in old if k in found] + [k for k in found if k not in old]:
+        if k in old:
+            out.append(old[k]); continue
+        py = found[k]
+        bare = [x[0] for x in pinyin(k, style=Style.NORMAL)]
+        flat = "".join(c for c in unicodedata.normalize("NFD", py) if c.isalpha() and ord(c) < 128).lower()
+        if not py or flat != "".join(bare):
+            bad.append(f"{k} ({py or 'no pinyin in file name'})"); continue
+        nfd, syl, i = unicodedata.normalize("NFD", py.replace("'", "")), [], 0
+        for b in bare:   # cut the recorded pinyin into syllables, keeping its tone marks
+            j, n = i, 0
+            while n < len(b):
+                if nfd[j].isalpha() and ord(nfd[j]) < 128: n += 1
+                j += 1
+            while j < len(nfd) and not (nfd[j].isalpha() and ord(nfd[j]) < 128): j += 1
+            syl.append(unicodedata.normalize("NFC", nfd[i:j])); i = j
+        tones = [next((t for c, t in TONE_MARK.items() if c in unicodedata.normalize("NFD", x)), 0) for x in syl]
+        bp = [x[0].strip("ˊˇˋ˙") for x in pinyin(k, style=Style.BOPOMOFO)]
+        z = ["˙" + b if t == 0 else b + BPMF_MARK[t] for b, t in zip(bp, tones)]
+        out.append({"w": k, "p": py, "z": z, "s": syl, "en": "", "zh": k, "de": "", "es": "", "fr": ""})
+        new.append(k)
+    path.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    gone = [k for k in old if k not in found]
+    if new:
+        print("lotus: new from zh8 (add meanings in lotus.json, then run fonts.py and bpmf_font.py):", " ".join(new))
+    if gone:
+        print("lotus: no longer in zh8, dropped:", " ".join(gone))
+    if bad:
+        print("lotus: skipped, file-name pinyin does not match the word:", *bad)
+    return out
+
+
 def main():
     style, header, actions = zhcy_parts()
     words = json.loads((HERE / "words.json").read_text(encoding="utf-8"))
     snacks = json.loads((HERE / "snacks.json").read_text(encoding="utf-8"))   # the 點心 deck
     seafood = json.loads((HERE / "seafood.json").read_text(encoding="utf-8"))   # the 海鲜 deck
     cities = json.loads((HERE / "cities.json").read_text(encoding="utf-8"))
-    lotus = json.loads((HERE / "lotus.json").read_text(encoding="utf-8"))   # welcoming words: Daoist, Buddhist, Confucian
+    lotus = lotus_scan()   # welcoming words (Daoist, Buddhist, Confucian): whatever is recorded in assets/echo/zh8/
     yoyo = json.loads((HERE / "yoyo.json").read_text(encoding="utf-8"))   # words.json words, chart order
     # A word may sit in more than one deck (北京 is in Tone Pairs and cities); heard marks and voice turns key on the
     # word, so they are shared. Its entries must then agree, and Yoyo 20 words must come from Tone Pairs.
