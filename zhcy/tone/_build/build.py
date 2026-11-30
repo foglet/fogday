@@ -3,7 +3,7 @@
 
 The header, footer row and stylesheet are taken from zhcy/_build/template.html at build
 time, so the tone page keeps the /zhcy look. The words come from words.json (from /zh20), the 點心 deck from snacks.json.
-Audio: every MP3 in assets/echo/zh/ and zh2/ is grouped by its leading word and inlined as a map.
+Audio: every MP3 in assets/echo/zh/, zh2/ and zh3/ is grouped by its leading word and inlined as a map.
 
 Run from the repo root: python3 zhcy/tone/_build/build.py   (needs: pip install opencc)
 """
@@ -15,13 +15,19 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
 ZHCY = ROOT / "zhcy" / "_build" / "template.html"
 # Audio folders under assets/echo/. GitHub caps a folder at 1000 files, so recordings are split across folders.
-AUDIO_DIRS = ["zh", "zh2"]
+AUDIO_DIRS = ["zh", "zh2", "zh3"]
 AUDIO = ROOT / "assets" / "echo"
 OUT = HERE.parent / "index.html"
 
+# File names: the word (its leading Chinese characters), then optional pinyin, an optional time stamp and the voice.
+# Separators vary (. , - _ space, or none), and so does the stamp: 20261125-091010, 20261129 104627, or just 161122.
+#   飞机,fēijī-ondoku3_20261125-091010_cmn-CN-A.mp3   冰水.bīngshuǐ.161122_cmn-CN-A.mp3   冰水.bīngshuǐ161113_Xiaoyou.mp3
+#   东莞 Dōngguǎn.20261129-104908_cmn-TW-A.mp3   上班,shàngbān.mp3   再見.zàijiàn.ondoku3_20261125-183659_HsiaoYu.tw.mp3
 PAT = re.compile(
-    r"^(?P<word>[^.,\-]+)[.,\-](?P<py>[^.,\-]+?)"
-    r"(?:[._\-]+(?:[a-z]?ondoku3_)?\d{8}-\d{6}_(?P<voice>.+))?\.mp3$",
+    r"^(?P<word>[\u3400-\u9fff\uf900-\ufaff]+)[\s.,_\-]*"
+    r"(?P<py>[^\W\d_][^\s.,_\-\d]*?)?"
+    r"(?:[\s.,_\-]*(?:[a-z]?ondoku3_)?(?:\d{8}[\s\-_]?\d{6}|\d{6}))?"
+    r"(?:[\s.,_\-]+(?P<voice>[A-Za-z].*?))?\.mp3$",
     re.IGNORECASE,
 )
 
