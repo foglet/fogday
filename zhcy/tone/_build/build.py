@@ -184,8 +184,6 @@ def main():
                .replace("/*CITIES*/[]", json.dumps(cities, ensure_ascii=False, separators=(",", ":")))
                .replace("/*YOYO*/[]", json.dumps(yoyo, ensure_ascii=False, separators=(",", ":")))
                .replace("/*CLIPS*/{}", json.dumps(clip, ensure_ascii=False, separators=(",", ":")))
-               .replace("/*BPMF*/{}", json.dumps({k: v for k, v in json.loads((HERE / "bpmf.json").read_text(encoding="utf-8")).items()
-                                                  if not k.startswith("_")}, ensure_ascii=False))
                .replace("/*GAPS*/{}", json.dumps({k: v for k, v in json.loads((HERE / "font_gaps.json").read_text(encoding="utf-8")).items()
                                                   if not k.startswith("_")}, ensure_ascii=False)))
     OUT.write_text(html, encoding="utf-8")

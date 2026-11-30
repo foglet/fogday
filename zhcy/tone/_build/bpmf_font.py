@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Cut ../fonts/bpmf-zihi-kai-tone.woff2 from Bpmf Zihi Kai Std (OFL, google/fonts ofl/bpmfzihikaistd).
 
-Only the traditional forms of the Tone Pairs words (the font has no simplified forms). Keeps the ss01-ss05 sets,
-which pick a character's other readings (see bpmf.json).
+Only the traditional forms of the Tone Pairs words (the font has no simplified forms). The font draws zhuyin beside
+each character; this cut maps every character to its plain glyph (the font's ss10 set), because the page sets the zhuyin
+itself from each word's own zhuyin (words.json "z"), as a small column at the right like Taiwanese signage.
 
   pip install fonttools brotli opencc
   python3 zhcy/tone/_build/bpmf_font.py /path/to/BpmfZihiKaiStd-Regular.ttf   then build.py
@@ -29,10 +30,28 @@ def main():
     lack = sorted(c for c in chars if ord(c) not in cm)
     if lack:
         raise SystemExit("Zihi Kai lacks: " + "".join(lack))
+    g = ft["GSUB"].table
+    plain = {}
+    for fr in g.FeatureList.FeatureRecord:
+        if fr.FeatureTag == "ss10":
+            for i in fr.Feature.LookupListIndex:
+                for st in g.LookupList.Lookup[i].SubTable:
+                    plain.update(getattr(st, "mapping", None) or st.ExtSubTable.mapping)
+    for t in ft["cmap"].tables:
+        if t.isUnicode() and hasattr(t, "cmap"):
+            for u in [ord(c) for c in chars if ord(c) in t.cmap]:
+                t.cmap[u] = plain.get(t.cmap[u], t.cmap[u])
+    ft["cmap"].tables = [t for t in ft["cmap"].tables if t.format != 14]
     opt = subset.Options()
-    opt.flavor = "woff2"; opt.layout_features = ["ss01", "ss02", "ss03", "ss04", "ss05"]
+    opt.flavor = "woff2"; opt.layout_features = []
     opt.name_IDs = ["*"]; opt.notdef_outline = True; opt.drop_tables += ["vhea", "vmtx"]
     sb = subset.Subsetter(opt); sb.populate(unicodes=[ord(c) for c in chars]); sb.subset(ft)
+    # The plain glyphs keep the 1.5em advance that held the zhuyin; trim them to 1em so the page's column sits close.
+    upm = ft["head"].unitsPerEm
+    for gn, (adv, lsb) in list(ft["hmtx"].metrics.items()):
+        if adv > upm:
+            ft["hmtx"].metrics[gn] = (upm, lsb)
+    ft["hhea"].advanceWidthMax = upm
     ft.flavor = "woff2"; ft.save(OUT)
     print(f"{len(chars)} characters, {len(ft.getGlyphOrder())} glyphs, {OUT.stat().st_size // 1024} KB -> {OUT.name}")
 
