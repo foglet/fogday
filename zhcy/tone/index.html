@@ -792,10 +792,12 @@ function roundDone(){
   setTimeout(() => {
     mine.forEach(w => delete heard[w.w]); store.set('tone:heard', heard);
     $('#word').classList.remove('heard'); document.querySelectorAll('.tp-tile.heard').forEach(b => b.classList.remove('heard'));
+    if(mine === DECKS.yoyo) nextRound();   // the 20 welcome page: a new lotus word for the new round
   }, 1500);
 }
-/* Welcome word: a lotus word that stays (tone:welcome) until every one of its voices has been heard and it turns grey.
-   Then, after a beat, the next lotus word takes its place, unheard (black). The first one is picked at random. */
+/* Welcome word: a lotus word that stays (tone:welcome) for a whole round of the 20 welcome page: until it and all 20
+   chart words have been heard in every voice and the page resets from grey to black. Then the next lotus word takes
+   its place, unheard. The first one is picked at random. */
 function nextWelcome(prev){
   const L = DECKS.lotus, i = L.findIndex(w => w.w === prev);
   const w = i < 0 ? L[Math.floor(Math.random() * L.length)] : L[(i + 1) % L.length];
@@ -803,17 +805,11 @@ function nextWelcome(prev){
   return w;
 }
 { const s = store.get('tone:welcome', null), w = DECKS.lotus.find(x => x.w === s);
-  DECKS.yoyo[0] = w && !allHeard(w) ? w : nextWelcome(s); }
-let welcomeSwap = null;
-function welcomeDone(w){
-  if(w !== DECKS.yoyo[0] || !allHeard(w) || welcomeSwap) return;
-  const swap = () => {
-    if(robo){ welcomeSwap = setTimeout(swap, 2000); return; }   // not while the robot is playing through the grid
-    welcomeSwap = null;
-    DECKS.yoyo[0] = nextWelcome(w.w);
-    if(DECK === 'yoyo'){ if(VIEW === 'books') list(); else if(VIEW === 'home' && cur === 0) render(0); }
-  };
-  welcomeSwap = setTimeout(swap, 1500);
+  DECKS.yoyo[0] = w || nextWelcome(s); }
+function nextRound(){
+  DECKS.yoyo[0] = nextWelcome(DECKS.yoyo[0].w);
+  if(DECK !== 'yoyo' || robo) return;   // the robot keeps going; the grid shows the new word next time it is drawn
+  if(VIEW === 'books') list(); else if(VIEW === 'home' && cur === 0) render(0);
 }
 function paintHeard(w){
   const on = allHeard(w);
@@ -984,7 +980,7 @@ function play(k, o){
   let i;
   if(o) i = o.idx; else { i = nextIdx(w); clipPos[w.w] = i + 1; store.set('tone:pos', clipPos); }
   const f = list[i], h = heard[w.w] || (heard[w.w] = []);
-  if(!h.includes(f)){ h.push(f); store.set('tone:heard', heard); paintHeard(w); roundDone(); welcomeDone(w); }
+  if(!h.includes(f)){ h.push(f); store.set('tone:heard', heard); paintHeard(w); roundDone(); }
   const src = srcOf(w, i), t = ++token;
   const done = () => { if(t === token && o && o.onEnd) o.onEnd(); };
   stopAll();
