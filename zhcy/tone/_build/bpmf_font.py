@@ -22,7 +22,7 @@ def main():
     src = Path(sys.argv[1])
     s2t = opencc.OpenCC("s2tw")
     chars = set()
-    for d in ("words.json", "snacks.json", "cities.json"):
+    for d in ("words.json", "snacks.json", "seafood.json", "cities.json"):
         for w in json.loads((HERE / d).read_text(encoding="utf-8")):
             chars |= set(s2t.convert(w["w"]))
     ft = TTFont(src)

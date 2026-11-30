@@ -2,8 +2,8 @@
 """Build zhcy/tone/index.html (Tone Pairs).
 
 The header, footer row and stylesheet are taken from zhcy/_build/template.html at build
-time, so the tone page keeps the /zhcy look. The words come from words.json (from /zh20), the 點心 deck from snacks.json, the cities deck from
-cities.json, and the Yoyo 20 deck (yoyo.json) is a list of words.json words in Yoyo Chinese's chart order.
+time, so the tone page keeps the /zhcy look. The words come from words.json (from /zh20), the 點心 deck from snacks.json, the seafood deck (海鲜) from
+seafood.json, the cities deck from cities.json, and the Yoyo 20 deck (yoyo.json) is a list of words.json words in Yoyo Chinese's chart order.
 Audio: every MP3 in assets/echo/zh/, zh2/ and zh3/ is grouped by its leading word and inlined as a map.
 
 Run from the repo root: python3 zhcy/tone/_build/build.py   (needs: pip install opencc)
@@ -39,6 +39,10 @@ GAME = ("M176,112H152a8,8,0,0,1,0-16h24a8,8,0,0,1,0,16ZM104,96H96V88a8,8,0,0,0-1
 
 
 BOWL = ("M224,112H32a8,8,0,0,0-8,8,104.35,104.35,0,0,0,56,92.28V216a16,16,0,0,0,16,16h64a16,16,0,0,0,16-16v-3.72A104.35,104.35,0,0,0,232,120,8,8,0,0,0,224,112Zm-59.34,88a8,8,0,0,0-4.66,7.27V216H96v-8.71A8,8,0,0,0,91.34,200a88.29,88.29,0,0,1-51-72H215.63A88.29,88.29,0,0,1,164.66,200ZM81.77,55c5.35-6.66,6.67-11.16,6.12-13.14-.42-1.49-2.41-2.26-2.43-2.26A8,8,0,0,1,88,24a8.11,8.11,0,0,1,2.38.36c1,.31,9.91,3.33,12.79,12.76,2.46,8.07-.55,17.45-8.94,27.89-5.35,6.66-6.67,11.16-6.12,13.14.42,1.49,2.37,2.24,2.39,2.25A8,8,0,0,1,88,96a8.11,8.11,0,0,1-2.38-.36c-1-.31-9.91-3.33-12.79-12.76C70.37,74.81,73.38,65.43,81.77,55Zm40,0c5.35-6.66,6.67-11.16,6.12-13.14-.42-1.49-2.41-2.26-2.43-2.26A8,8,0,0,1,128,24a8.11,8.11,0,0,1,2.38.36c1,.31,9.91,3.33,12.79,12.76,2.46,8.07-.55,17.45-8.94,27.89-5.35,6.66-6.67,11.16-6.12,13.14.42,1.49,2.37,2.24,2.39,2.25A8,8,0,0,1,128,96a8.11,8.11,0,0,1-2.38-.36c-1-.31-9.91-3.33-12.79-12.76C110.37,74.81,113.38,65.43,121.77,55Zm40,0c5.35-6.66,6.67-11.16,6.12-13.14-.42-1.49-2.41-2.26-2.43-2.26A8,8,0,0,1,168,24a8.11,8.11,0,0,1,2.38.36c1,.31,9.91,3.33,12.79,12.76,2.46,8.07-.55,17.45-8.94,27.89-5.35,6.66-6.67,11.16-6.12,13.14.42,1.49,2.37,2.24,2.39,2.25A8,8,0,0,1,168,96a8.11,8.11,0,0,1-2.38-.36c-1-.31-9.91-3.33-12.79-12.76C150.37,74.81,153.38,65.43,161.77,55Z")
+
+
+# Phosphor shrimp (regular): the seafood deck (海鲜).
+SHRIMP = "M136,116a12,12,0,1,1,12,12A12,12,0,0,1,136,116Zm87.8-30.62A80.09,80.09,0,0,1,144,160H112a12,12,0,0,0,0,24h56a8,8,0,0,1,0,16H120v16h32a8,8,0,0,1,0,16H96A80,80,0,0,1,96,72H212a12,12,0,0,0,0-24H128a24,24,0,0,1-24-24,8,8,0,0,1,16,0,8,8,0,0,0,8,8h84a28,28,0,0,1,11.8,53.38Zm-173,111.91,33.22-23.73c0-.51,0-1,0-1.56a28,28,0,0,1,1-7.48L33,140.87a63.74,63.74,0,0,0,17.84,56.42Zm39-8.2L64.12,207.46A63.6,63.6,0,0,0,96,216h8V198.83A28.13,28.13,0,0,1,89.84,189.09ZM104,145.17V88H96a64.07,64.07,0,0,0-58.22,37.48l55.87,25.39A28,28,0,0,1,104,145.17ZM207.5,88H120v56h24A64.09,64.09,0,0,0,207.5,88Z"
 
 
 ROBOT = ("M200,48H136V16a8,8,0,0,0-16,0V48H56A32,32,0,0,0,24,80V192a32,32,0,0,0,32,32H200a32,32,0,0,0,32-32V80A32,32,0,0,0,200,48Zm16,144a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V80A16,16,0,0,1,56,64H200a16,16,0,0,1,16,16Zm-52-56H92a28,28,0,0,0,0,56h72a28,28,0,0,0,0-56Zm-24,16v24H116V152ZM80,164a12,12,0,0,1,12-12h8v24H92A12,12,0,0,1,80,164Zm84,12h-8V152h8a12,12,0,0,1,0,24ZM72,108a12,12,0,1,1,12,12A12,12,0,0,1,72,108Zm88,0a12,12,0,1,1,12,12A12,12,0,0,1,160,108Z")
@@ -80,12 +84,13 @@ def zhcy_parts():
     header = header.replace(m.group(0), '')
 
     # Footer row: the 36 slot holds 20, the Yoyo 20 deck switch (Yoyo Chinese chart words); 發財 is the current page.
-    # Footer row: the 36 slot holds the deck button. Taps cycle 中 (every word, the default) → Yoyo 20 → 點心 (bowl) → cities
+    # Footer row: the 36 slot holds the deck button. Taps cycle 中 (every word, the default) → Yoyo 20 → 點心 (bowl) → 海鲜 (shrimp) → cities
     # (skyline) → 中; it shows the current deck's mark.
     actions = sub(actions, '<button class="n36" id="b36" type="button" aria-label="Thirty-Six Stratagems" data-ta="b36">36</button>',
                   '<button class="n36 nfc yoyo" id="yoyo" type="button" aria-pressed="false" aria-label="Yoyo 20">'
                   '<span class="dk-yoyo">20</span><span class="dk-all" lang="zh-Hant">中</span>'
                   '<svg class="ph dk-dimsum" viewBox="0 0 256 256" aria-hidden="true"><path d="' + BOWL + '"/></svg>'
+                  '<svg class="ph dk-seafood" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SHRIMP + '"/></svg>'
                   '<svg class="city-ic dk-cities" viewBox="0 0 256 256" aria-hidden="true"><path d="' + CITY + '"/></svg></button>')
     # The language button's slot holds the reading toggle: 拼 (pinyin) over 注音 (zhuyin).
     m = re.search(r'<button class="ibtn lang" id="lang".*?</button>', actions, re.S)
@@ -144,10 +149,11 @@ def main():
     style, header, actions = zhcy_parts()
     words = json.loads((HERE / "words.json").read_text(encoding="utf-8"))
     snacks = json.loads((HERE / "snacks.json").read_text(encoding="utf-8"))   # the 點心 deck
+    seafood = json.loads((HERE / "seafood.json").read_text(encoding="utf-8"))   # the 海鲜 deck
     cities = json.loads((HERE / "cities.json").read_text(encoding="utf-8"))
     yoyo = json.loads((HERE / "yoyo.json").read_text(encoding="utf-8"))   # words.json words, chart order
     seen = {}
-    for name, deck in (("tone", words), ("dimsum", snacks), ("cities", cities)):
+    for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("cities", cities)):
         for w in deck:
             if w["w"] in seen:
                 raise SystemExit(f"{w['w']} is in both {seen[w['w']]} and {name} (heard and voice progress key on the word)")
@@ -156,15 +162,15 @@ def main():
     if lost:
         raise SystemExit("yoyo.json words must be words.json words: " + " ".join(lost))
     s2t, t2s = opencc.OpenCC("s2tw"), opencc.OpenCC("tw2s")
-    for w in words + snacks + cities:
+    for w in words + snacks + seafood + cities:
         w["hs"], w["ht"] = t2s.convert(w["w"]), s2t.convert(w["w"])
         w["zht"] = s2t.convert(w["zh"])
     cl, skipped = clips()
     # A card also gets recordings filed under its other script (学校 files on the 學校 card),
     # unless that other form is a card of its own (银行 and 銀行 stay separate).
-    cards = {w["w"] for w in words + snacks + cities}
+    cards = {w["w"] for w in words + snacks + seafood + cities}
     clip, dupes = {}, 0
-    for w in words + snacks + cities:
+    for w in words + snacks + seafood + cities:
         k = w["w"]
         v = list(cl.get(k, []))
         for o in {w["hs"], w["ht"]} - {k}:
@@ -188,13 +194,14 @@ def main():
                .replace("<!--GAME_ICON-->", '<svg class="ph tp-icon" viewBox="0 0 256 256" role="img" aria-label="(game controller icon)"><path d="' + GAME + '"/></svg>')
                .replace("/*WORDS*/[]", json.dumps(words, ensure_ascii=False, separators=(",", ":")))
                .replace("/*SNACKS*/[]", json.dumps(snacks, ensure_ascii=False, separators=(",", ":")))
+               .replace("/*SEAFOOD*/[]", json.dumps(seafood, ensure_ascii=False, separators=(",", ":")))
                .replace("/*CITIES*/[]", json.dumps(cities, ensure_ascii=False, separators=(",", ":")))
                .replace("/*YOYO*/[]", json.dumps(yoyo, ensure_ascii=False, separators=(",", ":")))
                .replace("/*CLIPS*/{}", json.dumps(clip, ensure_ascii=False, separators=(",", ":")))
                .replace("/*GAPS*/{}", json.dumps({k: v for k, v in json.loads((HERE / "font_gaps.json").read_text(encoding="utf-8")).items()
                                                   if not k.startswith("_")}, ensure_ascii=False)))
     OUT.write_text(html, encoding="utf-8")
-    print(f"{len(words)} words + {len(snacks)} snacks + {len(cities)} cities (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
+    print(f"{len(words)} words + {len(snacks)} snacks + {len(seafood)} seafood + {len(cities)} cities (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
     if missing:
         print("no recording (falls back to speech):", " ".join(missing))
     if skipped:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh the tone page's font data after words.json, snacks.json or cities.json gains characters.
+"""Refresh the tone page's font data after words.json, snacks.json, seafood.json or cities.json gains characters.
 
 1. font_gaps.json: the characters each web font lacks (a word with any of them shows whole in Kaiti).
 2. ../fonts/lxgw-wenkai-tone.woff2: LXGW WenKai glyphs the /zhcy Kaiti subset lacks, plus the
@@ -8,7 +8,8 @@
 Needs the npm packages (any folder): npm i lxgw-wenkai-webfont @fontsource/liu-jian-mao-cao@5.3.0 @fontsource/zhi-mang-xing@5.3.0
   @fontsource/ma-shan-zheng@5.3.1 @fontsource/zcool-kuaile@5.3.0
 and pip install fonttools brotli opencc.
-Run from the repo root: python3 zhcy/tone/_build/fonts.py /path/to/node_modules   then build.py.
+Run from the repo root: python3 zhcy/tone/_build/fonts.py /path/to/node_modules [/path/to/LXGWWenKai-Regular.ttf]
+  then build.py. The .ttf is only needed when the webfont pieces lack a character (the script says which).
 """
 import glob, json, re, sys
 from pathlib import Path
@@ -21,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 NM = Path(sys.argv[1] if len(sys.argv) > 1 else "node_modules")
 ZHCY_FONTS = HERE.parent.parent / "fonts"
 OUT = HERE.parent / "fonts" / "lxgw-wenkai-tone.woff2"
-DECKS = ["words.json", "snacks.json", "cities.json"]
+DECKS = ["words.json", "snacks.json", "seafood.json", "cities.json"]
 
 
 def page_chars():
@@ -65,7 +66,9 @@ def main():
     # Kaiti: glyphs the /zhcy subset lacks, cut from the LXGW WenKai webfont pieces and merged into one file.
     need = sorted(x for x in chars if x not in cmap([ZHCY_FONTS / "lxgw-wenkai-zhcy.woff2"]))
     parts, left = [], set(need)
-    for f in sorted(glob.glob(str(NM / "lxgw-wenkai-webfont/files/lxgwwenkai-regular-subset-*.woff2"))):
+    # The webfont pieces lack a few rare traditional characters (蟶 鱒); the full LXGWWenKai-Regular.ttf
+    # (github.com/lxgw/LxgwWenKai releases), given as a second argument, fills those.
+    for f in sorted(glob.glob(str(NM / "lxgw-wenkai-webfont/files/lxgwwenkai-regular-subset-*.woff2"))) + sys.argv[2:3]:
         has = sorted(left & cmap([f]))
         if not has:
             continue
