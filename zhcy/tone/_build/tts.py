@@ -164,7 +164,41 @@ async def main(deck, folder, labels, only=()):
     print(f"{done} new files in assets/echo/{folder}*" if auto else f"{done} new files in assets/echo/{folder} ({len(existing) + done} total)")
 
 
+async def remake():
+    """Re-speak the clips listed in remake.txt (paths under assets/echo) at the current RATE/PITCH, same file names.
+    Lines are dropped from the list as they finish, so a rerun picks up where the last one stopped."""
+    key, region = os.environ.get("AZURE_SPEECH_KEY"), os.environ.get("AZURE_SPEECH_REGION")
+    lst = ROOT / "zhcy/tone/_build/remake.txt"
+    todo = [l for l in lst.read_text(encoding="utf-8").split("\n") if l.strip()]
+    s36 = {x[0]: ("明修栈道，暗渡陈仓" if x[0] == "明修栈道暗渡陈仓" else x[0])
+           for x in json.loads((ROOT / "zhcy/_build/data/stratagems.json").read_text(encoding="utf-8"))["items"]}
+    stop = time.time() + float(os.environ.get("TTS_MINUTES", "1e9")) * 60
+    left = list(todo)
+    try:
+        for rel in todo:
+            if time.time() > stop:
+                print("Time budget used; run again to finish."); break
+            path = ROOT / rel
+            name = unicodedata.normalize("NFC", path.name)
+            word = re.match(r"[\u3400-\u9fff]+", name).group(0)
+            label = re.split(r"[._]", name[:-4])[-1]
+            text = s36.get(word, word) if rel.startswith("assets/echo/s36/") else word
+            tmp = path.with_suffix(".new")
+            if key and region:
+                azure_say(text, label, tmp, key, region); time.sleep(1)
+            else:
+                await edge_say(text, label, tmp)
+            tmp.replace(path)
+            left.remove(rel)
+            print("✓", rel)
+    finally:
+        lst.write_text("".join(l + "\n" for l in left), encoding="utf-8")
+        print(f"{len(todo) - len(left)} remade, {len(left)} left")
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "remake":
+        asyncio.run(remake()); sys.exit(0)
     deck, folder, voices = sys.argv[1], sys.argv[2], sys.argv[3]
     only = [o.strip() for o in (sys.argv[4] if len(sys.argv) > 4 else "").split(",") if o.strip()]
     asyncio.run(main(deck, folder, [v.strip() for v in voices.split(",") if v.strip()], only))
