@@ -884,6 +884,16 @@ const LT = () => LANG === 'zht' ? 'zh-Hant' : 'zh-Hans';
    - an 'interrupted' or 'suspended' context (after the phone locks) is resumed inside each tap.
    Clips are fetched ahead of the tap as bytes, decoded once the context exists, and kept in memory.
    If Web Audio is missing or a clip will not decode, the <audio> player is the fallback. */
+/* ?debug: a small log over the page of what each play did (path, context state, errors), for finding silent plays on a phone. */
+const DBG = /[?&]debug\b/.test(location.search) ? (() => {
+  const d = document.createElement('pre');
+  d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;margin:0;max-height:38vh;overflow:auto;font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.8);color:#9f9;padding:4px 6px;pointer-events:none;white-space:pre-wrap';
+  addEventListener('DOMContentLoaded', () => document.body.append(d));
+  const L = []; const f = m => { const t = new Date(); L.unshift(t.toTimeString().slice(3, 8) + ' ' + m); L.length = Math.min(L.length, 40); d.textContent = L.join('\n'); };
+  addEventListener('error', e => f('ERR ' + e.message)); addEventListener('unhandledrejection', e => f('REJ ' + (e.reason && (e.reason.name || e.reason))));
+  document.addEventListener('visibilitychange', () => f('visible=' + !document.hidden));
+  return f;
+})() : () => {};
 const AC = window.AudioContext || window.webkitAudioContext;
 let ctx = null;
 /* Swipes: iPhone does not count a swipe as a tap, so a swipe can neither start nor resume the audio context. If the
@@ -912,7 +922,8 @@ function unlock(){
   try{ if(navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; }catch(e){}
   prime();
   if(!ctx){
-    try{ ctx = new AC(); }catch(e){ return null; }
+    try{ ctx = new AC(); }catch(e){ DBG('no AudioContext: ' + e.name); return null; }
+    { const c0 = ctx; DBG('new context ' + c0.state + ' ' + c0.sampleRate + 'Hz'); c0.onstatechange = () => DBG('context ' + c0.state); }
     try{ const b = ctx.createBuffer(1, 1, 22050), n = ctx.createBufferSource(); n.buffer = b; n.connect(ctx.destination); n.start(0); }catch(e){}
   }
   if(ctx.state !== 'running'){ try{ ctx.resume(); }catch(e){} }
@@ -981,8 +992,9 @@ function makeEl(){
 }
 function playEl(src, done, bad){   // fallback: the <audio> player (primed in the first tap, so it also plays from a swipe)
   if(!el) el = makeEl();
-  elDone = done || null; el.src = src; const p = el.play(); playing(true);
-  if(p && p.then) p.then(() => { primed = true; }, e => {
+  elDone = done || null; el.src = src; const p = el.play(); playing(true); DBG('  <audio> ' + decodeURIComponent(src.split('/').pop()).slice(0, 30));
+  if(p && p.then) p.then(() => { primed = true; DBG('  <audio> playing'); }, e => {
+    DBG('  <audio> FAIL ' + (e && e.name));
     playing(false);
     if(e && e.name === 'AbortError') return;                                   // a newer clip took over
     if(e && e.name === 'NotAllowedError'){ primed = false; if(elDone === done && done) robotStop(); else needTap(); return; }
@@ -990,6 +1002,7 @@ function playEl(src, done, bad){   // fallback: the <audio> player (primed in th
   });
 }
 function speakTTS(text, done){
+  DBG('  speech ' + text + ' voices=' + (window.speechSynthesis ? speechSynthesis.getVoices().filter(v => /^zh/i.test(v.lang)).length : 'none'));
   const SS = window.speechSynthesis; if(!SS){ note('Pronunciation is not available in this browser.'); if(done) robotStop(); return; }
   SS.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'zh-CN'; u.rate = .8; if(done) u.onend = done; SS.speak(u);
 }
@@ -1012,6 +1025,7 @@ function play(k, o){
     if(skips < 3 && list.length > 1){ play.skips = skips + 1; play(k); } };
   stopAll();
   const c = unlock();   // inside the tap
+  DBG((o ? 'robot ' : 'play ') + w.w + ' #' + i + ' ctx=' + (c ? c.state : 'none') + ' primed=' + primed + ' act=' + !!(navigator.userActivation && navigator.userActivation.isActive));
   if(!c){ playEl(src, done, bad); return; }
   /* Not running even after unlock() tried to resume it (a swipe cannot, and after a lock or an app switch iPhone can
      keep it asleep until a reload): use the <audio> player now, not 300ms later. A real tap may always use it, even
@@ -1023,6 +1037,7 @@ function play(k, o){
     if(!buf){ playEl(src, done, bad); return; }
     if(c.state !== 'running'){ try{ c.resume(); }catch(e){} }
     if(c.state !== 'running' && primed){ playEl(src, done, bad); return; }
+    DBG('  webaudio ' + buf.duration.toFixed(2) + 's ctx=' + c.state);
     const n = c.createBufferSource(); n.buffer = buf; n.connect(c.destination); n.start(0); node = n; playing(true);
     n.onended = () => { if(node === n){ node = null; playing(false); done(); } };
     /* Safety net: if the context still is not running shortly after, it would be silent; use the <audio> player. */
