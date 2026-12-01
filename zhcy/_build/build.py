@@ -23,6 +23,65 @@ def trad(rec, keys):
         rec["t"] = t
 
 data = json.loads((root / "data/chengyu.json").read_text(encoding="utf-8"))
+
+# Pinyin fixes for the chengyu dataset (typos, and tone changes written into some entries): data/pinyin-fixes.json,
+# characters -> corrected pinyin in dictionary tones (一 yī, 不 bù). The page then shows the spoken tones separately.
+fixes = json.loads((root / "data/pinyin-fixes.json").read_text(encoding="utf-8"))
+for r in data:
+    if r["e"] in fixes:
+        r["p"] = fixes[r["e"]]
+
+# Tone sandhi: how a phrase is said when it differs from its dictionary tones. 3rd + 3rd -> 2nd + 3rd (a four-character
+# chengyu is two words: inside each first, then across the middle); 一 yī -> yí before a 4th tone, yì before others;
+# 不 bù -> bú before a 4th tone. 一 keeps yī where it is a number set against another (独一无二, 举一反三, 杀一儆百).
+import unicodedata
+MARK = {1: "̄", 2: "́", 3: "̌", 4: "̀"}
+KEEP_YI = {"独一无二", "举一反三", "杀一儆百"}
+def tone_of(s):
+    d = unicodedata.normalize("NFD", s)
+    return next((t for t, m in MARK.items() if m in d), 0)
+def retone(s, t):
+    d = unicodedata.normalize("NFD", s)
+    for m in MARK.values():
+        d = d.replace(m, "")
+    base = unicodedata.normalize("NFC", d); low = base.lower(); i = None
+    for v in "ae":
+        if v in low:
+            i = low.index(v); break
+    if i is None and "ou" in low:
+        i = low.index("o")
+    if i is None:
+        i = max(k for k, c in enumerate(low) if c in "iouü")
+    return unicodedata.normalize("NFC", base[:i + 1] + MARK[t] + base[i + 1:])
+def spoken(chars, p):
+    syl = [s for s in re.split(r"[\s，,()（）]+", p) if s]
+    ch = [c for c in chars if "㐀" <= c <= "鿿"]
+    if len(ch) != len(syl):
+        return None
+    t = [tone_of(s) for s in syl]; o = list(t); n = len(t)
+    pairs = [(0, 1), (2, 3), (1, 2)] if n == 4 else [(i, i + 1) for i in range(n - 1)]
+    for i, j in pairs:   # 3-3: uses the tones as changed so far
+        if o[i] == 3 and o[j] == 3:
+            o[i] = 2
+    if "".join(ch) not in KEEP_YI:
+        for i in range(n - 1):
+            if ch[i] == "一" and t[i] == 1 and t[i + 1]:
+                o[i] = 2 if t[i + 1] == 4 else 4
+    for i in range(n - 1):
+        if ch[i] == "不" and t[i] == 4 and t[i + 1] == 4:
+            o[i] = 2
+    if o == t:
+        return None
+    return " ".join(retone(s, o[k]) if o[k] != t[k] else s for k, s in enumerate(syl))
+sandhi = {}
+for r in data:
+    sp = spoken(r["e"], r["p"])
+    if sp:
+        sandhi[re.sub(r"[^㐀-鿿]", "", r["e"])] = sp
+for x in json.loads((root / "data/stratagems.json").read_text(encoding="utf-8"))["items"]:
+    sp = spoken(x[0], x[1])
+    if sp:
+        sandhi[re.sub(r"[^㐀-鿿]", "", x[0])] = sp
 for r in data:
     trad(r, ["e", "zh", "o", "syn", "ant"])
 
@@ -55,7 +114,7 @@ html = (root / "template.html").read_text(encoding="utf-8")
 m = re.search(r"/\*ZH\*/(.*?)/\*ZHEND\*/", html, re.S)
 zht = cc.convert(m.group(1)).replace("zh: {", "zht: {", 1)
 html = html.replace("/*ZHT*/", zht.strip() + ",")
-html = html.replace("/*DATA*/[]", js(data)).replace("/*S36*/{}", js(s36)).replace("/*S36AUDIO*/{}", js(audio36)).replace("/*CYAUDIO*/{}", js(audiocy))
+html = html.replace("/*DATA*/[]", js(data)).replace("/*S36*/{}", js(s36)).replace("/*S36AUDIO*/{}", js(audio36)).replace("/*CYAUDIO*/{}", js(audiocy)).replace("/*SANDHI*/{}", js(sandhi))
 (root.parent / "index.html").write_text(html, encoding="utf-8")
 print("wrote", root.parent / "index.html", len(html.encode()), "bytes,", len(data), "chengyu,",
       sum(map(len, audio36.values())), "stratagem clips for", len(audio36), "stratagems,", sum(map(len, audiocy.values())), "chengyu clips for", len(audiocy), "chengyu")
