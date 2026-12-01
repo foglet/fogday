@@ -496,6 +496,10 @@ html,body{overscroll-behavior-y:auto}
    (and two rows tall), the characters a little smaller so four fit across the screen. */
 .tp-grid>li[data-long]{grid-column:span 2}
 .tp-grid>li[data-long].big{grid-column:1 / -1}
+/* 口语's stone wall (see render): rows of mixed widths, each stretched to the full width; the chosen phrase takes a row. */
+.tp-grid.wall{display:flex;flex-wrap:wrap;column-gap:0}
+.tp-grid.wall>li{flex:var(--u) 1 calc(var(--u) * 25% - 1px)}
+.tp-grid.wall>li.big{flex-basis:100%}
 .tp-grid>li[data-long].big .hz{font-size:min(clamp(2.2rem,13vw,4rem),calc((100vw - 3rem) / (var(--n) * 1.5)))}
 .tp-tile{width:100%;min-height:var(--tap);padding:var(--s1) 2px;border:0;border-radius:var(--r-md);background:none;color:var(--ink);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;-webkit-tap-highlight-color:transparent;
@@ -1198,6 +1202,11 @@ function pick(li, animate){
     li.style.gridArea = row + ' / 2 / span 2 / span 2';
     grid.insertBefore(li, grid.children[(row - 1) * 4] || null);
   }
+  else if(grid.classList.contains('wall')){
+    /* Stone wall: the chosen phrase takes a row of its own just below its row, so its row-mates stay together. */
+    const top = li.offsetTop, mates = items.filter(e => e !== li && Math.abs(e.offsetTop - top) < 4);
+    if(mates.length) mates[mates.length - 1].after(li);
+  }
   else {
     /* The 2 x 2 tile never touches the bottom row: it starts at least three rows from the end (two rows up from the
        bottom row), moving earlier one place at a time, so a full row of small tiles always sits below it. */
@@ -1232,12 +1241,29 @@ function list(){
   /* No set order: all the words, 4 wide, shuffled each time the grid opens (自摸 stays last). The word in focus is red, bold and 2 x 2. */
   const order = W.map((_, i) => i).filter(i => !W[i].last);
   for(let k = order.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
+  /* 口语 (phrases of every length): a stone wall. Each phrase is about half a column per character (1 for one or two
+     characters, 1.5 for three, 2 for four, 3 for six); rows are packed to the four-column width from the shuffled
+     order, short and long mixed, and every row stretches to fill, so the joints never line up. */
+  const WALL = DECK === 'colloq';
+  if(WALL){
+    /* Biggest stones first, each into the first row with room (first-fit decreasing: rows come out nearly full), then
+       the rows and the stones within each row are shuffled, so the wall differs every time. */
+    const u = i => Math.max(1, [...W[i].w].length / 2), rows = [];
+    order.splice(0).sort((a, b) => u(b) - u(a)).forEach(i => {
+      const r = rows.find(r => r.sum + u(i) <= 4);
+      if(r){ r.items.push(i); r.sum += u(i); } else rows.push({items: [i], sum: u(i)});
+    });
+    const mix = a => { for(let k = a.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
+    mix(rows).forEach(r => order.push(...mix(r.items)));
+  }
+  $('#list').classList.toggle('wall', WALL);
   W.forEach((w, i) => { if(w.last) order.push(i); });   // 自摸 always ends the grid
   if(DECK === 'yoyo'){ order.splice(order.indexOf(0), 1); order.splice(9, 0, 0); }   // the lotus welcome (card 0) starts row 3, centred
   lit = null;
   let start = null; navOrder = order.slice();   // the arrow keys step through this order (picks move tiles around)
   $('#list').replaceChildren(...order.map(i => { const w = W[i];
     const li = document.createElement('li'), b = document.createElement('button'); if(w.last) li.dataset.last = '1'; if([...w.w].length > 2){ li.dataset.long = '1'; li.style.setProperty('--n', [...w.w].length); }
+    li.style.setProperty('--u', Math.max(1, [...w.w].length / 2));
     b.type = 'button'; b.className = 'tp-tile' + (allHeard(w) ? ' heard' : ''); b.dataset.w = w.w; b.setAttribute('aria-pressed', 'false');
     b.setAttribute('aria-label', form(w) + ', ' + w.p + ', play');
     const t = document.createElement('span'); t.className = 'tn'; t.textContent = toneOf(w); t.setAttribute('aria-hidden', 'true');
