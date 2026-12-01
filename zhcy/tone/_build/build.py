@@ -112,11 +112,11 @@ def zhcy_parts():
         raise SystemExit("zhcy template changed, cannot find the top row (play, fonts, auto-play)")
     # Tone Pairs drops play (tapping the word does the same) and the auto-play speaker (swipes always play).
     # The font chevron keeps its own grid column, so nothing moves.
+    # (The chengyu page has since dropped both too, so they may already be gone.)
     for bid in ("play", "auto"):
         m = re.search(r'\n\s*<button class="[^"]*" id="' + bid + r'".*?</button>', actions, re.S)
-        if not m:
-            raise SystemExit(f"zhcy template changed, cannot find the {bid} button")
-        actions = actions.replace(m.group(0), "", 1)
+        if m:
+            actions = actions.replace(m.group(0), "", 1)
     # The tone menu (聲) opens a panel like the font panel, in the same top row.
     actions = sub(actions, '<div class="fpanel" id="fpanel" inert>',
                   '<div class="fpanel tpanel" id="tpanel" inert><div class="fpin"><div class="tgrid" id="tgrid" role="group" aria-label="Tone pair"></div></div></div>\n'
