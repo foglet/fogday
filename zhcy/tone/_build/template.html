@@ -193,7 +193,7 @@ body[data-rd="none"] .tp-py,body[data-rd="none"] .tp-tile .py,body[data-rd="zy"]
 .tp-start:focus-visible{background-color:var(--surface)}   /* the start screen keeps its own colour when focused */
 .tp-start[hidden]{display:none}
 html:not([data-start]) .tp-start{display:none}
-.tp-start>*{opacity:0;transition:opacity .5s ease-in}
+.tp-start>*{opacity:0}
 .tp-start.ready>*{opacity:1}
 .tp-start.ready>.st-go{opacity:1;animation:stPulse 2.4s ease-in-out .6s infinite}
 .tp-start .st-tn{margin:0;color:var(--accent);font-size:var(--fs-sm,.85rem);letter-spacing:.08em}
@@ -592,7 +592,12 @@ function render(dir){
   const s = $('#sandhi'); s.hidden = !w.sandhi;
   s.replaceChildren(...(w.sandhi || []).map(t => { const x = document.createElement('div'); x.textContent = t; return x; }));
   store.set(CK(), cur);
+  /* A new card sprinkles in: everything when it opens (view or deck change), the rest around the sliding characters on a swipe. */
+  const rest = [$('#tn'), d, ...b.querySelectorAll('.tp-py,.bp-z'), ...s.children];
+  if(cardIn){ cardIn = false; sprinkle([...b.querySelectorAll('.tp-g'), ...rest], 750); }
+  else if(dir) sprinkle(rest, 380);
 }
+let cardIn = false;
 /* Swipes on the single card wrap round and round: past the last word comes the first, and back. With a tone pair
    chosen (e.g. 3-2), a swipe steps through that pair's words only. */
 const inTone = i => !TONE || toneOf(W[i]) === TONE;
@@ -683,16 +688,21 @@ function list(){
 /* Staggered entry: each tile (background, characters and pinyin together) rises and fades in with an ease-in-out
    curve, row by row, in random order within each row. Tiles below the screen wait and come in the same way as they scroll into view. */
 let tileIO = null;
-let twinkleIn = false;   // set by a deck switch: the next grid sprinkles in, part by part, like the readings do
-function twinkle(t, spread){
-  t.style.opacity = '';
-  t.querySelectorAll('.tn,.hz,.py').forEach(e => e.animate(
+/* Sprinkle: the page's one entrance. Each piece twinkles in at its own random moment within the spread (ms) and at its
+   own pace: from small and clear, a brief glint past full size, then settled. Used by the grid, the single card, info,
+   the header and nav, the start screen, and the readings (rdEnter). */
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function sprinkle(els, spread){
+  if(calm()) return;
+  [...els].forEach(e => e && e.animate(
     [{opacity: 0, transform: 'scale(.6)'}, {opacity: 1, transform: 'scale(1.12)', offset: .7}, {opacity: 1, transform: 'none'}],
     {duration: 380 + Math.random() * 320, delay: Math.random() * spread, easing: 'cubic-bezier(.42,0,1,1)', fill: 'backwards'}));
 }
+let twinkleIn = false;
+function twinkle(t, spread){ t.style.opacity = ''; sprinkle(t.querySelectorAll('.tn,.hz,.py'), spread); }
 function enterTiles(){
   if(tileIO){ tileIO.disconnect(); tileIO = null; }
-  const tw = twinkleIn; twinkleIn = false;
+  const tw = true; twinkleIn = false;   // every grid entrance twinkles
   if(matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
   const tiles = [...document.querySelectorAll('#list .tp-tile')];
   tiles.forEach(t => { t.style.opacity = '0'; });
@@ -734,7 +744,8 @@ function view(v){
     const lw = lit && lit.dataset.m === '1' ? W.findIndex(w => w.w === lit.firstChild.dataset.w) : -1;
     cur = lw >= 0 ? lw : Math.max(0, W.findIndex((_, i) => inTone(i)));
   }
-  if(v === 'books'){ list(); prefetchAll(); } else if(v === 'home') render(0);
+  if(v === 'books'){ list(); prefetchAll(); } else if(v === 'home'){ cardIn = true; render(0); }
+  else if(v === 'info') sprinkle($('#vInfo').querySelectorAll('.pane > *, #all > li'), 900);
 }
 /* The game controller (on the single card) opens the grid of every word on the site; 單 opens the single card. */
 $('#bfc').addEventListener('click', () => {
@@ -935,7 +946,7 @@ function startShow(){
   START.setAttribute('aria-label', 'Begin: play ' + form(w) + ', ' + w.p);
   START.hidden = false; START.classList.remove('out', 'ready'); try{ START.focus({preventScroll: true}); }catch(e){}
   /* Everything fades in together once the word's font is in (or after 1.2s at most), so nothing pops in late. */
-  const font = getComputedStyle(hz).fontFamily, go = () => START.classList.add('ready');
+  const font = getComputedStyle(hz).fontFamily, go = () => { START.classList.add('ready'); sprinkle(START.children, 600); };
   Promise.race([document.fonts ? document.fonts.load('1em ' + font, form(w)) : Promise.resolve(), new Promise(r => setTimeout(r, 1200))]).then(go, go);
 }
 function startGo(e){
@@ -945,8 +956,9 @@ function startGo(e){
   if(VIEW === 'info') view('books');
   const k = W.indexOf(DECKS.yoyo[0]);
   if(VIEW === 'home' && k >= 0){ cur = k; store.set(CK(), cur); render(0); }
-  robotStart(k);
+  robotStart(k); chrome();
 }
+const chrome = () => sprinkle(document.querySelectorAll('header .seal, header .ttl > *, header .caret, header nav > *, header .bar > :last-child > *, .actions > button, #fchev'), 900);
 START.addEventListener('click', startGo);
 START.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' ') startGo(e); });
 addEventListener('pageshow', e => { if(e.persisted) startShow(); });   // back from the bfcache: audio was reset, ask again
@@ -1009,7 +1021,7 @@ function setDeck(d){
   DECK = d; W = DECKS[d]; store.set('tone:deck', d); cur = loadCur(); queued = false; if(typeof setTone === 'function') setTone('');
   try{ history.replaceState(null, '', d === 'yoyo' ? location.pathname + location.search : '#' + d); }catch(e){}
   paintDeck();
-  if(VIEW === 'books'){ list(); prefetchAll(); } else if(VIEW === 'home'){ render(0); prefetchAround(); }
+  if(VIEW === 'books'){ list(); prefetchAll(); } else if(VIEW === 'home'){ cardIn = true; render(0); prefetchAround(); }
 }
 // Switching decks shows a new word; with auto-play on (and the word card showing) it plays.
 const NEXT_DECK = {all: 'yoyo', yoyo: 'lotus', lotus: 'dimsum', dimsum: 'seafood', seafood: 'cities', cities: 'all', tone: 'yoyo'};
@@ -1081,11 +1093,7 @@ function rdEnter(was, now){
   const H = innerHeight, els = [...document.querySelectorAll(sel)].filter(e => {
     if(!e.offsetParent && getComputedStyle(e).position !== 'fixed') return false;
     const r = e.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < H; });
-  /* Like stars coming out: each reading at its own random moment and pace, a brief glint, then settles. */
-  const span = Math.min(900, 250 + els.length * 40);
-  els.forEach(e => e.animate(
-    [{opacity: 0, transform: 'scale(.6)'}, {opacity: 1, transform: 'scale(1.12)', offset: .7}, {opacity: 1, transform: 'none'}],
-    {duration: 380 + Math.random() * 320, delay: Math.random() * span, easing: 'cubic-bezier(.42,0,1,1)', fill: 'backwards'}));
+  sprinkle(els, Math.min(900, 250 + els.length * 40));   // like stars coming out
 }
 paintRd();
 applyLang();
@@ -1094,6 +1102,7 @@ applyLang();
 let v0 = null; try{ v0 = sessionStorage.getItem('tone:view'); }catch(e){}
 view(v0 === 'home' ? 'home' : 'books');
 startShow();
+if(START.hidden) chrome();
 })();
 </script>
 </body>
