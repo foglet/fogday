@@ -23,7 +23,7 @@ from xml.sax.saxutils import escape
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 CAP = 1000  # keep each folder under GitHub's 1,000-file directory listing
-RATE = "-10%"
+RATE, PITCH = "+0%", "+0Hz"   # 1.0x speed, pitch 0
 
 # Voices edge-tts has (label -> full name). Mandarin only; the zh-HK voices speak Cantonese.
 EDGE = {
@@ -58,7 +58,7 @@ def azure_say(text, label, path, key, region):
             pass
     vid = voice_id(label)
     ssml = (f"<speak version='1.0' xml:lang='{vid[:5]}'><voice name='{vid}'>"
-            f"<prosody rate='{RATE}'>{escape(text)}</prosody></voice></speak>")
+            f"<prosody rate='{RATE}' pitch='{PITCH}'>{escape(text)}</prosody></voice></speak>")
     req = urllib.request.Request(
         f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1", data=ssml.encode("utf-8"),
         headers={"Ocp-Apim-Subscription-Key": key, "Content-Type": "application/ssml+xml",
@@ -85,7 +85,7 @@ async def edge_say(text, label, path):
     import edge_tts
     for attempt in range(3):
         try:
-            await edge_tts.Communicate(text, EDGE[label], rate=RATE).save(str(path))
+            await edge_tts.Communicate(text, EDGE[label], rate=RATE, pitch=PITCH).save(str(path))
             return
         except Exception as e:  # the service drops a request now and then
             print(f"  retry: {e}")
