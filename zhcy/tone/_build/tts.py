@@ -196,9 +196,74 @@ async def remake():
         print(f"{len(todo) - len(left)} remade, {len(left)} left")
 
 
+# Your own downloads (Ondoku etc.) live in these folders. The pass below re-speaks each one whose voice Azure has,
+# at RATE, and replaces the file (same name) only if the old clip is clearly slower, i.e. was made at about 0.9x.
+OWN = ["zh", "zh2", "zh3", "zh8"]
+AZURE_CN = set("Xiaoxiao Yunxi Xiaorui Xiaoyou Xiaobei Xiaoni Xiaoqiu Xiaoyi Yunjian Xiaozhen Yunze Xiaohan Yunxia "
+               "Xiaomeng Yunyang Yunxiang Yundeng Yunye Xiaoyan Xiaoxuan Xiaoshuang Yunhao Xiaomo Yunfeng Xiaochen "
+               "Yunxi-sichuan Yunxiang-shandong".split())
+SLOW = 1.06   # old/new speech length above this = made slower than 1.0x
+
+
+def own_label(label):
+    """Ondoku-style label -> a label voice_id understands, or None (Google cmn-*, Polly Zhiyu, styles, unknown)."""
+    b = re.sub(r"-\d+$", "", label)
+    b = {"Yunxi-std": "Yunxi", "HsiaoChen-tw-": "HsiaoChen-TW", "HsiaoYu-tw-": "HsiaoYu-TW"}.get(b, b)
+    if b in ("HsiaoChen", "HsiaoYu", "YunJhe"):
+        b += "-TW"
+    return b if b in AZURE_CN or b in ("HsiaoChen-TW", "HsiaoYu-TW", "YunJhe-TW") else None
+
+
+def speech_seconds(path):
+    """Length with every silence cut out (start, gaps, end), so leading/trailing padding doesn't count."""
+    import subprocess
+    raw = subprocess.run(["ffmpeg", "-v", "quiet", "-i", str(path), "-af",
+                          "silenceremove=start_periods=1:start_threshold=-40dB:stop_periods=-1:stop_threshold=-40dB",
+                          "-ac", "1", "-ar", "16000", "-f", "s16le", "-"], capture_output=True).stdout
+    return len(raw) / 32000
+
+
+def own_speed():
+    key, region = os.environ.get("AZURE_SPEECH_KEY"), os.environ.get("AZURE_SPEECH_REGION")
+    if not (key and region):
+        print("Own-clip speed check needs Azure; skipped."); return
+    stop = time.time() + float(os.environ.get("TTS_MINUTES", "1e9")) * 60
+    n = rep = skip = 0
+    for d in OWN:
+        for path in sorted((ROOT / "assets/echo" / d).glob("*.mp3")):
+            if time.time() > stop:
+                print("Time budget used; run again to finish."); break
+            name = unicodedata.normalize("NFC", path.name)
+            w = re.match(r"[\u3400-\u9fff]+", name)
+            lab = own_label(re.split(r"[._]", name[:-4])[-1])
+            if not w or not lab:
+                skip += 1; continue
+            tmp = path.with_suffix(".new")
+            try:
+                azure_say(w.group(0), lab, tmp, key, region); time.sleep(1)
+            except SystemExit as e:
+                print("  skip", name, e); tmp.unlink(missing_ok=True); skip += 1; continue
+            old, new = speech_seconds(path), speech_seconds(tmp)
+            n += 1
+            r = old / new if new > 0 else 0
+            plain_yunxi = re.sub(r"-\d+$", "", re.split(r"[._]", name[:-4])[-1]) == "Yunxi"   # may really be Sichuanese
+            if SLOW < r <= 1.25 and not plain_yunxi:
+                tmp.replace(path); rep += 1
+                print(f"replaced {d}/{name}  {old:.2f}s -> {new:.2f}s ({old / new:.2f})")
+            else:
+                tmp.unlink()
+                if r > SLOW:
+                    print(f"CHECK    {d}/{name}  {old:.2f}s vs {new:.2f}s ({r:.2f}) slower, not replaced (plain Yunxi or too different)")
+                    continue
+                print(f"kept     {d}/{name}  {old:.2f}s vs {new:.2f}s ({old / new:.2f})")
+    print(f"Own clips: {n} checked, {rep} replaced at 1.0x, {skip} skipped (voice not on Azure or unclear label)")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "remake":
-        asyncio.run(remake()); sys.exit(0)
+        asyncio.run(remake())
+        own_speed()
+        sys.exit(0)
     deck, folder, voices = sys.argv[1], sys.argv[2], sys.argv[3]
     only = [o.strip() for o in (sys.argv[4] if len(sys.argv) > 4 else "").split(",") if o.strip()]
     asyncio.run(main(deck, folder, [v.strip() for v in voices.split(",") if v.strip()], only))
