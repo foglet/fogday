@@ -94,6 +94,10 @@ async def edge_say(text, label, path):
     raise SystemExit(f"failed: {path.name}")
 
 
+# One time budget for the whole run (several decks share it), so the commit step always gets its turn.
+STOP = time.time() + float(os.environ.get("TTS_MINUTES", "1e9")) * 60
+
+
 async def main(deck, folder, labels, only=()):
     key, region = os.environ.get("AZURE_SPEECH_KEY"), os.environ.get("AZURE_SPEECH_REGION")
     print("Engine:", f"Azure ({region})" if key and region else "edge-tts")
@@ -145,7 +149,7 @@ async def main(deck, folder, labels, only=()):
         raise SystemExit(f"{folder} would hold {len(existing) + len(todo)} files (cap {CAP}). "
                          "Pick a new folder and add it to AUDIO_DIRS in build.py.")
 
-    stop = time.time() + float(os.environ.get("TTS_MINUTES", "1e9")) * 60   # leave time to commit
+    stop = STOP   # leave time to commit
     done, counts = 0, {}
     for w, l in todo:
         if time.time() > stop:
@@ -178,7 +182,7 @@ async def remake():
     todo = [l for l in lst.read_text(encoding="utf-8").split("\n") if l.strip()]
     s36 = {x[0]: ("明修栈道，暗渡陈仓" if x[0] == "明修栈道暗渡陈仓" else x[0])
            for x in json.loads((ROOT / "zhcy/_build/data/stratagems.json").read_text(encoding="utf-8"))["items"]}
-    stop = time.time() + float(os.environ.get("TTS_MINUTES", "1e9")) * 60
+    stop = STOP
     left = list(todo)
     try:
         for rel in todo:
@@ -233,7 +237,7 @@ def own_speed():
     key, region = os.environ.get("AZURE_SPEECH_KEY"), os.environ.get("AZURE_SPEECH_REGION")
     if not (key and region):
         print("Own-clip speed check needs Azure; skipped."); return
-    stop = time.time() + float(os.environ.get("TTS_MINUTES", "1e9")) * 60
+    stop = STOP
     n = rep = skip = 0
     for d in OWN:
         for path in sorted((ROOT / "assets/echo" / d).glob("*.mp3")):
@@ -272,6 +276,14 @@ if __name__ == "__main__":
         asyncio.run(remake())
         own_speed()
         sys.exit(0)
+    if sys.argv[1] == "speedcheck":   # only the own-clip 1.0x check (needs ffmpeg)
+        own_speed()
+        sys.exit(0)
     deck, folder, voices = sys.argv[1], sys.argv[2], sys.argv[3]
     only = [o.strip() for o in (sys.argv[4] if len(sys.argv) > 4 else "").split(",") if o.strip()]
+    if deck == "all":   # new voices everywhere: Tone Pairs (zh6), the 36 (s36), the chengyu (cy*). Folder is ignored.
+        vs = [v.strip() for v in voices.split(",") if v.strip()]
+        for d, f in (("tonepairs", "zh6"), ("stratagems", "s36"), ("chengyu", "cy")):
+            asyncio.run(main(d, f, vs))
+        sys.exit(0)
     asyncio.run(main(deck, folder, [v.strip() for v in voices.split(",") if v.strip()], only))
