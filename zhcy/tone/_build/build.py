@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
 ZHCY = ROOT / "zhcy" / "_build" / "template.html"
 # Audio folders under assets/echo/. GitHub caps a folder at 1000 files, so recordings are split across folders.
-AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh8"]
+AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh5", "zh8"]
 AUDIO = ROOT / "assets" / "echo"
 OUT = HERE.parent / "index.html"
 
