@@ -1,0 +1,57 @@
+# Rebuilds Tone Pairs when clips land in assets/echo/q/ (the 口语 deck's uploads), so they play without waiting for
+# Claude: a clip for a new phrase makes its card (pinyin, zhuyin; meanings stay empty until Claude "gather"s), the
+# fonts gain its characters, and the page is rebuilt and pushed. Pages redeploys after it (see pages.yml).
+name: Rebuild 口语
+
+on:
+  push:
+    branches: [main]
+    paths: ["assets/echo/q/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: colloquial
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          pip install opencc pypinyin fonttools brotli
+          mkdir -p /tmp/fnt && cd /tmp/fnt && npm i -s lxgw-wenkai-webfont @fontsource/liu-jian-mao-cao@5.3.0 @fontsource/zhi-mang-xing@5.3.0 \
+            @fontsource/ma-shan-zheng@5.3.1 @fontsource/zcool-kuaile@5.3.0 @fontsource/bpmf-zihi-kai-std
+
+      - name: Rebuild and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main
+            # The webfont pieces lack 蟶 and 鱒: the current tone font (which has them) stands in for the full .ttf.
+            cp zhcy/tone/fonts/lxgw-wenkai-tone.woff2 /tmp/old-tone.woff2
+            python3 zhcy/tone/_build/fonts.py /tmp/fnt/node_modules /tmp/old-tone.woff2
+            python3 zhcy/tone/_build/bpmf_font.py /tmp/fnt/node_modules/@fontsource/bpmf-zihi-kai-std/files/bpmf-zihi-kai-std-chinese-traditional-400-normal.woff2
+            python3 zhcy/tone/_build/build.py
+            git checkout -- zhcy/tone/_build/lotus.json
+            git add zhcy/tone
+            if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+            git commit -m "口语: rebuild after uploads to assets/echo/q"
+            git push origin HEAD:main && exit 0
+            git reset --hard HEAD~1
+            sleep $((i * 5))
+          done
+          exit 1

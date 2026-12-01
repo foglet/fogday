@@ -212,6 +212,46 @@ def lotus_scan():
     return out
 
 
+def colloq_scan():
+    """The 口语 deck is colloquial.json plus any phrase uploaded to assets/echo/q/ that it lacks: a clip named
+    word.pin yin.<time>_Voice.mp3 makes a card on the next build, with pinyin (the file's tones when they spell the word,
+    else pypinyin's), zhuyin and syllables, and empty meanings until Claude fills them ("gather"). New cards are written
+    back to colloquial.json and colloquial.txt so the list stays the deck. Cards with no clips stay (Azure fills them)."""
+    from pypinyin import pinyin, Style
+    path, txt = HERE / "colloquial.json", HERE / "colloquial.txt"
+    deck = json.loads(path.read_text(encoding="utf-8"))
+    have = {w["w"] for w in deck}
+    found = {}
+    for f in sorted((AUDIO / "q").glob("*.mp3")):
+        n = unicodedata.normalize("NFC", f.name)
+        k = re.match(r"[\u3400-\u9fff]+", n)
+        if not k or k.group(0) in have or k.group(0) in found:
+            continue
+        parts = n.split(".")
+        found[k.group(0)] = parts[1] if len(parts) > 2 and re.search(r"[a-zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü]", parts[1], re.I) else ""
+    new = []
+    for k, py in found.items():
+        auto = [x[0] for x in pinyin(k, style=Style.TONE)]
+        bare = [x[0] for x in pinyin(k, style=Style.NORMAL)]
+        syl = py.split()
+        flat = lambda v: "".join(c for c in unicodedata.normalize("NFD", "".join(v)) if c.isalpha() and ord(c) < 128).lower()
+        # Erhua: 儿 may be written as a bare r (没事儿 méi shì r).
+        if len(syl) != len(k) or not all(flat([a]) == b or (b == "er" and flat([a]) == "r") for a, b in zip(syl, bare)):
+            syl = auto   # the file name's pinyin doesn't spell the word syllable by syllable: use pypinyin's
+        tones = [next((t for c, t in TONE_MARK.items() if c in unicodedata.normalize("NFD", x)), 0) for x in syl]
+        bp = [x[0].strip("ˊˇˋ˙") for x in pinyin(k, style=Style.BOPOMOFO)]
+        z = ["˙" + b if t == 0 else b + BPMF_MARK[t] for b, t in zip(bp, tones)]
+        deck.append({"w": k, "p": "".join(syl), "z": z, "s": syl, "en": "", "zh": k, "de": "", "es": "", "fr": ""})
+        new.append(k)
+    if new:
+        path.write_text(json.dumps(deck, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        if txt.exists():
+            t = txt.read_text(encoding="utf-8")
+            txt.write_text(t.rstrip("\n") + "\n" + "".join(f"{w['w']} | {' '.join(w['s'])} | \n" for w in deck if w["w"] in new), encoding="utf-8")
+        print("口语: new from q (meanings to fill: tell Claude \"gather\"):", " ".join(new))
+    return deck
+
+
 def main():
     style, header, actions = zhcy_parts()
     words = json.loads((HERE / "words.json").read_text(encoding="utf-8"))
@@ -219,7 +259,7 @@ def main():
     seafood = json.loads((HERE / "seafood.json").read_text(encoding="utf-8"))   # the 海鲜 deck
     cities = json.loads((HERE / "cities.json").read_text(encoding="utf-8"))
     lotus = lotus_scan()   # welcoming words (Daoist, Buddhist, Confucian): whatever is recorded in assets/echo/zh8/
-    colloq = json.loads((HERE / "colloquial.json").read_text(encoding="utf-8"))   # everyday spoken phrases (sparkle)
+    colloq = colloq_scan()   # everyday spoken phrases (sparkle): colloquial.json + new uploads in assets/echo/q/
     yoyo = json.loads((HERE / "yoyo.json").read_text(encoding="utf-8"))   # words.json words, chart order
     # A word may sit in more than one deck (北京 is in Tone Pairs and cities); heard marks and voice turns key on the
     # word, so they are shared. Its entries must then agree, and Yoyo 20 words must come from Tone Pairs.
