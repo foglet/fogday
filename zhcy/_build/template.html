@@ -1192,6 +1192,48 @@ paintRate(); $('#spd').addEventListener('click', () => { nextRate(); speak(); })
 const SANDHI = /*SANDHI*/{};   // characters -> spoken pinyin (tone sandhi), only where it differs
 const AUDIO36 = /*S36AUDIO*/{};
 const AUDIOCY = /*CYAUDIO*/{};   // chengyu: "cyN/<file>" in assets/echo
+/* Voice order: random, but never four women (or four men) in a row, even across words and round the end of a word's
+   list. Women outnumber men about 2:1. A voice's sex comes from its file name's voice tag (Xiao…/Hsiao…/Zhiyu and
+   Google A, D are women; Yun… and Google B, C are men); an unknown tag counts as neither. */
+const genderOf = f => { const t = String(f).replace(/\.mp3$/i, '').split(/[._ ]/).pop().replace(/-\d+$/, '');
+  return /^(xiao|hsiao|zhiyu)|^cmn-(cn-[ad]|tw-a)/i.test(t) ? 'F' : /^yun|^cmn-(cn-[bc]|tw-[bc])/i.test(t) ? 'M' : ''; };
+function maxRun(a){   // the longest same-sex run, counting round the end
+  const g = a.map(genderOf), n = g.length; let m = 0;
+  for(let i = 0; i < n; i++){ if(!g[i]) continue; let r = 0; while(r < n && g[(i + r) % n] === g[i]) r++; m = Math.max(m, r); }
+  return m;
+}
+function mixVoices(list){
+  const mix = a => { for(let k = a.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
+  if(list.length < 4) return mix(list.slice());
+  let best = null, bestRun = Infinity;
+  for(let tries = 0; tries < 40 && bestRun > 3; tries++){
+    const pools = {F: [], M: [], '': []}; list.forEach(f => pools[genderOf(f)].push(f)); Object.values(pools).forEach(mix);
+    const out = []; let g = '', run = 0;
+    while(out.length < list.length){
+      const has = ['F', 'M', ''].filter(k => pools[k].length), ok = has.filter(k => !(k && k === g && run >= 3)), from = ok.length ? ok : has;
+      let r = Math.random() * from.reduce((s, k) => s + pools[k].length, 0);
+      const pick = from.find(k => (r -= pools[k].length) < 0) || from[from.length - 1];
+      out.push(pools[pick].pop());
+      if(pick && pick === g) run++; else { g = pick; run = pick ? 1 : 0; }
+    }
+    const m = maxRun(out); if(m < bestRun){ best = out; bestRun = m; }
+  }
+  return best;
+}
+/* Across words: the voice about to play would make four of a sex in a row → swap in the next voice of the other sex
+   from later in the word's list (so a round still plays every voice once), or failing that from anywhere in it. */
+let lastSex = '', sexRun = 0;
+function guardVoice(L, i){
+  const g = genderOf(L[i]);
+  if(g && g === lastSex && sexRun >= 3){   // later in the list first; failing that, any voice of the other sex
+    let j = -1;
+    for(let s = 1; s < L.length && j < 0; s++){ const c = (i + s) % L.length; if(genderOf(L[c]) && genderOf(L[c]) !== g) j = c; }
+    if(j >= 0) [L[i], L[j]] = [L[j], L[i]];
+  }
+  const f = genderOf(L[i]);
+  if(f && f === lastSex) sexRun++; else { lastSex = f; sexRun = f ? 1 : 0; }
+}
+const MIXED = new Set();   // lists put in mixed order this visit
 const SILENT = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 let clipEl = null, primed = false, priming = false;
 function prime(){
@@ -1207,8 +1249,10 @@ const clipPos = store.get('pos36', {}) || {}, clipPosCy = store.get('poscy', {})
 function stopClip(){ if(clipEl && !priming){ try{ clipEl.pause(); }catch(e){} } }
 function playClip(r, s36){
   const key = r.e.replace(/[^\u3400-\u9fff]/g, '');   // files are named by the characters only
-  const list = (s36 ? AUDIO36 : AUDIOCY)[key]; if(!list || !list.length) return false;
-  const pos = s36 ? clipPos : clipPosCy, k = (pos[key] || 0) % list.length;
+  const A = s36 ? AUDIO36 : AUDIOCY; if(!A[key] || !A[key].length) return false;
+  const mk = (s36 ? '36:' : 'cy:') + key; if(!MIXED.has(mk)){ A[key] = mixVoices(A[key]); MIXED.add(mk); }
+  const list = A[key], pos = s36 ? clipPos : clipPosCy, k = (pos[key] || 0) % list.length;
+  guardVoice(list, k);
   pos[key] = k + 1; store.set(s36 ? 'pos36' : 'poscy', pos);
   if(!clipEl){ clipEl = new Audio(); clipEl.preload = 'auto'; }
   try{ if(navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; }catch(e){}

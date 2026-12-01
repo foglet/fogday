@@ -309,10 +309,51 @@ const REGIONAL = /[._ ](Yunxi-sichuan|sich\w*|Yundeng|Yunxiang(-shandong)?|Xiaob
 const ALLVOICES = new Set(['自摸']);
 let ACCENT = (() => { try{ return localStorage.getItem('tone:accent') === '1'; }catch(e){ return false; } })();
 const CLIPS = {};
+/* Voice order: random, but never four women (or four men) in a row, even across words and round the end of a word's
+   list. Women outnumber men about 2:1. A voice's sex comes from its file name's voice tag (Xiao…/Hsiao…/Zhiyu and
+   Google A, D are women; Yun… and Google B, C are men); an unknown tag counts as neither. */
+const genderOf = f => { const t = String(f).replace(/\.mp3$/i, '').split(/[._ ]/).pop().replace(/-\d+$/, '');
+  return /^(xiao|hsiao|zhiyu)|^cmn-(cn-[ad]|tw-a)/i.test(t) ? 'F' : /^yun|^cmn-(cn-[bc]|tw-[bc])/i.test(t) ? 'M' : ''; };
+function maxRun(a){   // the longest same-sex run, counting round the end
+  const g = a.map(genderOf), n = g.length; let m = 0;
+  for(let i = 0; i < n; i++){ if(!g[i]) continue; let r = 0; while(r < n && g[(i + r) % n] === g[i]) r++; m = Math.max(m, r); }
+  return m;
+}
+function mixVoices(list){
+  const mix = a => { for(let k = a.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
+  if(list.length < 4) return mix(list.slice());
+  let best = null, bestRun = Infinity;
+  for(let tries = 0; tries < 40 && bestRun > 3; tries++){
+    const pools = {F: [], M: [], '': []}; list.forEach(f => pools[genderOf(f)].push(f)); Object.values(pools).forEach(mix);
+    const out = []; let g = '', run = 0;
+    while(out.length < list.length){
+      const has = ['F', 'M', ''].filter(k => pools[k].length), ok = has.filter(k => !(k && k === g && run >= 3)), from = ok.length ? ok : has;
+      let r = Math.random() * from.reduce((s, k) => s + pools[k].length, 0);
+      const pick = from.find(k => (r -= pools[k].length) < 0) || from[from.length - 1];
+      out.push(pools[pick].pop());
+      if(pick && pick === g) run++; else { g = pick; run = pick ? 1 : 0; }
+    }
+    const m = maxRun(out); if(m < bestRun){ best = out; bestRun = m; }
+  }
+  return best;
+}
+/* Across words: the voice about to play would make four of a sex in a row → swap in the next voice of the other sex
+   from later in the word's list (so a round still plays every voice once), or failing that from anywhere in it. */
+let lastSex = '', sexRun = 0;
+function guardVoice(L, i){
+  const g = genderOf(L[i]);
+  if(g && g === lastSex && sexRun >= 3){   // later in the list first; failing that, any voice of the other sex
+    let j = -1;
+    for(let s = 1; s < L.length && j < 0; s++){ const c = (i + s) % L.length; if(genderOf(L[c]) && genderOf(L[c]) !== g) j = c; }
+    if(j >= 0) [L[i], L[j]] = [L[j], L[i]];
+  }
+  const f = genderOf(L[i]);
+  if(f && f === lastSex) sexRun++; else { lastSex = f; sexRun = f ? 1 : 0; }
+}
 function pickClips(){
   for(const k in CLIPS_ALL){
     const a = CLIPS_ALL[k], reg = a.filter(f => REGIONAL.test(f)), std = a.filter(f => !REGIONAL.test(f));
-    CLIPS[k] = ALLVOICES.has(k) ? a : ACCENT ? (reg.length ? reg : a) : (std.length ? std : a);
+    CLIPS[k] = mixVoices(ALLVOICES.has(k) ? a : ACCENT ? (reg.length ? reg : a) : (std.length ? std : a));
   }
 }
 pickClips();
@@ -582,6 +623,7 @@ function play(k, o){
   if(!list.length){ speakTTS(w.w, o && o.onEnd); return; }
   let i;
   if(o) i = o.idx; else { i = nextIdx(w); clipPos[w.w] = i + 1; store.set('tone:pos', clipPos); }
+  guardVoice(list, i);
   const f = list[i], h = heard[w.w] || (heard[w.w] = []);
   if(!h.includes(f)){ h.push(f); store.set('tone:heard', heard); paintHeard(w); roundDone(); }
   const src = srcOf(w, i), t = ++token;
@@ -899,10 +941,9 @@ function show(k){   // follow along: the single word, or the lit tile in the gri
   if(VIEW === 'home') render(1);
   else if(VIEW === 'books'){ const b = [...document.querySelectorAll('.tp-tile')].find(x => x.dataset.w === W[k].w); if(b && b.parentNode !== lit) pick(b.parentNode, true); }
 }
-function voicesOf(k){   // every voice of a word, shuffled; a word with no recording speaks once
-  const n = (CLIPS[W[k].w] || []).length, o = n ? [...Array(n).keys()] : [null];
-  for(let j = o.length - 1; j > 0; j--){ const r = Math.floor(Math.random() * (j + 1)); [o[j], o[r]] = [o[r], o[j]]; }
-  return o;
+function voicesOf(k){   // every voice of a word, from a random point in its mixed order; no recording: speaks once
+  const n = (CLIPS[W[k].w] || []).length, s = Math.floor(Math.random() * n);
+  return n ? [...Array(n).keys()].map(j => (j + s) % n) : [null];
 }
 function nextWord(k){ for(let s = 0; s < W.length; s++){ k = (k + 1) % W.length; if(inTone(k)) return k; } return k; }
 function robotVoices(){
