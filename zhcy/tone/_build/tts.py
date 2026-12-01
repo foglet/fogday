@@ -246,14 +246,16 @@ def own_speed():
             old, new = speech_seconds(path), speech_seconds(tmp)
             n += 1
             r = old / new if new > 0 else 0
-            plain_yunxi = re.sub(r"-\d+$", "", re.split(r"[._]", name[:-4])[-1]) == "Yunxi"   # may really be Sichuanese
-            if SLOW < r <= 1.25 and not plain_yunxi:
+            # Never replace: plain Yunxi (may really be Sichuanese) or your Xiaorui / Xiaohan / Xiaoqiu clips
+            # (the sultry speakers, tagged -mmm only at first; a plain remake would lose that voice).
+            keep = re.sub(r"-\d+$", "", re.split(r"[._]", name[:-4])[-1]) in ("Yunxi", "Xiaorui", "Xiaohan", "Xiaoqiu")
+            if SLOW < r <= 1.25 and not keep:
                 tmp.replace(path); rep += 1
                 print(f"replaced {d}/{name}  {old:.2f}s -> {new:.2f}s ({old / new:.2f})")
             else:
                 tmp.unlink()
                 if r > SLOW:
-                    print(f"CHECK    {d}/{name}  {old:.2f}s vs {new:.2f}s ({r:.2f}) slower, not replaced (plain Yunxi or too different)")
+                    print(f"CHECK    {d}/{name}  {old:.2f}s vs {new:.2f}s ({r:.2f}) slower, not replaced (protected voice or too different)")
                     continue
                 print(f"kept     {d}/{name}  {old:.2f}s vs {new:.2f}s ({old / new:.2f})")
     print(f"Own clips: {n} checked, {rep} replaced at 1.0x, {skip} skipped (voice not on Azure or unclear label)")
