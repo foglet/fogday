@@ -1,4 +1,6 @@
-# Makes Tone Pairs audio (fogday.com/zhcy/tone) with edge-tts, rebuilds the page and pushes to main.
+# Makes Tone Pairs audio (fogday.com/zhcy/tone), rebuilds the page and pushes to main.
+# Uses Azure Speech when the repo secrets AZURE_SPEECH_KEY and AZURE_SPEECH_REGION are set (any zh voice, free F0
+# tier is plenty), otherwise edge-tts (11 voices). See zhcy/tone/_build/tts.py.
 # Run it from the Actions tab: Make tone audio → Run workflow, pick a deck, folder and voices.
 # Reruns skip voices a word already has, so it is safe to run again after a failure.
 # pages.yml redeploys after this workflow (pushes made with GITHUB_TOKEN don't trigger its `push`).
@@ -14,12 +16,12 @@ on:
         options: [seafood, snacks, cities, words]
       folder:
         description: "Audio folder under assets/echo/ (must be in AUDIO_DIRS in build.py)"
-        default: "zh3"
+        default: "zh4"
         type: choice
-        options: [zh3, zh2]   # not zh (over 1,000 files) or zh8 (it defines the lotus deck)
+        options: [zh4, zh3, zh2]   # not zh (over 1,000 files) or zh8 (it defines the lotus deck)
       voices:
-        description: "Voices, comma-separated: Xiaoxiao Xiaoyi Yunjian Yunxi Yunxia Yunyang Xiaobei Xiaoni HsiaoChen-TW HsiaoYu-TW YunJhe-TW"
-        default: "Xiaoxiao,Yunxi,Yunjian,Xiaoyi,HsiaoChen-TW,YunJhe-TW"
+        description: "Voices, comma-separated (Azure names without zh-CN- and Neural; -TW for Taiwan)"
+        default: "Xiaoxiao,Xiaoyi,Xiaorui,Xiaohan,Xiaozhen,Xiaomeng,Xiaoqiu,Xiaoyou,Yunxi,Yunjian,Yunyang,Yunze,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW"
         type: string
 
 permissions:
@@ -32,7 +34,7 @@ concurrency:
 jobs:
   make:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -44,12 +46,17 @@ jobs:
         run: pip install edge-tts opencc pypinyin
 
       - name: Make audio
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
         run: python3 zhcy/tone/_build/tts.py "${{ inputs.deck }}" "${{ inputs.folder }}" "${{ inputs.voices }}"
 
       - name: Rebuild the page
+        if: ${{ !cancelled() }}
         run: python3 zhcy/tone/_build/build.py
 
       - name: Commit and push
+        if: ${{ !cancelled() }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"

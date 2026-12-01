@@ -1,44 +1,103 @@
-"""Make Tone Pairs audio with edge-tts (Microsoft neural voices) for every word in a deck.
+"""Make Tone Pairs audio for every word in a deck, in many Mandarin voices.
 
-Run from the repo root:  python3 zhcy/tone/_build/tts.py seafood zh3 "Xiaoxiao,Yunxi,HsiaoChen-TW"
+Run from the repo root:  python3 zhcy/tone/_build/tts.py seafood zh3 "Xiaoxiao,Xiaorui,HsiaoChen-TW"
   deck    a JSON file in zhcy/tone/_build/ (seafood, snacks, cities, words)
   folder  an audio folder under assets/echo/ that is in AUDIO_DIRS in build.py
-  voices  comma-separated labels from VOICES below
+  voices  comma-separated voice labels (see voice_id below)
+
+Two engines, same Microsoft neural voices:
+  - Azure Speech, when AZURE_SPEECH_KEY and AZURE_SPEECH_REGION are set (repo secrets in the workflow). Every
+    Azure zh-CN / zh-TW voice works: Xiaorui, Xiaohan, Xiaozhen, Xiaomeng, Xiaoqiu, Xiaoyou, Yunze, ... The free
+    F0 tier allows 0.5M characters a month (a 44-word deck in 15 voices is about 1,300) but few requests a minute,
+    so the script paces itself and retries on 429.
+  - edge-tts otherwise: free and keyless, but only 11 Mandarin voices (EDGE below).
 
 Files are named <word>.<pinyin>_<stamp>_<Voice>.mp3, using the deck's own word (its key in CLIPS), so build.py
 picks them up. Voices a word already has in that folder are skipped, so a rerun only fills gaps.
 Normally run by .github/workflows/tone-audio.yml (Actions tab → Make tone audio → Run workflow).
 """
-import asyncio, json, pathlib, sys, time, unicodedata
-import edge_tts
+import asyncio, json, os, pathlib, sys, time, unicodedata, urllib.error, urllib.request
+from xml.sax.saxutils import escape
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 CAP = 1000  # keep each folder under GitHub's 1,000-file directory listing
+RATE = "-10%"
 
-# Label in the file name -> edge-tts voice. Mandarin only (the zh-HK voices speak Cantonese).
-VOICES = {
-    "Xiaoxiao": "zh-CN-XiaoxiaoNeural",
-    "Xiaoyi": "zh-CN-XiaoyiNeural",
-    "Yunjian": "zh-CN-YunjianNeural",
-    "Yunxi": "zh-CN-YunxiNeural",
-    "Yunxia": "zh-CN-YunxiaNeural",
-    "Yunyang": "zh-CN-YunyangNeural",
-    "Xiaobei": "zh-CN-liaoning-XiaobeiNeural",
-    "Xiaoni": "zh-CN-shaanxi-XiaoniNeural",
-    "HsiaoChen-TW": "zh-TW-HsiaoChenNeural",
-    "HsiaoYu-TW": "zh-TW-HsiaoYuNeural",
-    "YunJhe-TW": "zh-TW-YunJheNeural",
+# Voices edge-tts has (label -> full name). Mandarin only; the zh-HK voices speak Cantonese.
+EDGE = {
+    "Xiaoxiao": "zh-CN-XiaoxiaoNeural", "Xiaoyi": "zh-CN-XiaoyiNeural", "Yunjian": "zh-CN-YunjianNeural",
+    "Yunxi": "zh-CN-YunxiNeural", "Yunxia": "zh-CN-YunxiaNeural", "Yunyang": "zh-CN-YunyangNeural",
+    "Xiaobei": "zh-CN-liaoning-XiaobeiNeural", "Xiaoni": "zh-CN-shaanxi-XiaoniNeural",
+    "HsiaoChen-TW": "zh-TW-HsiaoChenNeural", "HsiaoYu-TW": "zh-TW-HsiaoYuNeural", "YunJhe-TW": "zh-TW-YunJheNeural",
+}
+# Labels whose Azure name isn't simply zh-CN-<label>Neural (regional voices, as Ondoku labels them).
+SPECIAL = {
+    "Xiaobei": "zh-CN-liaoning-XiaobeiNeural", "Xiaoni": "zh-CN-shaanxi-XiaoniNeural",
+    "Yunxiang": "zh-CN-shandong-YunxiangNeural", "Yunxiang-shandong": "zh-CN-shandong-YunxiangNeural",
+    "Yunxi-sichuan": "zh-CN-sichuan-YunxiNeural", "Yundeng": "zh-CN-henan-YundengNeural",
 }
 
 
+def voice_id(label):
+    """Xiaorui -> zh-CN-XiaoruiNeural, HsiaoChen-TW -> zh-TW-HsiaoChenNeural, plus the regional names above."""
+    if label in SPECIAL:
+        return SPECIAL[label]
+    if label.endswith("-TW"):
+        return f"zh-TW-{label[:-3]}Neural"
+    return f"zh-CN-{label}Neural"
+
+
+def azure_say(text, label, path, key, region):
+    vid = voice_id(label)
+    ssml = (f"<speak version='1.0' xml:lang='{vid[:5]}'><voice name='{vid}'>"
+            f"<prosody rate='{RATE}'>{escape(text)}</prosody></voice></speak>")
+    req = urllib.request.Request(
+        f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1", data=ssml.encode("utf-8"),
+        headers={"Ocp-Apim-Subscription-Key": key, "Content-Type": "application/ssml+xml",
+                 "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "fogday-tone"})
+    for attempt in range(8):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = r.read()
+            if len(data) < 512:
+                raise SystemExit(f"{vid}: empty audio for {text}")
+            path.write_bytes(data)
+            return
+        except urllib.error.HTTPError as e:
+            if e.code == 429 or e.code >= 500:  # throttled (F0 tier) or a hiccup: wait and retry
+                wait = int(e.headers.get("Retry-After") or 0) or 5 * (attempt + 1)
+                print(f"  {e.code}, waiting {wait}s")
+                time.sleep(wait)
+                continue
+            raise SystemExit(f"{vid}: HTTP {e.code} {e.read()[:200]!r} (is the voice name right?)")
+    raise SystemExit(f"{vid}: gave up on {text}")
+
+
+async def edge_say(text, label, path):
+    import edge_tts
+    for attempt in range(3):
+        try:
+            await edge_tts.Communicate(text, EDGE[label], rate=RATE).save(str(path))
+            return
+        except Exception as e:  # the service drops a request now and then
+            print(f"  retry: {e}")
+            await asyncio.sleep(2 + attempt * 3)
+    path.unlink(missing_ok=True)
+    raise SystemExit(f"failed: {path.name}")
+
+
 async def main(deck, folder, labels):
-    bad = [l for l in labels if l not in VOICES]
-    if bad:
-        raise SystemExit(f"Unknown voice(s): {', '.join(bad)}. Choose from: {', '.join(VOICES)}")
+    key, region = os.environ.get("AZURE_SPEECH_KEY"), os.environ.get("AZURE_SPEECH_REGION")
+    print("Engine:", f"Azure ({region})" if key and region else "edge-tts")
+    if not (key and region):
+        bad = [l for l in labels if l not in EDGE]
+        if bad:
+            raise SystemExit(f"edge-tts has no {', '.join(bad)}. Add the Azure secrets for more voices, "
+                             f"or choose from: {', '.join(EDGE)}")
+
     words = json.loads((ROOT / "zhcy/tone/_build" / f"{deck}.json").read_text(encoding="utf-8"))
     out = ROOT / "assets/echo" / folder
     out.mkdir(parents=True, exist_ok=True)
-
     existing = [unicodedata.normalize("NFC", p.name) for p in out.glob("*.mp3")]
     todo = [(w, l) for w in words for l in labels
             if not any(n.startswith(f"{w['w']}.") and n.endswith(f"_{l}.mp3") for n in existing)]
@@ -48,16 +107,11 @@ async def main(deck, folder, labels):
 
     for w, l in todo:
         f = out / f"{w['w']}.{w['p']}_{time.strftime('%Y%m%d-%H%M%S')}_{l}.mp3"
-        for attempt in range(3):
-            try:
-                await edge_tts.Communicate(w["w"], VOICES[l], rate="-10%").save(str(f))
-                break
-            except Exception as e:  # the service drops a request now and then
-                print(f"retry {f.name}: {e}")
-                await asyncio.sleep(2 + attempt * 3)
+        if key and region:
+            azure_say(w["w"], l, f, key, region)
+            time.sleep(1)  # be gentle with the free tier
         else:
-            f.unlink(missing_ok=True)
-            raise SystemExit(f"failed: {f.name}")
+            await edge_say(w["w"], l, f)
         print("✓", f.name)
     print(f"{len(todo)} new files in assets/echo/{folder} ({len(existing) + len(todo)} total)")
 
