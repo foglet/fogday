@@ -657,7 +657,7 @@ function list(){
   W.forEach((w, i) => { if(w.last) order.push(i); });   // 自摸 always ends the grid
   if(DECK === 'yoyo'){ order.splice(order.indexOf(0), 1); order.splice(9, 0, 0); }   // the lotus welcome (card 0) starts row 3, centred
   lit = null;
-  let start = null;
+  let start = null; navOrder = order.slice();   // the arrow keys step through this order (picks move tiles around)
   $('#list').replaceChildren(...order.map(i => { const w = W[i];
     const li = document.createElement('li'), b = document.createElement('button'); if(w.last) li.dataset.last = '1';
     b.type = 'button'; b.className = 'tp-tile' + (allHeard(w) ? ' heard' : ''); b.dataset.w = w.w; b.setAttribute('aria-pressed', 'false');
@@ -949,9 +949,29 @@ $('#copyAll').addEventListener('click', async () => {
 
 /* ---------- swipe and arrow keys ---------- */
 document.addEventListener('keydown', e => {
-  if(VIEW !== 'home' || e.target.closest('input,textarea')) return;
-  if(e.key === 'ArrowLeft') move(-1); if(e.key === 'ArrowRight') move(1);
+  if(e.target.closest('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if(VIEW === 'home'){ if(e.key === 'ArrowLeft') move(-1); if(e.key === 'ArrowRight') move(1); return; }
+  if(VIEW === 'books' && /^Arrow(Left|Right|Up|Down)$/.test(e.key)){ e.preventDefault(); gridStep(e.key); }
 });
+/* Grid on a keyboard: the arrows move the big (selected) tile and play it, as a tap would. They follow the grid's own
+   word order as first laid out, not screen positions (the big tile reflows the grid on every move): left and right step one tile and
+   wrap; up and down step one row (as many tiles as there are columns). With a tone pair chosen, only its tiles are stops. */
+let navOrder = [];
+function gridStep(key){
+  const byW = new Map([...$('#list').children].map(li => [li.firstChild.dataset.w, li]));
+  const lis = navOrder.map(k => byW.get(W[k] && W[k].w)).filter(li => li && (!TONE || li.dataset.m === '1'));
+  if(!lis.length) return;
+  const cols = getComputedStyle($('#list')).gridTemplateColumns.split(' ').length || 4;
+  const i = lis.indexOf(lit), n = lis.length;
+  let j;
+  if(i < 0) j = 0;
+  else if(key === 'ArrowRight') j = (i + 1) % n;
+  else if(key === 'ArrowLeft') j = (i - 1 + n) % n;
+  else j = key === 'ArrowDown' ? Math.min(n - 1, i + cols) : Math.max(0, i - cols);
+  if(j === i) return;
+  const li = lis[j], b = li.firstChild; b.click(); b.focus({preventScroll: true});
+  li.scrollIntoView({block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+}
 let sx = null, sy = 0; const tp = $('#tp');
 tp.addEventListener('touchstart', e => { if(e.touches.length !== 1){ sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive: true});
 tp.addEventListener('touchend', e => {
