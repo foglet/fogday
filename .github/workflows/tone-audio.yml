@@ -37,6 +37,8 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # a queued run must start from the latest main, not the commit it was dispatched at
 
       - uses: actions/setup-python@v5
         with:
@@ -51,17 +53,24 @@ jobs:
           AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
         run: python3 zhcy/tone/_build/tts.py "${{ inputs.deck }}" "${{ inputs.folder }}" "${{ inputs.voices }}"
 
-      - name: Rebuild the page
-        if: ${{ !cancelled() }}
-        run: python3 zhcy/tone/_build/build.py
-
-      - name: Commit and push
+      # The page is generated, so never merge it: commit only the audio, catch up with main, then rebuild and push.
+      # Retries cover another push landing in between.
+      - name: Commit, rebuild and push
         if: ${{ !cancelled() }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add assets/echo zhcy/tone
+          git add assets/echo
           if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
           git commit -m "Tone audio: ${{ inputs.deck }} (${{ inputs.voices }}) → assets/echo/${{ inputs.folder }}"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main            # only the audio commit is replayed: no conflicts
+            python3 zhcy/tone/_build/build.py
+            git add zhcy/tone
+            rebuilt=0
+            if ! git diff --cached --quiet; then git commit -m "Tone Pairs: rebuild after ${{ inputs.deck }} audio"; rebuilt=1; fi
+            git push origin HEAD:main && exit 0
+            [ "$rebuilt" = 1 ] && git reset --hard HEAD~1   # drop the stale rebuild, keep the audio, try again
+            sleep $((i * 5))
+          done
+          exit 1
