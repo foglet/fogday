@@ -1,0 +1,60 @@
+# Makes Tone Pairs audio (fogday.com/zhcy/tone) with edge-tts, rebuilds the page and pushes to main.
+# Run it from the Actions tab: Make tone audio → Run workflow, pick a deck, folder and voices.
+# Reruns skip voices a word already has, so it is safe to run again after a failure.
+# pages.yml redeploys after this workflow (pushes made with GITHUB_TOKEN don't trigger its `push`).
+name: Make tone audio
+
+on:
+  workflow_dispatch:
+    inputs:
+      deck:
+        description: "Deck (a JSON file in zhcy/tone/_build/)"
+        default: "seafood"
+        type: choice
+        options: [seafood, snacks, cities, words]
+      folder:
+        description: "Audio folder under assets/echo/ (must be in AUDIO_DIRS in build.py)"
+        default: "zh3"
+        type: choice
+        options: [zh3, zh2]   # not zh (over 1,000 files) or zh8 (it defines the lotus deck)
+      voices:
+        description: "Voices, comma-separated: Xiaoxiao Xiaoyi Yunjian Yunxi Yunxia Yunyang Xiaobei Xiaoni HsiaoChen-TW HsiaoYu-TW YunJhe-TW"
+        default: "Xiaoxiao,Yunxi,Yunjian,Xiaoyi,HsiaoChen-TW,YunJhe-TW"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tone-audio
+  cancel-in-progress: false
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install edge-tts opencc pypinyin
+
+      - name: Make audio
+        run: python3 zhcy/tone/_build/tts.py "${{ inputs.deck }}" "${{ inputs.folder }}" "${{ inputs.voices }}"
+
+      - name: Rebuild the page
+        run: python3 zhcy/tone/_build/build.py
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add assets/echo zhcy/tone
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git commit -m "Tone audio: ${{ inputs.deck }} (${{ inputs.voices }}) → assets/echo/${{ inputs.folder }}"
+          git pull --rebase origin main
+          git push origin HEAD:main
