@@ -4,6 +4,7 @@ Run from the repo root:  python3 zhcy/tone/_build/tts.py seafood zh3 "Xiaoxiao,X
   deck    a JSON file in zhcy/tone/_build/ (seafood, snacks, cities, words)
   folder  an audio folder under assets/echo/ that is in AUDIO_DIRS in build.py
   voices  comma-separated voice labels (see voice_id below)
+  only    optional: comma-separated words, to do just those words of the deck
 
 Two engines, same Microsoft neural voices:
   - Azure Speech, when AZURE_SPEECH_KEY and AZURE_SPEECH_REGION are set (repo secrets in the workflow). Every
@@ -86,7 +87,7 @@ async def edge_say(text, label, path):
     raise SystemExit(f"failed: {path.name}")
 
 
-async def main(deck, folder, labels):
+async def main(deck, folder, labels, only=()):
     key, region = os.environ.get("AZURE_SPEECH_KEY"), os.environ.get("AZURE_SPEECH_REGION")
     print("Engine:", f"Azure ({region})" if key and region else "edge-tts")
     if not (key and region):
@@ -98,9 +99,16 @@ async def main(deck, folder, labels):
     words = json.loads((ROOT / "zhcy/tone/_build" / f"{deck}.json").read_text(encoding="utf-8"))
     out = ROOT / "assets/echo" / folder
     out.mkdir(parents=True, exist_ok=True)
+    if only:
+        missing = [o for o in only if o not in {w["w"] for w in words}]
+        if missing:
+            raise SystemExit(f"Not in {deck}: {', '.join(missing)}")
+        words = [w for w in words if w["w"] in only]
     existing = [unicodedata.normalize("NFC", p.name) for p in out.glob("*.mp3")]
+    # Skip a voice the word already has in any audio folder (names end _<Voice>.mp3, Ondoku's included).
+    have = [unicodedata.normalize("NFC", p.name) for p in (ROOT / "assets/echo").glob("*/*.mp3")]
     todo = [(w, l) for w in words for l in labels
-            if not any(n.startswith(f"{w['w']}.") and n.endswith(f"_{l}.mp3") for n in existing)]
+            if not any(n.startswith(w["w"]) and n[len(w["w"])] in ".,_- " and n.endswith(f"_{l}.mp3") for n in have)]
     if len(existing) + len(todo) > CAP:
         raise SystemExit(f"{folder} would hold {len(existing) + len(todo)} files (cap {CAP}). "
                          "Pick a new folder and add it to AUDIO_DIRS in build.py.")
@@ -118,4 +126,5 @@ async def main(deck, folder, labels):
 
 if __name__ == "__main__":
     deck, folder, voices = sys.argv[1], sys.argv[2], sys.argv[3]
-    asyncio.run(main(deck, folder, [v.strip() for v in voices.split(",") if v.strip()]))
+    only = [o.strip() for o in (sys.argv[4] if len(sys.argv) > 4 else "").split(",") if o.strip()]
+    asyncio.run(main(deck, folder, [v.strip() for v in voices.split(",") if v.strip()], only))
