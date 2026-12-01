@@ -544,9 +544,27 @@ body[data-rd="none"] .tp-py,body[data-rd="none"] .tp-tile .py,body[data-rd="zy"]
 .info p.tp-credit{margin-top:20px}
 .info p.tp-bonus{padding-top:10px}
 .tp-icon{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.22em;color:var(--ink)}
+/* Start screen: the lotus word of the day; the first tap plays it and starts the robot (iPhone needs a tap before any sound). */
+.tp-start{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s2);
+  background:var(--surface);color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .45s ease,visibility .45s}
+.tp-start.out{opacity:0;visibility:hidden;pointer-events:none}
+.tp-start .st-tn{margin:0;color:var(--accent);font-size:var(--fs-sm,.85rem);letter-spacing:.08em}
+.tp-start .st-hz{font-family:var(--cy);font-weight:var(--cyw);font-size:clamp(4.5rem,30vw,9rem);line-height:1.05;letter-spacing:.04em}
+.tp-start .st-py{font-size:var(--fs-lg,1.25rem)}
+.tp-start .st-def{margin:0;opacity:.7;text-align:center;max-width:22em;padding:0 var(--s4)}
+.tp-start .st-go{margin-top:var(--s5);font-size:var(--fs-sm,.85rem);letter-spacing:.2em;text-transform:uppercase;opacity:.45;animation:stPulse 2.4s ease-in-out infinite}
+@keyframes stPulse{50%{opacity:.15}}
+@media (prefers-reduced-motion:reduce){.tp-start .st-go{animation:none}.tp-start{transition:none}}
 </style>
 </head>
 <body>
+<div class="tp-start" id="start" role="button" tabindex="0" hidden>
+  <p class="st-tn" id="stTn"></p>
+  <div class="st-hz" id="stHz"></div>
+  <div class="st-py" id="stPy" lang="zh-Latn-pinyin"></div>
+  <p class="st-def" id="stDef"></p>
+  <p class="st-go">tap to begin</p>
+</div>
 <header class="top" data-pg="tone">
   <div class="wrap bar">
     <div class="brand">
@@ -1351,14 +1369,46 @@ const RLOOK = (() => {
 $('#robot').addEventListener('click', () => {
   RLOOK.go();   // every tap: a new look
   if(robo){ robotStop(); return; }
+  robotStart();
+});
+function robotStart(firstK){
   if(VIEW === 'home'){   // single card: every voice of this word, then the next word
     const k = inTone(cur) ? cur : nextWord(cur);
     robo = {single: true, k, voices: voicesOf(k), vpos: 0, done: 0, total: W.filter((_, i) => inTone(i)).length, timer: 0};
     if(k !== cur) show(k);
-  } else robo = {order: deal(-1), pos: 0, round: 0, timer: 0};
+  } else {
+    const order = deal(-1), j = order.findIndex(e => e.k === firstK);
+    if(j > 0) order.unshift(order.splice(j, 1)[0]);   // the start screen's word plays first
+    robo = {order, pos: 0, round: 0, timer: 0};
+  }
   robotPaint(true);
   robotNext();   // inside the tap, so iPhone lets the sound play
-});
+}
+
+/* Start screen, on every load: the lotus word of the day, big. iPhone plays no sound until a tap, so the page asks for
+   one up front: that tap plays the word and starts the robot through the deck. Any later tap stops the robot as usual.
+   It also catches a first touch that would have been a swipe (a swipe cannot turn sound on). */
+const START = $('#start');
+function startShow(){
+  const w = DECKS.yoyo[0]; if(!w) return;
+  $('#stTn').textContent = toneRaw(w);
+  const hz = $('#stHz'); hz.textContent = form(w); hz.lang = LT(); fontFor(hz, form(w));
+  $('#stPy').textContent = w.p; $('#stDef').textContent = mean(w);
+  START.setAttribute('aria-label', 'Begin: play ' + form(w) + ', ' + w.p);
+  START.hidden = false; START.classList.remove('out'); try{ START.focus({preventScroll: true}); }catch(e){}
+}
+function startGo(e){
+  if(START.hidden || START.classList.contains('out')) return;
+  if(e) e.preventDefault();
+  START.classList.add('out'); setTimeout(() => { START.hidden = true; }, 500);
+  if(VIEW === 'info') view('books');
+  const k = W.indexOf(DECKS.yoyo[0]);
+  if(VIEW === 'home' && k >= 0){ cur = k; store.set(CK(), cur); render(0); }
+  robotStart(k);
+}
+START.addEventListener('click', startGo);
+START.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' ') startGo(e); });
+addEventListener('pageshow', e => { if(e.persisted) startShow(); });   // back from the bfcache: audio was reset, ask again
 
 /* Info: copy every tone pair, one per line (word and pinyin). */
 $('#copyAll').addEventListener('click', async () => {
@@ -1452,6 +1502,7 @@ applyLang();
    if that is where you were (sessionStorage, so a new visit still starts on the grid). */
 let v0 = null; try{ v0 = sessionStorage.getItem('tone:view'); }catch(e){}
 view(v0 === 'home' ? 'home' : 'books');
+startShow();
 })();
 </script>
 </body>
