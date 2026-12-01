@@ -996,9 +996,27 @@ function paintRd(){
   $('#rd').setAttribute('aria-label', {both: 'Pinyin and zhuyin on', none: 'Pinyin and zhuyin off', py: 'Pinyin only', zy: 'Zhuyin only'}[rd]);
 }
 $('#rd').addEventListener('click', () => {
+  const was = rd;
   rd = RD[(RD.indexOf(rd) + 1) % RD.length]; store.set('tone:rd', rd); paintRd();
   if(VIEW === 'home') render(0); paintTile(lit);
+  rdEnter(was, rd);
 });
+/* Readings that come on (pinyin, zhuyin or both) ease in, one after another in reading order: the single card's
+   syllables, or the grid's tiles row by row. Only what is on screen animates; the stagger is capped so a full grid
+   still settles in well under a second. Readings that go off just disappear. */
+function rdEnter(was, now){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const py = r => r === 'both' || r === 'py', zy = r => r === 'both' || r === 'zy';
+  const sel = [py(now) && !py(was) && '.tp-py, .tp-tile .py', zy(now) && !zy(was) && '.bp-z'].filter(Boolean).join(', ');
+  if(!sel) return;
+  const H = innerHeight, els = [...document.querySelectorAll(sel)].filter(e => {
+    if(!e.offsetParent && getComputedStyle(e).position !== 'fixed') return false;
+    const r = e.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < H; });
+  const step = Math.min(60, 700 / Math.max(1, els.length));
+  els.forEach((e, i) => e.animate(
+    [{opacity: 0, transform: 'translateY(.35em)'}, {opacity: 1, transform: 'none'}],
+    {duration: 420, delay: i * step, easing: 'cubic-bezier(.42,0,1,1)', fill: 'backwards'}));
+}
 paintRd();
 applyLang();
 /* Tone Pairs opens on the word grid; 單 switches to the single word. A refresh (or the title) keeps the single word
