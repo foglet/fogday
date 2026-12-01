@@ -683,14 +683,23 @@ function list(){
 /* Staggered entry: each tile (background, characters and pinyin together) rises and fades in with an ease-in-out
    curve, row by row, in random order within each row. Tiles below the screen wait and come in the same way as they scroll into view. */
 let tileIO = null;
+let twinkleIn = false;   // set by a deck switch: the next grid sprinkles in, part by part, like the readings do
+function twinkle(t, spread){
+  t.style.opacity = '';
+  t.querySelectorAll('.tn,.hz,.py').forEach(e => e.animate(
+    [{opacity: 0, transform: 'scale(.6)'}, {opacity: 1, transform: 'scale(1.12)', offset: .7}, {opacity: 1, transform: 'none'}],
+    {duration: 380 + Math.random() * 320, delay: Math.random() * spread, easing: 'cubic-bezier(.42,0,1,1)', fill: 'backwards'}));
+}
 function enterTiles(){
   if(tileIO){ tileIO.disconnect(); tileIO = null; }
+  const tw = twinkleIn; twinkleIn = false;
   if(matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
   const tiles = [...document.querySelectorAll('#list .tp-tile')];
   tiles.forEach(t => { t.style.opacity = '0'; });
-  let queue = [], timer = 0;
+  let queue = [], timer = 0, first = true;
   const run = () => {
     timer = 0;
+    if(tw){ const b = queue.splice(0); b.forEach(t => twinkle(t, first ? 1100 : 400)); first = false; return; }
     const batch = queue.splice(0).map(t => [t, t.getBoundingClientRect()]).sort((a, b) => (a[1].top - b[1].top) || (a[1].left - b[1].left));
     const top0 = batch.length ? batch[0][1].top : 0;
     batch.forEach(([t, r]) => {
@@ -1004,7 +1013,19 @@ function setDeck(d){
 }
 // Switching decks shows a new word; with auto-play on (and the word card showing) it plays.
 const NEXT_DECK = {all: 'yoyo', yoyo: 'lotus', lotus: 'dimsum', dimsum: 'seafood', seafood: 'cities', cities: 'all', tone: 'yoyo'};
-$('#yoyo').addEventListener('click', () => { setDeck(NEXT_DECK[DECK] || 'tone'); if(VIEW !== 'books') view('books'); });
+/* Deck switch in the grid: the old words dim out at random, then the new deck twinkles in (see enterTiles). Quick
+   repeated taps keep cycling from the deck already on its way. */
+let deckPending = null, deckTimer = 0;
+$('#yoyo').addEventListener('click', () => {
+  const d = NEXT_DECK[deckPending || DECK] || 'tone';
+  if(VIEW !== 'books' || matchMedia('(prefers-reduced-motion: reduce)').matches){ setDeck(d); if(VIEW !== 'books') view('books'); return; }
+  robotStop(); stopAll();
+  if(!deckPending) document.querySelectorAll('#list .tp-tile').forEach(t => t.animate(
+    [{opacity: 1}, {opacity: 0, transform: 'scale(.92)'}],
+    {duration: 260, delay: Math.random() * 160, easing: 'ease-in', fill: 'forwards'}));
+  deckPending = d; clearTimeout(deckTimer);
+  deckTimer = setTimeout(() => { deckPending = null; twinkleIn = true; setDeck(d); }, 440);
+});
 addEventListener('hashchange', () => { const d = hashDeck() || 'yoyo'; if(d !== DECK){ setDeck(d); if(VIEW === 'info') view('books'); } });
 paintDeck();
 /* Tone menu: 聲 opens it; pick a pair to bring its words to the front of the grid in red (opens the grid if needed),
