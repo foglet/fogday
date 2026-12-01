@@ -373,7 +373,14 @@ function prime(){
   try{ const p = el.play(); if(p && p.then) p.then(() => { primed = true; priming = false; }, () => { priming = false; }); else { primed = true; priming = false; } }
   catch(e){ priming = false; }
 }
+/* Words with no recording use speech synthesis, which iPhone also mutes until it has spoken once inside a tap. */
+let spoke = false;
+function primeSpeech(){
+  if(spoke || !window.speechSynthesis || !(navigator.userActivation ? navigator.userActivation.isActive : true)) return;
+  try{ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); spoke = true; }catch(e){}
+}
 function unlock(){
+  primeSpeech();
   if(!AC){ prime(); return null; }
   if(ctx && ctx.state === 'closed') ctx = null;   // a closed context never plays again: make a fresh one in this tap
   try{ if(navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; }catch(e){}
@@ -397,8 +404,16 @@ function resetAudio(){
 }
 addEventListener('pagehide', () => { robotStop(); resetAudio(); });
 addEventListener('pageshow', e => { if(e.persisted){ resetAudio(); primed = false; } });
-/* Back on screen after a lock or app switch: try to wake the context (works on most browsers; iPhone waits for a tap). */
-document.addEventListener('visibilitychange', () => { if(!document.hidden && ctx && ctx.state !== 'running'){ try{ ctx.resume(); }catch(e){} } });
+/* Lock or app switch: drop the audio context. iPhone can bring a context back reporting 'running' yet silent, and then
+   taps and swipes both play nothing. With it gone, swipes use the primed <audio> player and the next tap makes a fresh
+   context. Fetched bytes stay, so nothing is downloaded again. */
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden){ if(!robo && ctx){ token++; try{ if(node) node.stop(); }catch(e){} node = null; try{ ctx.close(); }catch(e){} ctx = null; bufs.clear(); } }
+  else if(ctx && ctx.state !== 'running'){ try{ ctx.resume(); }catch(e){} }
+});
+/* A swipe that cannot make sound (the first touch was a swipe, or iPhone refused): say so, once in a while. */
+let hinted = 0;
+function needTap(){ if(Date.now() - hinted > 20000){ hinted = Date.now(); note('Tap the word to turn sound on'); } }
 const bytes = new Map();   // src -> Promise<ArrayBuffer|null>, fetched ahead of the tap
 const bufs = new Map();    // src -> Promise<AudioBuffer|null>, decoded once there is a context
 function fetchClip(src){
@@ -410,7 +425,7 @@ function fetchClip(src){
 function decoded(src){
   if(!ctx) return Promise.resolve(null);
   if(!bufs.has(src)) bufs.set(src, fetchClip(src).then(a => a && new Promise(ok => {
-    try{ ctx.decodeAudioData(a.slice(0), ok, () => ok(null)); }catch(e){ ok(null); }
+    try{ const r = ctx.decodeAudioData(a.slice(0), ok, () => ok(null)); if(r && r.catch) r.catch(() => {}); }catch(e){ ok(null); }
   })).then(b => { if(!b) bufs.delete(src); return b; }));
   return bufs.get(src);
 }
@@ -431,16 +446,22 @@ function prefetchAll(){   // a few at a time
 /* No play button on Tone Pairs (tap the word to play); nothing to mark while a clip plays. */
 const playing = () => {};
 let el = null, node = null, token = 0, elDone = null;
-function stopAll(){ elDone = null; try{ if(node) node.stop(); }catch(e){} node = null; if(el) el.pause(); playing(false); }
+/* Not while the silent priming clip is starting: pausing it there cancels the priming (the tap on the word does both). */
+function stopAll(){ elDone = null; try{ if(node) node.stop(); }catch(e){} node = null; if(el && !priming) el.pause(); playing(false); }
 function makeEl(){
   const a = new Audio(); a.preload = 'auto';
   a.addEventListener('ended', () => { playing(false); const f = elDone; elDone = null; if(f) f(); });
   return a;
 }
-function playEl(src, done){   // fallback: the <audio> player (primed in the first tap, so it also plays from a swipe)
+function playEl(src, done, bad){   // fallback: the <audio> player (primed in the first tap, so it also plays from a swipe)
   if(!el) el = makeEl();
   elDone = done || null; el.src = src; const p = el.play(); playing(true);
-  if(p && p.then) p.then(() => { primed = true; }, () => { playing(false); if(elDone === done && done) robotStop(); });
+  if(p && p.then) p.then(() => { primed = true; }, e => {
+    playing(false);
+    if(e && e.name === 'AbortError') return;                                   // a newer clip took over
+    if(e && e.name === 'NotAllowedError'){ primed = false; if(elDone === done && done) robotStop(); else needTap(); return; }
+    if(bad) bad(); else if(elDone === done && done) robotStop();               // the clip itself will not play
+  });
 }
 function speakTTS(text, done){
   const SS = window.speechSynthesis; if(!SS){ note('Pronunciation is not available in this browser.'); if(done) robotStop(); return; }
@@ -457,23 +478,29 @@ function play(k, o){
   if(!h.includes(f)){ h.push(f); store.set('tone:heard', heard); paintHeard(w); roundDone(); }
   const src = srcOf(w, i), t = ++token;
   const done = () => { if(t === token && o && o.onEnd) o.onEnd(); };
+  /* A clip that will not play (missing or broken file): a tap or swipe goes on to the word's next voice, up to 3 times;
+     the robot moves on as if it had finished. */
+  const skips = o ? 0 : (play.skips || 0); play.skips = 0;
+  const bad = () => { if(t !== token) return;
+    if(o){ done(); return; }
+    if(skips < 3 && list.length > 1){ play.skips = skips + 1; play(k); } };
   stopAll();
   const c = unlock();   // inside the tap
-  if(!c){ playEl(src, done); return; }
+  if(!c){ playEl(src, done, bad); return; }
   /* Not running even after unlock() tried to resume it (a swipe cannot, and after a lock or an app switch iPhone can
      keep it asleep until a reload): use the <audio> player now, not 300ms later. A real tap may always use it, even
      before the silent priming clip has finished (that gap left a tap silent until a refresh); a swipe needs it primed. */
   const tap = !o && !!(navigator.userActivation && navigator.userActivation.isActive);
-  if(c.state !== 'running' && (primed || tap)){ playEl(src, done); if(!o) prefetch(k == null ? cur : k); return; }
+  if(c.state !== 'running' && (primed || tap)){ playEl(src, done, bad); if(!o) prefetch(k == null ? cur : k); return; }
   decoded(src).then(buf => {
     if(t !== token) return;   // a newer tap won
-    if(!buf){ playEl(src, done); return; }
+    if(!buf){ playEl(src, done, bad); return; }
     if(c.state !== 'running'){ try{ c.resume(); }catch(e){} }
-    if(c.state !== 'running' && primed){ playEl(src, done); return; }
+    if(c.state !== 'running' && primed){ playEl(src, done, bad); return; }
     const n = c.createBufferSource(); n.buffer = buf; n.connect(c.destination); n.start(0); node = n; playing(true);
     n.onended = () => { if(node === n){ node = null; playing(false); done(); } };
     /* Safety net: if the context still is not running shortly after, it would be silent; use the <audio> player. */
-    setTimeout(() => { if(t === token && node === n && c.state !== 'running'){ try{ n.stop(); }catch(e){} node = null; playEl(src, done); } }, 300);
+    setTimeout(() => { if(t === token && node === n && c.state !== 'running'){ try{ n.stop(); }catch(e){} node = null; playEl(src, done, bad); } }, 300);
   });
   if(!o) prefetch(k == null ? cur : k);   // its next voice
 }

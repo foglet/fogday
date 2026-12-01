@@ -141,7 +141,8 @@ def clips():
     for d in AUDIO_DIRS:
         for f in sorted((AUDIO / d).glob("*.mp3")):
             m = PAT.match(unicodedata.normalize("NFC", f.name))
-            if not m:
+            # A broken upload (e.g. a 1-byte file) cannot play; leave it out so its turn is never silent.
+            if not m or f.stat().st_size < 512:
                 skipped.append(f"{d}/{f.name}")
                 continue
             # zh/ names stay bare (saved "heard" progress keys on them); other folders carry a prefix.
