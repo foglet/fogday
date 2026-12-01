@@ -1,4 +1,5 @@
-# Makes Tone Pairs audio (fogday.com/zhcy/tone), rebuilds the page and pushes to main.
+# Makes Tone Pairs audio (fogday.com/zhcy/tone), and the Thirty-Six Stratagems voices (deck "stratagems", folder s36,
+# played on fogday.com/zhcy/#36-1), rebuilds both pages and pushes to main.
 # Uses Azure Speech when the repo secrets AZURE_SPEECH_KEY and AZURE_SPEECH_REGION are set (any zh voice, free F0
 # tier is plenty), otherwise edge-tts (11 voices). See zhcy/tone/_build/tts.py.
 # Run it from the Actions tab: Make tone audio → Run workflow, pick a deck, folder and voices.
@@ -13,12 +14,12 @@ on:
         description: "Deck (a JSON file in zhcy/tone/_build/)"
         default: "seafood"
         type: choice
-        options: [seafood, snacks, cities, words, lotus]
+        options: [seafood, snacks, cities, words, lotus, stratagems]
       folder:
         description: "Audio folder under assets/echo/ (must be in AUDIO_DIRS in build.py)"
         default: "zh6"
         type: choice
-        options: [zh6, zh5, zh4, zh3, zh2]   # not zh (over 1,000 files) or zh8 (it defines the lotus deck)
+        options: [zh6, zh5, zh4, zh3, zh2, s36]   # not zh (over 1,000 files) or zh8 (it defines the lotus deck)
       voices:
         description: "Voices, comma-separated (Azure names without zh-CN- and Neural; -TW for Taiwan)"
         default: "Xiaoxiao,Xiaoyi,Xiaorui,Xiaohan,Xiaozhen,Xiaomeng,Xiaoqiu,Xiaoyou,Yunxi,Yunjian,Yunyang,Yunze,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW"
@@ -69,8 +70,9 @@ jobs:
           git commit -m "Tone audio: ${{ inputs.deck }} (${{ inputs.voices }}) → assets/echo/${{ inputs.folder }}"
           for i in 1 2 3 4 5; do
             git pull --rebase origin main            # only the audio commit is replayed: no conflicts
+            python3 zhcy/_build/build.py                # chengyu page: stratagem voices (assets/echo/s36)
             python3 zhcy/tone/_build/build.py
-            git add zhcy/tone
+            git add zhcy/index.html zhcy/tone
             rebuilt=0
             if ! git diff --cached --quiet; then git commit -m "Tone Pairs: rebuild after ${{ inputs.deck }} audio"; rebuilt=1; fi
             git push origin HEAD:main && exit 0

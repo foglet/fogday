@@ -1,7 +1,8 @@
 """Make Tone Pairs audio for every word in a deck, in many Mandarin voices.
 
 Run from the repo root:  python3 zhcy/tone/_build/tts.py seafood zh3 "Xiaoxiao,Xiaorui,HsiaoChen-TW"
-  deck    a JSON file in zhcy/tone/_build/ (seafood, snacks, cities, words)
+  deck    a JSON file in zhcy/tone/_build/ (seafood, snacks, cities, words, lotus), or "stratagems" for the
+          Thirty-Six Stratagems in zhcy/_build/data/stratagems.json (audio goes to assets/echo/s36/)
   folder  an audio folder under assets/echo/ that is in AUDIO_DIRS in build.py
   voices  comma-separated voice labels (see voice_id below)
   only    optional: comma-separated words, to do just those words of the deck
@@ -17,7 +18,7 @@ Files are named <word>.<pinyin>_<stamp>_<Voice>.mp3, using the deck's own word (
 picks them up. Voices a word already has in that folder are skipped, so a rerun only fills gaps.
 Normally run by .github/workflows/tone-audio.yml (Actions tab → Make tone audio → Run workflow).
 """
-import asyncio, json, os, pathlib, sys, time, unicodedata, urllib.error, urllib.request
+import asyncio, json, os, pathlib, re, sys, time, unicodedata, urllib.error, urllib.request
 from xml.sax.saxutils import escape
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -96,7 +97,13 @@ async def main(deck, folder, labels, only=()):
             raise SystemExit(f"edge-tts has no {', '.join(bad)}. Add the Azure secrets for more voices, "
                              f"or choose from: {', '.join(EDGE)}")
 
-    words = json.loads((ROOT / "zhcy/tone/_build" / f"{deck}.json").read_text(encoding="utf-8"))
+    if deck == "stratagems":
+        items = json.loads((ROOT / "zhcy/_build/data/stratagems.json").read_text(encoding="utf-8"))["items"]
+        # 8 is two clauses: say it with a pause, name the file without spaces or the comma.
+        words = [{"w": x[0], "p": re.sub(r"[\s,，]", "", x[1]),
+                  "say": "明修栈道，暗渡陈仓" if x[0] == "明修栈道暗渡陈仓" else x[0]} for x in items]
+    else:
+        words = json.loads((ROOT / "zhcy/tone/_build" / f"{deck}.json").read_text(encoding="utf-8"))
     out = ROOT / "assets/echo" / folder
     out.mkdir(parents=True, exist_ok=True)
     if only:
@@ -116,10 +123,10 @@ async def main(deck, folder, labels, only=()):
     for w, l in todo:
         f = out / f"{w['w']}.{w['p']}_{time.strftime('%Y%m%d-%H%M%S')}_{l}.mp3"
         if key and region:
-            azure_say(w["w"], l, f, key, region)
+            azure_say(w.get("say", w["w"]), l, f, key, region)
             time.sleep(1)  # be gentle with the free tier
         else:
-            await edge_say(w["w"], l, f)
+            await edge_say(w.get("say", w["w"]), l, f)
         print("✓", f.name)
     print(f"{len(todo)} new files in assets/echo/{folder} ({len(existing) + len(todo)} total)")
 

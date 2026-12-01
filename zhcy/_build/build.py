@@ -31,6 +31,15 @@ s36["itemsT"] = [[cc.convert(x[0]), cc.convert(x[4])] for x in s36["items"]]
 for c in s36["chapters"]:
     c["zht"] = cc.convert(c["zh"]); c["numt"] = cc.convert(c["num"])
 
+# Recorded voices for the stratagems: every MP3 in assets/echo/s36/, grouped by its leading characters
+# (made by zhcy/tone/_build/tts.py, Actions tab → Make tone audio, deck "stratagems", folder s36).
+import unicodedata
+audio36 = {}
+for f in sorted((root.parents[1] / "assets/echo/s36").glob("*.mp3")):
+    m = re.match(r"[\u3400-\u9fff]+", unicodedata.normalize("NFC", f.name))
+    if m and f.stat().st_size >= 512:
+        audio36.setdefault(m.group(0), []).append(f.name)
+
 def js(o):
     return (json.dumps(o, ensure_ascii=False, separators=(",", ":"))
             .replace("</", "<\\/").replace("\u2014", "\\u2014").replace("\u2013", "\\u2013"))
@@ -39,6 +48,7 @@ html = (root / "template.html").read_text(encoding="utf-8")
 m = re.search(r"/\*ZH\*/(.*?)/\*ZHEND\*/", html, re.S)
 zht = cc.convert(m.group(1)).replace("zh: {", "zht: {", 1)
 html = html.replace("/*ZHT*/", zht.strip() + ",")
-html = html.replace("/*DATA*/[]", js(data)).replace("/*S36*/{}", js(s36))
+html = html.replace("/*DATA*/[]", js(data)).replace("/*S36*/{}", js(s36)).replace("/*S36AUDIO*/{}", js(audio36))
 (root.parent / "index.html").write_text(html, encoding="utf-8")
-print("wrote", root.parent / "index.html", len(html.encode()), "bytes,", len(data), "chengyu")
+print("wrote", root.parent / "index.html", len(html.encode()), "bytes,", len(data), "chengyu,",
+      sum(map(len, audio36.values())), "stratagem clips for", len(audio36), "stratagems")

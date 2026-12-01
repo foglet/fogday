@@ -1149,7 +1149,7 @@ function setView(v, focus, quiet){
   if(into){ void into.offsetWidth; into.classList.add('in'); }
   document.querySelectorAll('.tab').forEach(b => b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if(v === 'books') runSearch();
-  if(v !== 'home') stopSpeech();
+  if(v !== 'home'){ stopSpeech(); stopClip(); }
   window.scrollTo(0, 0);
   if(v === 'home'){ centerStage(); if(focus) $('#when').focus({preventScroll:true}); }
 }
@@ -1172,7 +1172,43 @@ function stopSpeech(){ if(SS && (SS.speaking || SS.pending)) SS.cancel(); }
 // Going to Tone Pairs and back can leave the iPhone speech engine stuck; clear it when leaving and on return.
 addEventListener('pagehide', () => { try{ if(SS) SS.cancel(); }catch(e){} });
 addEventListener('pageshow', () => { try{ if(SS){ SS.cancel(); if(SS.paused) SS.resume(); } }catch(e){} });
+/* Recorded voices for the Thirty-Six Stratagems (assets/echo/s36/, inlined by build.py): each play takes the next
+   voice for that stratagem; anything without recordings, and every chengyu, uses the device voice as before.
+   iPhone does not count a swipe as a gesture, so one <audio> element is primed with silence in the first real tap;
+   once primed it can change its src and play on later swipes (see the Tone Pairs play fix). */
+const AUDIO36 = /*S36AUDIO*/{};
+const SILENT = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+let clipEl = null, primed = false, priming = false;
+function prime(){
+  if(primed || priming) return; priming = true;
+  if(!clipEl){ clipEl = new Audio(); clipEl.preload = 'auto'; }
+  clipEl.src = SILENT;
+  try{ const p = clipEl.play(); if(p && p.then) p.then(() => { primed = true; priming = false; }, () => { priming = false; }); else { primed = true; priming = false; } }
+  catch(e){ priming = false; }
+}
+['touchend', 'click', 'keydown'].forEach(k => addEventListener(k, prime, {capture: true, passive: true}));
+addEventListener('pageshow', e => { if(e.persisted){ primed = false; priming = false; if(clipEl){ try{ clipEl.pause(); }catch(x){} } } });
+const clipPos = store.get('pos36', {}) || {};
+function stopClip(){ if(clipEl && !priming){ try{ clipEl.pause(); }catch(e){} } }
+function playClip(r){
+  const list = AUDIO36[r.e]; if(!list || !list.length) return false;
+  const k = (clipPos[r.e] || 0) % list.length;
+  clipPos[r.e] = k + 1; store.set('pos36', clipPos);
+  if(!clipEl){ clipEl = new Audio(); clipEl.preload = 'auto'; }
+  try{ if(navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; }catch(e){}
+  stopSpeech();
+  priming = false;
+  clipEl.src = '/assets/echo/s36/' + encodeURIComponent(list[k]);
+  const p = clipEl.play();
+  if(p && p.then) p.then(() => { primed = true; }, () => speakDevice());   // blocked or failed: fall back to the device voice
+  return true;
+}
 function speak(){
+  stopClip();
+  if(MODE === 's36' && playClip(LIST[cur])) return;
+  speakDevice();
+}
+function speakDevice(){
   if(!SS){ note(t('noSpeech')); return; }
   // iPhone: play with the silent switch on (Safari 16.4+), and wake a speech engine left paused.
   try{ if(navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; }catch(e){}
