@@ -144,7 +144,7 @@ async def main(deck, folder, labels, only=()):
         todo = [(w, l) for w in words for l in labels if (w["w"], l) not in haveset]
     else:
         todo = [(w, l) for w in words for l in labels
-                if not any(n.startswith(w["w"]) and n[len(w["w"])] in ".,_- " and n[:-4].endswith((f"_{l}", f".{l}")) for n in have)]
+                if not any(n.startswith(w["w"]) and n[len(w["w"])] in ".,_- " and n[:-4].endswith((f"_{l}", f".{l}", f"_{l.removesuffix('-TW')}", f".{l.removesuffix('-TW')}")) for n in have)]
     if not auto and len(existing) + len(todo) > CAP:
         raise SystemExit(f"{folder} would hold {len(existing) + len(todo)} files (cap {CAP}). "
                          "Pick a new folder and add it to AUDIO_DIRS in build.py.")
