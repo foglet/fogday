@@ -114,6 +114,12 @@ async def main(deck, folder, labels, only=()):
         # Two have a bracketed second half, "鹬蚌相争 (渔翁得利)": file it under the characters only, say it with a pause.
         words = [{"w": re.sub(r"[^\u3400-\u9fff]", "", x["e"]), "p": re.sub(r"[\s,，()（）]", "", x["p"]),
                   "say": re.sub(r"\s*[(（]\s*", "，", x["e"]).rstrip(")） ")} for x in items]
+    elif deck == "tonepairs":   # every Tone Pairs deck at once (use with "only" to top up words across decks)
+        words, seen = [], set()
+        for d in ("words", "snacks", "seafood", "cities", "lotus"):
+            for x in json.loads((ROOT / "zhcy/tone/_build" / f"{d}.json").read_text(encoding="utf-8")):
+                if isinstance(x, dict) and x["w"] not in seen:
+                    seen.add(x["w"]); words.append(x)
     else:
         words = json.loads((ROOT / "zhcy/tone/_build" / f"{deck}.json").read_text(encoding="utf-8"))
     auto = folder == "cy"
