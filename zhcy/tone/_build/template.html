@@ -764,7 +764,15 @@ function fontPanel(open){
   if(open === fpOpen) return;
   fpOpen = open; if(open){ paintFonts(); $('#fgrid').scrollTop = 0; }
   $('#fpanel').classList.toggle('open', open); $('#fpanel').inert = !open; $('#fchev').setAttribute('aria-expanded', String(open));
+  clearTimeout(fpIdle); if(open) fpIdle = setTimeout(() => fontPanel(false), 3000);
 }
+/* The font panel never lingers: it closes 3s after opening (each touch, move or key inside it restarts the 3s), and at
+   once when a tap, click or focus lands anywhere outside it. */
+let fpIdle = 0;
+['pointerdown', 'pointermove', 'wheel', 'keydown'].forEach(ev => $('#fpanel').addEventListener(ev, () => {
+  if(!fpOpen) return; clearTimeout(fpIdle); fpIdle = setTimeout(() => fontPanel(false), 3000); }, {passive: true}));
+document.addEventListener('pointerdown', ev => { if(fpOpen && !ev.target.closest('#fpanel,#fchev')) fontPanel(false); }, true);
+document.addEventListener('focusin', ev => { if(fpOpen && !ev.target.closest('#fpanel,#fchev')) fontPanel(false); });
 $('#fchev').addEventListener('click', () => { clearTimeout(fpTimer); fontPanel(!fpOpen); });
 $('#fgrid').addEventListener('click', ev => {
   const b = ev.target.closest('.ftile'); if(!b) return;
