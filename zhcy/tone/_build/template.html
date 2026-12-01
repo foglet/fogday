@@ -76,14 +76,16 @@ html,body{overscroll-behavior-y:auto}
 .tp-sandhi{margin:var(--s2) 0 0;color:var(--accent);text-align:center;font-size:var(--fs-lg)}
 .tp-sandhi[hidden]{display:none}
 /* Flip: a word whose characters swap to make another word (蜜蜂 ⇄ 蜂蜜) shows that word under its meaning; tap to go there. */
-.tp-flip{display:flex;align-items:center;justify-content:center;gap:var(--s2);margin:var(--s4) auto 0;padding:var(--s2) var(--s3);
-  border:0;background:none;color:var(--ink-2);font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}
+/* Two taps: the swap icon opens the flip-pairs grid (the only way there besides the deck button); the word goes to that word. */
+.tp-flip{display:flex;align-items:center;justify-content:center;gap:var(--s1, 4px);margin:var(--s4) auto 0;color:var(--ink-2)}
+.tp-flip>button{display:inline-flex;align-items:center;gap:var(--s2);padding:var(--s2);border:0;background:none;color:inherit;font:inherit;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}
 .tp-flip[hidden]{display:none}
 .tp-flip svg{width:20px;height:20px;fill:currentColor;flex:none}
 .tp-flip .fw{font-size:var(--fs-lg);color:var(--ink)}
 .tp-flip .fp{font-size:var(--fs-sm, .9em)}
 .tp-flip .ft{font:600 13px/1 var(--hei);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-@media (hover:hover){.tp-flip:hover{color:var(--accent)}.tp-flip:hover .fw{color:var(--accent)}}
+@media (hover:hover){.tp-flip>button:hover,.tp-flip>button:hover .fw{color:var(--accent)}}
 @keyframes tpNext{from{opacity:0;transform:translateX(48px)}to{opacity:1;transform:none}}
 @keyframes tpPrev{from{opacity:0;transform:translateX(-48px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.tp-g{animation:none!important}}
@@ -256,7 +258,7 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
       <button class="tp-word" id="word" type="button"></button>
       <p class="tp-def" id="def"></p>
       <div class="tp-sandhi" id="sandhi" hidden></div>
-      <button class="tp-flip" id="flip" type="button" hidden></button>
+      <div class="tp-flip" id="flip" hidden><button class="fi" id="flipList" type="button" aria-label="Flip pairs: show the list"></button><button class="fwb" id="flipGo" type="button"></button></div>
     </section>
   </div>
 
@@ -700,11 +702,10 @@ function render(dir){
   fb.hidden = !fe;
   if(fe){
     const sp = (c, t, l) => { const x = document.createElement('span'); x.className = c; x.textContent = t; if(l) x.lang = l; return x; };
-    const ic = document.createElement('span'); ic.innerHTML = SWAP_SVG;
     const ff = bpmf ? fe.ht : form(fe);   // same script as the card: traditional while zhuyin shows
-    fb.replaceChildren(ic.firstChild, sp('fw', ff, bpmf ? 'zh-Hant' : LT()), sp('fp', fe.p, 'zh-Latn-pinyin'), sp('ft', toneRaw(fe)));
-    fontFor(fb.querySelector('.fw'), ff);
-    fb.setAttribute('aria-label', 'Flipped: ' + form(fe) + ', ' + fe.p + ', ' + mean(fe) + '. Go to it');
+    $('#flipGo').replaceChildren(sp('fw', ff, bpmf ? 'zh-Hant' : LT()), sp('fp', fe.p, 'zh-Latn-pinyin'), sp('ft', toneRaw(fe)));
+    fontFor($('#flipGo').querySelector('.fw'), ff);
+    $('#flipGo').setAttribute('aria-label', 'Flipped: ' + form(fe) + ', ' + fe.p + ', ' + mean(fe) + '. Go to it');
   }
   store.set(CK(), cur);
   /* A new card sprinkles in: everything when it opens (view or deck change), the rest around the sliding characters on a swipe. */
@@ -896,8 +897,17 @@ function applyLang(){ document.documentElement.lang = 'en'; render(0); prefetchA
 
 /* ---------- footer actions ---------- */
 $('#word').addEventListener('click', () => play());
+/* Swap icon: open the flip-pairs grid with this word lit. */
+$('#flipList').innerHTML = SWAP_SVG;
+$('#flipList').addEventListener('click', () => {
+  const k = W[cur].w; if(!FLIPS[k]) return;
+  if(TONE) setTone('');
+  if(DECK !== 'flip') setDeck('flip');
+  cur = Math.max(0, W.findIndex(x => x.w === k)); store.set(CK(), cur);
+  view('books');
+});
 /* Tap the flipped word: go to it and play it. It stays in this deck when the deck has it, else opens the flip deck. */
-$('#flip').addEventListener('click', () => {
+$('#flipGo').addEventListener('click', () => {
   const k = FLIPS[W[cur].w]; if(!k) return;
   if(TONE) setTone('');
   let i = W.findIndex(x => x.w === k);
