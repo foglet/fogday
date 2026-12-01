@@ -202,10 +202,15 @@ body[data-rd="none"] .tp-py,body[data-rd="none"] .tp-tile .py,body[data-rd="zy"]
 .tp-grid>li.big .hz.tp-bp{font-size:clamp(2rem,12vw,3.6rem)}
 /* With zhuyin, the last character's zhuyin column widens the word on the right: shift the tone marker left by half
    that column so it sits centred between the two characters. */
-.tp-grid>li.big .tp-tile:has(.hz.tp-bp) .tn{transform:translateX(calc(clamp(2rem,12vw,3.6rem) * -.085))}
-.bp{display:inline-flex;align-items:center;gap:0;vertical-align:top;line-height:1}
-.bp+.bp{margin-left:.16em}
-.bp-z{display:inline-flex;flex-direction:column;align-items:center;
+/* (The tone label used to shift left by half a zhuyin column; the columns now hang outside, so it centres as is.) */
+.bp{display:inline-flex;position:relative;vertical-align:top;line-height:1}
+/* The zhuyin column hangs beside its character, outside the character's box, so the word, the tone label and each
+   pinyin syllable centre on the characters themselves; the last column hangs off the right. Between characters a
+   fixed space holds the column plus a lane for its tone mark (ˊ ˇ ˋ), so the spacing is the same with or without one. */
+.bp+.bp{margin-left:var(--bp-gap)}
+:root{--bp-gap:.34em}
+.tp-word.tp-bp .tp-col+.tp-col{margin-left:calc(var(--bp-gap) - .04em)}
+.bp-z{position:absolute;left:100%;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;
   font:400 .16em/1.08 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
 /* On the big single card the zhuyin is light (PingFang TC Light) so it stays as fine beside the character as it looks on the small grid tile. */
 .tp-word .bp-z{font-weight:300}
@@ -474,11 +479,12 @@ function zyCol(z){
 const inkCv = document.createElement('canvas').getContext('2d'), tuckEm = {};
 function tuck(h, c){
   const set = () => { if(!(c in tuckEm)){ inkCv.font = '100px "tone bpmf"'; const m = inkCv.measureText(c);
-    tuckEm[c] = .03 - Math.max(0, m.width - m.actualBoundingBoxRight) / 100; } h.style.marginRight = tuckEm[c].toFixed(3) + 'em'; };
+    tuckEm[c] = .03 - Math.max(0, m.width - m.actualBoundingBoxRight) / 100; }
+    h.style.left = 'calc(100% + ' + (tuckEm[c] / .16).toFixed(3) + 'em)'; };   // h is the zhuyin column, in its own (0.16) ems
   if(c in tuckEm) return set();
   (document.fonts ? document.fonts.load('100px "tone bpmf"', c).catch(() => {}) : Promise.resolve()).then(set);
 }
-function bpChar(w, i, c){ const s = sp('bp'), h = sp('bp-h', c); tuck(h, c); s.append(h, zyCol(w.z[i])); return s; }
+function bpChar(w, i, c){ const s = sp('bp'), h = sp('bp-h', c), z = zyCol(w.z[i]); tuck(z, c); s.append(h, z); return s; }
 const bpSpans = w => Array.from(w.ht).map((c, i) => bpChar(w, i, c));
 /* The big (selected) grid tile shows Zihi Kai when it is on; every other tile shows the chosen font. */
 function paintTile(li){
