@@ -179,17 +179,24 @@ body[data-rd="none"] .tp-py,body[data-rd="none"] .tp-tile .py,body[data-rd="zy"]
 .tp-start{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s2);
   background:var(--surface);color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .45s ease,visibility .45s}
 .tp-start.out{opacity:0;visibility:hidden;pointer-events:none}
+.tp-start[hidden]{display:none}
+html:not([data-start]) .tp-start{display:none}
+.tp-start>*{opacity:0;transition:opacity .5s ease-in}
+.tp-start.ready>*{opacity:1}
+.tp-start.ready>.st-go{opacity:1;animation:stPulse 2.4s ease-in-out .6s infinite}
 .tp-start .st-tn{margin:0;color:var(--accent);font-size:var(--fs-sm,.85rem);letter-spacing:.08em}
 .tp-start .st-hz{font-family:var(--cy);font-weight:var(--cyw);font-size:clamp(4.5rem,30vw,9rem);line-height:1.05;letter-spacing:.04em}
 .tp-start .st-py{font-size:var(--fs-lg,1.25rem)}
-.tp-start .st-def{margin:0;opacity:.7;text-align:center;max-width:22em;padding:0 var(--s4)}
-.tp-start .st-go{margin-top:var(--s5);font-size:var(--fs-sm,.85rem);letter-spacing:.2em;text-transform:uppercase;color:#c41e3a;animation:stPulse 2.4s ease-in-out infinite}
+.tp-start .st-def{margin:0;color:var(--ink-2);text-align:center;max-width:22em;padding:0 var(--s4)}
+.tp-start .st-go{margin-top:var(--s5);font-size:var(--fs-sm,.85rem);letter-spacing:.2em;text-transform:uppercase;color:#c41e3a}
 @keyframes stPulse{50%{opacity:.4}}
 @media (prefers-reduced-motion:reduce){.tp-start .st-go{animation:none}.tp-start{transition:none}}
 </style>
+<script>/* Start screen: decided before the first paint, so the page never flashes under it (same rule as startShow). */
+try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:seen') || '0') || 0) >= 36e5) document.documentElement.dataset.start = '1'; }catch(e){ document.documentElement.dataset.start = '1'; }</script>
 </head>
 <body>
-<div class="tp-start" id="start" role="button" tabindex="0" hidden>
+<div class="tp-start" id="start" role="button" tabindex="0">
   <p class="st-tn" id="stTn"></p>
   <div class="st-hz" id="stHz"></div>
   <div class="st-py" id="stPy" lang="zh-Latn-pinyin"></div>
@@ -892,13 +899,17 @@ const markSeen = () => store.set('tone:seen', Date.now());
 addEventListener('pagehide', markSeen); document.addEventListener('visibilitychange', () => { if(document.hidden) markSeen(); });
 function startShow(){
   const recent = Date.now() - (+store.get('tone:seen', 0) || 0) < HOUR; markSeen();
-  if(recent) return;
-  const w = DECKS.yoyo[0]; if(!w) return;
+  if(recent){ START.hidden = true; delete document.documentElement.dataset.start; return; }
+  document.documentElement.dataset.start = '1';
+  const w = DECKS.yoyo[0]; if(!w){ START.hidden = true; return; }
   $('#stTn').textContent = toneRaw(w);
   const hz = $('#stHz'); hz.textContent = form(w); hz.lang = LT(); fontFor(hz, form(w));
   $('#stPy').textContent = w.p; $('#stDef').textContent = mean(w);
   START.setAttribute('aria-label', 'Begin: play ' + form(w) + ', ' + w.p);
-  START.hidden = false; START.classList.remove('out'); try{ START.focus({preventScroll: true}); }catch(e){}
+  START.hidden = false; START.classList.remove('out', 'ready'); try{ START.focus({preventScroll: true}); }catch(e){}
+  /* Everything fades in together once the word's font is in (or after 1.2s at most), so nothing pops in late. */
+  const font = getComputedStyle(hz).fontFamily, go = () => START.classList.add('ready');
+  Promise.race([document.fonts ? document.fonts.load('1em ' + font, form(w)) : Promise.resolve(), new Promise(r => setTimeout(r, 1200))]).then(go, go);
 }
 function startGo(e){
   if(START.hidden || START.classList.contains('out')) return;
