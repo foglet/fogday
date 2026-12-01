@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
 ZHCY = ROOT / "zhcy" / "_build" / "template.html"
 # Audio folders under assets/echo/. GitHub caps a folder at 1000 files, so recordings are split across folders.
-AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh5", "zh6", "zh8", "zh9", "q"]   # zh9: Azure voices for the 口语 deck   # q: the 口语 deck's own uploads
+AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh5", "zh6", "zh8", "zh9", "zh10", "q"]   # zh10: the flip deck (⇄)   # zh9: Azure voices for the 口语 deck   # q: the 口语 deck's own uploads
 AUDIO = ROOT / "assets" / "echo"
 OUT = HERE.parent / "index.html"
 
@@ -43,6 +43,10 @@ BOWL = ("M224,112H32a8,8,0,0,0-8,8,104.35,104.35,0,0,0,56,92.28V216a16,16,0,0,0,
 
 # Phosphor shrimp (regular): the seafood deck (海鲜).
 SHRIMP = "M136,116a12,12,0,1,1,12,12A12,12,0,0,1,136,116Zm87.8-30.62A80.09,80.09,0,0,1,144,160H112a12,12,0,0,0,0,24h56a8,8,0,0,1,0,16H120v16h32a8,8,0,0,1,0,16H96A80,80,0,0,1,96,72H212a12,12,0,0,0,0-24H128a24,24,0,0,1-24-24,8,8,0,0,1,16,0,8,8,0,0,0,8,8h84a28,28,0,0,1,11.8,53.38Zm-173,111.91,33.22-23.73c0-.51,0-1,0-1.56a28,28,0,0,1,1-7.48L33,140.87a63.74,63.74,0,0,0,17.84,56.42Zm39-8.2L64.12,207.46A63.6,63.6,0,0,0,96,216h8V198.83A28.13,28.13,0,0,1,89.84,189.09ZM104,145.17V88H96a64.07,64.07,0,0,0-58.22,37.48l55.87,25.39A28,28,0,0,1,104,145.17ZM207.5,88H120v56h24A64.09,64.09,0,0,0,207.5,88Z"
+
+
+# Phosphor swap (regular): the flip deck (flip.json), words whose two characters swap to make another word (蜜蜂 ⇄ 蜂蜜).
+SWAP = "M224,48V152a16,16,0,0,1-16,16H99.31l10.35,10.34a8,8,0,0,1-11.32,11.32l-24-24a8,8,0,0,1,0-11.32l24-24a8,8,0,0,1,11.32,11.32L99.31,152H208V48H96v8a8,8,0,0,1-16,0V48A16,16,0,0,1,96,32H208A16,16,0,0,1,224,48ZM168,192a8,8,0,0,0-8,8v8H48V104H156.69l-10.35,10.34a8,8,0,0,0,11.32,11.32l24-24a8,8,0,0,0,0-11.32l-24-24a8,8,0,0,0-11.32,11.32L156.69,88H48a16,16,0,0,0-16,16V208a16,16,0,0,0,16,16H160a16,16,0,0,0,16-16v-8A8,8,0,0,0,168,192Z"
 
 
 # Phosphor flower-lotus (regular): the lotus deck (lotus.json), welcoming Daoist, Buddhist and Confucian words.
@@ -99,6 +103,7 @@ def zhcy_parts():
                   '<span class="dk-yoyo">20</span><svg class="ph dk-lotus" viewBox="0 0 256 256" aria-hidden="true"><path d="' + LOTUS + '"/></svg><svg class="ph dk-colloq" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SPARKLE + '"/></svg><span class="dk-all" lang="zh-Hant">中</span>'
                   '<svg class="ph dk-dimsum" viewBox="0 0 256 256" aria-hidden="true"><path d="' + BOWL + '"/></svg>'
                   '<svg class="ph dk-seafood" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SHRIMP + '"/></svg>'
+                  '<svg class="ph dk-flip" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SWAP + '"/></svg>'
                   '<svg class="city-ic dk-cities" viewBox="0 0 256 256" aria-hidden="true"><path d="' + CITY + '"/></svg></button>')
     # The language button's slot holds the reading toggle: 拼 (pinyin) over 注音 (zhuyin).
     m = re.search(r'<button class="ibtn lang" id="lang".*?</button>', actions, re.S)
@@ -316,13 +321,20 @@ def main():
     snacks = json.loads((HERE / "snacks.json").read_text(encoding="utf-8"))   # the 點心 deck
     seafood = json.loads((HERE / "seafood.json").read_text(encoding="utf-8"))   # the 海鲜 deck
     cities = json.loads((HERE / "cities.json").read_text(encoding="utf-8"))
+    # The flip deck (swap icon): pairs in order, each word then its flip (蜜蜂, 蜂蜜, 牛奶, 奶牛, ...).
+    flip = json.loads((HERE / "flip.json").read_text(encoding="utf-8"))
+    flips = {}
+    for a, b in zip(flip[::2], flip[1::2]):
+        if a["w"][::-1] != b["w"]:
+            raise SystemExit(f"flip.json: {b['w']} is not {a['w']} reversed (keep each pair together, in order)")
+        flips[a["w"]], flips[b["w"]] = b["w"], a["w"]
     lotus = lotus_scan()   # welcoming words (Daoist, Buddhist, Confucian): whatever is recorded in assets/echo/zh8/
     colloq = colloq_scan()   # everyday spoken phrases (sparkle): colloquial.json + new uploads in assets/echo/q/
     yoyo = json.loads((HERE / "yoyo.json").read_text(encoding="utf-8"))   # words.json words, chart order
     # A word may sit in more than one deck (北京 is in Tone Pairs and cities); heard marks and voice turns key on the
     # word, so they are shared. Its entries must then agree, and Yoyo 20 words must come from Tone Pairs.
     seen, entry = {}, {}
-    for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("cities", cities), ("lotus", lotus), ("colloq", colloq)):
+    for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("flip", flip), ("cities", cities), ("lotus", lotus), ("colloq", colloq)):
         for w in deck:
             k = w["w"]
             if k in entry and {**entry[k], "last": None} != {**w, "last": None}:
@@ -333,15 +345,15 @@ def main():
     if lost:
         raise SystemExit("yoyo.json words must be words.json words: " + " ".join(lost))
     s2t, t2s = opencc.OpenCC("s2tw"), opencc.OpenCC("tw2s")
-    for w in words + snacks + seafood + cities + lotus + colloq:
+    for w in words + snacks + seafood + flip + cities + lotus + colloq:
         w["hs"], w["ht"] = t2s.convert(w["w"]), s2t.convert(w["w"])
         w["zht"] = s2t.convert(w["zh"])
     cl, skipped = clips()
     # A card also gets recordings filed under its other script (学校 files on the 學校 card),
     # unless that other form is a card of its own (银行 and 銀行 stay separate).
-    cards = {w["w"] for w in words + snacks + seafood + cities + lotus + colloq}
+    cards = {w["w"] for w in words + snacks + seafood + flip + cities + lotus + colloq}
     clip, dupes = {}, 0
-    for w in words + snacks + seafood + cities + lotus + colloq:
+    for w in words + snacks + seafood + flip + cities + lotus + colloq:
         k = w["w"]
         v = list(cl.get(k, []))
         for o in {w["hs"], w["ht"]} - {k}:
@@ -366,6 +378,8 @@ def main():
                .replace("/*WORDS*/[]", json.dumps(words, ensure_ascii=False, separators=(",", ":")))
                .replace("/*SNACKS*/[]", json.dumps(snacks, ensure_ascii=False, separators=(",", ":")))
                .replace("/*SEAFOOD*/[]", json.dumps(seafood, ensure_ascii=False, separators=(",", ":")))
+               .replace("/*FLIP*/[]", json.dumps(flip, ensure_ascii=False, separators=(",", ":")))
+               .replace("/*FLIPS*/{}", json.dumps(flips, ensure_ascii=False, separators=(",", ":")))
                .replace("/*CITIES*/[]", json.dumps(cities, ensure_ascii=False, separators=(",", ":")))
                .replace("/*LOTUS*/[]", json.dumps(lotus, ensure_ascii=False, separators=(",", ":")))
                .replace("/*COLLOQ*/[]", json.dumps(colloq, ensure_ascii=False, separators=(",", ":")))
@@ -374,7 +388,7 @@ def main():
                .replace("/*GAPS*/{}", json.dumps({k: v for k, v in json.loads((HERE / "font_gaps.json").read_text(encoding="utf-8")).items()
                                                   if not k.startswith("_")}, ensure_ascii=False)))
     OUT.write_text(html, encoding="utf-8")
-    print(f"{len(words)} words + {len(snacks)} snacks + {len(seafood)} seafood + {len(cities)} cities + {len(lotus)} lotus + {len(colloq)} colloquial (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
+    print(f"{len(words)} words + {len(snacks)} snacks + {len(seafood)} seafood + {len(flip)} flip + {len(cities)} cities + {len(lotus)} lotus + {len(colloq)} colloquial (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
     if missing:
         print("no recording (falls back to speech):", " ".join(missing))
     if skipped:

@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 NM = Path(sys.argv[1] if len(sys.argv) > 1 else "node_modules")
 ZHCY_FONTS = HERE.parent.parent / "fonts"
 OUT = HERE.parent / "fonts" / "lxgw-wenkai-tone.woff2"
-DECKS = ["words.json", "snacks.json", "seafood.json", "cities.json", "lotus.json", "colloquial.json"]
+DECKS = ["words.json", "snacks.json", "seafood.json", "flip.json", "cities.json", "lotus.json", "colloquial.json"]
 
 
 def page_chars():
@@ -87,7 +87,7 @@ def main():
     tp = HERE / "template.html"
     t = tp.read_text(encoding="utf-8")
     rng = ",".join(f"U+{ord(c):04X}" for c in need)
-    t, n = re.subn(r'(src:url\(fonts/lxgw-wenkai-tone\.woff2\)[^}]*unicode-range:)[^}]*}', lambda mm: mm.group(1) + rng + "}", t)
+    t, n = re.subn(r'(src:url\(fonts/lxgw-wenkai-tone\.woff2(?:\?v=\d+)?\)[^}]*unicode-range:)[^}]*}', lambda mm: mm.group(1) + rng + "}", t)
     if n != 1:
         raise SystemExit("cannot find the tone @font-face in template.html")
     tp.write_text(t, encoding="utf-8")
