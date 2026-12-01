@@ -1,12 +1,13 @@
-# Rebuilds Tone Pairs when clips land in assets/echo/q/ (the 口语 deck's uploads), so they play without waiting for
-# Claude: a clip for a new phrase makes its card (pinyin, zhuyin; meanings stay empty until Claude "gather"s), the
-# fonts gain its characters, and the page is rebuilt and pushed. Pages redeploys after it (see pages.yml).
+# Keeps the 口语 deck in step with zhcy/tone/_build/colloquial.txt and the uploads in assets/echo/q/, without Claude:
+# saving the list or uploading a clip syncs colloquial.json (new cards get pinyin, zhuyin and the English meaning;
+# German/Spanish/French and the spoken-tone notes wait for Claude's "gather"), makes the standard Azure voices any
+# phrase lacks, gives the fonts its characters, and rebuilds and pushes the page. Pages redeploys after it.
 name: Rebuild 口语
 
 on:
   push:
     branches: [main]
-    paths: ["assets/echo/q/**"]
+    paths: ["assets/echo/q/**", "zhcy/tone/_build/colloquial.txt"]
   workflow_dispatch:
 
 permissions:
@@ -19,7 +20,7 @@ concurrency:
 jobs:
   rebuild:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,10 +36,27 @@ jobs:
           mkdir -p /tmp/fnt && cd /tmp/fnt && npm i -s lxgw-wenkai-webfont @fontsource/liu-jian-mao-cao@5.3.0 @fontsource/zhi-mang-xing@5.3.0 \
             @fontsource/ma-shan-zheng@5.3.1 @fontsource/zcool-kuaile@5.3.0 @fontsource/bpmf-zihi-kai-std
 
+      # Standard voices for any phrase that lacks them (Ondoku uploads count; Taiwan voices without -TW too).
+      - name: Voices
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+          TTS_MINUTES: "30"
+        run: |
+          python3 zhcy/tone/_build/build.py >/dev/null   # sync colloquial.json from the list first
+          only=$(python3 -c "import json; print(','.join(w['w'] for w in json.load(open('zhcy/tone/_build/colloquial.json'))))")
+          python3 zhcy/tone/_build/tts.py tonepairs zh6 \
+            "Xiaoxiao,Xiaoyi,Xiaozhen,Xiaomeng,Xiaohan,Xiaoqiu,Xiaorui,Xiaoyou,Xiaochen,Yunxi,Yunjian,Yunyang,Yunze,Yunfeng,Yunhao,Yunye,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW" \
+            "$only"
+          git checkout -- zhcy/tone/_build/lotus.json
+
       - name: Rebuild and push
+        if: ${{ !cancelled() }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add assets/echo/zh6 zhcy/tone/_build/colloquial.json zhcy/tone/_build/colloquial.txt
+          git diff --cached --quiet || git commit -m "口语: voices and cards for the colloquial list"
           for i in 1 2 3 4 5; do
             git pull --rebase origin main
             # The webfont pieces lack 蟶 and 鱒: the current tone font (which has them) stands in for the full .ttf.
@@ -48,10 +66,10 @@ jobs:
             python3 zhcy/tone/_build/build.py
             git checkout -- zhcy/tone/_build/lotus.json
             git add zhcy/tone
-            if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
-            git commit -m "口语: rebuild after uploads to assets/echo/q"
+            rebuilt=0
+            if ! git diff --cached --quiet; then git commit -m "口语: rebuild"; rebuilt=1; fi
             git push origin HEAD:main && exit 0
-            git reset --hard HEAD~1
+            [ "$rebuilt" = 1 ] && git reset --hard HEAD~1
             sleep $((i * 5))
           done
           exit 1

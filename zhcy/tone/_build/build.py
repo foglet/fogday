@@ -212,43 +212,101 @@ def lotus_scan():
     return out
 
 
-def colloq_scan():
-    """The 口语 deck is colloquial.json plus any phrase uploaded to assets/echo/q/ that it lacks: a clip named
-    word.pin yin.<time>_Voice.mp3 makes a card on the next build, with pinyin (the file's tones when they spell the word,
-    else pypinyin's), zhuyin and syllables, and empty meanings until Claude fills them ("gather"). New cards are written
-    back to colloquial.json and colloquial.txt so the list stays the deck. Cards with no clips stay (Azure fills them)."""
+PY_CHARS = re.compile(r"^[a-zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü' ]+$", re.I)
+
+
+def colloq_split(py, bare):
+    """Cut written pinyin into the phrase's syllables (spacing free: "kěyǐ", "kě yǐ" and "Kě Yǐ" all work), keeping its
+    tone marks; None when it doesn't spell the phrase."""
+    nfd = unicodedata.normalize("NFD", py.replace("'", "").replace(" ", "").lower())
+    if "".join(c for c in nfd if c.isalpha() and ord(c) < 128) != "".join(bare):
+        return None
+    out, i = [], 0
+    for b in bare:
+        j, n = i, 0
+        while n < len(b):
+            if nfd[j].isalpha() and ord(nfd[j]) < 128: n += 1
+            j += 1
+        while j < len(nfd) and not (nfd[j].isalpha() and ord(nfd[j]) < 128): j += 1
+        out.append(unicodedata.normalize("NFC", nfd[i:j])); i = j
+    return out
+
+
+def colloq_entry(k, py):
+    """A 口语 card for phrase k: pinyin from py (space-separated syllables) when it spells the phrase, erhua's bare r
+    allowed (没事儿 méi shì r), else pypinyin's; zhuyin with the same tones; meanings empty (Claude fills them)."""
     from pypinyin import pinyin, Style
+    bare = [x[0] for x in pinyin(k, style=Style.NORMAL)]
+    if k.endswith("儿") and len(k) > 1 and (py or "").replace(" ", "").lower().endswith("r") and not (py or "").replace(" ", "").lower().endswith("er"):
+        bare[-1] = "r"   # erhua written as a bare r (没事儿 méi shìr)
+    syl = colloq_split(py or "", bare)
+    if not syl:
+        syl = [x[0] for x in pinyin(k, style=Style.TONE)]
+    tones = [next((t for c, t in TONE_MARK.items() if c in unicodedata.normalize("NFD", x)), 0) for x in syl]
+    bp = [x[0].strip("ˊˇˋ˙") for x in pinyin(k, style=Style.BOPOMOFO)]
+    z = ["˙" + b if t == 0 else b + BPMF_MARK[t] for b, t in zip(bp, tones)]
+    return {"w": k, "p": "".join(syl), "z": z, "s": syl, "en": "", "zh": k, "de": "", "es": "", "fr": ""}
+
+
+def colloq_scan():
+    """The 口语 deck. colloquial.txt is the list (one phrase per line: phrase | pinyin | meaning, the separators may
+    also be a tab or two spaces; pinyin and meaning optional). It sets the deck's phrases and order:
+      - a new line makes a card (pinyin as written when it spells the phrase, else pypinyin's; zhuyin; the meaning as
+        English, other languages empty until Claude "gather"s, the page falling back to English meanwhile);
+      - an edited pinyin or meaning updates the card (an edited meaning clears de/es/fr, so no stale translation shows);
+      - a deleted line drops the card.
+    Then any phrase uploaded to assets/echo/q/ that the list lacks is added to both, from the file name's pinyin.
+    colloquial.json keeps the full cards (zhuyin, sandhi notes, translations)."""
     path, txt = HERE / "colloquial.json", HERE / "colloquial.txt"
-    deck = json.loads(path.read_text(encoding="utf-8"))
+    old = {w["w"]: w for w in json.loads(path.read_text(encoding="utf-8"))}
+    deck, lines = [], []
+    if txt.exists():
+        for raw in txt.read_text(encoding="utf-8").splitlines():
+            line = unicodedata.normalize("NFC", raw.strip())
+            if not line or line.startswith("#"):
+                continue
+            m = re.match(r"([\u3400-\u9fff]+)\s*(?:\|\s*)?(.*)$", line)
+            k = m.group(1) if m else ""
+            if not k or any(w["w"] == k for w in deck):
+                continue
+            rest = m.group(2).strip()
+            parts = re.split(r"\s*\|\s*|\t+|\s{2,}|,\s+|\s+[—–]\s+", rest, maxsplit=1)
+            py, mean = parts[0].strip(), (parts[1].strip() if len(parts) > 1 else "")
+            if not (PY_CHARS.match(py) and colloq_split(py, [x[0] for x in __import__("pypinyin").pinyin(k, style=__import__("pypinyin").Style.NORMAL)])
+                    or (k.endswith("儿") and PY_CHARS.match(py))):
+                py, mean = "", rest   # no pinyin written: all of it is the meaning
+            mean = mean.strip(" |")
+            w = dict(old[k]) if k in old else colloq_entry(k, py)
+            if k in old and py:
+                fresh = colloq_entry(k, py)
+                if fresh["p"] != w["p"] and fresh["p"].lower() == unicodedata.normalize("NFC", py.replace(" ", "").replace("'", "")).lower():
+                    w.update(p=fresh["p"], s=fresh["s"], z=fresh["z"])   # the pinyin was edited
+            if mean and mean != w["en"]:
+                w.update(en=mean, de="", es="", fr="")
+            deck.append(w)
+            lines.append(k)
+    else:
+        deck = list(old.values())
     have = {w["w"] for w in deck}
-    found = {}
+    added = []
     for f in sorted((AUDIO / "q").glob("*.mp3")):
         n = unicodedata.normalize("NFC", f.name)
-        k = re.match(r"[\u3400-\u9fff]+", n)
-        if not k or k.group(0) in have or k.group(0) in found:
+        m = re.match(r"[\u3400-\u9fff]+", n)
+        if not m or m.group(0) in have:
             continue
         parts = n.split(".")
-        found[k.group(0)] = parts[1] if len(parts) > 2 and re.search(r"[a-zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü]", parts[1], re.I) else ""
-    new = []
-    for k, py in found.items():
-        auto = [x[0] for x in pinyin(k, style=Style.TONE)]
-        bare = [x[0] for x in pinyin(k, style=Style.NORMAL)]
-        syl = py.split()
-        flat = lambda v: "".join(c for c in unicodedata.normalize("NFD", "".join(v)) if c.isalpha() and ord(c) < 128).lower()
-        # Erhua: 儿 may be written as a bare r (没事儿 méi shì r).
-        if len(syl) != len(k) or not all(flat([a]) == b or (b == "er" and flat([a]) == "r") for a, b in zip(syl, bare)):
-            syl = auto   # the file name's pinyin doesn't spell the word syllable by syllable: use pypinyin's
-        tones = [next((t for c, t in TONE_MARK.items() if c in unicodedata.normalize("NFD", x)), 0) for x in syl]
-        bp = [x[0].strip("ˊˇˋ˙") for x in pinyin(k, style=Style.BOPOMOFO)]
-        z = ["˙" + b if t == 0 else b + BPMF_MARK[t] for b, t in zip(bp, tones)]
-        deck.append({"w": k, "p": "".join(syl), "z": z, "s": syl, "en": "", "zh": k, "de": "", "es": "", "fr": ""})
-        new.append(k)
+        py = parts[1] if len(parts) > 2 and PY_CHARS.match(parts[1]) else ""
+        deck.append(colloq_entry(m.group(0), py)); have.add(m.group(0)); added.append(m.group(0))
+    if added and txt.exists():
+        t = txt.read_text(encoding="utf-8")
+        txt.write_text(t.rstrip("\n") + "\n" + "".join(f"{w['w']} | {' '.join(w['s'])} | \n" for w in deck if w["w"] in added), encoding="utf-8")
+    path.write_text(json.dumps(deck, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    new = [w["w"] for w in deck if w["w"] not in old]
+    gone = [k for k in old if k not in have]
     if new:
-        path.write_text(json.dumps(deck, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        if txt.exists():
-            t = txt.read_text(encoding="utf-8")
-            txt.write_text(t.rstrip("\n") + "\n" + "".join(f"{w['w']} | {' '.join(w['s'])} | \n" for w in deck if w["w"] in new), encoding="utf-8")
-        print("口语: new from q (meanings to fill: tell Claude \"gather\"):", " ".join(new))
+        print("口语: new (meanings to fill: tell Claude \"gather\"):", " ".join(new))
+    if gone:
+        print("口语: no longer in colloquial.txt, dropped:", " ".join(gone))
     return deck
 
 
