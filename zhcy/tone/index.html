@@ -582,6 +582,9 @@ body[data-rd="none"] .tp-py,body[data-rd="none"] .tp-tile .py,body[data-rd="zy"]
 .tp-word.tp-long{font-size:clamp(2rem,calc((100vw - 3rem) / (var(--n) * 1.15)),5.5rem)}
 .tp-word.tp-long.tp-bp{font-size:clamp(1.8rem,calc((100vw - 3rem) / (var(--n) * 1.5)),4.5rem)}
 .tp-grid>li.big .hz.tp-bp{font-size:clamp(2rem,12vw,3.6rem)}
+/* With zhuyin, the last character's zhuyin column widens the word on the right: shift the tone marker left by half
+   that column so it sits centred between the two characters. */
+.tp-grid>li.big .tp-tile:has(.hz.tp-bp) .tn{transform:translateX(calc(clamp(2rem,12vw,3.6rem) * -.085))}
 .bp{display:inline-flex;align-items:center;gap:0;vertical-align:top;line-height:1}
 .bp+.bp{margin-left:.16em}
 .bp-z{display:inline-flex;flex-direction:column;align-items:center;
@@ -868,6 +871,8 @@ let W = DECKS[DECK];
 /* Yoyo 20 is the Yoyo Chinese chart in order, one word per pair (1-1 … 4-0), so there a word's pair is its chart slot:
    the chart files 喜欢 under 3-1 (xǐhuān), though the deck's pinyin reads xǐhuan (3-0). */
 const toneOf = w => DECK === 'yoyo' && YOYO20.includes(w) ? TONES[YOYO20.indexOf(w)] : toneRaw(w);
+/* A tone pair is a two-character word; 口语's longer (or one-character) phrases show no tone marker. */
+const isPair = w => [...w.w].length === 2;
 const toneRaw = w => w.s.map(x => { const d = x.normalize('NFD'); return d.includes('\u0304') ? 1 : d.includes('\u0301') ? 2 : d.includes('\u030C') ? 3 : d.includes('\u0300') ? 4 : 0; }).join('-');
 const TONES = [1, 2, 3, 4].flatMap(a => [1, 2, 3, 4, 0].map(b => a + '-' + b));
 let TONE = '', offTaps = 0;   // TONE '' = all; offTaps: words played in a row from outside the chosen pair
@@ -1163,7 +1168,7 @@ function render(dir){
     col.append(g, z, p); return col;
   });
   b.replaceChildren(...cols);
-  $('#tn').textContent = toneOf(w);
+  $('#tn').textContent = toneOf(w); $('#tn').style.visibility = isPair(w) ? '' : 'hidden';   // only a tone pair shows its tones
   const d = $('#def'); d.textContent = mean(w); d.lang = isZh() ? LT() : LANG;
   const s = $('#sandhi'); s.hidden = !w.sandhi;
   s.replaceChildren(...(w.sandhi || []).map(t => { const x = document.createElement('div'); x.textContent = t; return x; }));
@@ -1266,7 +1271,7 @@ function list(){
     li.style.setProperty('--u', Math.max(1, [...w.w].length / 2));
     b.type = 'button'; b.className = 'tp-tile' + (allHeard(w) ? ' heard' : ''); b.dataset.w = w.w; b.setAttribute('aria-pressed', 'false');
     b.setAttribute('aria-label', form(w) + ', ' + w.p + ', play');
-    const t = document.createElement('span'); t.className = 'tn'; t.textContent = toneOf(w); t.setAttribute('aria-hidden', 'true');
+    const t = document.createElement('span'); t.className = 'tn'; t.textContent = toneOf(w); if(!isPair(w)) t.style.visibility = 'hidden'; t.setAttribute('aria-hidden', 'true');
     const h = document.createElement('span'); h.className = 'hz'; h.lang = LT(); h.textContent = form(w); fontFor(h, form(w));
     const p = document.createElement('span'); p.className = 'py'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.p;
     b.append(t, h, p); if(TONE) li.dataset.m = toneOf(w) === TONE ? '1' : '0';
