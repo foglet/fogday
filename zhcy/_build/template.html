@@ -1168,6 +1168,7 @@ addEventListener('pageshow', () => { try{ if(SS){ SS.cancel(); if(SS.paused) SS.
    iPhone does not count a swipe as a gesture, so one <audio> element is primed with silence in the first real tap;
    once primed it can change its src and play on later swipes (see the Tone Pairs play fix). */
 const AUDIO36 = /*S36AUDIO*/{};
+const AUDIOCY = /*CYAUDIO*/{};   // chengyu: "cyN/<file>" in assets/echo
 const SILENT = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 let clipEl = null, primed = false, priming = false;
 function prime(){
@@ -1179,24 +1180,26 @@ function prime(){
 }
 ['touchend', 'click', 'keydown'].forEach(k => addEventListener(k, prime, {capture: true, passive: true}));
 addEventListener('pageshow', e => { if(e.persisted){ primed = false; priming = false; if(clipEl){ try{ clipEl.pause(); }catch(x){} } } });
-const clipPos = store.get('pos36', {}) || {};
+const clipPos = store.get('pos36', {}) || {}, clipPosCy = store.get('poscy', {}) || {};
 function stopClip(){ if(clipEl && !priming){ try{ clipEl.pause(); }catch(e){} } }
-function playClip(r){
-  const list = AUDIO36[r.e]; if(!list || !list.length) return false;
-  const k = (clipPos[r.e] || 0) % list.length;
-  clipPos[r.e] = k + 1; store.set('pos36', clipPos);
+function playClip(r, s36){
+  const key = r.e.replace(/[^\u3400-\u9fff]/g, '');   // files are named by the characters only
+  const list = (s36 ? AUDIO36 : AUDIOCY)[key]; if(!list || !list.length) return false;
+  const pos = s36 ? clipPos : clipPosCy, k = (pos[key] || 0) % list.length;
+  pos[key] = k + 1; store.set(s36 ? 'pos36' : 'poscy', pos);
   if(!clipEl){ clipEl = new Audio(); clipEl.preload = 'auto'; }
   try{ if(navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; }catch(e){}
   stopSpeech();
   priming = false;
-  clipEl.src = '/assets/echo/s36/' + encodeURIComponent(list[k]);
+  const [dir, name] = s36 ? ['s36', list[k]] : list[k].split('/');
+  clipEl.src = '/assets/echo/' + dir + '/' + encodeURIComponent(name);
   const p = clipEl.play();
   if(p && p.then) p.then(() => { primed = true; }, () => speakDevice());   // blocked or failed: fall back to the device voice
   return true;
 }
 function speak(){
   stopClip();
-  if(MODE === 's36' && playClip(LIST[cur])) return;
+  if(playClip(LIST[cur], MODE === 's36')) return;   // a recorded voice, the next one each time; else the device voice
   speakDevice();
 }
 function speakDevice(){

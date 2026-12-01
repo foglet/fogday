@@ -39,6 +39,13 @@ for f in sorted((root.parents[1] / "assets/echo/s36").glob("*.mp3")):
     m = re.match(r"[\u3400-\u9fff]+", unicodedata.normalize("NFC", f.name))
     if m and f.stat().st_size >= 512:
         audio36.setdefault(m.group(0), []).append(f.name)
+# Recorded voices for the chengyu: assets/echo/cy1, cy2, ... (deck "chengyu", folder "cy"); values are "cyN/<file>".
+audiocy = {}
+for d in sorted((root.parents[1] / "assets/echo").glob("cy[0-9]*"), key=lambda d: int(d.name[2:])):
+    for f in sorted(d.glob("*.mp3")):
+        m = re.match(r"[\u3400-\u9fff]+", unicodedata.normalize("NFC", f.name))
+        if m and f.stat().st_size >= 512:
+            audiocy.setdefault(m.group(0), []).append(d.name + "/" + f.name)
 
 def js(o):
     return (json.dumps(o, ensure_ascii=False, separators=(",", ":"))
@@ -48,7 +55,7 @@ html = (root / "template.html").read_text(encoding="utf-8")
 m = re.search(r"/\*ZH\*/(.*?)/\*ZHEND\*/", html, re.S)
 zht = cc.convert(m.group(1)).replace("zh: {", "zht: {", 1)
 html = html.replace("/*ZHT*/", zht.strip() + ",")
-html = html.replace("/*DATA*/[]", js(data)).replace("/*S36*/{}", js(s36)).replace("/*S36AUDIO*/{}", js(audio36))
+html = html.replace("/*DATA*/[]", js(data)).replace("/*S36*/{}", js(s36)).replace("/*S36AUDIO*/{}", js(audio36)).replace("/*CYAUDIO*/{}", js(audiocy))
 (root.parent / "index.html").write_text(html, encoding="utf-8")
 print("wrote", root.parent / "index.html", len(html.encode()), "bytes,", len(data), "chengyu,",
-      sum(map(len, audio36.values())), "stratagem clips for", len(audio36), "stratagems")
+      sum(map(len, audio36.values())), "stratagem clips for", len(audio36), "stratagems,", sum(map(len, audiocy.values())), "chengyu clips for", len(audiocy), "chengyu")

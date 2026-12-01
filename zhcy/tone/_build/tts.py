@@ -50,6 +50,12 @@ def voice_id(label):
 
 
 def azure_say(text, label, path, key, region):
+    if label.endswith("-TW"):   # Taiwan voices read traditional characters more naturally
+        try:
+            import opencc
+            text = opencc.OpenCC("s2t").convert(text)
+        except ImportError:
+            pass
     vid = voice_id(label)
     ssml = (f"<speak version='1.0' xml:lang='{vid[:5]}'><voice name='{vid}'>"
             f"<prosody rate='{RATE}'>{escape(text)}</prosody></voice></speak>")
@@ -102,9 +108,16 @@ async def main(deck, folder, labels, only=()):
         # 8 is two clauses: say it with a pause, name the file without spaces or the comma.
         words = [{"w": x[0], "p": re.sub(r"[\s,，]", "", x[1]),
                   "say": "明修栈道，暗渡陈仓" if x[0] == "明修栈道暗渡陈仓" else x[0]} for x in items]
+    elif deck == "chengyu":
+        # The 1,015 chengyu of fogday.com/zhcy. Folder "cy" fills cy1, cy2, ... up to the cap each.
+        items = json.loads((ROOT / "zhcy/_build/data/chengyu.json").read_text(encoding="utf-8"))
+        # Two have a bracketed second half, "鹬蚌相争 (渔翁得利)": file it under the characters only, say it with a pause.
+        words = [{"w": re.sub(r"[^\u3400-\u9fff]", "", x["e"]), "p": re.sub(r"[\s,，()（）]", "", x["p"]),
+                  "say": re.sub(r"\s*[(（]\s*", "，", x["e"]).rstrip(")） ")} for x in items]
     else:
         words = json.loads((ROOT / "zhcy/tone/_build" / f"{deck}.json").read_text(encoding="utf-8"))
-    out = ROOT / "assets/echo" / folder
+    auto = folder == "cy"
+    out = ROOT / "assets/echo" / (folder + "1" if auto else folder)
     out.mkdir(parents=True, exist_ok=True)
     if only:
         missing = [o for o in only if o not in {w["w"] for w in words}]
@@ -113,14 +126,30 @@ async def main(deck, folder, labels, only=()):
         words = [w for w in words if w["w"] in only]
     existing = [unicodedata.normalize("NFC", p.name) for p in out.glob("*.mp3")]
     # Skip a voice the word already has in any audio folder (names end _<Voice>.mp3, Ondoku's included).
-    have = [unicodedata.normalize("NFC", p.name) for p in (ROOT / "assets/echo").glob("*/*.mp3")]
-    todo = [(w, l) for w in words for l in labels
-            if not any(n.startswith(w["w"]) and n[len(w["w"])] in ".,_- " and n.endswith(f"_{l}.mp3") for n in have)]
-    if len(existing) + len(todo) > CAP:
+    # The chengyu look only in their own cy* folders (the page plays from there).
+    have = [unicodedata.normalize("NFC", p.name) for p in (ROOT / "assets/echo").glob("cy*/*.mp3" if auto else "*/*.mp3")]
+    haveset = {(n.split(".")[0].split("_")[0], n.rsplit("_", 1)[-1][:-4]) for n in have}
+    if auto:
+        todo = [(w, l) for w in words for l in labels if (w["w"], l) not in haveset]
+    else:
+        todo = [(w, l) for w in words for l in labels
+                if not any(n.startswith(w["w"]) and n[len(w["w"])] in ".,_- " and n.endswith(f"_{l}.mp3") for n in have)]
+    if not auto and len(existing) + len(todo) > CAP:
         raise SystemExit(f"{folder} would hold {len(existing) + len(todo)} files (cap {CAP}). "
                          "Pick a new folder and add it to AUDIO_DIRS in build.py.")
 
+    stop = time.time() + float(os.environ.get("TTS_MINUTES", "1e9")) * 60   # leave time to commit
+    done, counts = 0, {}
     for w, l in todo:
+        if time.time() > stop:
+            print(f"Time budget used: stopping after {done}; run again to finish the rest.")
+            break
+        if auto:
+            n = 1
+            while counts.setdefault(n, len(list((ROOT / "assets/echo" / f"cy{n}").glob("*.mp3")))) >= CAP:
+                n += 1
+            out = ROOT / "assets/echo" / f"cy{n}"; out.mkdir(parents=True, exist_ok=True)
+            counts[n] += 1
         f = out / f"{w['w']}.{w['p']}_{time.strftime('%Y%m%d-%H%M%S')}_{l}.mp3"
         if key and region:
             azure_say(w.get("say", w["w"]), l, f, key, region)
@@ -128,7 +157,8 @@ async def main(deck, folder, labels, only=()):
         else:
             await edge_say(w.get("say", w["w"]), l, f)
         print("✓", f.name)
-    print(f"{len(todo)} new files in assets/echo/{folder} ({len(existing) + len(todo)} total)")
+        done += 1
+    print(f"{done} new files in assets/echo/{folder}*" if auto else f"{done} new files in assets/echo/{folder} ({len(existing) + done} total)")
 
 
 if __name__ == "__main__":
