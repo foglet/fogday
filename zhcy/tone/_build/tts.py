@@ -128,12 +128,13 @@ async def main(deck, folder, labels, only=()):
     # Skip a voice the word already has in any audio folder (names end _<Voice>.mp3, Ondoku's included).
     # The chengyu look only in their own cy* folders (the page plays from there).
     have = [unicodedata.normalize("NFC", p.name) for p in (ROOT / "assets/echo").glob("cy*/*.mp3" if auto else "*/*.mp3")]
-    haveset = {(n.split(".")[0].split("_")[0], n.rsplit("_", 1)[-1][:-4]) for n in have}
+    # (word, voice) from either name style: word.pinyin_<time>_Voice.mp3 or word.pinyin.Voice.mp3
+    haveset = {(n.split(".")[0].split("_")[0], re.split(r"[._]", n[:-4])[-1]) for n in have}
     if auto:
         todo = [(w, l) for w in words for l in labels if (w["w"], l) not in haveset]
     else:
         todo = [(w, l) for w in words for l in labels
-                if not any(n.startswith(w["w"]) and n[len(w["w"])] in ".,_- " and n.endswith(f"_{l}.mp3") for n in have)]
+                if not any(n.startswith(w["w"]) and n[len(w["w"])] in ".,_- " and n[:-4].endswith((f"_{l}", f".{l}")) for n in have)]
     if not auto and len(existing) + len(todo) > CAP:
         raise SystemExit(f"{folder} would hold {len(existing) + len(todo)} files (cap {CAP}). "
                          "Pick a new folder and add it to AUDIO_DIRS in build.py.")
@@ -150,7 +151,9 @@ async def main(deck, folder, labels, only=()):
                 n += 1
             out = ROOT / "assets/echo" / f"cy{n}"; out.mkdir(parents=True, exist_ok=True)
             counts[n] += 1
-        f = out / f"{w['w']}.{w['p']}_{time.strftime('%Y%m%d-%H%M%S')}_{l}.mp3"
+        # The chengyu page's files: word.pinyin.Voice.mp3. Tone Pairs keeps word.pinyin_<time>_Voice.mp3 (its build expects it).
+        f = out / (f"{w['w']}.{w['p']}.{l}.mp3" if deck in ("stratagems", "chengyu")
+                   else f"{w['w']}.{w['p']}_{time.strftime('%Y%m%d-%H%M%S')}_{l}.mp3")
         if key and region:
             azure_say(w.get("say", w["w"]), l, f, key, region)
             time.sleep(1)  # be gentle with the free tier
