@@ -260,6 +260,9 @@ main>.wrap{flex:1;display:flex;flex-direction:column}
 .actions>.trow[hidden]{display:none}
 .trow>.play{grid-column:1;justify-self:center}
 .trow>.fchev{grid-column:3;justify-self:center}
+.trow>.spd{grid-column:5;justify-self:center}.trow>.acc{grid-column:1;justify-self:center}.trow>.acc[hidden]{display:none}
+.spd span,.acc span{font:600 13px/1 var(--hei);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.spd.on,.acc[aria-pressed="true"]{color:#c41e3a}
 .trow>.auto{grid-column:5;justify-self:center}
 .fchev svg,.auto svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .fchev svg{transition:transform 700ms cubic-bezier(.45,0,.25,1)}   /* slow, even turn */
@@ -582,6 +585,8 @@ label{display:block;font-weight:600;font-size:var(--fs-sm);margin-bottom:var(--s
         <div class="fpanel" id="fpanel" inert><div class="fpin"><div class="fgrid" id="fgrid" role="group" data-ta="fonts"></div></div></div>
         <button class="ibtn fchev" id="fchev" type="button" aria-expanded="false" aria-controls="fpanel" aria-label="Font styles" data-ta="fonts">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+        <button class="ibtn spd" id="spd" type="button" aria-label="Speed 1×, tap to change" data-ta="spd"><span>1×</span></button>
+        <button class="ibtn acc" id="acc" type="button" aria-pressed="false" aria-label="Regional accents" hidden><span lang="zh-Hant">方</span></button>
       </div>
       <hr class="rule">
       <button class="ibtn lang" id="lang" type="button" aria-label="切换到简体中文" lang="zh-Hans">
@@ -1167,6 +1172,14 @@ addEventListener('pageshow', () => { try{ if(SS){ SS.cancel(); if(SS.paused) SS.
    voice for that stratagem; anything without recordings, and every chengyu, uses the device voice as before.
    iPhone does not count a swipe as a gesture, so one <audio> element is primed with silence in the first real tap;
    once primed it can change its src and play on later swipes (see the Tone Pairs play fix). */
+/* Playback speed, shared by the chengyu page, the 36 Stratagems and Tone Pairs (localStorage "zh:rate").
+   Recorded clips change speed without changing pitch; the device voice scales its own rate. */
+const RATES = [.8, 1, 1.25, 1.5];
+let RATE = (() => { try{ const v = +localStorage.getItem('zh:rate'); return RATES.includes(v) ? v : 1; }catch(e){ return 1; } })();
+function paintRate(){ const b = $('#spd'); if(!b) return; b.firstElementChild.textContent = (RATE === 1 ? '1' : String(RATE)) + '×';
+  b.setAttribute('aria-label', 'Speed ' + RATE + '×, tap to change'); b.classList.toggle('on', RATE !== 1); }
+function nextRate(){ RATE = RATES[(RATES.indexOf(RATE) + 1) % RATES.length]; try{ localStorage.setItem('zh:rate', String(RATE)); }catch(e){} paintRate(); }
+paintRate(); $('#spd').addEventListener('click', () => { nextRate(); speak(); });   // each tap replays at the new speed
 const AUDIO36 = /*S36AUDIO*/{};
 const AUDIOCY = /*CYAUDIO*/{};   // chengyu: "cyN/<file>" in assets/echo
 const SILENT = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
@@ -1193,6 +1206,7 @@ function playClip(r, s36){
   priming = false;
   const [dir, name] = s36 ? ['s36', list[k]] : list[k].split('/');
   clipEl.src = '/assets/echo/' + dir + '/' + encodeURIComponent(name);
+  clipEl.preservesPitch = true; clipEl.defaultPlaybackRate = clipEl.playbackRate = RATE;
   const p = clipEl.play();
   if(p && p.then) p.then(() => { primed = true; }, () => speakDevice());   // blocked or failed: fall back to the device voice
   return true;
@@ -1209,7 +1223,7 @@ function speakDevice(){
   try{ if(SS.paused) SS.resume(); }catch(e){}
   stopSpeech();
   const u = new SpeechSynthesisUtterance(plain(LIST[cur].e));
-  u.lang = 'zh-CN'; u.rate = .8; if(voice) u.voice = voice;
+  u.lang = 'zh-CN'; u.rate = .8 * RATE; if(voice) u.voice = voice;
   u.onerror = e => { if(e.error !== 'interrupted' && e.error !== 'canceled') note(t('noPlay')); };
   SS.speak(u);
   if(!voice && SS.getVoices().length) note(t('noVoice'));

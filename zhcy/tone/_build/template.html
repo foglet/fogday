@@ -33,6 +33,10 @@
 .actions>.trow{display:block;height:24px}   /* the bar starts 13px above its rule */
 .actions>.trow>.fchev{position:absolute;top:auto;bottom:-8px;left:calc(50% - 1.75px);transform:translateX(-50%)}   /* over the middle icon (單): the bar is inset 20px left, 23.5px right */   /* the button 5px above the rule (the rule is 13px below the row) */
 .actions .note{bottom:calc(100% + 24px)}
+/* Speed (over the star) and 方 accent mode (over the first icon), in the chevron's row. */
+.actions>.trow>.spd,.actions>.trow>.acc{position:absolute;bottom:-8px;transform:translateX(-50%);box-sizing:border-box;min-width:28px;height:28px;padding:0 5px;
+  border:0;border-radius:14px;background:var(--paper);display:grid;place-items:center}
+.actions>.trow>.spd{left:calc(90% - 3px)}.actions>.trow>.acc{left:calc(10% + 2px)}
 .tgrid{display:grid;grid-template-columns:repeat(5,52px);gap:4px;padding:8px 10px}
 .tgrid>button{justify-self:center;min-width:0;width:fit-content;padding:0 7px;height:40px;border:0;border-radius:var(--r-sm);background:var(--paper);color:var(--ink);font:400 15px/1 var(--font);
   font-variant-numeric:tabular-nums;cursor:pointer}
@@ -280,8 +284,30 @@ DECKS.all = (() => { const seen = new Set(), out = [];
     .forEach(w => { if(!seen.has(w.w)){ seen.add(w.w); out.push(w); } });
   return out; })();
 const hashDeck = () => { const h = location.hash.slice(1); return h !== 'yoyo' && DECKS[h] ? h : null; };
-const CLIPS = /*CLIPS*/{};
+const CLIPS_ALL = /*CLIPS*/{};
+/* Regional voices (Sichuan, Henan, Shandong, Liaoning, Shaanxi; Cantonese -hk) don't use standard Mandarin tones, so
+   they stay out of the normal rotation. 方 (accent mode) plays them instead, where a word has any. 自摸 always keeps
+   every voice. */
+const REGIONAL = /[._ ](Yunxi-sichuan|sich\w*|Yundeng|Yunxiang(-shandong)?|Xiaobei|Xiaoni|[A-Za-z]+-hk)(-\d+)?\.mp3$/i;
+const ALLVOICES = new Set(['自摸']);
+let ACCENT = (() => { try{ return localStorage.getItem('tone:accent') === '1'; }catch(e){ return false; } })();
+const CLIPS = {};
+function pickClips(){
+  for(const k in CLIPS_ALL){
+    const a = CLIPS_ALL[k], reg = a.filter(f => REGIONAL.test(f)), std = a.filter(f => !REGIONAL.test(f));
+    CLIPS[k] = ALLVOICES.has(k) ? a : ACCENT ? (reg.length ? reg : a) : (std.length ? std : a);
+  }
+}
+pickClips();
 const BASE = '/assets/echo/';
+/* Playback speed, shared by the chengyu page, the 36 Stratagems and Tone Pairs (localStorage "zh:rate").
+   Recorded clips change speed without changing pitch; the device voice scales its own rate. */
+const RATES = [.8, 1, 1.25, 1.5];
+let RATE = (() => { try{ const v = +localStorage.getItem('zh:rate'); return RATES.includes(v) ? v : 1; }catch(e){ return 1; } })();
+function paintRate(){ const b = $('#spd'); if(!b) return; b.firstElementChild.textContent = (RATE === 1 ? '1' : String(RATE)) + '×';
+  b.setAttribute('aria-label', 'Speed ' + RATE + '×, tap to change'); b.classList.toggle('on', RATE !== 1); }
+function nextRate(){ RATE = RATES[(RATES.indexOf(RATE) + 1) % RATES.length]; try{ localStorage.setItem('zh:rate', String(RATE)); }catch(e){} paintRate(); }
+
 const $ = s => document.querySelector(s);
 const store = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
@@ -516,7 +542,7 @@ function makeEl(){
 }
 function playEl(src, done, bad){   // fallback: the <audio> player (primed in the first tap, so it also plays from a swipe)
   if(!el) el = makeEl();
-  elDone = done || null; el.src = src; const p = el.play(); playing(true); DBG('  <audio> ' + decodeURIComponent(src.split('/').pop()).slice(0, 30));
+  elDone = done || null; el.src = src; el.preservesPitch = true; el.defaultPlaybackRate = el.playbackRate = RATE; const p = el.play(); playing(true); DBG('  <audio> ' + decodeURIComponent(src.split('/').pop()).slice(0, 30));
   if(p && p.then) p.then(() => { primed = true; DBG('  <audio> playing'); }, e => {
     DBG('  <audio> FAIL ' + (e && e.name));
     playing(false);
@@ -528,7 +554,7 @@ function playEl(src, done, bad){   // fallback: the <audio> player (primed in th
 function speakTTS(text, done){
   DBG('  speech ' + text + ' voices=' + (window.speechSynthesis ? speechSynthesis.getVoices().filter(v => /^zh/i.test(v.lang)).length : 'none'));
   const SS = window.speechSynthesis; if(!SS){ note('Pronunciation is not available in this browser.'); if(done) robotStop(); return; }
-  SS.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'zh-CN'; u.rate = .8; if(done) u.onend = done; SS.speak(u);
+  SS.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'zh-CN'; u.rate = .8 * RATE; if(done) u.onend = done; SS.speak(u);
 }
 /* play(k): a tap, the next voice in turn (stops the robot). play(k, {idx, onEnd}): the robot, a chosen voice, onEnd when it finishes. */
 function play(k, o){
@@ -551,6 +577,8 @@ function play(k, o){
   const c = unlock();   // inside the tap
   DBG((o ? 'robot ' : 'play ') + w.w + ' #' + i + ' ctx=' + (c ? c.state : 'none') + ' primed=' + primed + ' act=' + !!(navigator.userActivation && navigator.userActivation.isActive));
   if(!c){ playEl(src, done, bad); return; }
+  /* Not 1x: the <audio> player keeps the pitch while changing speed (Web Audio would shift it). */
+  if(RATE !== 1 && (primed || !o)){ playEl(src, done, bad); if(!o) prefetch(k == null ? cur : k); return; }
   /* Not running even after unlock() tried to resume it (a swipe cannot, and after a lock or an app switch iPhone can
      keep it asleep until a reload): use the <audio> player now, not 300ms later. A real tap may always use it, even
      before the silent priming clip has finished (that gap left a tap silent until a refresh); a swipe needs it primed. */
@@ -1063,6 +1091,10 @@ function setTone(t){
 }
 $('#tnb').addEventListener('click', () => tonePanel(!tpOpen));
 $('#fchev').addEventListener('click', () => tonePanel(false));
+paintRate(); $('#spd').addEventListener('click', () => { nextRate(); play(cur); });   // each tap replays at the new speed
+{ const a = $('#acc'); a.hidden = false; a.setAttribute('aria-pressed', String(ACCENT));
+  a.addEventListener('click', () => { ACCENT = !ACCENT; try{ localStorage.setItem('tone:accent', ACCENT ? '1' : '0'); }catch(e){}
+    a.setAttribute('aria-pressed', String(ACCENT)); pickClips(); render(); play(cur); note(ACCENT ? 'Regional accents' : 'Standard Mandarin'); }); }
 $('#tgrid').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if(!b || b.disabled) return;
   /* A tone pair opens the grid of every word on the site (Tone Pairs, 點心, 海鲜, cities), then lights its words. */
