@@ -1,0 +1,76 @@
+# Keeps the 电影 (film quotes) deck in step with zhcy/tone/_build/filmquote.txt and the uploads in assets/echo/film/,
+# without Claude, exactly as colloquial.yml does for 口语: saving the list or uploading a clip syncs filmquote.json (new cards get pinyin, zhuyin and the English meaning;
+# German/Spanish/French and the spoken-tone notes wait for Claude's "gather"), makes the standard Azure voices any
+# phrase lacks, gives the fonts its characters, and rebuilds and pushes the page. Pages redeploys after it.
+name: Rebuild 电影
+
+on:
+  push:
+    branches: [main]
+    paths: ["assets/echo/film/**", "zhcy/tone/_build/filmquote.txt"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tone-rebuild-film
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          pip install opencc pypinyin fonttools brotli
+          mkdir -p /tmp/fnt && cd /tmp/fnt && npm i -s lxgw-wenkai-webfont @fontsource/liu-jian-mao-cao@5.3.0 @fontsource/zhi-mang-xing@5.3.0 \
+            @fontsource/ma-shan-zheng@5.3.1 @fontsource/zcool-kuaile@5.3.0 @fontsource/bpmf-zihi-kai-std
+
+      # Standard voices for any phrase that lacks them (Ondoku uploads count; Taiwan voices without -TW too).
+      - name: Voices
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+          TTS_MINUTES: "30"
+        run: |
+          python3 zhcy/tone/_build/build.py >/dev/null   # sync filmquote.json from the list first
+          only=$(python3 -c "import json; print(','.join(w['w'] for w in json.load(open('zhcy/tone/_build/filmquote.json'))))")
+          python3 zhcy/tone/_build/tts.py tonepairs zh11 \
+            "Xiaoxiao,Xiaoyi,Xiaozhen,Xiaomeng,Xiaohan,Xiaoqiu,Xiaorui,Xiaoyou,Xiaochen,Yunxi,Yunjian,Yunyang,Yunze,Yunfeng,Yunhao,Yunye,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW" \
+            "$only"
+          git checkout -- zhcy/tone/_build/lotus.json
+
+      - name: Rebuild and push
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add assets/echo/zh11 zhcy/tone/_build/filmquote.json zhcy/tone/_build/filmquote.txt
+          git diff --cached --quiet || git commit -m "电影: voices and cards for the film list"
+          git reset -q --hard HEAD   # drop the first sync build's page edits, or the pull below refuses to run
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main
+            # The webfont pieces lack 蟶 and 鱒: the current tone font (which has them) stands in for the full .ttf.
+            cp zhcy/tone/fonts/lxgw-wenkai-tone.woff2 /tmp/old-tone.woff2
+            python3 zhcy/tone/_build/fonts.py /tmp/fnt/node_modules /tmp/old-tone.woff2
+            python3 zhcy/tone/_build/bpmf_font.py /tmp/fnt/node_modules/@fontsource/bpmf-zihi-kai-std/files/bpmf-zihi-kai-std-chinese-traditional-400-normal.woff2
+            python3 zhcy/tone/_build/build.py
+            git checkout -- zhcy/tone/_build/lotus.json
+            git add zhcy/tone
+            rebuilt=0
+            if ! git diff --cached --quiet; then git commit -m "电影: rebuild"; rebuilt=1; fi
+            git push origin HEAD:main && exit 0
+            [ "$rebuilt" = 1 ] && git reset --hard HEAD~1
+            sleep $((i * 5))
+          done
+          exit 1
