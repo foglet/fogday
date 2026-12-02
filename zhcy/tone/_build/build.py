@@ -101,20 +101,20 @@ def zhcy_parts():
     # Footer row: the 36 slot holds 20, the Yoyo 20 deck switch (Yoyo Chinese chart words); 發財 is the current page.
     # Footer row: the 36 slot holds the deck button. Taps cycle 中 (every word, the default) → Yoyo 20 → 點心 (bowl) → 海鲜 (shrimp) → cities
     # (skyline) → 中; it shows the current deck's mark.
-    actions = sub(actions, '<button class="n36" id="b36" type="button" aria-label="Thirty-Six Stratagems" data-ta="b36">36</button>',
-                  '<button class="n36 nfc yoyo" id="yoyo" type="button" aria-pressed="false" aria-label="Yoyo 20">'
+    # (2026-12-02) Layout: language · 拼注音 · 單 · deck · 聲 in the bottom row; the robot sits in the top row, left of speed.
+    DECK_BTN = ('<button class="n36 nfc yoyo" id="yoyo" type="button" aria-pressed="false" aria-label="Yoyo 20">'
                   '<span class="dk-yoyo">20</span><svg class="ph dk-lotus" viewBox="0 0 256 256" aria-hidden="true"><path d="' + LOTUS + '"/></svg><svg class="ph dk-colloq" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SPARKLE + '"/></svg><svg class="ph dk-glossary" viewBox="0 0 256 256" aria-hidden="true"><path d="' + NOTEBOOK + '"/></svg><span class="dk-all" lang="zh-Hant">中</span>'
                   '<svg class="ph dk-dimsum" viewBox="0 0 256 256" aria-hidden="true"><path d="' + BOWL + '"/></svg>'
                   '<svg class="ph dk-seafood" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SHRIMP + '"/></svg>'
                   '<svg class="ph dk-flip" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SWAP + '"/></svg>'
                   '<svg class="city-ic dk-cities" viewBox="0 0 256 256" aria-hidden="true"><path d="' + CITY + '"/></svg></button>')
-    # The language button's slot holds the reading toggle: 拼 (pinyin) over 注音 (zhuyin).
-    m = re.search(r'<button class="ibtn lang" id="lang".*?</button>', actions, re.S)
-    if not m:
-        raise SystemExit("zhcy template changed, cannot find the language button")
-    actions = actions.replace(m.group(0),
+    # The 36 slot (second) holds the reading toggle: 拼 (pinyin) over 注音 (zhuyin).
+    actions = sub(actions, '<button class="n36" id="b36" type="button" aria-label="Thirty-Six Stratagems" data-ta="b36">36</button>',
         '<button class="n36 rd" id="rd" type="button" aria-label="Pinyin and zhuyin">'
         '<span class="rd-py" lang="zh-Hant">拼</span><span class="rd-zy" lang="zh-Hant">注音</span></button>')
+    # The language button (Phosphor translate, far left) stays as on /zhcy; Tone Pairs cycles EN, FR, ES, 简, 繁.
+    if not re.search(r'<button class="ibtn lang" id="lang".*?</button>', actions, re.S):
+        raise SystemExit("zhcy template changed, cannot find the language button")
     # 發財 slot toggles: 單 (opens the single word; the page opens on the grid) or the game controller (back to the grid).
     actions = sub(actions, '<a class="n36 nfc" id="bfc" href="tone/" lang="zh-Hant" aria-label="Tone practice" data-ta="bfc">發財</a>',
                   '<button class="n36 nfc dan" id="bfc" type="button" aria-controls="vHome" aria-label="Single word" lang="zh-Hant">單</button>')
@@ -133,21 +133,26 @@ def zhcy_parts():
     actions = sub(actions, '<div class="fpanel" id="fpanel" inert>',
                   '<div class="fpanel tpanel" id="tpanel" inert><div class="fpin"><div class="tgrid" id="tgrid" role="group" aria-label="Tone pair"></div></div></div>\n'
                   '        <div class="fpanel" id="fpanel" inert>')
-    # 直 (vertical characters) sits in the top row, over the robot, next to 方 (accents).
+    # 直 (vertical characters) sits in the top row, over 拼注音, next to 方 (accents).
     m = re.search(r'<button class="ibtn acc" id="acc".*?</button>', actions, re.S)
     if not m:
         raise SystemExit("zhcy template changed, cannot find the accent button")
     actions = actions.replace(m.group(0), m.group(0) +
         '\n        <button class="ibtn vrt" id="vrt" type="button" aria-pressed="false" aria-label="Vertical characters" hidden><span lang="zh-Hant">直</span></button>')
-    # Copy becomes the robot (Phosphor): it plays every tone pair in random order, three rounds.
+    # Copy's slot (fourth) holds the deck button.
     m = re.search(r'<button class="ibtn copy" id="copy".*?</button>', actions, re.S)
     if not m:
         raise SystemExit("zhcy template changed, cannot find the copy button")
-    actions = actions.replace(m.group(0),
-        '<button class="ibtn copy robot" id="robot" type="button" aria-pressed="false" aria-label="Play all tone pairs">\n'
-        '        <svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="' + ROBOT + '"/></svg></button>')
+    actions = actions.replace(m.group(0), DECK_BTN)
+    # The robot (Phosphor): top row, over the deck button, left of speed. It plays every tone pair in random order.
+    m = re.search(r'<button class="ibtn spd" id="spd".*?</button>', actions, re.S)
+    if not m:
+        raise SystemExit("zhcy template changed, cannot find the speed button")
+    actions = actions.replace(m.group(0), m.group(0) +
+        '\n        <button class="ibtn robot" id="robot" type="button" aria-pressed="false" aria-label="Play all tone pairs">'
+        '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="' + ROBOT + '"/></svg></button>')
     # Tone pairs cannot be starred; the star's slot holds the tone menu button 聲 (shows the chosen pair).
-    # Visible row: 拼注音, deck (中 / 20 / bowl / skyline), 單 or game controller, robot, 聲.
+    # Visible row: language, 拼注音, 單 or game controller, deck (中 / 20 / lotus / …), 聲.
     m = re.search(r'<button class="ibtn star" id="star".*?</button>', actions, re.S)
     if not m:
         raise SystemExit("zhcy template changed, cannot find the star button")

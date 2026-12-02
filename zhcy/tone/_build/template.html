@@ -37,8 +37,8 @@
 .actions>.trow>.spd,.actions>.trow>.acc{position:absolute;bottom:-8px;transform:translateX(-50%);box-sizing:border-box;min-width:28px;height:28px;padding:0 5px;
   border:0;border-radius:14px;background:var(--paper);display:grid;place-items:center}
 .actions>.trow>.spd{left:calc(90% - 19.15px)}.actions>.trow>.acc{left:calc(10% + 15.65px)}   /* centred over the first and last icons (the bar is inset; see the chevron) */
-/* 直 vertical toggle (single card only): over the fourth icon (the robot), styled like 方: on reads dark, off light grey. */
-.actions>.trow>.vrt{position:absolute;bottom:-8px;left:calc(70% - 10.45px);transform:translateX(-50%);box-sizing:border-box;min-width:28px;height:28px;padding:0 5px;
+/* 直 vertical toggle (single card only): over the second icon (拼注音), styled like 方: on reads dark, off light grey. */
+.actions>.trow>.vrt{position:absolute;bottom:-8px;left:calc(30% + 6.95px);transform:translateX(-50%);box-sizing:border-box;min-width:28px;height:28px;padding:0 5px;
   border:0;border-radius:14px;background:var(--paper);display:grid;place-items:center;transition:color 900ms ease}
 .vrt span{font:400 13px/1 var(--hei)}
 .trow>.vrt[aria-pressed="true"]{color:var(--ink)}
@@ -217,6 +217,10 @@ body[data-rd="none"] .tp-py,body[data-rd="none"] .tp-tile .py,body[data-rd="zy"]
 .actions .hot,.actions .hot>span{color:var(--accent)!important;transition:none}
 .robot.hot stop{stop-color:var(--accent);transition:none}
 @media (prefers-reduced-motion:reduce){.robot.go svg{animation:none}}
+/* Robot: in the top row, over the fourth icon (the deck button), left of speed; a 28px chip like the chevron. */
+.actions>.trow>.robot{position:absolute;bottom:-8px;left:calc(70% - 10.45px);transform:translateX(-50%);box-sizing:border-box;width:28px;min-width:28px;height:28px;padding:0;
+  border:0;border-radius:50%;background:var(--paper);display:grid;place-items:center}
+.actions>.trow>.robot svg{width:22px;height:22px}
 .tp-word.tp-kai,.tp-tile .hz.tp-kai,.st-hz.tp-kai{font-family:var(--kai)}
 .tp-word.tp-kai,.st-hz.tp-kai{font-weight:400}
 /* Zihi Kai with zhuyin (Bpmf Zihi Kai Std, OFL; traditional only): only on the word card and the selected 2 x 2 grid tile.
@@ -445,7 +449,12 @@ const store = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 };
-const LANG = 'en';
+/* Meaning language (the translate button, bottom left): EN → FR → ES → 简 → 繁 → EN, as on /zhcy plus the /tides languages.
+   简 and 繁 switch the characters to simplified or traditional; the meaning stays English there (the decks have no
+   Chinese definitions). Remembered in tone:lang; a first visit follows the chengyu page's choice (lang). */
+const LANGS = ['en', 'fr', 'es', 'zh', 'zht'];
+const LANG_NAME = {en: 'English', fr: 'Français', es: 'Español', zh: '简体中文', zht: '繁體中文'};
+let LANG = (l => LANGS.includes(l) ? l : 'en')(store.get('tone:lang', store.get('lang', 'en')));
 let DECK = hashDeck() || 'yoyo';   // the page opens on Yoyo 20 (a short list doesn't overwhelm); #all (中), #dimsum, #seafood, #flip, #cities, #lotus, #colloq, #glossary, #tone open a deck
 let W = DECKS[DECK];
 /* Tone pair of a word, from the pinyin syllables (w.s): 1-4 by the tone mark, 0 for neutral. e.g. "3-2". */
@@ -558,7 +567,7 @@ let noteTimer;
 function note(msg){ const n = $('#note'); n.textContent = msg; clearTimeout(noteTimer); if(msg) noteTimer = setTimeout(() => n.textContent = '', 2500); }
 
 const form = w => LANG === 'zh' ? w.hs : LANG === 'zht' ? w.ht : w.w;
-const mean = w => w[LANG] || w.en;
+const mean = w => (!isZh() && w[LANG]) || w.en;
 const isZh = () => LANG === 'zh' || LANG === 'zht';
 const LT = () => LANG === 'zht' ? 'zh-Hant' : 'zh-Hans';
 
@@ -754,7 +763,7 @@ function render(dir){
   });
   b.replaceChildren(...cols);
   $('#tn').textContent = toneOf(w); $('#tn').style.visibility = isPair(w) ? '' : 'hidden';   // only a tone pair shows its tones
-  const d = $('#def'); d.replaceChildren(...linked(w)); d.lang = isZh() ? LT() : LANG;
+  const d = $('#def'); d.replaceChildren(...linked(w)); d.lang = !isZh() && w[LANG] ? LANG : 'en';
   const s = $('#sandhi'); s.hidden = !w.sandhi;
   s.replaceChildren(...(w.sandhi || []).map(t => { const x = document.createElement('div'); x.textContent = t; return x; }));
   const fk = FLIPS[w.w], fe = fk && (DECKS.flip.find(x => x.w === fk)), fb = $('#flip');
@@ -784,7 +793,7 @@ function xlinks(text, self){
 }
 function linked(w){
   const txt = mean(w), parts = xlinks(txt, w.w);
-  if(LANG !== 'en' && w.en && txt !== w.en){
+  if(!isZh() && LANG !== 'en' && w.en && txt !== w.en){
     const extra = xlinks(w.en, w.w).filter(x => typeof x === 'object' && !parts.some(y => y.t === x.t));
     extra.forEach((x, j) => parts.push(j ? ' · ' : ' → ', x));
   }
@@ -991,8 +1000,18 @@ $('#bfc').addEventListener('click', () => {
 /* Header: Info (detective) shows Tone Pairs info here; tap again to go back. */
 $('#bInfo').addEventListener('click', () => view(VIEW === 'info' ? 'home' : 'info'));
 
-/* ---------- language: English meanings for now (the language switch is off; may return) ---------- */
-function applyLang(){ document.documentElement.lang = 'en'; render(0); prefetchAround(); }
+/* ---------- language: the translate button cycles EN → FR → ES → 简 → 繁 ---------- */
+function applyLang(){
+  document.documentElement.lang = isZh() ? LT() : LANG;
+  const nx = LANGS[(LANGS.indexOf(LANG) + 1) % LANGS.length], lb = $('#lang');
+  lb.setAttribute('aria-label', 'Language: ' + LANG_NAME[LANG] + '. Tap for ' + LANG_NAME[nx] + '.'); lb.title = LANG_NAME[nx];
+  if(VIEW === 'books') list(); else render(0);
+  prefetchAround();
+}
+$('#lang').addEventListener('click', () => {
+  LANG = LANGS[(LANGS.indexOf(LANG) + 1) % LANGS.length]; store.set('tone:lang', LANG);
+  applyLang(); note(LANG_NAME[LANG]);
+});
 
 /* ---------- footer actions ---------- */
 $('#word').addEventListener('click', () => play());
@@ -1179,7 +1198,7 @@ function robotStart(firstK){
 }
 
 /* Bottom nav flash: red on the tap, then a slow fade back to grey. */
-['#rd', '#yoyo', '#bfc', '#robot', '#tnb', '#spd', '#acc'].forEach(id => { const b = $(id); if(!b) return; let t = 0;
+['#lang', '#rd', '#yoyo', '#bfc', '#robot', '#tnb', '#spd', '#acc', '#vrt'].forEach(id => { const b = $(id); if(!b) return; let t = 0;
   b.addEventListener('click', () => { b.classList.add('hot'); clearTimeout(t); t = setTimeout(() => b.classList.remove('hot'), 250); }); });
 
 /* Start screen, on every load: the lotus word of the day, big. iPhone plays no sound until a tap, so the page asks for
@@ -1213,7 +1232,7 @@ function startGo(e){
   if(VIEW === 'home' && k >= 0){ cur = k; store.set(CK(), cur); render(0); }
   robotStart(k); chrome();
 }
-const chrome = () => sprinkle(document.querySelectorAll('header .seal, header .ttl > *, header .caret, header nav > *, header .bar > :last-child > *, .actions > button, #fchev'), 900);
+const chrome = () => sprinkle(document.querySelectorAll('header .seal, header .ttl > *, header .caret, header nav > *, header .bar > :last-child > *, .actions > button, #fchev, #robot'), 900);
 START.addEventListener('click', startGo);
 START.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' ') startGo(e); });
 addEventListener('pageshow', e => { if(e.persisted) startShow(); });   // back from the bfcache: audio was reset, ask again
