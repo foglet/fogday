@@ -60,6 +60,8 @@ nav{background:transparent;border:0}
 nav #fire,nav #speed{background:rgba(0,0,0,.2);box-shadow:none;color:white}
 nav #fire.active{outline:none;color:white}
 nav #fire:active,nav #speed:active{background:rgba(0,0,0,.35)}
+nav{width:auto;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+nav #speed,nav #speed:active{background:#000;color:#fff;width:64px;box-shadow:none}
 </style>
 </head>
 <body>
@@ -68,11 +70,7 @@ nav #fire:active,nav #speed:active{background:rgba(0,0,0,.35)}
 <canvas id="scoreboard" width="192" height="24" aria-label="Player 1 score"></canvas>
 
 <nav>
-<button id="fire" class="active" aria-label="Fireball">
-<svg viewBox="0 0 24 24">
-<path d="M12 2C14 8 20 9 20 15a8 8 0 1 1-16 0c0-4 3-7 5-9-1 5 2 5 3 3 1-2 0-5 0-7Z M12 12c4 4 4 7 0 8-4-1-4-4 0-8Z"/>
-</svg>
-</button>
+
 
 
 
@@ -554,7 +552,7 @@ function frame(t){
         sparks(q.x,q.y,25,2,1.5);
     }
 
-    q.phase+=dt*speed*T/q.period*(storm?.08:1);
+    q.phase+=dt*speed*rate*T/q.period*(storm?.08:1);
     q.tw+=dt*q.twRate;
     q.s=C(storm?.8:1+.2*Math.sin(q.phase),.8,1.2);
     if(!q.motion||t>=q.motion){
@@ -572,15 +570,15 @@ function frame(t){
       const a=R(0,T),v=q.hover?0:R(1.5,4.5);
       q.tx=Math.cos(a)*v;q.ty=Math.sin(a)*v;
     }
-    const drift=s*(storm?.15:1);
+    const drift=s*Math.abs(rate)*(storm?.15:1);
     const ease=1-Math.exp(-drift*(q.saucer?.16:.025));
     q.dx+=(q.tx-q.dx)*ease;q.dy+=(q.ty-q.dy)*ease;
-    q.x+=q.dx*drift;q.y+=q.dy*drift;
+    q.x+=q.dx*drift*Math.sign(rate);q.y+=q.dy*drift*Math.sign(rate);
     if(q.wander){if(q.x<-40)q.x=w+40;if(q.x>w+40)q.x=-40;if(q.y<-40)q.y=h+40;if(q.y>h+40)q.y=-40;}else{
     if(q.x<12||q.x>w-12){q.x=C(q.x,12,w-12);q.dx*=-1;q.tx=q.dx;}
     if(q.y<12||q.y>h-12){q.y=C(q.y,12,h-12);q.dy*=-1;q.ty=q.dy;}}
     if(!storm&&Math.random()<dt/180000){kill(q,'rainbow',t);sound('boom');sparks(q.x,q.y,q.hue,35,7);continue;}
-    q.r+=q.v*s*(storm?.05:q.burn?3:1);
+    q.r+=q.v*s*rate*(storm?.05:q.burn?3:1);
     glyph(q);
   }
 
@@ -741,78 +739,31 @@ function pos(e){
   return {x:e.clientX-r.left,y:e.clientY-r.top};
 }
 
-c.onpointerdown=e=>{
-  e.preventDefault();
-  audio();
-  energy=Math.min(12,energy+1.2);
-  pressed=now();
-  start=end=pos(e);
-  c.setPointerCapture(e.pointerId);
-
-  if(mode==='water'){
-    water(pressed);
-    waterAt=pressed+85;
-  }
-};
-
-c.onpointermove=e=>{
-  if(start){
-    end=pos(e);
-
-    if(mode==='water'&&
-      Math.hypot(end.x-start.x,end.y-start.y)>4)
-        angle=Math.atan2(end.y-start.y,end.x-start.x);
-  }
-};
-
-c.onpointerup=e=>{
-  if(start&&mode==='fire'){
-    end=pos(e);
-    launch(now());
-  }
-
-  start=end=null;
-  stopHiss();
-};
-
-c.onpointercancel=()=>{
-  start=end=null;
-  stopHiss();
-};
-
-c.oncontextmenu=e=>e.preventDefault();
-
-// TOOLBAR
-
 function withButton(q,fn){
  const old=[start,end,pressed,angle];start=q.origin;end=q.target;pressed=q.time;angle=Math.atan2(end.y-start.y,end.x-start.x);
  try{fn()}finally{[start,end,pressed,angle]=old;}
 }
-const weapon=document.getElementById('fire');
-let pending=null, tapTimer=0;
-weapon.onpointerdown=e=>{
- e.preventDefault();audio();weapon.setPointerCapture(e.pointerId);
- const rect=weapon.getBoundingClientRect(),origin={x:rect.left+rect.width/2,y:document.querySelector('nav').offsetTop-8};
- const double=!!pending;
- if(double){clearTimeout(tapTimer);pending=null;}
- const q={k:double?'water':'fire',origin,target:{x:origin.x,y:0},time:now(),next:now()};
- held.set(e.pointerId,q);weapon.classList.add('active');
+let pending=null,tapTimer=0,rate=1;
+c.onpointerdown=e=>{
+ e.preventDefault();audio();c.setPointerCapture(e.pointerId);
+ energy=Math.min(12,energy+1.2);
+ const origin=pos(e),double=!!pending&&Math.hypot(origin.x-pending.origin.x,origin.y-pending.origin.y)<50;
+ if(pending){clearTimeout(tapTimer);if(!double){const p=pending;withButton(p,()=>launch(p.time+100));}pending=null;}
+ const q={k:double?'water':'fire',origin,target:origin,time:now(),next:now()};
+ held.set(e.pointerId,q);
  if(double){withButton(q,()=>water(now()));q.next=now()+60;}
 };
-weapon.onpointermove=e=>{const q=held.get(e.pointerId);if(!q)return;const p=pos(e);if(p.y<q.origin.y&&Math.hypot(p.x-q.origin.x,p.y-q.origin.y)>5){q.target=p;q.aimed=true;}};
+c.onpointermove=e=>{const q=held.get(e.pointerId);if(!q)return;const p=pos(e);if(Math.hypot(p.x-q.origin.x,p.y-q.origin.y)>5){q.target=p;q.aimed=true;}};
 function finishWeapon(e,fire){
- const q=held.get(e.pointerId);if(!q)return;held.delete(e.pointerId);weapon.classList.remove('active');
- if(q.k==='water'){stopHiss();return;}
- if(!fire)return;
- const p=pos(e);if(p.y<q.origin.y&&Math.hypot(p.x-q.origin.x,p.y-q.origin.y)>5){q.target=p;q.aimed=true;}
+ const q=held.get(e.pointerId);if(!q)return;held.delete(e.pointerId);
+ if(q.k==='water'){stopHiss();return;}if(!fire)return;
+ const p=pos(e);if(Math.hypot(p.x-q.origin.x,p.y-q.origin.y)>5){q.target=p;q.aimed=true;}
  if(q.aimed||now()-q.time>300){withButton(q,()=>launch(now()));return;}
  pending=q;tapTimer=setTimeout(()=>{if(pending===q){pending=null;withButton(q,()=>launch(q.time+100));}},260);
 }
-weapon.onpointerup=e=>finishWeapon(e,true);
-weapon.onpointercancel=e=>finishWeapon(e,false);
-weapon.onlostpointercapture=e=>finishWeapon(e,false);
-let b=document.getElementById('speed');b.textContent='1x';
-b.onclick=()=>{audio();const rates=[.04,.1,.2,.4,.6,.8,1];speed=rates[(rates.indexOf(speed)+1)%rates.length];sound('ping');b.textContent=Number((speed/.2).toFixed(1))+'x';};
+c.onpointerup=e=>finishWeapon(e,true);c.onpointercancel=e=>finishWeapon(e,false);c.onlostpointercapture=e=>finishWeapon(e,false);c.oncontextmenu=e=>e.preventDefault();
+let b=document.getElementById('speed');b.textContent='1.0x';
+b.onclick=()=>{audio();rate=rate>=1?-2:Number((rate+.5).toFixed(1));speed=.2;b.textContent=rate.toFixed(1)+'x';sound('ping');};
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     start=end=null;
