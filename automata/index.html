@@ -574,13 +574,14 @@ function frame(t){
   const fraction=visible.length?visible.filter(q=>q.dead&&q.playerKill).length/visible.length:0;
   if(fraction>.8&&!warpReward){warpReward=true;warpAt=t;warpEnd=t+5000;sound('pew');}
   if(fraction<.5)warpReward=false;
+  if(warpEnd&&t>=warpAt&&held.size)warpEnd=Math.max(warpEnd,t+80);
   const shaking=t>=warpAt&&t<warpEnd&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
   const shake=shaking?3+4*Math.sin(Math.PI*(t-warpAt)/(warpEnd-warpAt)):0;
   c.style.transform=shaking?'translate('+R(-shake,shake)+'px,'+R(-shake,shake)+'px) scale(1.035)':'';
   drawGas(t,dt);
   meteorShower(t,dt);
   spaceVisitors(t,dt);
-  if(warpAt&&t>=warpAt&&t<warpEnd){const strength=Math.sin(Math.PI*(t-warpAt)/(warpEnd-warpAt));g.save();g.strokeStyle='#cceaff';g.lineWidth=1;for(const p of stars){const dx=p.x-w/2,dy=p.y-h/2;g.globalAlpha=p.a*strength;g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+dx*strength*.85,p.y+dy*strength*.85);g.stroke();}g.restore();}
+  if(warpAt&&t>=warpAt&&t<warpEnd){const strength=held.size?Math.min(1,(t-warpAt)/700):Math.sin(Math.PI*(t-warpAt)/(warpEnd-warpAt));g.save();g.strokeStyle='#cceaff';g.lineWidth=1;for(const p of stars){const dx=p.x-w/2,dy=p.y-h/2;g.globalAlpha=p.a*strength;g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+dx*strength*.85,p.y+dy*strength*.85);g.stroke();}g.restore();}
   for(const q of held.values())if(q.k==='water'&&t>=q.next){withButton(q,()=>water(t));q.next=t+60;}
 
   if(t>=ambient){
@@ -820,7 +821,7 @@ function frame(t){
     }
   }
 
-  if(warpEnd&&t>=warpEnd){reset();}
+  if(warpEnd&&t>=warpEnd&&!held.size){reset();}
 
   for(const q of held.values()){
     const a=Math.atan2(q.target.y-q.origin.y,q.target.x-q.origin.x);
