@@ -258,7 +258,7 @@ def own_speed():
             r = old / new if new > 0 else 0
             # Never replace: plain Yunxi (may really be Sichuanese) or your Xiaorui / Xiaohan / Xiaoqiu clips
             # (the sultry speakers, tagged -mmm only at first; a plain remake would lose that voice).
-            keep = re.sub(r"-\d+$", "", re.split(r"[._]", name[:-4])[-1]) in ("Yunxi", "Xiaorui", "Xiaohan", "Xiaoqiu")
+            keep = re.sub(r"-\d+$", "", re.split(r"[._]", name[:-4])[-1]).split("-")[0] in ("Yunxi", "Xiaorui", "Xiaohan", "Xiaoqiu")  # any variant: Yunxi-std, Yunxi-sichuan …
             if SLOW < r <= 1.25 and not keep:
                 tmp.replace(path); rep += 1
                 print(f"replaced {d}/{name}  {old:.2f}s -> {new:.2f}s ({old / new:.2f})")
