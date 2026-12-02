@@ -93,6 +93,10 @@ def zhcy_parts():
                  "if(axis !== 'x' || reduce.matches || (window.rowSwipe && window.rowSwipe(dx))) return;")
     header = sub(header, "url = axis === 'x' && Math.abs(dx) > 50 ? dest(dx) : null;",
                  "url = axis === 'x' && Math.abs(dx) > 50 ? (window.rowSwipe && window.rowSwipe(dx) ? null : dest(dx)) : null;")
+    # No bottom-row swipe off Tone Pairs: a swipe past either end of the row stays here (the title menu still leads
+    # to Chengyu and 36).
+    header = sub(header, "const dest = () => PG === 'tone' ? backUrl() : TONE;",
+                 "const dest = () => PG === 'tone' ? null : TONE;   // Tone Pairs: no swipe back to Chengyu or 36")
     header = sub(header, 'data-pg="s36" href="./#36-1"', 'data-pg="s36" href="../#36-1"')
     header = sub(header, 'data-pg="cy" href="./" aria-checked="true"', 'data-pg="cy" href="../" aria-checked="false"')
     header = sub(header, 'data-pg="tone" href="tone/" aria-checked="false"', 'data-pg="tone" href="./" aria-checked="true"')
