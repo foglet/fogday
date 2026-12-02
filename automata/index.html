@@ -227,7 +227,7 @@ function reset(){
   ambient=now()+R(2500,8500);
   storm=resetAt=0;
 
-  let count=Math.floor(w*h/676);
+  let count=Math.max(1,Math.floor(w*h/676*.3));
 
   for(let i=0;i<count*120&&cells.length<count;i++){
     let x=R(12,w-12),y=R(12,h-12);
@@ -323,7 +323,7 @@ function kill(q,k,t){
   q.light=R(48,70);
   q.frost=storm?1:0;
   sparks(q.x,q.y,
-    k==='fire'?25:k==='water'?195:R(0,360),12,4);
+    k==='fire'?25:k==='water'?195:R(0,360),32,6);
 }
 
 function blast(x,y,r,k,shot){
@@ -556,7 +556,9 @@ function frame(t){
     q.s=C(storm?.8:1+.2*Math.sin(q.phase),.8,1.2);
     if(!q.motion||t>=q.motion){
       q.motion=t+R(1800,6500);
-      q.tx=R(-.55,.55);q.ty=R(-.55,.85);
+      if(q.wander===undefined){q.wander=Math.random()<.35;q.linger=!q.wander&&Math.random()<.45;}
+      const pace=q.linger?.16:1;
+      q.tx=R(-.55,.55)*pace;q.ty=R(-.55,.85)*pace;
       q.v=spin();
       if(q.dx===undefined){q.dx=q.tx;q.dy=q.ty;}
     }
@@ -571,8 +573,10 @@ function frame(t){
     const ease=1-Math.exp(-drift*(q.saucer?.16:.025));
     q.dx+=(q.tx-q.dx)*ease;q.dy+=(q.ty-q.dy)*ease;
     q.x+=q.dx*drift;q.y+=q.dy*drift;
+    if(q.wander){if(q.x<-40)q.x=w+40;if(q.x>w+40)q.x=-40;if(q.y<-40)q.y=h+40;if(q.y>h+40)q.y=-40;}else{
     if(q.x<12||q.x>w-12){q.x=C(q.x,12,w-12);q.dx*=-1;q.tx=q.dx;}
-    if(q.y<12||q.y>h-12){q.y=C(q.y,12,h-12);q.dy*=-1;q.ty=q.dy;}
+    if(q.y<12||q.y>h-12){q.y=C(q.y,12,h-12);q.dy*=-1;q.ty=q.dy;}}
+    if(!storm&&Math.random()<dt/180000){kill(q,'rainbow',t);sound('boom');sparks(q.x,q.y,q.hue,35,7);continue;}
     q.r+=q.v*s*(storm?.05:q.burn?3:1);
     glyph(q);
   }
@@ -805,7 +809,7 @@ weapon.onpointerup=e=>finishWeapon(e,true);
 weapon.onpointercancel=e=>finishWeapon(e,false);
 weapon.onlostpointercapture=e=>finishWeapon(e,false);
 let b=document.getElementById('speed');b.textContent='1x';
-b.onclick=()=>{audio();speed=speed%5+1;sound('ping');b.textContent=speed+'x';};
+b.onclick=()=>{audio();const rates=[.2,.5,1,2,3,4,5];speed=rates[(rates.indexOf(speed)+1)%rates.length];sound('ping');b.textContent=speed+'x';};
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     start=end=null;
