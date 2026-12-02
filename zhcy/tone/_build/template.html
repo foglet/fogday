@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#fbf8f1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600&family=Noto+Serif+SC:wght@500&family=Noto+Sans+SC:wght@500&family=Noto+Serif+TC:wght@500&family=Noto+Sans+TC:wght@500&family=Zhi+Mang+Xing&family=Liu+Jian+Mao+Cao&family=Ma+Shan+Zheng&family=ZCOOL+KuaiLe&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;700&family=Noto+Serif+SC:wght@500&family=Noto+Sans+SC:wght@500&family=Noto+Serif+TC:wght@500&family=Noto+Sans+TC:wght@500&family=Zhi+Mang+Xing&family=Liu+Jian+Mao+Cao&family=Ma+Shan+Zheng&family=ZCOOL+KuaiLe&display=swap" rel="stylesheet">
 <style>
 /* ---- From zhcy/_build/template.html (copied in at build time) ---- */
 /*ZHCY_STYLE*/
@@ -37,6 +37,24 @@
 .actions>.trow>.spd,.actions>.trow>.acc{position:absolute;bottom:-8px;transform:translateX(-50%);box-sizing:border-box;min-width:28px;height:28px;padding:0 5px;
   border:0;border-radius:14px;background:var(--paper);display:grid;place-items:center}
 .actions>.trow>.spd{left:calc(90% - 19.15px)}.actions>.trow>.acc{left:calc(10% + 15.65px)}   /* centred over the first and last icons (the bar is inset; see the chevron) */
+/* 直 vertical toggle: over the fourth icon (the robot), styled like 方: on reads dark, off light grey. */
+.actions>.trow>.vrt{position:absolute;bottom:-8px;left:calc(70% - 10.45px);transform:translateX(-50%);box-sizing:border-box;min-width:28px;height:28px;padding:0 5px;
+  border:0;border-radius:14px;background:var(--paper);display:grid;place-items:center;transition:color 900ms ease}
+.vrt span{font:400 13px/1 var(--hei)}
+.trow>.vrt[aria-pressed="true"]{color:var(--ink)}
+/* Vertical (直 on): the characters stack top to bottom, on the single card and in the grid.
+   Single card: one character per row, centred; its pinyin sits to its left (the zhuyin column, when on, hangs to its right). */
+body[data-vert="1"] .tp-word{flex-direction:column;align-items:stretch;gap:0;font-size:clamp(5rem,28vw,9rem);line-height:1.1}
+body[data-vert="1"] .tp-col{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;column-gap:.1em}
+body[data-vert="1"] .tp-col>.tp-g{grid-column:2;grid-row:1}
+body[data-vert="1"] .tp-col>.tp-py{grid-column:1;grid-row:1;justify-self:end;margin:0}
+body[data-vert="1"] .tp-word.tp-bp .tp-col+.tp-col{margin-left:0;margin-top:.06em}
+body[data-vert="1"] .tp-word.tp-long,body[data-vert="1"] .tp-word.tp-long.tp-bp{font-size:clamp(2.2rem,calc(56vh / (var(--n) * 1.15)),7rem)}
+/* Grid: every tile's characters run top to bottom; long words take one column, not two. */
+body[data-vert="1"] .tp-tile .hz{writing-mode:vertical-rl;text-orientation:upright;line-height:1.05;margin:0 auto}
+body[data-vert="1"] .tp-tile .hz .bp+.bp{margin-left:0;margin-top:.12em}
+body[data-vert="1"] .tp-grid:not(.wall)>li[data-long]:not(.big){grid-column:auto}
+body[data-vert="1"] .tp-grid>li[data-long].big .hz{font-size:clamp(1.8rem,calc(52vh / (var(--n) * 1.1)),4rem)}
 .tgrid{display:grid;grid-template-columns:repeat(5,52px);gap:4px;padding:8px 10px}
 .tgrid>button{justify-self:center;min-width:0;width:fit-content;padding:0 7px;height:40px;border:0;border-radius:var(--r-sm);background:var(--paper);color:var(--ink);font:400 15px/1 var(--font);
   font-variant-numeric:tabular-nums;cursor:pointer}
@@ -235,25 +253,32 @@ body[data-rd="none"] .tp-py,body[data-rd="none"] .tp-tile .py,body[data-rd="zy"]
 html:not([data-start]) .tp-start{display:none}
 .tp-start>*{opacity:0}
 .tp-start.ready>*{opacity:1}
-.tp-start.ready>.st-go{opacity:1;animation:stPulse 2.4s ease-in-out .6s infinite}
-.tp-start .st-tn{margin:0;color:var(--accent);font-size:var(--fs-sm,.85rem);letter-spacing:.08em}
-.tp-start .st-hz{font-family:var(--cy);font-weight:var(--cyw);font-size:clamp(4.5rem,30vw,9rem);line-height:1.05;letter-spacing:.04em}
-.tp-start .st-py{font-size:var(--fs-lg,1.25rem)}
-.tp-start .st-def{margin:0;color:var(--ink-2);text-align:center;max-width:22em;padding:0 var(--s4)}
-.tp-start .st-go{margin-top:var(--s5);font-size:var(--fs-sm,.85rem);letter-spacing:.2em;text-transform:uppercase;color:#c41e3a}
-@keyframes stPulse{50%{opacity:.4}}
-@media (prefers-reduced-motion:reduce){.tp-start .st-go{animation:none}.tp-start{transition:none}}
+.tp-start.ready>.st-go{opacity:1}
+/* only the outline breathes; 探索 stays solid */
+.tp-start .st-go::before{content:"";position:absolute;inset:0;box-sizing:border-box;border:2px solid rgba(196,30,58,.3);border-radius:50%}
+.tp-start.ready .st-go::before{animation:stBreathe 4.62s ease-in-out .6s infinite}
+/* Title styled like Favorites on cn-dr: Rubik bold caps, small, spaced, in the site red. */
+.tp-start .st-ttl{position:absolute;top:35px;left:0;right:0;margin:0;text-align:center;font-family:var(--font);font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+/* The word is always two characters stacked, one per line (each its own block, so no browser can set them side by side),
+   always in Liu Jian Mao Cao at 13rem. */
+.tp-start .st-hz{font-family:var(--cao);font-weight:400;font-size:13rem;line-height:1;text-align:center;margin:0}
+.tp-start .st-hz>span{display:block}
+/* Explore circle: 65px, 30px from the bottom, outlined in cardinal red at 30%, no fill; breathes 13 times a minute.
+   The whole screen is the tap target; the circle is only the cue. */
+.tp-start .st-go{position:absolute;left:50%;bottom:30px;width:65px;height:65px;margin:0 0 0 -32.5px;box-sizing:border-box;
+  border:0;border-radius:50%;background:none;display:flex;align-items:center;justify-content:center;
+  font:600 16px/1 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;letter-spacing:.08em;text-indent:.08em;color:var(--ink)}
+@keyframes stBreathe{0%,100%{transform:scale(.88);opacity:.55}50%{transform:scale(1.08);opacity:1}}
+@media (prefers-reduced-motion:reduce){.tp-start .st-go::before{animation:none}.tp-start{transition:none}}
 </style>
 <script>/* Start screen: decided before the first paint, so the page never flashes under it (same rule as startShow). */
 try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 0) >= 36e5) document.documentElement.dataset.start = '1'; }catch(e){ document.documentElement.dataset.start = '1'; }</script>
 </head>
 <body>
 <div class="tp-start" id="start" role="button" tabindex="0">
-  <p class="st-tn" id="stTn"></p>
+  <p class="st-ttl" lang="en" aria-hidden="true">Tone Pairs</p>
   <div class="st-hz" id="stHz"></div>
-  <div class="st-py" id="stPy" lang="zh-Latn-pinyin"></div>
-  <p class="st-def" id="stDef"></p>
-  <p class="st-go">tap to begin</p>
+  <p class="st-go" lang="zh-Hant" aria-hidden="true">探索</p>
 </div>
 <!--ZHCY_HEADER-->
 
@@ -435,13 +460,15 @@ function roundDone(){
 /* Welcome word: a lotus word that stays (tone:welcome) for a whole round of the 20 welcome page: until it and all 20
    chart words have been heard in every voice and the page resets from grey to black. Then the next lotus word takes
    its place, unheard. The first one is picked at random. */
+/* 麒麟 stays in the lotus deck but is never the welcome word (so never on the opening screen). */
+const NOT_WELCOME = ['麒麟'];
 function nextWelcome(prev){
-  const L = DECKS.lotus, i = L.findIndex(w => w.w === prev);
+  const L = DECKS.lotus.filter(w => !NOT_WELCOME.includes(w.w)), i = L.findIndex(w => w.w === prev);
   const w = i < 0 ? L[Math.floor(Math.random() * L.length)] : L[(i + 1) % L.length];
   delete heard[w.w]; store.set('tone:heard', heard); store.set('tone:welcome', w.w);
   return w;
 }
-{ const s = store.get('tone:welcome', null), w = DECKS.lotus.find(x => x.w === s);
+{ const s = store.get('tone:welcome', null), w = NOT_WELCOME.includes(s) ? null : DECKS.lotus.find(x => x.w === s);
   DECKS.yoyo[0] = w || nextWelcome(s); }
 function nextRound(){
   DECKS.yoyo[0] = nextWelcome(DECKS.yoyo[0].w);
@@ -500,7 +527,7 @@ const mixes = text => { const g = GAPS[document.body.dataset.font]; return !!g &
 function fontFor(el, text){ el.classList.toggle('tp-kai', mixes(text)); }
 function applyFont(){
   const f = store.get('zhcy:font2', 'cao'); document.body.dataset.font = FONT_IDS.includes(f) ? f : 'cao';
-  document.querySelectorAll('.tp-word,.tp-tile .hz,.st-hz').forEach(el => fontFor(el, el.textContent.replace(/[^\u3400-\u9fff]/g, '')));
+  document.querySelectorAll('.tp-word,.tp-tile .hz').forEach(el => fontFor(el, el.textContent.replace(/[^\u3400-\u9fff]/g, '')));
 }
 applyFont();
 addEventListener('storage', e => { if(e.key === 'zhcy:font2') applyFont(); });
@@ -1105,9 +1132,10 @@ function startShow(){
   if(recent){ START.hidden = true; delete document.documentElement.dataset.start; return; }
   document.documentElement.dataset.start = '1'; store.set('tone:start', Date.now());
   const w = DECKS.yoyo[0]; if(!w){ START.hidden = true; return; }
-  $('#stTn').textContent = toneRaw(w);
-  const hz = $('#stHz'); hz.textContent = form(w); hz.lang = LT(); fontFor(hz, form(w));
-  $('#stPy').textContent = w.p; $('#stDef').textContent = mean(w);
+  /* Only the word, always in Liu Jian Mao Cao. Caoshu has simplified forms only, so the start screen always shows the
+     simplified word (traditional pages too); every lotus word's simplified form is in the font. */
+  const zw = w.hs || w.w, hz = $('#stHz');
+  hz.replaceChildren(...Array.from(zw).map(c => { const s = document.createElement('span'); s.textContent = c; return s; })); hz.lang = 'zh-Hans';
   START.setAttribute('aria-label', 'Begin: play ' + form(w) + ', ' + w.p);
   START.hidden = false; START.classList.remove('out', 'ready'); try{ START.focus({preventScroll: true}); }catch(e){}
   /* Everything fades in together once the word's font is in (or after 1.2s at most), so nothing pops in late. */
@@ -1232,13 +1260,36 @@ paintRate(); $('#spd').addEventListener('click', () => { nextRate(); play(cur); 
 { const a = $('#acc'); a.hidden = false; a.setAttribute('aria-pressed', String(ACCENT));
   a.addEventListener('click', () => { ACCENT = !ACCENT; try{ localStorage.setItem('tone:accent', ACCENT ? '1' : '0'); }catch(e){}
     a.setAttribute('aria-pressed', String(ACCENT)); pickClips(); render(); play(cur); note(ACCENT ? 'Regional accents' : 'Standard Mandarin'); }); }
+/* 直: characters vertical (tone:vert). Layout only, so the grid keeps its order; the single card redraws. */
+let VERT = store.get('tone:vert', false) === true;
+function paintVert(){ document.body.dataset.vert = VERT ? '1' : '0'; $('#vrt').setAttribute('aria-pressed', String(VERT)); }
+paintVert();
+$('#vrt').addEventListener('click', () => {
+  VERT = !VERT; store.set('tone:vert', VERT); paintVert();
+  if(VIEW === 'home') render(0);
+  note(VERT ? 'Vertical' : 'Horizontal');
+});
 $('#tgrid').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if(!b || b.disabled) return;
   /* A tone pair opens the grid of every word on the site (Tone Pairs, 點心, 海鲜, cities), then lights its words. */
   if(DECK !== 'all') setDeck('all');
   setTone(b.dataset.t); tonePanel(false);
   if(VIEW === 'books'){ list(); } else view('books');
+  if(b.dataset.t) requestAnimationFrame(showPair);
 });
+/* After a tone pair is chosen, bring its big tile on screen if it is off screen or hidden behind the bottom bar:
+   centred in the space between the top of the screen and the bar (the floating chevron row counts as bar). */
+function showPair(){
+  const li = lit && lit.dataset.m === '1' ? lit : $('#list').querySelector('li[data-m="1"]'); if(!li) return;
+  const r = li.getBoundingClientRect(), bar = $('.actions'), row = $('#trow');
+  let bottom = innerHeight;
+  if(bar) bottom = Math.min(bottom, bar.getBoundingClientRect().top);
+  if(row && !row.hidden){ const t = row.getBoundingClientRect(); if(t.height) bottom = Math.min(bottom, t.top); }
+  const pad = 8;
+  if(r.top >= pad && r.bottom <= bottom - pad) return;   // already fully in view
+  const dy = (r.top + r.height / 2) - bottom / 2;
+  scrollBy({top: dy, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+}
 document.addEventListener('click', ev => { if(tpOpen && !ev.target.closest('#tpanel,#tnb')) tonePanel(false); });
 
 /* Reading toggle: both → none → pinyin only → zhuyin only → both. Re-render the card and the selected grid tile. */

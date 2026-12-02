@@ -130,6 +130,12 @@ def zhcy_parts():
     actions = sub(actions, '<div class="fpanel" id="fpanel" inert>',
                   '<div class="fpanel tpanel" id="tpanel" inert><div class="fpin"><div class="tgrid" id="tgrid" role="group" aria-label="Tone pair"></div></div></div>\n'
                   '        <div class="fpanel" id="fpanel" inert>')
+    # 直 (vertical characters) sits in the top row, over the robot, next to 方 (accents).
+    m = re.search(r'<button class="ibtn acc" id="acc".*?</button>', actions, re.S)
+    if not m:
+        raise SystemExit("zhcy template changed, cannot find the accent button")
+    actions = actions.replace(m.group(0), m.group(0) +
+        '\n        <button class="ibtn vrt" id="vrt" type="button" aria-pressed="false" aria-label="Vertical characters"><span lang="zh-Hant">直</span></button>')
     # Copy becomes the robot (Phosphor): it plays every tone pair in random order, three rounds.
     m = re.search(r'<button class="ibtn copy" id="copy".*?</button>', actions, re.S)
     if not m:
