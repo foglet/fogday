@@ -229,10 +229,42 @@ def lotus_scan():
 PY_CHARS = re.compile(r"^[a-zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü' ]+$", re.I)
 
 
+def num_tones(py):
+    """zai4 lai2 → zài lái: numbered tones (1-5, v or u: for ü) become tone marks; marked pinyin passes through."""
+    def one(m):
+        syl, t = m.group(1).replace("v", "ü").replace("u:", "ü"), int(m.group(2))
+        if t in (0, 5):
+            return syl
+        low = syl.lower()
+        i = low.find("a") if "a" in low else low.find("e") if "e" in low else low.find("ou") if "ou" in low else \
+            max(j for j, c in enumerate(low) if c in "iouü")
+        return unicodedata.normalize("NFC", syl[:i + 1] + "\u0304\u0301\u030c\u0300"[t - 1] + syl[i + 1:])
+    return re.sub(r"([a-zü:]+)([0-5])", one, py, flags=re.I)
+
+
+def colloq_line(k, rest):
+    """Pinyin and meaning from what follows the phrase, however the line is written: "| pinyin | meaning", a tab or two
+    spaces, single spaces ("méi bìyào No need"), "(nà jiù hǎo) | meaning", numbered tones ("zai4 lai2"), or no pinyin."""
+    from pypinyin import pinyin, Style
+    bare = [x[0] for x in pinyin(k, style=Style.NORMAL)]
+    rest = rest.strip().lstrip("？！。，、?!.,|/ ")
+    parts = re.split(r"\s*\|\s*|\t+|\s{2,}|\s+[—–]\s+", rest, maxsplit=1)
+    cands = [(parts[0], parts[1] if len(parts) > 1 else "")]
+    toks = rest.split()
+    cands += [(" ".join(toks[:n]), " ".join(toks[n:])) for n in range(len(toks), 0, -1)]
+    for py, mean in cands:
+        py = num_tones(py.strip().strip("()（）").rstrip("?!.。？！"))
+        if PY_CHARS.match(py) and (colloq_split(py, bare) or (k.endswith("儿") and py.lower().rstrip().endswith("r"))):
+            toned = any(c in TONE_MARK for c in unicodedata.normalize("NFD", py))
+            return (py if toned else ""), mean.strip(" |")   # toneless pinyin ("Ni xi huan wo ma"): pypinyin's tones
+    return "", rest.strip(" |")
+
+
 def colloq_split(py, bare):
     """Cut written pinyin into the phrase's syllables (spacing free: "kěyǐ", "kě yǐ" and "Kě Yǐ" all work), keeping its
     tone marks; None when it doesn't spell the phrase."""
     nfd = unicodedata.normalize("NFD", py.replace("'", "").replace(" ", "").lower())
+    bare = [b.replace("v", "u") for b in bare]   # pypinyin writes ü as v (虑 lv); the written lǜ is u + marks
     if "".join(c for c in nfd if c.isalpha() and ord(c) < 128) != "".join(bare):
         return None
     out, i = [], 0
@@ -286,13 +318,8 @@ def colloq_scan(name="colloquial", up="q", label="口语"):
             k = m.group(1) if m else ""
             if not k or any(w["w"] == k for w in deck):
                 continue
-            rest = m.group(2).strip().lstrip("？！。，、?!.,| ")   # 你呢？ | nǐ ne? : the ？ is not the pinyin
-            parts = re.split(r"\s*\|\s*|\t+|\s{2,}|,\s+|\s+[—–]\s+", rest, maxsplit=1)
-            py, mean = parts[0].strip().rstrip("?!.。？！"), (parts[1].strip() if len(parts) > 1 else "")
-            if not (PY_CHARS.match(py) and colloq_split(py, [x[0] for x in __import__("pypinyin").pinyin(k, style=__import__("pypinyin").Style.NORMAL)])
-                    or (k.endswith("儿") and PY_CHARS.match(py))):
-                py, mean = "", rest   # no pinyin written: all of it is the meaning
-            mean = mean.strip(" |")
+            rest = re.sub(r"^/[\u3400-\u9fff]+", "", m.group(2).strip())   # 说得对/說得對: the traditional form comes by itself
+            py, mean = colloq_line(k, rest)
             w = dict(old[k]) if k in old else colloq_entry(k, py)
             if k in old and py:
                 fresh = colloq_entry(k, py)
