@@ -633,10 +633,11 @@ html:not([data-start]) .tp-start{display:none}
 .tp-start .st-go::before{content:"";position:absolute;inset:0;box-sizing:border-box;border:2px solid rgba(196,30,58,.3);border-radius:50%}
 .tp-start.ready .st-go::before{animation:stBreathe 4.62s ease-in-out .6s infinite}
 /* Title styled like Favorites on cn-dr: Rubik bold caps, small, spaced, in the site red. */
-.tp-start .st-ttl{position:absolute;top:50px;left:0;right:0;margin:0;text-align:center;font-family:var(--font);font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
-/* The word is written vertically (top to bottom) on every screen size. */
-.tp-start .st-hz{font-family:var(--cao);font-weight:400;font-size:15rem;line-height:1;writing-mode:vertical-rl;text-orientation:upright;margin:0 0 40px}
-.tp-start .st-hz.tp-kai{font-family:var(--kai)}
+.tp-start .st-ttl{position:absolute;top:35px;left:0;right:0;margin:0;text-align:center;font-family:var(--font);font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+/* The word is always two characters stacked, one per line (each its own block, so no browser can set them side by side),
+   always in Liu Jian Mao Cao at 13rem. */
+.tp-start .st-hz{font-family:var(--cao);font-weight:400;font-size:13rem;line-height:1;text-align:center;margin:0}
+.tp-start .st-hz>span{display:block}
 /* Explore circle: 65px, 30px from the bottom, outlined in cardinal red at 30%, no fill; breathes 13 times a minute.
    The whole screen is the tap target; the circle is only the cue. */
 .tp-start .st-go{position:absolute;left:50%;bottom:30px;width:65px;height:65px;margin:0 0 0 -32.5px;box-sizing:border-box;
@@ -975,13 +976,15 @@ function roundDone(){
 /* Welcome word: a lotus word that stays (tone:welcome) for a whole round of the 20 welcome page: until it and all 20
    chart words have been heard in every voice and the page resets from grey to black. Then the next lotus word takes
    its place, unheard. The first one is picked at random. */
+/* 麒麟 stays in the lotus deck but is never the welcome word (so never on the opening screen). */
+const NOT_WELCOME = ['麒麟'];
 function nextWelcome(prev){
-  const L = DECKS.lotus, i = L.findIndex(w => w.w === prev);
+  const L = DECKS.lotus.filter(w => !NOT_WELCOME.includes(w.w)), i = L.findIndex(w => w.w === prev);
   const w = i < 0 ? L[Math.floor(Math.random() * L.length)] : L[(i + 1) % L.length];
   delete heard[w.w]; store.set('tone:heard', heard); store.set('tone:welcome', w.w);
   return w;
 }
-{ const s = store.get('tone:welcome', null), w = DECKS.lotus.find(x => x.w === s);
+{ const s = store.get('tone:welcome', null), w = NOT_WELCOME.includes(s) ? null : DECKS.lotus.find(x => x.w === s);
   DECKS.yoyo[0] = w || nextWelcome(s); }
 function nextRound(){
   DECKS.yoyo[0] = nextWelcome(DECKS.yoyo[0].w);
@@ -1645,9 +1648,10 @@ function startShow(){
   if(recent){ START.hidden = true; delete document.documentElement.dataset.start; return; }
   document.documentElement.dataset.start = '1'; store.set('tone:start', Date.now());
   const w = DECKS.yoyo[0]; if(!w){ START.hidden = true; return; }
-  /* Only the word, always in Liu Jian Mao Cao (caoshu); a word with a character the caoshu subset lacks falls back whole to Kaiti. */
-  const hz = $('#stHz'); hz.textContent = form(w); hz.lang = LT();
-  const g = GAPS.cao; hz.classList.toggle('tp-kai', !!g && Array.from(form(w)).some(c => g.includes(c)));
+  /* Only the word, always in Liu Jian Mao Cao. Caoshu has simplified forms only, so the start screen always shows the
+     simplified word (traditional pages too); every lotus word's simplified form is in the font. */
+  const zw = w.hs || w.w, hz = $('#stHz');
+  hz.replaceChildren(...Array.from(zw).map(c => { const s = document.createElement('span'); s.textContent = c; return s; })); hz.lang = 'zh-Hans';
   START.setAttribute('aria-label', 'Begin: play ' + form(w) + ', ' + w.p);
   START.hidden = false; START.classList.remove('out', 'ready'); try{ START.focus({preventScroll: true}); }catch(e){}
   /* Everything fades in together once the word's font is in (or after 1.2s at most), so nothing pops in late. */
