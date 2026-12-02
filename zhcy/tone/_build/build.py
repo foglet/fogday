@@ -135,7 +135,7 @@ def zhcy_parts():
     if not m:
         raise SystemExit("zhcy template changed, cannot find the accent button")
     actions = actions.replace(m.group(0), m.group(0) +
-        '\n        <button class="ibtn vrt" id="vrt" type="button" aria-pressed="false" aria-label="Vertical characters"><span lang="zh-Hant">直</span></button>')
+        '\n        <button class="ibtn vrt" id="vrt" type="button" aria-pressed="false" aria-label="Vertical characters" hidden><span lang="zh-Hant">直</span></button>')
     # Copy becomes the robot (Phosphor): it plays every tone pair in random order, three rounds.
     m = re.search(r'<button class="ibtn copy" id="copy".*?</button>', actions, re.S)
     if not m:
