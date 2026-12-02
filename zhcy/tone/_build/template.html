@@ -87,6 +87,11 @@ html,body{overscroll-behavior-y:auto}
 .tp-zy{color:var(--ink-2);font:1.125rem/1.5 system-ui,sans-serif;margin-top:var(--s1)}
 .tp-py{color:var(--primary);font:1.125rem/1.5 var(--font);margin-top:var(--s1)}
 .tp-def{margin:var(--s5) 0 0;color:var(--ink-2);text-align:center;min-height:1.5em}
+/* A card named in a meaning (我决定了 in "More decisive: 我决定了") is a link: tap it to go there and hear it. */
+.tp-xl{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:4px}
+.tp-xl:focus{outline:none}
+@media (hover:hover){.tp-xl:hover{color:var(--accent)}}
+.tp-xl:focus-visible{color:var(--accent)}
 .tp-sandhi{margin:var(--s2) 0 0;color:var(--accent);text-align:center;font-size:var(--fs-lg)}
 .tp-sandhi[hidden]{display:none}
 /* Flip: a word whose characters swap to make another word (蜜蜂 ⇄ 蜂蜜) shows that word under its meaning; tap to go there. */
@@ -748,7 +753,7 @@ function render(dir){
   });
   b.replaceChildren(...cols);
   $('#tn').textContent = toneOf(w); $('#tn').style.visibility = isPair(w) ? '' : 'hidden';   // only a tone pair shows its tones
-  const d = $('#def'); d.textContent = mean(w); d.lang = isZh() ? LT() : LANG;
+  const d = $('#def'); d.replaceChildren(...linked(w)); d.lang = isZh() ? LT() : LANG;
   const s = $('#sandhi'); s.hidden = !w.sandhi;
   s.replaceChildren(...(w.sandhi || []).map(t => { const x = document.createElement('div'); x.textContent = t; return x; }));
   const fk = FLIPS[w.w], fe = fk && (DECKS.flip.find(x => x.w === fk)), fb = $('#flip');
@@ -767,6 +772,45 @@ function render(dir){
   else if(dir) sprinkle(rest, 380);
 }
 let cardIn = false;
+/* Cross-links: a run of Chinese in a meaning that is exactly a card somewhere on the site (simplified or traditional)
+   becomes a link: "More decisive: 我决定了". A run that is no card stays plain (真的吗 does not link 真的). Meanings in
+   other languages keep the links of the English one, after an arrow. */
+const XREF = (() => { const m = new Map();
+  DECKS.all.forEach(w => [w.w, w.hs, w.ht].forEach(k => { if(k && !m.has(k)) m.set(k, w.w); })); return m; })();
+function xlinks(text, self){
+  return text.split(/([㐀-鿿]+)/).filter(Boolean).map(part => {
+    const t = XREF.get(part); return t && t !== self ? {k: part, t} : part; });
+}
+function linked(w){
+  const txt = mean(w), parts = xlinks(txt, w.w);
+  if(LANG !== 'en' && w.en && txt !== w.en){
+    const extra = xlinks(w.en, w.w).filter(x => typeof x === 'object' && !parts.some(y => y.t === x.t));
+    extra.forEach((x, j) => parts.push(j ? ' · ' : ' → ', x));
+  }
+  const nodes = []; let buf = '';
+  for(const x of parts){
+    if(typeof x === 'string'){ buf += x; continue; }
+    if(buf){ nodes.push(document.createTextNode(buf)); buf = ''; }
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'tp-xl'; b.dataset.go = x.t; b.lang = LT();
+    const e = DECKS.all.find(y => y.w === x.t); b.textContent = e ? form(e) : x.k;
+    b.setAttribute('aria-label', (e ? form(e) + ', ' + e.p + ', ' + mean(e) : x.k) + '. Go to it');
+    nodes.push(b);
+  }
+  if(buf) nodes.push(document.createTextNode(buf));
+  return nodes;
+}
+/* Tap a link: go to that card and play it, in this deck when it has it, else the first deck that does. */
+$('#def').addEventListener('click', ev => {
+  const b = ev.target.closest('.tp-xl'); if(!b) return;
+  const k = b.dataset.go; if(TONE) setTone('');
+  let i = W.findIndex(x => x.w === k);
+  if(i < 0){
+    const d = ['tone', 'lotus', 'colloq', 'glossary', 'dimsum', 'seafood', 'flip', 'cities'].find(n => DECKS[n].some(x => x.w === k)) || 'all';
+    setDeck(d); i = W.findIndex(x => x.w === k);
+  }
+  if(i < 0) return;
+  cur = i; render(1); play(); prefetchAround();
+});
 /* Swipes on the single card wrap round and round: past the last word comes the first, and back. With a tone pair
    chosen (e.g. 3-2), a swipe steps through that pair's words only. */
 const inTone = i => !TONE || toneOf(W[i]) === TONE;
