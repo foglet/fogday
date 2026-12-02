@@ -217,10 +217,25 @@ body[data-rd="none"] .tp-py,body[data-rd="none"] .tp-tile .py,body[data-rd="zy"]
 .actions .hot,.actions .hot>span{color:var(--accent)!important;transition:none}
 .robot.hot stop{stop-color:var(--accent);transition:none}
 @media (prefers-reduced-motion:reduce){.robot.go svg{animation:none}}
-/* Robot: in the top row, over the fourth icon (the deck button), left of speed; a 28px chip like the chevron. */
-.actions>.trow>.robot{position:absolute;bottom:-8px;left:calc(70% - 10.45px);transform:translateX(-50%);box-sizing:border-box;width:28px;min-width:28px;height:28px;padding:0;
-  border:0;border-radius:50%;background:var(--paper);display:grid;place-items:center}
-.actions>.trow>.robot svg{width:22px;height:22px}
+/* Two-page footer (2026-12-02). Page 1: language, robot, 單, deck, 聲. Page 2 (settings, most used first): 方, 拼注音,
+   字 fonts, 直, speed. Swipe the row left for page 2 and right to come back (right on page 1 goes back to the chengyu
+   page), or tap the two dots above the rule. Page 2 goes back to page 1 1.2s after a setting is tapped, after 15s
+   untouched, or at once on a tap anywhere else. */
+.actions>.pager{flex:0 0 100%!important;padding:0!important;overflow:hidden;touch-action:pan-y;background:none!important}
+.track{display:flex;width:200%;transition:transform 380ms cubic-bezier(.2,.8,.2,1)}
+.actions.pg2on .track{transform:translateX(-50%)}
+.pg{flex:0 0 50%;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;justify-items:center;min-height:var(--tap)}
+.pg>button{margin:0}
+.pg2 .acc span,.pg2 .vrt span,.pg2 .fchev span{font:400 22px/1 var(--hei)}
+.pg2 .spd span{font:400 19px/1 var(--hei);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.pg2 .acc,.pg2 .vrt{color:color-mix(in srgb,var(--ink-2) 55%,var(--paper))}   /* off: light grey; on: dark */
+.pg2 .acc[aria-pressed="true"],.pg2 .vrt[aria-pressed="true"],.pg2 .fchev[aria-expanded="true"]{color:var(--ink)}
+.pg2 .vrt:disabled{opacity:.35;cursor:default}   /* 直 works on the single card only */
+/* Page dots: centred just above the rule; the lit dot is the page showing. A wide, short tap target. */
+.trow>.pdots{position:absolute;left:calc(50% - 1.75px);bottom:-6px;transform:translateX(-50%);width:72px;height:20px;padding:0;border:0;background:none;
+  display:flex;justify-content:center;align-items:center;gap:7px;cursor:pointer}
+.pdots i{width:6px;height:6px;border-radius:50%;background:color-mix(in srgb,var(--ink-2) 30%,var(--paper));transition:background 300ms ease}
+.actions:not(.pg2on) .pdots i:first-child,.actions.pg2on .pdots i:last-child{background:var(--ink-2)}
 .tp-word.tp-kai,.tp-tile .hz.tp-kai,.st-hz.tp-kai{font-family:var(--kai)}
 .tp-word.tp-kai,.st-hz.tp-kai{font-weight:400}
 /* Zihi Kai with zhuyin (Bpmf Zihi Kai Std, OFL; traditional only): only on the word card and the selected 2 x 2 grid tile.
@@ -981,7 +996,7 @@ function view(v){
   $('#bInfo').toggleAttribute('aria-current', v === 'info'); if(v === 'info') $('#bInfo').setAttribute('aria-current', 'page');
   el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
   $('#trow').hidden = v === 'info'; if(v === 'info') fontPanel(false);
-  $('#vrt').hidden = v !== 'home';   // 直 belongs to the single card
+  $('#vrt').disabled = v !== 'home';   // 直 belongs to the single card (dimmed elsewhere, so page 2 keeps its slots)
   /* Centre button: 單 on the grid (and info) opens the single word card; there it is the game controller, back to the grid. */
   const f = $('#bfc');
   if(v === 'home'){ f.innerHTML = GAME_SVG; f.removeAttribute('lang'); f.setAttribute('aria-label', 'Word grid'); }
@@ -1008,6 +1023,25 @@ function applyLang(){
   if(VIEW === 'books') list(); else render(0);
   prefetchAround();
 }
+/* ---------- footer pages: page 2 holds the settings ---------- */
+let pg2 = false, pgIdle = 0;
+function pgShow(on){
+  pg2 = on; const a = document.querySelector('.actions'); a.classList.toggle('pg2on', on);
+  $('#pg2').inert = !on; $('#pg1').inert = on; $('#pdots').setAttribute('aria-expanded', String(on));
+  $('#pdots').setAttribute('aria-label', on ? 'Main controls' : 'Settings');
+  if(!on && typeof fpOpen !== 'undefined' && fpOpen) fontPanel(false);
+  pgBump();
+}
+/* ms: 0 = no timer (font panel open); otherwise go back after ms (15s untouched, 1.2s after a setting). */
+function pgBump(ms = 15000){
+  clearTimeout(pgIdle); if(!pg2 || !ms || (typeof fpOpen !== 'undefined' && fpOpen)) return;
+  pgIdle = setTimeout(() => pgShow(false), ms);
+}
+$('#pdots').addEventListener('click', () => pgShow(!pg2));
+$('#pg2').addEventListener('click', ev => { if(ev.target.closest('button') && ev.target.closest('#fchev') == null) pgBump(1200); });
+document.addEventListener('pointerdown', ev => { if(pg2 && !ev.target.closest('#pg2,#pdots,#fpanel')) pgShow(false); }, true);
+/* Row swipe (the shared footer swipe asks first): left on page 1 opens page 2; right on page 2 comes back. */
+window.rowSwipe = dx => { if(!pg2 && dx < 0){ pgShow(true); return true; } if(pg2){ if(dx > 0) pgShow(false); return true; } return false; };
 $('#lang').addEventListener('click', () => {
   LANG = LANGS[(LANGS.indexOf(LANG) + 1) % LANGS.length]; store.set('tone:lang', LANG);
   applyLang(); note(LANG_NAME[LANG]);
@@ -1059,6 +1093,7 @@ function fontPanel(open){
   fpOpen = open; if(open){ paintFonts(); $('#fgrid').scrollTop = 0; }
   $('#fpanel').classList.toggle('open', open); $('#fpanel').inert = !open; $('#fchev').setAttribute('aria-expanded', String(open));
   clearTimeout(fpIdle); if(open) fpIdle = setTimeout(() => fontPanel(false), 3000);
+  pgBump(open ? 0 : 1200);   // page 2 waits while the panel is open, then goes back
 }
 /* The font panel never lingers: it closes 3s after opening (each touch, move or key inside it restarts the 3s), and at
    once when a tap, click or focus lands anywhere outside it. */
@@ -1198,7 +1233,7 @@ function robotStart(firstK){
 }
 
 /* Bottom nav flash: red on the tap, then a slow fade back to grey. */
-['#lang', '#rd', '#yoyo', '#bfc', '#robot', '#tnb', '#spd', '#acc', '#vrt'].forEach(id => { const b = $(id); if(!b) return; let t = 0;
+['#lang', '#rd', '#yoyo', '#bfc', '#robot', '#tnb', '#spd', '#acc', '#vrt', '#fchev'].forEach(id => { const b = $(id); if(!b) return; let t = 0;
   b.addEventListener('click', () => { b.classList.add('hot'); clearTimeout(t); t = setTimeout(() => b.classList.remove('hot'), 250); }); });
 
 /* Start screen, on every load: the lotus word of the day, big. iPhone plays no sound until a tap, so the page asks for
@@ -1232,7 +1267,7 @@ function startGo(e){
   if(VIEW === 'home' && k >= 0){ cur = k; store.set(CK(), cur); render(0); }
   robotStart(k); chrome();
 }
-const chrome = () => sprinkle(document.querySelectorAll('header .seal, header .ttl > *, header .caret, header nav > *, header .bar > :last-child > *, .actions > button, #fchev, #robot'), 900);
+const chrome = () => sprinkle(document.querySelectorAll('header .seal, header .ttl > *, header .caret, header nav > *, header .bar > :last-child > *, #pg1 > button, #pdots'), 900);
 START.addEventListener('click', startGo);
 START.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' ') startGo(e); });
 addEventListener('pageshow', e => { if(e.persisted) startShow(); });   // back from the bfcache: audio was reset, ask again

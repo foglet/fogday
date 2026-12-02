@@ -87,6 +87,10 @@ def zhcy_parts():
                  '<a class="seal-a" href="./" aria-label="Tone Pairs, refresh">')
     # Page picker and swipe script know which page they are on; menu links point back up to /zhcy.
     header = sub(header, '<header class="top" data-pg="cy">', '<header class="top" data-pg="tone">')
+    # Bottom-row swipe: Tone Pairs' two footer pages take the swipe first (left: settings; right on settings: back to
+    # the main row). window.rowSwipe returns true when it used the swipe; otherwise a swipe right goes back as before.
+    header = sub(header, "url = axis === 'x' && Math.abs(dx) > 50 ? dest(dx) : null;",
+                 "url = axis === 'x' && Math.abs(dx) > 50 ? (window.rowSwipe && window.rowSwipe(dx) ? null : dest(dx)) : null;")
     header = sub(header, 'data-pg="s36" href="./#36-1"', 'data-pg="s36" href="../#36-1"')
     header = sub(header, 'data-pg="cy" href="./" aria-checked="true"', 'data-pg="cy" href="../" aria-checked="false"')
     header = sub(header, 'data-pg="tone" href="tone/" aria-checked="false"', 'data-pg="tone" href="./" aria-checked="true"')
@@ -158,6 +162,33 @@ def zhcy_parts():
         raise SystemExit("zhcy template changed, cannot find the star button")
     actions = actions.replace(m.group(0),
         '<button class="n36 tnb" id="tnb" type="button" aria-expanded="false" aria-controls="tpanel" aria-label="Tone pairs: all">聲</button>')
+    # (2026-12-02) Two-page footer. Page 1, the main controls: language, robot, 單, deck, 聲. Page 2, settings from most
+    # to least used: 方 accents, 拼注音, 字 fonts, 直 vertical, speed. Swipe the row left for page 2 (right comes back;
+    # right on page 1 still goes back to the chengyu page), or tap the two dots above the rule. The top row keeps
+    # only the dots and the font and tone panels.
+    def take(bid):
+        global_actions = actions_box[0]
+        m = re.search(r'\s*<button class="[^"]*" id="' + bid + r'".*?</button>', global_actions, re.S)
+        if not m:
+            raise SystemExit("cannot find footer button " + bid)
+        actions_box[0] = global_actions.replace(m.group(0), "", 1)
+        return m.group(0).strip()
+    actions_box = [actions]
+    btn = {k: take(k) for k in ("lang", "robot", "bfc", "yoyo", "tnb", "acc", "rd", "fchev", "vrt", "spd")}
+    actions = actions_box[0]
+    btn["robot"] = btn["robot"].replace('class="ibtn robot"', 'class="ibtn copy robot"')
+    btn["acc"] = btn["acc"].replace(' hidden>', '>')
+    btn["vrt"] = btn["vrt"].replace(' hidden>', '>')
+    btn["fchev"] = re.sub(r'<svg.*?</svg>', '<span lang="zh-Hant">字</span>', btn["fchev"], flags=re.S)
+    dots = ('<button class="pdots" id="pdots" type="button" aria-expanded="false" aria-label="Settings">'
+            '<i></i><i></i></button>')
+    actions = sub(actions, '<div class="fpanel" id="fpanel" inert><div class="fpin"><div class="fgrid" id="fgrid" role="group" data-ta="fonts"></div></div></div>',
+                  '<div class="fpanel" id="fpanel" inert><div class="fpin"><div class="fgrid" id="fgrid" role="group" data-ta="fonts"></div></div></div>\n        ' + dots)
+    pager = ('<div class="pager" id="pager"><div class="track" id="track">\n'
+             '        <div class="pg pg1" id="pg1">\n          ' + "\n          ".join(btn[k] for k in ("lang", "robot", "bfc", "yoyo", "tnb")) + '\n        </div>\n'
+             '        <div class="pg pg2" id="pg2" inert>\n          ' + "\n          ".join(btn[k] for k in ("acc", "rd", "fchev", "vrt", "spd")) + '\n        </div>\n'
+             '      </div></div>')
+    actions = sub(actions, '<hr class="rule">', '<hr class="rule">\n      ' + pager)
     return style, header, actions
 
 
