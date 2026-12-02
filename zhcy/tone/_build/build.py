@@ -280,9 +280,9 @@ def colloq_scan():
             k = m.group(1) if m else ""
             if not k or any(w["w"] == k for w in deck):
                 continue
-            rest = m.group(2).strip()
+            rest = m.group(2).strip().lstrip("？！。，、?!.,| ")   # 你呢？ | nǐ ne? : the ？ is not the pinyin
             parts = re.split(r"\s*\|\s*|\t+|\s{2,}|,\s+|\s+[—–]\s+", rest, maxsplit=1)
-            py, mean = parts[0].strip(), (parts[1].strip() if len(parts) > 1 else "")
+            py, mean = parts[0].strip().rstrip("?!.。？！"), (parts[1].strip() if len(parts) > 1 else "")
             if not (PY_CHARS.match(py) and colloq_split(py, [x[0] for x in __import__("pypinyin").pinyin(k, style=__import__("pypinyin").Style.NORMAL)])
                     or (k.endswith("儿") and PY_CHARS.match(py))):
                 py, mean = "", rest   # no pinyin written: all of it is the meaning
@@ -339,6 +339,9 @@ def main():
     yoyo = json.loads((HERE / "yoyo.json").read_text(encoding="utf-8"))   # words.json words, chart order
     # A word may sit in more than one deck (北京 is in Tone Pairs and cities); heard marks and voice turns key on the
     # word, so they are shared. Its entries must then agree, and Yoyo 20 words must come from Tone Pairs.
+    # A 口语 phrase that is already a word in another deck (真的 is in Tone Pairs) uses that deck's entry, so the two agree.
+    known = {w["w"]: w for d in (words, snacks, seafood, flip, cities, lotus) for w in d}
+    colloq = [{k: v for k, v in known[w["w"]].items() if k != "last"} if w["w"] in known else w for w in colloq]
     seen, entry = {}, {}
     for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("flip", flip), ("cities", cities), ("lotus", lotus), ("colloq", colloq)):
         for w in deck:
