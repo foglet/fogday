@@ -97,23 +97,23 @@ let mode='fire',speed=.2,start,end,pressed=0,energy=0;
 let last=0,next,winter,storm=0,ambient,waterAt=0;
 let angle=-Math.PI/2,resetAt=0;
 let ac,master,buf,hiss,rateTimer;
-let points=0;
+let points=0,playing=false,previewScore=Math.floor(10000+Math.random()*180000);
 let stars=[], held=new Map();
 let astronautAt=0;
 let visitors=[],visitorAt=0,warpAt=0,warpEnd=0,warpReward=false;
 const digits=['111101101101111','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001001001001','111101111101111','111101111001111'];
-function drawCoinPrompt(){
- const b=document.getElementById('coinprompt'),ctx=b.getContext('2d'),str='INSERT COINS TO CONTINUE PLAY';
- const letters={I:'111010010010111',N:'101111111111101',S:'111100111001111',E:'111100110100111',R:'110101110101101',T:'111010010010010',C:'111100100100111',O:'111101101101111',U:'101101101101111',P:'111101111100100',L:'100100100100111',A:'010101111101101',Y:'101101010010010',' ':'000000000000000'};
+function drawCoinPrompt(str='INSERT COINS TO CONTINUE PLAY'){
+ const b=document.getElementById('coinprompt'),ctx=b.getContext('2d');
+ const letters={H:'101101111101101',G:'111100101101111',W:'101101111111101',I:'111010010010111',N:'101111111111101',S:'111100111001111',E:'111100110100111',R:'110101110101101',T:'111010010010010',C:'111100100100111',O:'111101101101111',U:'101101101101111',P:'111101111100100',L:'100100100100111',A:'010101111101101',Y:'101101010010010',' ':'000000000000000'};
  b.width=str.length*8-2;ctx.fillStyle='#fff';
  for(let i=0;i<str.length;i++)for(let j=0;j<15;j++)if(letters[str[i]][j]==='1')ctx.fillRect(i*8+j%3*2,Math.floor(j/3)*2,2,2);
 }
 drawCoinPrompt();
 let coinTimer,coinReward=0;
-function showCoinPrompt(){const b=document.getElementById('coinprompt');b.style.display='block';clearTimeout(coinTimer);coinTimer=setTimeout(()=>{b.style.display='none';},15000);}
+function showCoinPrompt(message='INSERT COINS TO CONTINUE PLAY'){drawCoinPrompt(message);const b=document.getElementById('coinprompt');b.style.display='block';clearTimeout(coinTimer);coinTimer=setTimeout(()=>{b.style.display='none';},15000);}
 showCoinPrompt();
 function drawPoints(){
- const b=document.getElementById('scoreboard'),ctx=b.getContext('2d'),str='PLAYER 1 '+String(points).padStart(8,'0');
+ const b=document.getElementById('scoreboard'),ctx=b.getContext('2d'),str='PLAYER 1 '+String(playing?points:previewScore).padStart(8,'0');
  const letters={P:'111101111100100',L:'100100100100111',A:'010101111101101',Y:'101101010010010',E:'111100110100111',R:'110101110101101',' ':'000000000000000'};
  const width=str.length*16-4;
  if(b.width!==Math.max(248,width+8))b.width=Math.max(248,width+8);
@@ -122,8 +122,8 @@ function drawPoints(){
  for(let i=0;i<str.length;i++){const pattern=letters[str[i]]||digits[Number(str[i])];for(let j=0;j<15;j++)if(pattern[j]==='1')ctx.fillRect(x+i*16+j%3*4,2+Math.floor(j/3)*4,4,4);}
  b.setAttribute('aria-label','Player 1 '+points);
 }
-let combo=0,lastHit=-Infinity;
-function score(shot){if(shot&&!shot.scored){shot.scored=true;const t=now();combo=t-lastHit<2500?Math.min(6,combo+1):0;lastHit=t;points=Math.min(99999999,points+100*2**combo);if(Math.floor(points/1000000)>coinReward){coinReward=Math.floor(points/1000000);showCoinPrompt();}}}
+let combo=0,lastHit=-Infinity,highAnnounced=false;
+function score(shot){if(shot&&!shot.scored){shot.scored=true;const t=now();combo=t-lastHit<2500?Math.min(6,combo+1):0;lastHit=t;points=Math.min(99999999,points+100*2**combo);if(points>=200000&&!highAnnounced){highAnnounced=true;showCoinPrompt('NEW HIGH SCORE');}if(Math.floor(points/1000000)>coinReward){coinReward=Math.floor(points/1000000);showCoinPrompt();}}}
 
 // AUDIO
 
@@ -844,6 +844,7 @@ function withButton(q,fn){
 }
 let pending=null,tapTimer=0,rate=1;
 c.onpointerdown=e=>{
+ if(!playing){playing=true;points=0;drawPoints();}
  e.preventDefault();audio();c.setPointerCapture(e.pointerId);
  energy=Math.min(12,energy+1.2);
  const origin=pos(e),double=!!pending&&Math.hypot(origin.x-pending.origin.x,origin.y-pending.origin.y)<50;
