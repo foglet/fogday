@@ -97,7 +97,7 @@ let angle=-Math.PI/2,resetAt=0;
 let ac,master,buf,hiss,rateTimer;
 let points=0;
 let stars=[], held=new Map();
-let visitors=[],visitorAt=0,warpAt=0,warpEnd=0;
+let visitors=[],visitorAt=0,warpAt=0,warpEnd=0,warpReward=false;
 const digits=['111101101101111','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001001001001','111101111101111','111101111001111'];
 function drawPoints(){
  const b=document.getElementById('scoreboard'),ctx=b.getContext('2d'),str='PLAYER 1 '+String(points).padStart(6,'0');
@@ -213,7 +213,7 @@ const spin=()=>R(.001,.085)*R(.2,1)*
 function reset(){
   w=c.clientWidth;
   h=c.clientHeight;
-  held.clear();visitors=[];visitorAt=now()+5000;warpAt=warpEnd=0;
+  held.clear();visitors=[];visitorAt=now()+5000;warpAt=warpEnd=0;warpReward=false;
   stars=Array.from({length:Math.floor(w*h/1800)},()=>({x:R(0,w),y:R(0,h),r:R(.35,1.15),a:R(.15,.65),phase:R(0,T)}));
   let d=Math.min(2,devicePixelRatio||1);
   c.width=w*d;
@@ -224,7 +224,7 @@ function reset(){
   start=end=null;
   stopHiss();
   energy=0;
-  next=now()+R(15000,25000);
+  next=now()+60000;
   winter=now()+R(60000,120000);
   ambient=now()+R(2500,8500);
   storm=resetAt=0;
@@ -319,6 +319,7 @@ function sparks(x,y,h,n,p){
 
 function kill(q,k,t){
   q.burn=0;
+  q.playerKill=k==='fire'||k==='water';
   q.dead=R(3500,7000);
   q.earliest=t+2000;
   q.hue=R(210,285);
@@ -534,6 +535,10 @@ function frame(t){
   g.fillStyle='#0a2432';
   g.fillRect(0,0,w,h);
   for(const star of stars){g.globalAlpha=star.a*(.8+.2*Math.sin(t*.001+star.phase));g.fillStyle='#cde7ff';g.beginPath();g.arc(star.x,star.y,star.r,0,T);g.fill();}g.globalAlpha=1;
+  const visible=cells.filter(q=>q.x>=0&&q.x<=w&&q.y>=0&&q.y<=h);
+  const fraction=visible.length?visible.filter(q=>q.dead&&q.playerKill).length/visible.length:0;
+  if(fraction>.8&&!warpReward){warpReward=true;warpAt=t;warpEnd=t+4200;sound('pew');}
+  if(fraction<.5)warpReward=false;
   drawGas(t,dt);
   meteorShower(t,dt);
   spaceVisitors(t,dt);
@@ -547,7 +552,7 @@ function frame(t){
 
   if(t>=next){
     fireworks();
-    next=t+R(15000,25000);
+    next=t+60000;
   }
 
   if(t>=winter&&!storm){
@@ -579,7 +584,7 @@ function frame(t){
       // Minimum two real seconds before regrowth.
       if(q.dead>1||t<q.earliest) continue;
 
-      q.dead=0;
+      q.dead=0;q.playerKill=false;
       q.v=spin();
       q.s=.8;
 
