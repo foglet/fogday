@@ -71,11 +71,7 @@ nav{background:transparent;border:0}
 </svg>
 </button>
 
-<button id="water" aria-label="Water cannon">
-<svg viewBox="0 0 24 24">
-<path d="M12 2C9 7 4 12 4 16a8 8 0 0 0 16 0c0-4-5-9-8-14Z M8 16c0 3 2 4 4 4"/>
-</svg>
-</button>
+
 
 <button id="speed" aria-label="Speed">
 <svg viewBox="0 0 24 24">
@@ -581,6 +577,21 @@ function frame(t){
     glyph(q);
   }
 
+  // Equal-mass glyph collisions, with overlap correction.
+  for(let i=0;i<cells.length;i++){
+    const a=cells[i];if(a.dead||a.dx===undefined)continue;
+    for(let j=i+1;j<cells.length;j++){
+      const b=cells[j];if(b.dead||b.dx===undefined)continue;
+      let x=b.x-a.x,y=b.y-a.y,d=Math.hypot(x,y),min=8*(a.s+b.s);
+      if(d>=min)continue;
+      if(d<.001){x=1;y=0;d=1;}
+      const nx=x/d,ny=y/d,push=(min-d)/2;
+      a.x=C(a.x-nx*push,12,w-12);a.y=C(a.y-ny*push,12,h-12);
+      b.x=C(b.x+nx*push,12,w-12);b.y=C(b.y+ny*push,12,h-12);
+      const v=(a.dx-b.dx)*nx+(a.dy-b.dy)*ny;
+      if(v>0){a.dx-=v*nx;a.dy-=v*ny;b.dx+=v*nx;b.dy+=v*ny;a.tx=a.dx;a.ty=a.dy;b.tx=b.dx;b.ty=b.dy;}
+    }
+  }
   for(let p of shots){
     let n=Math.max(1,Math.ceil(s));
 
@@ -770,30 +781,36 @@ function withButton(q,fn){
  const old=[start,end,pressed,angle];start=q.origin;end=q.target;pressed=q.time;angle=Math.atan2(end.y-start.y,end.x-start.x);
  try{fn()}finally{[start,end,pressed,angle]=old;}
 }
-for(const k of ['fire','water']){
- const b=document.getElementById(k);
- b.onpointerdown=e=>{
-  e.preventDefault();audio();b.setPointerCapture(e.pointerId);
-  const rect=b.getBoundingClientRect(),origin={x:rect.left+rect.width/2,y:document.querySelector('nav').offsetTop-8};
-  const q={k,origin,target:{x:origin.x,y:0},time:now(),next:now()};
-  held.set(e.pointerId,q);mode=k;b.classList.add('active');
-  if(k==='water'){withButton(q,()=>water(now()));q.next=now()+60;}
- };
- b.onpointermove=e=>{
- const q=held.get(e.pointerId);if(!q)return;
- const p=pos(e);
- if(Math.hypot(p.x-q.origin.x,p.y-q.origin.y)>5)q.target=p;
- };
- function finish(e,fire){const q=held.get(e.pointerId);if(!q)return;held.delete(e.pointerId);if(fire&&k==='fire'){const p=pos(e);if(p.y<q.origin.y&&Math.hypot(p.x-q.origin.x,p.y-q.origin.y)>5)q.target=p;withButton(q,()=>launch(now()));}if(![...held.values()].some(v=>v.k===k))b.classList.remove('active');if(k==='water'&&![...held.values()].some(v=>v.k==='water'))stopHiss();}
- b.onpointerup=e=>finish(e,true);b.onpointercancel=e=>finish(e,false);b.onlostpointercapture=e=>finish(e,false);
+const weapon=document.getElementById('fire');
+let pending=null, tapTimer=0;
+weapon.onpointerdown=e=>{
+ e.preventDefault();audio();weapon.setPointerCapture(e.pointerId);
+ const rect=weapon.getBoundingClientRect(),origin={x:rect.left+rect.width/2,y:document.querySelector('nav').offsetTop-8};
+ const double=!!pending;
+ if(double){clearTimeout(tapTimer);pending=null;}
+ const q={k:double?'water':'fire',origin,target:{x:origin.x,y:0},time:now(),next:now()};
+ held.set(e.pointerId,q);weapon.classList.add('active');
+ if(double){withButton(q,()=>water(now()));q.next=now()+60;}
+};
+weapon.onpointermove=e=>{const q=held.get(e.pointerId);if(!q)return;const p=pos(e);if(p.y<q.origin.y&&Math.hypot(p.x-q.origin.x,p.y-q.origin.y)>5){q.target=p;q.aimed=true;}};
+function finishWeapon(e,fire){
+ const q=held.get(e.pointerId);if(!q)return;held.delete(e.pointerId);weapon.classList.remove('active');
+ if(q.k==='water'){stopHiss();return;}
+ if(!fire)return;
+ const p=pos(e);if(p.y<q.origin.y&&Math.hypot(p.x-q.origin.x,p.y-q.origin.y)>5){q.target=p;q.aimed=true;}
+ if(q.aimed||now()-q.time>300){withButton(q,()=>launch(now()));return;}
+ pending=q;tapTimer=setTimeout(()=>{if(pending===q){pending=null;withButton(q,()=>launch(q.time+100));}},260);
 }
+weapon.onpointerup=e=>finishWeapon(e,true);
+weapon.onpointercancel=e=>finishWeapon(e,false);
+weapon.onlostpointercapture=e=>finishWeapon(e,false);
 let b=document.getElementById('speed');b.textContent='1x';
 b.onclick=()=>{audio();speed=speed%5+1;sound('ping');b.textContent=speed+'x';};
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     start=end=null;
     stopHiss();
-    held.clear();
+    held.clear();clearTimeout(tapTimer);pending=null;
     if(ac) ac.suspend();
   }
 });
