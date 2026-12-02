@@ -244,7 +244,8 @@ def num_tones(py):
 
 def colloq_line(k, rest):
     """Pinyin and meaning from what follows the phrase, however the line is written: "| pinyin | meaning", a tab or two
-    spaces, single spaces ("méi bìyào No need"), "(nà jiù hǎo) | meaning", numbered tones ("zai4 lai2"), or no pinyin."""
+    spaces, single spaces ("méi bìyào No need"), "(nà jiù hǎo) | meaning", numbered tones ("zai4 lai2"), or no pinyin.
+    The third value is True when the line should be rewritten with tone marks (numbered, toneless or missing pinyin)."""
     from pypinyin import pinyin, Style
     bare = [x[0] for x in pinyin(k, style=Style.NORMAL)]
     rest = rest.strip().lstrip("？！。，、?!.,|/ ")
@@ -252,12 +253,12 @@ def colloq_line(k, rest):
     cands = [(parts[0], parts[1] if len(parts) > 1 else "")]
     toks = rest.split()
     cands += [(" ".join(toks[:n]), " ".join(toks[n:])) for n in range(len(toks), 0, -1)]
-    for py, mean in cands:
-        py = num_tones(py.strip().strip("()（）").rstrip("?!.。？！"))
+    for raw, mean in cands:
+        py = num_tones(raw.strip().strip("()（）").rstrip("?!.。？！"))
         if PY_CHARS.match(py) and (colloq_split(py, bare) or (k.endswith("儿") and py.lower().rstrip().endswith("r"))):
             toned = any(c in TONE_MARK for c in unicodedata.normalize("NFD", py))
-            return (py if toned else ""), mean.strip(" |")   # toneless pinyin ("Ni xi huan wo ma"): pypinyin's tones
-    return "", rest.strip(" |")
+            return (py if toned else ""), mean.strip(" |"), (not toned or re.search(r"[a-z][0-5]", raw, re.I) is not None)   # toneless ("Ni xi huan wo ma"): pypinyin's tones
+    return "", rest.strip(" |"), True
 
 
 def colloq_split(py, bare):
@@ -310,7 +311,8 @@ def colloq_scan(name="colloquial", up="q", label="口语"):
     old = {w["w"]: w for w in json.loads(path.read_text(encoding="utf-8"))}
     deck, lines = [], []
     if txt.exists():
-        for raw in txt.read_text(encoding="utf-8").splitlines():
+        src = txt.read_text(encoding="utf-8").splitlines(); fixed = 0
+        for at, raw in enumerate(src):
             line = unicodedata.normalize("NFC", raw.strip())
             if not line or line.startswith("#"):
                 continue
@@ -319,7 +321,7 @@ def colloq_scan(name="colloquial", up="q", label="口语"):
             if not k or any(w["w"] == k for w in deck):
                 continue
             rest = re.sub(r"^/[\u3400-\u9fff]+", "", m.group(2).strip())   # 说得对/說得對: the traditional form comes by itself
-            py, mean = colloq_line(k, rest)
+            py, mean, fix = colloq_line(k, rest)
             w = dict(old[k]) if k in old else colloq_entry(k, py)
             if k in old and py:
                 fresh = colloq_entry(k, py)
@@ -329,6 +331,12 @@ def colloq_scan(name="colloquial", up="q", label="口语"):
                 w.update(en=mean, de="", es="", fr="")
             deck.append(w)
             lines.append(k)
+            if fix:   # tone marks were missing (or numbered): the file gets the marked pinyin
+                src[at] = f"{k} | {' '.join(w['s'])}" + (f" | {mean}" if mean else "")
+                fixed += 1
+        if fixed:
+            txt.write_text("\n".join(src) + "\n", encoding="utf-8")
+            print(f"{label}: tone marks added in {name}.txt on {fixed} line(s)")
     else:
         deck = list(old.values())
     have = {w["w"] for w in deck}
