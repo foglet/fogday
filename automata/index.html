@@ -88,6 +88,16 @@ let mode='fire',speed=1,start,end,pressed=0,energy=0;
 let last=0,next,winter,storm=0,ambient,waterAt=0;
 let angle=-Math.PI/2,resetAt=0;
 let ac,master,buf,hiss,rateTimer;
+let points=0;
+const digits=['111101101101111','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001001001001','111101111101111','111101111001111'];
+function drawPoints(){
+ const str=String(points).padStart(6,'0'), x=w-12-str.length*16;
+ g.fillStyle='#080910';g.fillRect(x-5,7,str.length*16+10,30);
+ g.fillStyle='#c2b8ff';
+ for(let i=0;i<str.length;i++)for(let j=0;j<15;j++)
+ if(digits[Number(str[i])][j]==='1')g.fillRect(x+i*16+j%3*4,12+Math.floor(j/3)*4,4,4);
+}
+function score(shot){if(shot&&!shot.scored){shot.scored=true;points+=100;}}
 
 // AUDIO
 
@@ -304,10 +314,11 @@ function kill(q,k,t){
     k==='fire'?25:k==='water'?195:R(0,360),12,4);
 }
 
-function blast(x,y,r,k){
+function blast(x,y,r,k,shot){
   let t=now();
   for(let q of cells){
     if(q.dead||Math.hypot(q.x-x,q.y-y)>r) continue;
+    score(shot);
 
     if(k==='water'){
       q.wet=t+3500;
@@ -398,7 +409,7 @@ function launch(t){
   sound('boom',p);
 
   if(Math.hypot(dx,dy)<5){
-    blast(start.x,start.y,36*p,'fire');
+    blast(start.x,start.y,36*p,'fire',{});
     sparks(start.x,start.y,28,35*p,4*p);
     rings.push({x:start.x,y:start.y,r:5,life:1});
     return;
@@ -420,6 +431,7 @@ function launch(t){
 // WATER CANNON
 
 function water(t){
+  const burst={};
   let p=C((t-pressed)/3000,0,1);
   waterSound(p);
 
@@ -432,12 +444,13 @@ function water(t){
       vx:Math.cos(a)*v,
       vy:Math.sin(a)*v,
       k:'water',
+      burst,
       r:5+p*7,
       life:100
     });
   }
 
-  blast(start.x,start.y,12+p*16,'water');
+  blast(start.x,start.y,12+p*16,'water',burst);
 }
 
 // ANIMATION
@@ -537,7 +550,7 @@ function frame(t){
     for(let i=0;i<n;i++){
       p.x+=p.vx*s/n;
       p.y+=p.vy*s/n;
-      blast(p.x,p.y,p.r,p.k);
+      blast(p.x,p.y,p.r,p.k,p.burst||p);
     }
 
     p.life-=s;
@@ -657,6 +670,7 @@ function frame(t){
   if(resetAt&&t>resetAt&&cells.every(q=>t>=q.earliest))
     reset();
 
+  drawPoints();
   requestAnimationFrame(frame);
 }
 
