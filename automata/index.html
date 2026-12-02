@@ -9,7 +9,7 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background: #080910;
+  background: #0a2432;
   overflow: hidden;
   touch-action: none;
   user-select: none;
@@ -48,13 +48,20 @@ svg {
 }
 #fire.active { color: #ffac63; }
 #water.active { color: #70d8ff; }
+#field{height:100dvh}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:212px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;background:#10171d;border:1px solid #41606e;border-bottom:0;padding:10px 8px calc(8px + env(safe-area-inset-bottom))}
+nav button{border-radius:50%;background:#d83b40;color:white;box-shadow:0 3px 0 #8f2029;width:44px;height:44px;touch-action:none}
+#fire.active,#water.active{color:white;outline:2px solid #ffb2a4;outline-offset:2px}
+#speed{order:2;background:#27945a;box-shadow:0 3px 0 #17613e;font-weight:bold}
+#fire{order:1}#water{order:3}
+#scoreboard{order:0;width:192px;height:24px;display:block}
 </style>
 </head>
 <body>
 
 <canvas id="field"></canvas>
 
-<nav>
+<nav><canvas id="scoreboard" width="192" height="24" aria-label="Player 1 score"></canvas>
 <button id="fire" class="active" aria-label="Fireball">
 <svg viewBox="0 0 24 24">
 <path d="M12 2C14 8 20 9 20 15a8 8 0 1 1-16 0c0-4 3-7 5-9-1 5 2 5 3 3 1-2 0-5 0-7Z M12 12c4 4 4 7 0 8-4-1-4-4 0-8Z"/>
@@ -89,13 +96,14 @@ let last=0,next,winter,storm=0,ambient,waterAt=0;
 let angle=-Math.PI/2,resetAt=0;
 let ac,master,buf,hiss,rateTimer;
 let points=0;
+let stars=[], held=new Map();
 const digits=['111101101101111','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001001001001','111101111101111','111101111001111'];
 function drawPoints(){
- const str=String(points).padStart(6,'0'), x=w-12-str.length*16;
- g.fillStyle='#080910';g.fillRect(x-5,7,str.length*16+10,30);
- g.fillStyle='#c2b8ff';
- for(let i=0;i<str.length;i++)for(let j=0;j<15;j++)
- if(digits[Number(str[i])][j]==='1')g.fillRect(x+i*16+j%3*4,12+Math.floor(j/3)*4,4,4);
+ const b=document.getElementById('scoreboard'),ctx=b.getContext('2d'),str=String(points).padStart(6,'0');
+ ctx.clearRect(0,0,b.width,b.height);ctx.fillStyle='#c2b8ff';ctx.font='bold 10px monospace';ctx.textBaseline='middle';ctx.fillText('PLAYER 1',2,12);
+ const x=192-str.length*16;
+ for(let i=0;i<str.length;i++)for(let j=0;j<15;j++)if(digits[Number(str[i])][j]==='1')ctx.fillRect(x+i*16+j%3*4,2+Math.floor(j/3)*4,4,4);
+ b.setAttribute('aria-label','Player 1 '+points);
 }
 function score(shot){if(shot&&!shot.scored){shot.scored=true;points+=100;}}
 
@@ -201,6 +209,8 @@ const spin=()=>R(.001,.085)*R(.2,1)*
 function reset(){
   w=c.clientWidth;
   h=c.clientHeight;
+  held.clear();
+  stars=Array.from({length:Math.floor(w*h/1800)},()=>({x:R(0,w),y:R(0,h),r:R(.35,1.15),a:R(.15,.65),phase:R(0,T)}));
   let d=Math.min(2,devicePixelRatio||1);
   c.width=w*d;
   c.height=h*d;
@@ -461,8 +471,10 @@ function frame(t){
   last=t;
   energy*=Math.exp(-dt/1800);
 
-  g.fillStyle='#080910';
+  g.fillStyle='#0a2432';
   g.fillRect(0,0,w,h);
+  for(const star of stars){g.globalAlpha=star.a*(.8+.2*Math.sin(t*.001+star.phase));g.fillStyle='#cde7ff';g.beginPath();g.arc(star.x,star.y,star.r,0,T);g.fill();}g.globalAlpha=1;
+  for(const q of held.values())if(q.k==='water'&&t>=q.next){withButton(q,()=>water(t));q.next=t+60;}
 
   if(t>=ambient){
     sound(Math.random()<.6?'pew':'ping');
@@ -724,35 +736,30 @@ c.oncontextmenu=e=>e.preventDefault();
 
 // TOOLBAR
 
-for(let k of ['fire','water']){
-  document.getElementById(k).onclick=()=>{
-    audio();
-    mode=k;
-    start=end=null;
-    stopHiss();
-
-    for(let j of ['fire','water'])
-      document.getElementById(j)
-        .classList.toggle('active',j===k);
-  };
+function withButton(q,fn){
+ const old=[start,end,pressed,angle];start=q.origin;end=q.target;pressed=q.time;angle=Math.atan2(end.y-start.y,end.x-start.x);
+ try{fn()}finally{[start,end,pressed,angle]=old;}
 }
-
-let b=document.getElementById('speed');
-let rabbit=b.innerHTML;
-
-b.onclick=()=>{
-  audio();
-  speed=speed%5+1;
-  sound('ping');
-  b.textContent=speed+'×';
-  clearTimeout(rateTimer);
-  rateTimer=setTimeout(()=>b.innerHTML=rabbit,900);
-};
-
+for(const k of ['fire','water']){
+ const b=document.getElementById(k);
+ b.onpointerdown=e=>{
+  e.preventDefault();audio();b.setPointerCapture(e.pointerId);
+  const rect=b.getBoundingClientRect(),origin={x:rect.left+rect.width/2,y:document.querySelector('nav').offsetTop-8};
+  const q={k,origin,target:{x:origin.x,y:0},time:now(),next:now()};
+  held.set(e.pointerId,q);mode=k;b.classList.add('active');
+  if(k==='water'){withButton(q,()=>water(now()));q.next=now()+60;}
+ };
+ b.onpointermove=e=>{const q=held.get(e.pointerId);if(q&&Math.hypot(e.clientX-q.origin.x,e.clientY-q.origin.y)>45&&e.clientY<q.origin.y)q.target=pos(e);};
+ function finish(e,fire){const q=held.get(e.pointerId);if(!q)return;held.delete(e.pointerId);if(fire&&k==='fire')withButton(q,()=>launch(now()));if(![...held.values()].some(v=>v.k===k))b.classList.remove('active');if(k==='water'&&![...held.values()].some(v=>v.k==='water'))stopHiss();}
+ b.onpointerup=e=>finish(e,true);b.onpointercancel=e=>finish(e,false);b.onlostpointercapture=e=>finish(e,false);
+}
+let b=document.getElementById('speed');b.textContent='1x';
+b.onclick=()=>{audio();speed=speed%5+1;sound('ping');b.textContent=speed+'x';};
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     start=end=null;
     stopHiss();
+    held.clear();
     if(ac) ac.suspend();
   }
 });
