@@ -362,6 +362,46 @@ def colloq_scan(name="colloquial", up="q", label="口语"):
     return deck
 
 
+def _hz(t):
+    return [c for c in t if "\u4e00" <= c <= "\u9fff"]
+
+def _join(syls):
+    """Join syllables into one written word: an a/o/e syllable inside a word takes an apostrophe (duì'a)."""
+    out = syls[0]
+    for x in syls[1:]:
+        out += ("'" if x[:1].lower() in "aāáǎàoōóǒòeēéěè" else "") + x
+    return out
+
+def pinyin_words():
+    """pinyin_words.txt: phrase -> its characters grouped into words."""
+    f = HERE / "pinyin_words.txt"
+    out = {}
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.lstrip().startswith("#"):
+                parts = [_hz(x) for x in line.split()]
+                out["".join("".join(x) for x in parts)] = [len(x) for x in parts]
+    return out
+
+def grouped(deck, split, ungrouped):
+    """Copies of the deck's entries with g: the pinyin written as textbooks write it.
+    Two characters = a tone pair, always joined. Longer phrases follow pinyin_words.txt."""
+    res = []
+    for w in deck:
+        w = dict(w); hz = _hz(w["w"]); s = w.get("s") or []
+        if s and len(s) == len(hz):
+            if len(hz) <= 2:
+                w["g"] = _join(s)
+            elif "".join(hz) in split and sum(split["".join(hz)]) == len(hz):
+                i, words = 0, []
+                for n in split["".join(hz)]:
+                    words.append(_join(s[i:i + n])); i += n
+                w["g"] = " ".join(words)
+            else:
+                w["g"] = " ".join(s); ungrouped.add(w["w"])
+        res.append(w)
+    return res
+
 def main():
     style, header, actions = zhcy_parts()
     words = json.loads((HERE / "words.json").read_text(encoding="utf-8"))
@@ -424,25 +464,29 @@ def main():
     missing = [w for w, v in clip.items() if not v]
 
     tpl = (HERE / "template.html").read_text(encoding="utf-8")
+    split, ungrouped = pinyin_words(), set()
+    G = lambda d: grouped(d, split, ungrouped)
     html = (tpl.replace("/*ZHCY_STYLE*/", style)
                .replace("<!--ZHCY_HEADER-->", header)
                .replace("<!--ZHCY_ACTIONS-->", actions)
                .replace("<!--GAME_ICON-->", '<svg class="ph tp-icon" viewBox="0 0 256 256" role="img" aria-label="(game controller icon)"><path d="' + GAME + '"/></svg>')
-               .replace("/*WORDS*/[]", json.dumps(words, ensure_ascii=False, separators=(",", ":")))
-               .replace("/*SNACKS*/[]", json.dumps(snacks, ensure_ascii=False, separators=(",", ":")))
-               .replace("/*SEAFOOD*/[]", json.dumps(seafood, ensure_ascii=False, separators=(",", ":")))
-               .replace("/*FLIP*/[]", json.dumps(flip, ensure_ascii=False, separators=(",", ":")))
+               .replace("/*WORDS*/[]", json.dumps(G(words), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*SNACKS*/[]", json.dumps(G(snacks), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*SEAFOOD*/[]", json.dumps(G(seafood), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*FLIP*/[]", json.dumps(G(flip), ensure_ascii=False, separators=(",", ":")))
                .replace("/*FLIPS*/{}", json.dumps(flips, ensure_ascii=False, separators=(",", ":")))
-               .replace("/*CITIES*/[]", json.dumps(cities, ensure_ascii=False, separators=(",", ":")))
-               .replace("/*LOTUS*/[]", json.dumps(lotus, ensure_ascii=False, separators=(",", ":")))
-               .replace("/*COLLOQ*/[]", json.dumps(colloq, ensure_ascii=False, separators=(",", ":")))
-               .replace("/*GLOSSARY*/[]", json.dumps(glossary, ensure_ascii=False, separators=(",", ":")))
+               .replace("/*CITIES*/[]", json.dumps(G(cities), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*LOTUS*/[]", json.dumps(G(lotus), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*COLLOQ*/[]", json.dumps(G(colloq), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*GLOSSARY*/[]", json.dumps(G(glossary), ensure_ascii=False, separators=(",", ":")))
                .replace("/*YOYO*/[]", json.dumps(yoyo, ensure_ascii=False, separators=(",", ":")))
                .replace("/*CLIPS*/{}", json.dumps(clip, ensure_ascii=False, separators=(",", ":")))
                .replace("/*GAPS*/{}", json.dumps({k: v for k, v in json.loads((HERE / "font_gaps.json").read_text(encoding="utf-8")).items()
                                                   if not k.startswith("_")}, ensure_ascii=False)))
     OUT.write_text(html, encoding="utf-8")
     print(f"{len(words)} words + {len(snacks)} snacks + {len(seafood)} seafood + {len(flip)} flip + {len(cities)} cities + {len(lotus)} lotus + {len(colloq)} colloquial + {len(glossary)} glossary (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
+    if ungrouped:
+        print("pinyin not grouped into words (add a line to pinyin_words.txt):", " ".join(sorted(ungrouped)))
     if missing:
         print("no recording (falls back to speech):", " ".join(missing))
     if skipped:
