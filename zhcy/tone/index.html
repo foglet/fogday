@@ -471,6 +471,9 @@ html,body{overscroll-behavior-y:auto}
 /* Search (books icon): padded like Info; the field sticks under the header while results scroll. */
 #vFind{padding:var(--s2) 0 calc(var(--s5) + env(safe-area-inset-bottom))}
 #vFind .search{position:sticky;top:0;z-index:2;background:var(--paper)}
+/* Chengyu and stratagem results are links to the chengyu page, marked 成语 or 计 and the number. */
+#vFind a.row{color:inherit;text-decoration:none}
+#vFind .tg{margin-right:.5em;padding:0 .35em;border:1px solid var(--line-strong);border-radius:4px;font-size:.8em;color:var(--ink-2)}
 .tp{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--s5) 0;touch-action:pan-y}
 .tp-word{display:flex;justify-content:center;gap:.04em;border:0;background:transparent;color:var(--ink);padding:var(--s3);cursor:pointer;
   font-family:var(--cy);font-weight:var(--cyw);
@@ -866,7 +869,7 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
     <section class="pane" aria-labelledby="fH">
       <h2 class="ph2" id="fH">Search</h2>
       <div class="search"><svg class="search-ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>
-      <input class="field" id="fq" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="北京, bei jing, coffee" aria-label="Search every deck by characters, pinyin or meaning"></div>
+      <input class="field" id="fq" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="北京, hua she, snake" aria-label="Search every deck, the chengyu and the 36 Stratagems by characters, pinyin or meaning"></div>
       <p class="count" id="fCount" aria-live="polite"></p>
       <ul class="list" id="fList"></ul>
     </section>
@@ -1402,49 +1405,66 @@ $('#def').addEventListener('click', ev => {
   if(goTo(b.dataset.go)){ render(1); play(); prefetchAround(); }
 });
 
-/* ---------- search (books icon, top bar): every word on the site, by characters (simplified or traditional),
-   pinyin (tone marks optional, spaces optional, v or u for ü) or meaning in any language. Tap a result to open its card and play it. ---------- */
-const fold = s => s.normalize('NFD').replace(/u\u0308/gi, 'v').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const FIDX = DECKS.all.map(w => ({w, c: [w.w, w.hs, w.ht].filter(Boolean),
-  p: fold(w.p || ''), m: ' ' + [w.en, w.fr, w.es, w.de].filter(Boolean).join(' ; ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') + ' '}));
+/* ---------- search (books icon, top bar): every word on the site, plus the chengyu and the 36 Stratagems (cy.json,
+   loaded the first time Search opens), by characters (simplified or traditional), pinyin (tone marks optional, spaces
+   optional, v or u for ü) or meaning (any language for words, English for chengyu). Words come first on a tie.
+   Tap a word to open its card and play it; a chengyu or stratagem opens on the chengyu page. ---------- */
+const fold = s => s.normalize('NFD').replace(/ü/gi, 'v').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const flat = s => ' ' + s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '') + ' ';
+const FIDX = DECKS.all.map(w => ({k: 'w', w, c: [w.w, w.hs, w.ht].filter(Boolean), p: fold(w.p || ''), m: flat([w.en, w.fr, w.es, w.de].filter(Boolean).join(' ; '))}));
+let CY = null, cyLoad = null;
+function loadCy(){
+  if(cyLoad) return cyLoad;
+  cyLoad = fetch('cy.json').then(r => r.json()).then(j => {
+    const plain = e => e.replace(/[\s()]/g, '');
+    CY = [...j.c.map(x => ({k: 'cy', e: x[0], te: x[1], p0: x[2], en: x[3], href: '../#' + encodeURIComponent(plain(x[0]))})),
+          ...j.s.map((x, i) => ({k: 's36', n: i + 1, e: x[0], te: x[1], p0: x[2], en: x[3], href: '../#36-' + (i + 1)}))]
+      .map(x => Object.assign(x, {c: [...new Set([x.e, x.te].map(plain))], p: fold(x.p0), m: flat(x.en)}));
+    FIDX.push(...CY); if(VIEW === 'find') runFind();
+  }).catch(() => { cyLoad = null; });
+  return cyLoad;
+}
 function find(q){
-  const cjk = q.replace(/[^㐀-鿿]/g, ''), f = fold(q),
-        lq = ' ' + q.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const cjk = q.replace(/[^㐀-鿿]/g, ''), f = fold(q), lq = flat(q.trim()).trimEnd();
   if(!cjk && !f) return [];
-  const hits = [];
+  const hits = [], rank = {w: 0, cy: 1, s36: 2};
   FIDX.forEach((x, i) => {
     let s = 0;
     if(cjk){ if(x.c.includes(cjk)) s = 100; else if(x.c.some(c => c.startsWith(cjk))) s = 80; else if(x.c.some(c => c.includes(cjk))) s = 60; }
     else {
-      const pv = x.p.replace(/v/g, 'u'), fu = f.replace(/v/g, 'u');
-      if(x.p === f || pv === fu) s = 95; else if(x.p.startsWith(f) || pv.startsWith(fu)) s = 75; else if(f.length > 1 && (x.p.includes(f) || pv.includes(fu))) s = 45;
+      const pv = x.p.replace(/v/g, 'u');   // typed u also finds ü; typed v (or ü) finds ü only
+      if(x.p === f || pv === f) s = 95; else if(x.p.startsWith(f) || pv.startsWith(f)) s = 75; else if(f.length > 1 && (x.p.includes(f) || pv.includes(f))) s = 45;
       const w = lq.trim();
       if(w.length > 1){
         if(new RegExp('[\\s;,(/]' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s;,.)!?/]').test(x.m)) s = Math.max(s, 70);
         else if(w.length > 2 && x.m.includes(lq)) s = Math.max(s, 50); else if(w.length > 3 && x.m.includes(w)) s = Math.max(s, 30);
       }
     }
-    if(s) hits.push([s, i]);
+    if(s) hits.push([s, rank[x.k], i]);
   });
-  return hits.sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(h => FIDX[h[1]].w);
+  return hits.sort((a, b) => b[0] - a[0] || a[1] - b[1] || a[2] - b[2]).map(h => FIDX[h[2]]);
 }
 function runFind(){
-  const q = $('#fq').value, res = find(q).slice(0, 80), ul = $('#fList');
-  ul.replaceChildren(...res.map(w => {
-    const li = document.createElement('li'), b = document.createElement('button');
-    b.type = 'button'; b.className = 'row'; b.dataset.go = w.w;
-    const c = document.createElement('b'); c.lang = LT(); c.textContent = form(w);
+  const q = $('#fq').value, all = find(q), res = all.slice(0, 80), ul = $('#fList');
+  ul.replaceChildren(...res.map(x => {
+    const li = document.createElement('li'), w = x.w, cy = x.k !== 'w';
+    const b = document.createElement(cy ? 'a' : 'button'); b.className = 'row';
+    if(cy) b.href = x.href; else { b.type = 'button'; b.dataset.go = w.w; }
+    const c = document.createElement('b'); c.lang = LT(); c.textContent = cy ? (LANG === 'zht' ? x.te : x.e) : form(w);
     const pd = document.createElement('span'); pd.className = 'pd';
-    const p = document.createElement('span'); p.className = 'p'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.g || w.p;
-    const d = document.createElement('span'); d.className = 'd'; d.textContent = mean(w);
-    pd.append(p, ' ', d); b.append(c, pd); li.append(b); return li;
+    if(cy){ const t = document.createElement('span'); t.className = 'tg'; t.lang = 'zh-Hans'; t.textContent = x.k === 's36' ? '计' + x.n : '成语'; pd.append(t); }
+    const p = document.createElement('span'); p.className = 'p'; p.lang = 'zh-Latn-pinyin'; p.textContent = cy ? x.p0 : (w.g || w.p);
+    const d = document.createElement('span'); d.className = 'd'; d.textContent = cy ? x.en : mean(w);
+    pd.append(p, ' ', d); b.append(c, pd); li.append(b); return li;
   }));
-  $('#fCount').textContent = !q.trim() ? DECKS.all.length + ' words in every deck' : res.length ? res.length + (res.length === 1 ? ' match' : ' matches') : 'No match. Try fewer letters, pinyin without tones, or English.';
+  const tot = DECKS.all.length + ' words' + (CY ? ', ' + CY.filter(x => x.k === 'cy').length + ' chengyu, 36 stratagems' : '');
+  $('#fCount').textContent = !q.trim() ? tot : all.length ? (all.length > res.length ? 'First ' + res.length + ' of ' + all.length + ' matches' : all.length + (all.length === 1 ? ' match' : ' matches'))
+    : 'No match. Try fewer letters, pinyin without tones, or English.';
 }
 $('#fq').addEventListener('input', runFind);
 $('#fq').addEventListener('keydown', e => { if(e.key === 'Enter'){ const b = $('#fList .row'); if(b){ e.preventDefault(); b.click(); } } });
 $('#fList').addEventListener('click', ev => {
-  const b = ev.target.closest('.row'); if(!b) return;
+  const b = ev.target.closest('.row'); if(!b || !b.dataset.go) return;   // chengyu and stratagems are links to the chengyu page
   $('#fq').blur();
   if(goTo(b.dataset.go)){ view('home'); play(); prefetchAround(); }
 });
@@ -1616,7 +1636,7 @@ function view(v){
   $('#bFind').toggleAttribute('aria-current', v === 'find'); if(v === 'find') $('#bFind').setAttribute('aria-current', 'page');
   el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
   $('#trow').hidden = v === 'info' || v === 'find'; if(v === 'info' || v === 'find') fontPanel(false);
-  if(v === 'find'){ runFind(); if(matchMedia('(hover: hover)').matches) $('#fq').focus({preventScroll: true}); }
+  if(v === 'find'){ runFind(); loadCy(); if(matchMedia('(hover: hover)').matches) $('#fq').focus({preventScroll: true}); }
   $('#vrt').disabled = v !== 'home';   // 直 belongs to the single card (dimmed elsewhere, so page 2 keeps its slots)
   /* Centre button: 單 on the grid (and info) opens the single word card; there it is the game controller, back to the grid. */
   const f = $('#bfc');

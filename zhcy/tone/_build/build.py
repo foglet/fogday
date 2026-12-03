@@ -438,6 +438,20 @@ def grouped(deck, split, ungrouped):
         res.append(w)
     return res
 
+def cy_index():
+    """zhcy/tone/cy.json: the chengyu and 36 Stratagems for Search (books icon), taken from the built /zhcy page.
+    Loaded the first time Search opens. c: [simplified, traditional, pinyin, English]; s: the same plus the stratagem number.
+    Rebuild Tone Pairs after the chengyu page changes."""
+    z = (ROOT / "zhcy" / "index.html").read_text(encoding="utf-8")
+    grab = lambda name: json.loads(re.search(r"\nconst " + name + r" = (.*?);\n", z).group(1))
+    d, s = grab("D"), grab("S36")
+    out = {"c": [[r["e"], (r.get("t") or {}).get("e", r["e"]), r["p"], r.get("en", "")] for r in d],
+           "s": [[x[0], t[0], x[1], x[2]] for x, t in zip(s["items"], s["itemsT"])]}
+    p = HERE.parent / "cy.json"
+    p.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"{len(out['c'])} chengyu + {len(out['s'])} stratagems -> {p.relative_to(ROOT)} ({p.stat().st_size // 1024} KB)")
+
+
 def main():
     style, header, actions = zhcy_parts()
     words = json.loads((HERE / "words.json").read_text(encoding="utf-8"))
@@ -520,6 +534,7 @@ def main():
                .replace("/*GAPS*/{}", json.dumps({k: v for k, v in json.loads((HERE / "font_gaps.json").read_text(encoding="utf-8")).items()
                                                   if not k.startswith("_")}, ensure_ascii=False)))
     OUT.write_text(html, encoding="utf-8")
+    cy_index()
     print(f"{len(words)} words + {len(snacks)} snacks + {len(seafood)} seafood + {len(flip)} flip + {len(cities)} cities + {len(lotus)} lotus + {len(colloq)} colloquial + {len(glossary)} glossary (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
     if ungrouped:
         print("pinyin not grouped into words (add a line to pinyin_words.txt):", " ".join(sorted(ungrouped)))
