@@ -1,0 +1,86 @@
+# Re-cuts the self-hosted /zhcy font subsets (zhcy/fonts/*-zhcy.woff2: Maoken, GenSen Rounded, LXGW WenKai, AR PL UKai,
+# Fusion Pixel) so they hold every character on /zhcy and Tone Pairs; a missing glyph shows in the phone's system font,
+# mixing fonts inside a word. Downloads the full fonts, runs zhcy/_build/cut_fonts.py (report: zhcy/fonts/cut_fonts_report.txt),
+# refreshes the Tone Pairs font data, rebuilds both pages and pushes. Run it after a deck adds characters
+# (Actions tab → Re-cut fonts → Run workflow); it also runs when cut_fonts.py or this file changes.
+name: Re-cut fonts
+
+on:
+  push:
+    branches: [main]
+    paths: ["zhcy/_build/cut_fonts.py", ".github/workflows/fonts.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fonts
+  cancel-in-progress: false
+
+jobs:
+  cut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          pip install opencc pypinyin fonttools brotli
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-arphic-ukai p7zip-full unzip
+          mkdir -p /tmp/fnt && cd /tmp/fnt && npm i -s lxgw-wenkai-webfont @fontsource/liu-jian-mao-cao@5.3.0 @fontsource/zhi-mang-xing@5.3.0 \
+            @fontsource/ma-shan-zheng@5.3.1 @fontsource/zcool-kuaile@5.3.0 @fontsource/bpmf-zihi-kai-std
+
+      # Each source is optional: one that fails to download is reported and its subset left as it is.
+      - name: Download source fonts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          S=/tmp/fontsrc; mkdir -p $S/pixel $S/maoken $S/gensen $S/lxgw $S/ukai
+          gh release download 2026.09.25 -R TakWolf/fusion-pixel-font -D $S/pixel -p '*12px-proportional-otf*' || echo "pixel: download failed"
+          gh release download -R maoken-fonts/MaokenAssortedSans -D $S/maoken -p '*' || echo "maoken: no release assets"
+          ls $S/maoken | grep -qiE '\.(ttf|otf|zip|7z)$' || git clone -q --depth 1 https://github.com/maoken-fonts/MaokenAssortedSans $S/maoken/repo || echo "maoken: clone failed"
+          gh release download -R ButTaiwan/gensen-font -D $S/gensen -p '*' || echo "gensen: download failed"
+          gh release download -R lxgw/LxgwWenKai -D $S/lxgw -p 'LXGWWenKai-Regular.ttf' || echo "lxgw: download failed"
+          cp /usr/share/fonts/truetype/arphic/ukai.ttc $S/ukai/ || echo "ukai: not found"
+          # unpack archives (nested ones too)
+          for pass in 1 2; do
+            find $S -type f \( -iname '*.zip' -o -iname '*.7z' \) | while read -r z; do
+              7z x -y -o"${z%.*}_x" "$z" >/dev/null || echo "could not unpack $z"; rm -f "$z"
+            done
+          done
+          find $S -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' \) | sed "s#$S/##" | head -200
+
+      - name: Cut subsets
+        run: python3 zhcy/_build/cut_fonts.py /tmp/fontsrc
+
+      - name: Rebuild and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add zhcy/fonts zhcy/_build/template.html
+          git diff --cached --quiet && { echo "Nothing new."; exit 0; }
+          git commit -m "Fonts: re-cut the /zhcy subsets with every site character"
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main
+            cp zhcy/tone/fonts/lxgw-wenkai-tone.woff2 /tmp/old-tone.woff2
+            python3 zhcy/_build/build.py
+            python3 zhcy/tone/_build/fonts.py /tmp/fnt/node_modules /tmp/old-tone.woff2
+            python3 zhcy/tone/_build/bpmf_font.py /tmp/fnt/node_modules/@fontsource/bpmf-zihi-kai-std/files/bpmf-zihi-kai-std-chinese-traditional-400-normal.woff2
+            python3 zhcy/tone/_build/build.py
+            git checkout -- zhcy/tone/_build/lotus.json
+            git add zhcy/index.html zhcy/tone
+            rebuilt=0
+            if ! git diff --cached --quiet; then git commit -m "Fonts: rebuild /zhcy and Tone Pairs"; rebuilt=1; fi
+            git push origin HEAD:main && exit 0
+            [ "$rebuilt" = 1 ] && git reset --hard HEAD~1
+            sleep $((i * 5))
+          done
+          exit 1
