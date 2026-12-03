@@ -1651,59 +1651,66 @@ function bannerCanvas(){   // 980 x 300: a random background from the code's own
     d[o] = c[0]; d[o+1] = c[1]; d[o+2] = c[2]; d[o+3] = 255;
   }
   // the words: QR GENERATOR as a rubber stamp (double rounded border, a slight tilt, worn ink), in the code colour that reads best
-  var gs = glyphs('QR GENERATOR'), tw = textWidth(gs), room = Math.round(Wb*0.72);   // centred, about three quarters of the width at most
+  var gs = glyphs('QR GENERATOR'), tw = textWidth(gs), room = Math.round(Wb*0.6);   // each stamp about 60% of the width at most
   var up = gs.reduce(function(a, g){ return Math.max(a, g.length - (g.desc || 0)); }, 5), dn = gs.reduce(function(a, g){ return Math.max(a, g.desc || 0); }, 0);
-  var tilt = (r() < 0.5 ? -1 : 1)*(0.05 + r()*0.1), co = Math.abs(Math.cos(tilt)), si = Math.abs(Math.sin(tilt));
-  function stampDims(n){ var t1 = n, t2 = Math.max(1, Math.round(n/2)), gap = n, pad = Math.max(2, Math.round(n*1.5)), e = t1 + gap + t2 + pad;
-    return {n: n, t1: t1, t2: t2, gap: gap, e: e, w: tw*n + 2*e, h: (up + dn)*n + 2*e}; }
-  var SD = null;
-  for (var n = 40; n >= 1; n--){ var sd = stampDims(n); if (sd.w*co + sd.h*si <= room && sd.w*si + sd.h*co <= Hb*0.8){ SD = sd; break; } }
-  if (SD){
-    var Mw = SD.w, Mh = SD.h, mask = new Uint8Array(Mw*Mh), rad = Math.round(SD.n*2.5);
-    var inRR = function(x, y, x0, y0, x1, y1, rr){ if (x < x0 || y < y0 || x >= x1 || y >= y1) return false;
-      var qx = x < x0 + rr ? x0 + rr - x - 0.5 : x >= x1 - rr ? x - (x1 - rr) + 0.5 : 0, qy = y < y0 + rr ? y0 + rr - y - 0.5 : y >= y1 - rr ? y - (y1 - rr) + 0.5 : 0;
-      return qx*qx + qy*qy <= rr*rr; };
-    var i1 = SD.t1 + SD.gap, i2 = i1 + SD.t2;
-    for (var my = 0; my < Mh; my++) for (var mx = 0; mx < Mw; mx++){
-      var ring1 = inRR(mx, my, 0, 0, Mw, Mh, rad) && !inRR(mx, my, SD.t1, SD.t1, Mw - SD.t1, Mh - SD.t1, Math.max(0, rad - SD.t1));
-      var ring2 = inRR(mx, my, i1, i1, Mw - i1, Mh - i1, Math.max(0, rad - i1)) && !inRR(mx, my, i2, i2, Mw - i2, Mh - i2, Math.max(0, rad - i2));
-      if (ring1 || ring2) mask[my*Mw + mx] = 1;
-    }
-    var tx0 = SD.e, base0 = SD.e + up*SD.n;
-    gs.forEach(function(g){
-      var top = base0 - (g.length - (g.desc || 0))*SD.n;
-      for (var gy = 0; gy < g.length; gy++) for (var gx = 0; gx < g[0].length; gx++) if (g[gy][gx] === '1')
-        for (var a = 0; a < SD.n; a++) for (var b = 0; b < SD.n; b++){ var X = tx0 + gx*SD.n + b, Y = top + gy*SD.n + a; if (X < Mw && Y < Mh) mask[Y*Mw + X] = 1; }
-      tx0 += (g[0].length + 1)*SD.n;
-    });
-    var scx = Wb/2, scy = Hb/2, ct = Math.cos(tilt), st = Math.sin(tilt), hw = (Mw*co + Mh*si)/2 + 1, hh = (Mw*si + Mh*co)/2 + 1;
-    var at = function(x, y){   // the stamp's own pixel under banner pixel x, y (or -1 outside); inside tells whether it is within the outer border
-      var dx = x + 0.5 - scx, dy = y + 0.5 - scy, u = Math.floor(dx*ct + dy*st + Mw/2), v = Math.floor(-dx*st + dy*ct + Mh/2);
-      return (u < 0 || v < 0 || u >= Mw || v >= Mh) ? -1 : v*Mw + u; };
-    var ls = [];
-    for (var sy = Math.floor(scy - hh); sy < scy + hh; sy += 2) for (var sx = Math.floor(scx - hw); sx < scx + hw; sx += 3){
-      var k0 = at(sx, sy); if (k0 < 0 || sx < 0 || sy < 0 || sx >= Wb || sy >= Hb) continue; var o4 = (sy*Wb + sx)*4; ls.push(lum([d[o4], d[o4+1], d[o4+2]]));
-    }
-    var conts = function(c){ var l = lum(c); return ls.map(function(l2){ return (Math.max(l, l2) + 0.05)/(Math.min(l, l2) + 0.05); }).sort(function(a, b){ return a - b; }); };
-    var score = function(c){ var cs = conts(c); return cs.length ? cs[Math.floor(cs.length*0.1)] : 21; };
-    var ink = null, bs = 0;
-    pal.forEach(function(c){ var sv = score(c); if (sv > bs){ bs = sv; ink = c; } });
-    if (bs < 4.5) [[36,22,48], [250,236,200]].forEach(function(c){ var sv = score(c); if (sv > bs){ bs = sv; ink = c; } });
-    var wash = bs < 3 ? (lum(ink) > 0.3 ? [24,16,32] : [250,244,232]) : null;   // a busy background: the stamp lands on a pale (or dark) label first
-    var wk = Math.floor(r()*1e9), strength = 0.82 + r()*0.12;
-    for (var y2 = Math.max(0, Math.floor(scy - hh)); y2 < Math.min(Hb, scy + hh); y2++) for (var x2 = Math.max(0, Math.floor(scx - hw)); x2 < Math.min(Wb, scx + hw); x2++){
-      var k2 = at(x2, y2); if (k2 < 0) continue;
-      var u2 = k2 % Mw, v2 = Math.floor(k2/Mw), o5 = (y2*Wb + x2)*4, bgc = [d[o5], d[o5+1], d[o5+2]];
-      if (wash && inRR(u2, v2, 0, 0, Mw, Mh, rad)) bgc = bannerMix(bgc, wash, 0.7);
-      var c5 = bgc;
-      if (mask[k2]){   // worn ink: patchy where the rubber pressed light, a few bare specks, never quite solid
-        var wear = bannerNoise(u2/(SD.n*2.2), v2/(SD.n*2.2), wk), speck = bannerHash(u2, v2, wk + 7);
-        var a5 = wear < 0.14 ? 0.45 : speck < 0.06 ? 0 : strength*(0.85 + 0.15*bannerNoise(u2/3, v2/3, wk + 3));
-        c5 = bannerMix(bgc, ink, a5);
+  function stamp(cx, cy, avoid){   // one press of the stamp at cx, cy (art px); returns its ink
+    var tilt = (r() < 0.5 ? -1 : 1)*(0.05 + r()*0.1), co = Math.abs(Math.cos(tilt)), si = Math.abs(Math.sin(tilt));
+    function stampDims(n){ var t1 = n, t2 = Math.max(1, Math.round(n/2)), gap = n, pad = Math.max(2, Math.round(n*1.5)), e = t1 + gap + t2 + pad;
+      return {n: n, t1: t1, t2: t2, gap: gap, e: e, w: tw*n + 2*e, h: (up + dn)*n + 2*e}; }
+    var SD = null;
+    for (var n = 40; n >= 1; n--){ var sd = stampDims(n); if (sd.w*co + sd.h*si <= room && sd.w*si + sd.h*co <= Hb*0.62){ SD = sd; break; } }
+    if (SD){
+      var Mw = SD.w, Mh = SD.h, mask = new Uint8Array(Mw*Mh), rad = Math.round(SD.n*2.5);
+      var inRR = function(x, y, x0, y0, x1, y1, rr){ if (x < x0 || y < y0 || x >= x1 || y >= y1) return false;
+        var qx = x < x0 + rr ? x0 + rr - x - 0.5 : x >= x1 - rr ? x - (x1 - rr) + 0.5 : 0, qy = y < y0 + rr ? y0 + rr - y - 0.5 : y >= y1 - rr ? y - (y1 - rr) + 0.5 : 0;
+        return qx*qx + qy*qy <= rr*rr; };
+      var i1 = SD.t1 + SD.gap, i2 = i1 + SD.t2;
+      for (var my = 0; my < Mh; my++) for (var mx = 0; mx < Mw; mx++){
+        var ring1 = inRR(mx, my, 0, 0, Mw, Mh, rad) && !inRR(mx, my, SD.t1, SD.t1, Mw - SD.t1, Mh - SD.t1, Math.max(0, rad - SD.t1));
+        var ring2 = inRR(mx, my, i1, i1, Mw - i1, Mh - i1, Math.max(0, rad - i1)) && !inRR(mx, my, i2, i2, Mw - i2, Mh - i2, Math.max(0, rad - i2));
+        if (ring1 || ring2) mask[my*Mw + mx] = 1;
       }
-      d[o5] = c5[0]; d[o5+1] = c5[1]; d[o5+2] = c5[2];
+      var tx0 = SD.e, base0 = SD.e + up*SD.n;
+      gs.forEach(function(g){
+        var top = base0 - (g.length - (g.desc || 0))*SD.n;
+        for (var gy = 0; gy < g.length; gy++) for (var gx = 0; gx < g[0].length; gx++) if (g[gy][gx] === '1')
+          for (var a = 0; a < SD.n; a++) for (var b = 0; b < SD.n; b++){ var X = tx0 + gx*SD.n + b, Y = top + gy*SD.n + a; if (X < Mw && Y < Mh) mask[Y*Mw + X] = 1; }
+        tx0 += (g[0].length + 1)*SD.n;
+      });
+      var scx = cx, scy = cy, ct = Math.cos(tilt), st = Math.sin(tilt), hw = (Mw*co + Mh*si)/2 + 1, hh = (Mw*si + Mh*co)/2 + 1;
+      var at = function(x, y){   // the stamp's own pixel under banner pixel x, y (or -1 outside); inside tells whether it is within the outer border
+        var dx = x + 0.5 - scx, dy = y + 0.5 - scy, u = Math.floor(dx*ct + dy*st + Mw/2), v = Math.floor(-dx*st + dy*ct + Mh/2);
+        return (u < 0 || v < 0 || u >= Mw || v >= Mh) ? -1 : v*Mw + u; };
+      var ls = [];
+      for (var sy = Math.floor(scy - hh); sy < scy + hh; sy += 2) for (var sx = Math.floor(scx - hw); sx < scx + hw; sx += 3){
+        var k0 = at(sx, sy); if (k0 < 0 || sx < 0 || sy < 0 || sx >= Wb || sy >= Hb) continue; var o4 = (sy*Wb + sx)*4; ls.push(lum([d0[o4], d0[o4+1], d0[o4+2]]));   // the bare background, not the other press
+      }
+      var conts = function(c){ var l = lum(c); return ls.map(function(l2){ return (Math.max(l, l2) + 0.05)/(Math.min(l, l2) + 0.05); }).sort(function(a, b){ return a - b; }); };
+      var score = function(c){ var cs = conts(c); return cs.length ? cs[Math.floor(cs.length*0.1)] : 21; };
+      var ink = null, bs = 0;
+      pal.forEach(function(c){ var sv = score(c) - (avoid && c === avoid ? 1.5 : 0); if (sv > bs){ bs = sv; ink = c; } });   // the second stamp leans to another ink
+      if (bs < 4.5) [[36,22,48], [250,236,200]].forEach(function(c){ var sv = score(c); if (sv > bs){ bs = sv; ink = c; } });
+      var wash = bs < 3 && !avoid ? (lum(ink) > 0.3 ? [24,16,32] : [250,244,232]) : null;   // a busy background: the stamp lands on a pale (or dark) label first
+      var wk = Math.floor(r()*1e9), strength = 0.82 + r()*0.12;
+      for (var y2 = Math.max(0, Math.floor(scy - hh)); y2 < Math.min(Hb, scy + hh); y2++) for (var x2 = Math.max(0, Math.floor(scx - hw)); x2 < Math.min(Wb, scx + hw); x2++){
+        var k2 = at(x2, y2); if (k2 < 0) continue;
+        var u2 = k2 % Mw, v2 = Math.floor(k2/Mw), o5 = (y2*Wb + x2)*4, bgc = [d[o5], d[o5+1], d[o5+2]];
+        if (wash && inRR(u2, v2, 0, 0, Mw, Mh, rad)) bgc = bannerMix(bgc, wash, 0.7);
+        var c5 = bgc;
+        if (mask[k2]){   // worn ink: patchy where the rubber pressed light, a few bare specks, never quite solid
+          var wear = bannerNoise(u2/(SD.n*2.2), v2/(SD.n*2.2), wk), speck = bannerHash(u2, v2, wk + 7);
+          var a5 = wear < 0.14 ? 0.45 : speck < 0.06 ? 0 : strength*(0.85 + 0.15*bannerNoise(u2/3, v2/3, wk + 3));
+          c5 = bannerMix(bgc, ink, a5);
+        }
+        d[o5] = c5[0]; d[o5+1] = c5[1]; d[o5+2] = c5[2];
+      }
+      return ink;
     }
   }
+  var sx1 = (0.08 + r()*0.08)*Wb, sy1 = (0.06 + r()*0.08)*Hb, flip = r() < 0.5 ? 1 : -1;   // two presses, offset so they overlap; the second's ink goes over the first, never a label over it
+  var d0 = new Uint8ClampedArray(d);   // the background before any ink
+  var ink1 = stamp(Wb/2 - sx1, Hb/2 - flip*sy1, null);
+  stamp(Wb/2 + sx1, Hb/2 + flip*sy1, ink1);
   var a1 = document.createElement('canvas'); a1.width = Wb; a1.height = Hb; a1.getContext('2d').putImageData(new ImageData(d, Wb, Hb), 0, 0);
   var c = document.createElement('canvas'); c.width = 980; c.height = 300;
   var g2 = c.getContext('2d'); g2.imageSmoothingEnabled = false;
