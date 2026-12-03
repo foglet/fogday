@@ -1704,20 +1704,22 @@ function bannerCanvas(){   // 980 x 300: a random background from the code's own
     }
   }
   var WORDS = ($('cap').value || '').trim().toUpperCase().split(/\s+/).filter(Boolean);   // the caption box: a name, then two words of anything; always capitals
-  var capT = WORDS[0] || '', W2 = WORDS[1] || 'QR', W3 = WORDS[2] || 'GENERATOR';   // missing words fall back to QR GENERATOR; past three words are left out
+  var capT = WORDS.length ? WORDS[WORDS.length - 1] : '', SW = WORDS.slice(0, -1).slice(0, 2);   // the last word is always the name; the words before it (up to two) are the stamps
+  if (!SW.length) SW = ['QR', 'GENERATOR'];   // a name alone, or nothing: QR GENERATOR stamps
+  var W2 = SW[0], W3 = SW[1] || null;
   // QR and GENERATOR are separate stamps, each pressed 1 to 3 times: own size, angle, place (edges may cut them) and ink
   function fitWord(text, roomW, roomH){ var tw = textWidth(glyphs(text));   // the largest size that fits upright, by arithmetic (same sizes as stampMake, two rings, 5 rows)
     for (var n = 60; n >= 1; n--){ var e = n + n + Math.max(1, Math.round(n/2)) + Math.max(2, Math.round(n*1.5)); if (tw*n + 2*e <= roomW && 5*n + 2*e <= roomH) return n; } return 1; }
   function turn(){ var k = r(), base = k < 0.55 ? 0 : k < 0.8 ? Math.PI : (r() < 0.5 ? 1 : -1)*Math.PI/2;   // any way round: mostly upright, often upside down, now and then on its side
     return base + (r() - 0.5)*0.7; }
   var roomFor = function(w){ return fitWord(w, Wb*Math.min(0.5, 0.1 + 0.045*w.length), Hb*0.55); };   // short words chunkier, long ones wider
-  var n2 = roomFor(W2), n3 = roomFor(W3), PRESS = [], spots = [];
+  var n2 = roomFor(W2), n3 = W3 ? roomFor(W3) : n2, PRESS = [], spots = [];
   function spot(){ var best = null, bd = -1;   // somewhere new: the best of 12 tries, away from the presses already down
     for (var t = 0; t < 12; t++){ var p = [Wb*(0.08 + r()*0.84), Hb*(0.12 + r()*0.76)], md = spots.reduce(function(m, q){ return Math.min(m, Math.hypot(p[0] - q[0], (p[1] - q[1])*2)); }, 1e9); if (md > bd){ bd = md; best = p; } }
     spots.push(best); return best; }
   var words = [];
-  for (var nq = 1 + Math.floor(r()*3); nq > 0; nq--) words.push(W2);   // each of the two words pressed 1 to 3 times
-  for (var ng = 1 + Math.floor(r()*3); ng > 0; ng--) words.push(W3);
+  if (W3){ for (var nq = 1 + Math.floor(r()*3); nq > 0; nq--) words.push(W2); for (var ng = 1 + Math.floor(r()*3); ng > 0; ng--) words.push(W3); }   // two stamp words: each pressed 1 to 3 times
+  else for (var n1 = 2 + Math.floor(r()*3); n1 > 0; n1--) words.push(W2);   // one stamp word: pressed 2 to 4 times
   words.sort(function(){ return r() - 0.5; });   // pressed in a random order, so either word can land on top
   var REDS = [[196,30,36], [214,48,49], [168,24,32], [226,62,52]];   // stamp-pad reds: often, never always
   function bestInk(S, avoid){ var ink = null, bs = 0;
