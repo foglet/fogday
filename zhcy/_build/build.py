@@ -106,8 +106,8 @@ for d in sorted((root.parents[1] / "assets/echo").glob("cy[0-9]*"), key=lambda d
         if m and f.stat().st_size >= 512:
             audiocy.setdefault(m.group(0), []).append(d.name + "/" + f.name)
 
-# Related terms, (A, B, …) after a card's meaning (zhcy/_build/related.py, both ways). Each: [simplified, traditional,
-# link]: "#词" or "#36-n" on this page, else "tone/#w=词" (a Tone Pairs card).
+# Related terms, a row under a card's meaning (zhcy/_build/related.py, both ways). Each: [simplified, traditional,
+# link, kind ≈/≠/""]; link: "#词" or "#36-n" on this page, else "tone/#w=词" (a Tone Pairs card).
 from related import graph
 cyk = {re.sub(r"[^\u3400-\u9fff]", "", r["e"]) for r in data}
 s36k = {x[0]: i + 1 for i, x in enumerate(s36["items"])}
@@ -124,7 +124,7 @@ def rel_href(k):
     if k in s36k: return f"#36-{s36k[k]}"
     if k in tonek: return "tone/#w=" + k
     raise SystemExit(f"related: {k} is not a chengyu, a stratagem or a Tone Pairs card")
-rel = {a: [[b, cc.convert(b), rel_href(b)] for b in bs] for a, bs in graph().items() if a in cyk or a in s36k}
+rel = {a: [[b, cc.convert(b), rel_href(b), m] for b, m in bs] for a, bs in graph().items() if a in cyk or a in s36k}
 
 def js(o):
     return (json.dumps(o, ensure_ascii=False, separators=(",", ":"))

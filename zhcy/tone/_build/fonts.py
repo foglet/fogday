@@ -30,8 +30,10 @@ def page_chars():
     out = set()
     for d in DECKS:
         for w in json.loads((HERE / d).read_text(encoding="utf-8")):
-            for v in (w["w"], s2t.convert(w["w"]), t2s.convert(w["w"])):
-                out |= set(v)
+            # the word, and its related terms (shown in the card's font under the meaning)
+            for t in [w["w"]] + [c.lstrip("≈≠") for c in (w.get("cf") or []) if isinstance(c, str)]:
+                for v in (t, s2t.convert(t), t2s.convert(t)):
+                    out |= set(v)
     return out
 
 

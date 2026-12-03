@@ -99,11 +99,17 @@ html,body{overscroll-behavior-y:auto}
 /* A card named in a meaning (我决定了 in "More decisive: 我决定了") is a link: tap it to go there and hear it. */
 .tp-xl{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:4px}
 .tp-xl:focus{outline:none}
-/* Related words (A, B) on 50-deck cards: related chengyu on the chengyu page (or the 36) link there; related cards use .tp-xl. */
-.tp-cf{color:inherit;text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:4px}
-.tp-cf:focus{outline:none}
-@media (hover:hover){.tp-cf:hover{color:var(--accent)}}
-.tp-cf:focus-visible{color:var(--accent)}
+/* Related terms: a row under the meaning (link icon, then ≈ similar / ≠ opposite / plain related). No backgrounds. */
+.tp-rel{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 var(--s2);margin:var(--s3) auto 0;max-width:30rem;color:var(--ink-2)}
+.tp-rel[hidden]{display:none}
+.tp-rel svg{width:18px;height:18px;fill:currentColor;flex:none}
+.tp-rel>.ri{display:inline-flex;padding:var(--s2) 0}
+.tp-rel>button,.tp-rel>a{display:inline-flex;align-items:center;gap:3px;min-height:44px;padding:0 var(--s1);border:0;background:none;color:inherit;font:inherit;text-decoration:none;cursor:pointer}
+.tp-rel>button svg,.tp-rel>a svg{width:14px;height:14px}
+.tp-rel .rw{font-family:var(--cy);font-weight:var(--cyw);font-size:var(--fs-lg);color:var(--ink)}   /* the card's font */
+.tp-rel>button:focus,.tp-rel>a:focus{outline:none}
+@media (hover:hover){.tp-rel>button:hover,.tp-rel>button:hover .rw,.tp-rel>a:hover,.tp-rel>a:hover .rw{color:var(--accent)}}
+.tp-rel>button:focus-visible .rw,.tp-rel>a:focus-visible .rw{color:var(--accent)}
 @media (hover:hover){.tp-xl:hover{color:var(--accent)}}
 .tp-xl:focus-visible{color:var(--accent)}
 .tp-sandhi{margin:var(--s2) 0 0;color:var(--accent);text-align:center;font-size:var(--fs-lg)}
@@ -260,6 +266,7 @@ html,body{overscroll-behavior-x:none}   /* a swipe right at the row's start is o
 .actions{padding-bottom:calc(var(--s2) + 12px + env(safe-area-inset-bottom))}   /* 12px more room above the iOS home bar (2026-12-02) */
 .tp-word.tp-kai,.tp-tile .hz.tp-kai,.st-hz.tp-kai{font-family:var(--kai)}
 .tp-word.tp-kai,.st-hz.tp-kai{font-weight:400}
+.tp-rel .rw.tp-kai{font-family:var(--kai);font-weight:400}
 /* Zihi Kai with zhuyin (Bpmf Zihi Kai Std, OFL; traditional only): only on the word card and the selected 2 x 2 grid tile.
    Set like Taiwanese signage: a small upright zhuyin column at the right of each character, tone marks (ˊˇˋ) beside its
    last symbol, the neutral-tone dot (˙) on top. The zhuyin comes from the deck (z), not the font, so readings are exact. */
@@ -345,6 +352,7 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
       <button class="tp-word" id="word" type="button"></button>
       <p class="tp-def" id="def"></p>
       <div class="tp-sandhi" id="sandhi" hidden></div>
+      <div class="tp-rel" id="rel" hidden></div>
       <div class="tp-flip" id="flip" hidden><button class="fi" id="flipList" type="button" aria-label="Flip pairs: show the list"></button><button class="fwb" id="flipGo" type="button"></button></div>
     </section>
   </div>
@@ -403,6 +411,13 @@ const DECKS = {tone: /*WORDS*/[], dimsum: /*SNACKS*/[], seafood: /*SEAFOOD*/[], 
 /* Flip pairs (swap icon, flip.json): each word's characters reversed make another word (蜜蜂 bee ⇄ 蜂蜜 honey).
    FLIPS maps each to the other; the single card shows the flipped word on any deck (牛奶 in Tone Pairs too). */
 const FLIPS = /*FLIPS*/{};
+/* Related terms row (under the meaning): Phosphor link-simple, then each term with approximate-equals (similar)
+   or not-equals (opposite); no mark = related. Built both ways site-wide (zhcy/_build/related.py). */
+const REL_SVG = p => '<svg viewBox="0 0 256 256" aria-hidden="true"><path d="' + p + '"/></svg>';
+const REL_ICON = {link: REL_SVG('M165.66,90.34a8,8,0,0,1,0,11.32l-64,64a8,8,0,0,1-11.32-11.32l64-64A8,8,0,0,1,165.66,90.34ZM215.6,40.4a56,56,0,0,0-79.2,0L106.34,70.45a8,8,0,0,0,11.32,11.32l30.06-30a40,40,0,0,1,56.57,56.56l-30.07,30.06a8,8,0,0,0,11.31,11.32L215.6,119.6a56,56,0,0,0,0-79.2ZM138.34,174.22l-30.06,30.06a40,40,0,1,1-56.56-56.57l30.05-30.05a8,8,0,0,0-11.32-11.32L40.4,136.4a56,56,0,0,0,79.2,79.2l30.06-30.07a8,8,0,0,0-11.32-11.31Z'),
+  '≈': REL_SVG('M222.16,153.26a8,8,0,0,1-1,11.25c-17.36,14.38-32.86,19.49-47,19.49-18.58,0-34.82-8.81-49.93-17-25.35-13.75-47.24-25.63-79.07.74a8,8,0,1,1-10.22-12.3c40.17-33.27,70.32-16.92,96.93-2.48,25.35,13.75,47.24,25.62,79.07-.75A8,8,0,0,1,222.16,153.26Zm-177-49.46c31.83-26.37,53.72-14.5,79.07-.75,15.11,8.2,31.35,17,49.93,17,14.14,0,29.64-5.11,47-19.49a8,8,0,1,0-10.22-12.3c-31.83,26.37-53.72,14.49-79.07.74-26.61-14.43-56.76-30.79-96.93,2.48A8,8,0,0,0,45.11,103.8Z'),
+  '≠': REL_SVG('M224,160a8,8,0,0,1-8,8H102.45L53.92,221.38a8,8,0,0,1-11.84-10.76L80.82,168H40a8,8,0,0,1,0-16H95.37L139,104H40a8,8,0,0,1,0-16H153.55l48.53-53.38a8,8,0,0,1,11.84,10.76L175.18,88H216a8,8,0,0,1,0,16H160.63L117,152h99A8,8,0,0,1,224,160Z')};
+const REL_SAY = {'≈': 'similar: ', '≠': 'opposite: ', '': 'related: '};
 /* Phosphor swap (regular). */
 const SWAP_SVG = '<svg viewBox="0 0 256 256" aria-hidden="true"><path d="M224,48V152a16,16,0,0,1-16,16H99.31l10.35,10.34a8,8,0,0,1-11.32,11.32l-24-24a8,8,0,0,1,0-11.32l24-24a8,8,0,0,1,11.32,11.32L99.31,152H208V48H96v8a8,8,0,0,1-16,0V48A16,16,0,0,1,96,32H208A16,16,0,0,1,224,48ZM168,192a8,8,0,0,0-8,8v8H48V104H156.69l-10.35,10.34a8,8,0,0,0,11.32,11.32l24-24a8,8,0,0,0,0-11.32l-24-24a8,8,0,0,0-11.32,11.32L156.69,88H48a16,16,0,0,0-16,16V208a16,16,0,0,0,16,16H160a16,16,0,0,0,16-16v-8A8,8,0,0,0,168,192Z"/></svg>';
 /* Yoyo 20 (the default deck, the welcome page) holds one welcoming word from lotus.json (Daoist, Buddhist, Confucian)
@@ -818,19 +833,21 @@ function render(dir){
   b.replaceChildren(...cols);
   $('#tn').textContent = toneOf(w); $('#tn').style.visibility = isPair(w) ? '' : 'hidden';   // only a tone pair shows its tones
   const d = $('#def'); d.replaceChildren(...linked(w)); d.lang = !isZh() && w[LANG] ? LANG : 'en';
-  if(w.cf && w.cf.length){   // (A, B): related words (never written "Cf."). A card here is a tap (goes there and plays); a chengyu or stratagem links to the chengyu page.
-    const zt = LANG === 'zht';   // same script as the meaning's other links (form())
-    d.append(' (');
-    w.cf.forEach(([k, t, h], j) => {
-      if(j) d.append(', ');
-      const txt = zt ? t : k;
-      if(h){ const a = document.createElement('a'); a.className = 'tp-cf'; a.lang = zt ? 'zh-Hant' : 'zh-Hans'; a.href = h.replace(/#(.*)$/, (m, x) => '#' + encodeURIComponent(x));
-        a.textContent = txt; a.setAttribute('aria-label', txt + ', on the chengyu page'); d.append(a); }
-      else { const e = DECKS.all.find(y => y.w === k), b = document.createElement('button'); b.type = 'button'; b.className = 'tp-xl'; b.dataset.go = k;
-        b.lang = zt ? 'zh-Hant' : 'zh-Hans'; b.textContent = e ? (zt ? e.ht : form(e)) : txt; b.setAttribute('aria-label', (e ? form(e) + ', ' + e.p + ', ' + mean(e) : txt) + '. Go to it'); d.append(b); }
-    });
-    d.append(')');
-  }
+  const rr = $('#rel'), rl = w.cf || [], zt = LANG === 'zht';
+  rr.hidden = !rl.length;
+  if(rl.length){
+    const ic = document.createElement('span'); ic.className = 'ri'; ic.innerHTML = REL_ICON.link;
+    rr.replaceChildren(ic, ...rl.map(([k, t, h, m]) => {
+      const e = !h && DECKS.all.find(y => y.w === k), txt = e ? form(e) : zt ? t : k;
+      const b = document.createElement(h ? 'a' : 'button');
+      if(h) b.href = h.replace(/#(?!36-\d+$)(.+)$/, (x, y) => '#' + encodeURIComponent(y)); else { b.type = 'button'; b.dataset.go = k; }
+      b.innerHTML = m ? REL_ICON[m] : '';
+      const sw = document.createElement('span'); sw.className = 'rw'; sw.lang = zt ? 'zh-Hant' : 'zh-Hans'; sw.textContent = txt; b.append(sw);
+      fontFor(sw, txt);
+      b.setAttribute('aria-label', REL_SAY[m || ''] + txt + (h ? ', on the chengyu page' : e ? ', ' + e.p + '. Go to it' : ''));
+      return b;
+    }));
+  } else rr.replaceChildren();
   const s = $('#sandhi'); s.hidden = !w.sandhi;
   s.replaceChildren(...(w.sandhi || []).map(t => { const x = document.createElement('div'); x.textContent = t; return x; }));
   const fk = FLIPS[w.w], fe = fk && (DECKS.flip.find(x => x.w === fk)), fb = $('#flip');
@@ -844,7 +861,7 @@ function render(dir){
   }
   store.set(CK(), cur);
   /* A new card sprinkles in: everything when it opens (view or deck change), the rest around the sliding characters on a swipe. */
-  const rest = [$('#tn'), d, ...b.querySelectorAll('.tp-py,.bp-z'), ...s.children, ...(fb.hidden ? [] : [fb])];
+  const rest = [$('#tn'), d, ...($('#rel').hidden ? [] : [$('#rel')]), ...b.querySelectorAll('.tp-py,.bp-z'), ...s.children, ...(fb.hidden ? [] : [fb])];
   if(cardIn){ cardIn = false; sprinkle([...b.querySelectorAll('.tp-g'), ...rest], 750); }
   else if(dir) sprinkle(rest, 380);
 }
@@ -886,6 +903,10 @@ function goTo(k){
   if(i < 0) return false;
   cur = i; return true;
 }
+$('#rel').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-go]'); if(!b) return;
+  if(goTo(b.dataset.go)){ render(1); play(); prefetchAround(); }
+});
 $('#def').addEventListener('click', ev => {
   const b = ev.target.closest('.tp-xl'); if(!b) return;
   if(goTo(b.dataset.go)){ render(1); play(); prefetchAround(); }

@@ -226,10 +226,17 @@ main>.wrap{flex:1;display:flex;flex-direction:column}
 /* Tone sandhi: the spoken tones, when they differ from the dictionary pinyin above (red, as on Tone Pairs). */
 .sd{margin:2px 0 0;font-size:var(--fs-lg);color:var(--accent);letter-spacing:.01em}.sd[hidden]{display:none}
 /* The definition takes only the lines it needs, so the card is centred on what is shown. */
-.def .rel{color:inherit;text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:4px}
-.def .rel:focus{outline:none}
-@media (hover:hover){.def .rel:hover{color:var(--accent)}}
-.def .rel:focus-visible{color:var(--accent)}
+/* Related terms: a row under the meaning (Phosphor link-simple, then ≈ similar / ≠ opposite / plain related). No backgrounds. */
+.rel{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 var(--s2);margin:var(--s2) auto 0;max-width:30rem;color:var(--ink-2)}
+.rel[hidden]{display:none}
+.rel svg{width:18px;height:18px;fill:currentColor;flex:none}
+.rel>.ri{display:inline-flex;padding:var(--s2) 0}
+.rel>a{display:inline-flex;align-items:center;gap:3px;min-height:44px;padding:0 var(--s1);color:inherit;text-decoration:none}
+.rel>a svg{width:14px;height:14px}
+.rel .rw{font-family:var(--cy);font-weight:var(--cyw);font-size:var(--fs-lg);color:var(--ink)}
+.rel>a:focus{outline:none}
+@media (hover:hover){.rel>a:hover,.rel>a:hover .rw{color:var(--accent)}}
+.rel>a:focus-visible .rw{color:var(--accent)}
 .def{margin:var(--s1) auto 0;max-width:30rem;font-size:var(--fs-body);line-height:1.5;color:var(--ink);user-select:text;-webkit-user-select:text}
 /* Play: the green circle hugs the icon with 2px of padding; the button around it stays a 44px tap target. */
 .play{display:inline-flex;align-items:center;justify-content:center;width:var(--tap);height:var(--tap);margin:0;padding:0;flex:none;
@@ -549,6 +556,7 @@ label{display:block;font-weight:600;font-size:var(--fs-sm);margin-bottom:var(--s
           <p class="pin" id="pin" lang="zh-Latn-pinyin"></p>
           <p class="sd" id="sd" lang="zh-Latn-pinyin" hidden></p>
           <p class="def" id="def"></p>
+          <div class="rel" id="rel" hidden></div>
           <p class="chap" id="chap" hidden></p>
         </div>
       </div>
@@ -637,6 +645,13 @@ label{display:block;font-weight:600;font-size:var(--fs-sm);margin-bottom:var(--s
 const D = /*DATA*/[];
 /* Related terms (zhcy/_build/related.py): simplified term -> [[simplified, traditional, link], …]. */
 const REL = /*REL*/{};
+/* Related terms row (under the meaning): Phosphor link-simple, then each term with approximate-equals (similar)
+   or not-equals (opposite); no mark = related. Built both ways site-wide (zhcy/_build/related.py). */
+const REL_SVG = p => '<svg viewBox="0 0 256 256" aria-hidden="true"><path d="' + p + '"/></svg>';
+const REL_ICON = {link: REL_SVG('M165.66,90.34a8,8,0,0,1,0,11.32l-64,64a8,8,0,0,1-11.32-11.32l64-64A8,8,0,0,1,165.66,90.34ZM215.6,40.4a56,56,0,0,0-79.2,0L106.34,70.45a8,8,0,0,0,11.32,11.32l30.06-30a40,40,0,0,1,56.57,56.56l-30.07,30.06a8,8,0,0,0,11.31,11.32L215.6,119.6a56,56,0,0,0,0-79.2ZM138.34,174.22l-30.06,30.06a40,40,0,1,1-56.56-56.57l30.05-30.05a8,8,0,0,0-11.32-11.32L40.4,136.4a56,56,0,0,0,79.2,79.2l30.06-30.07a8,8,0,0,0-11.32-11.31Z'),
+  '≈': REL_SVG('M222.16,153.26a8,8,0,0,1-1,11.25c-17.36,14.38-32.86,19.49-47,19.49-18.58,0-34.82-8.81-49.93-17-25.35-13.75-47.24-25.63-79.07.74a8,8,0,1,1-10.22-12.3c40.17-33.27,70.32-16.92,96.93-2.48,25.35,13.75,47.24,25.62,79.07-.75A8,8,0,0,1,222.16,153.26Zm-177-49.46c31.83-26.37,53.72-14.5,79.07-.75,15.11,8.2,31.35,17,49.93,17,14.14,0,29.64-5.11,47-19.49a8,8,0,1,0-10.22-12.3c-31.83,26.37-53.72,14.49-79.07.74-26.61-14.43-56.76-30.79-96.93,2.48A8,8,0,0,0,45.11,103.8Z'),
+  '≠': REL_SVG('M224,160a8,8,0,0,1-8,8H102.45L53.92,221.38a8,8,0,0,1-11.84-10.76L80.82,168H40a8,8,0,0,1,0-16H95.37L139,104H40a8,8,0,0,1,0-16H153.55l48.53-53.38a8,8,0,0,1,11.84,10.76L175.18,88H216a8,8,0,0,1,0,16H160.63L117,152h99A8,8,0,0,1,224,160Z')};
+const REL_SAY = {'≈': 'similar: ', '≠': 'opposite: ', '': 'related: '};
 const N = D.length, APP = 'zhcy:';
 // The Thirty-Six Stratagems: [characters, pinyin, English name, English note, Chinese note]; six per chapter.
 const S36 = /*S36*/{};
@@ -1033,17 +1048,20 @@ function fitStage(){}
 function paintDef(r){
   const zhText = r.s36 ? tr(r, 'zx') : tr(r, 'zh'), zh = isZh() && zhText, d = $('#def');
   d.textContent = zh ? zhText : (r.en || ''); d.lang = zh ? LT() : 'en';
-  /* Related terms across the site (chengyu, the 36, Tone Pairs), both ways: (A, B, …). */
-  const rl = REL[plain(r.e).replace(/[^\u3400-\u9fff]/g, '')];
-  if(rl && rl.length){
-    d.append(' (');
-    rl.forEach(([k, t, h], j) => {
-      if(j) d.append(', ');
-      const a = document.createElement('a'); a.className = 'rel'; a.href = h.replace(/(#(?:w=)?)(.+)$/, (m, p, x) => p + (/^36-\d+$/.test(x) ? x : encodeURIComponent(x)));
-      a.lang = LANG === 'zht' ? 'zh-Hant' : 'zh-Hans'; a.textContent = LANG === 'zht' ? t : k; d.append(a);
-    });
-    d.append(')');
-  }
+  /* Related terms across the site (chengyu, the 36, Tone Pairs), both ways: a row under the meaning. */
+  const rl = REL[plain(r.e).replace(/[^\u3400-\u9fff]/g, '')] || [], rr = $('#rel'), zt = LANG === 'zht';
+  rr.hidden = !rl.length;
+  if(rl.length){
+    const ic = document.createElement('span'); ic.className = 'ri'; ic.innerHTML = REL_ICON.link;
+    rr.replaceChildren(ic, ...rl.map(([k, t, h, m]) => {
+      const a = document.createElement('a'), txt = zt ? t : k;
+      a.href = h.replace(/(#(?:w=)?)(.+)$/, (x, p, y) => p + (/^36-\d+$/.test(y) ? y : encodeURIComponent(y)));
+      a.innerHTML = m ? REL_ICON[m] : '';
+      const sw = document.createElement('span'); sw.className = 'rw'; sw.lang = zt ? 'zh-Hant' : 'zh-Hans'; sw.textContent = txt; a.append(sw);
+      a.setAttribute('aria-label', REL_SAY[m || ''] + txt + (h.startsWith('tone/') ? ', on Tone Pairs' : ''));
+      return a;
+    }));
+  } else rr.replaceChildren();
 }
 function paintHead(r){
   $('#when').textContent = t('pos', plain(tr(r, 'e')), cur + 1, LIST.length);

@@ -494,8 +494,8 @@ def main():
     for w in words + snacks + seafood + flip + cities + lotus + colloq + glossary + fifty:
         w["hs"], w["ht"] = t2s.convert(w["w"]), s2t.convert(w["w"])
         w["zht"] = s2t.convert(w["zh"])
-    # Related terms, (A, B, …) after a card's meaning: the site-wide graph (zhcy/_build/related.py), both ways, so a
-    # card listed in another's cf links back. Each: [simplified, traditional, link]; link "" = a card here, else the
+    # Related terms, a row under the card's meaning: the site-wide graph (zhcy/_build/related.py), both ways, so a
+    # card listed in another's cf links back. Each: [simplified, traditional, link, kind ≈/≠/""]; link "" = a card here, else the
     # chengyu page (../#词 or ../#36-n for a stratagem).
     import sys
     sys.path.insert(0, str(ROOT / "zhcy" / "_build"))
@@ -511,7 +511,7 @@ def main():
         if k in cyw: return "../#" + k
         raise SystemExit(f"related: {k} (with {on}) is not a card, a chengyu or a stratagem on the site")
     for w in words + snacks + seafood + flip + cities + lotus + colloq + glossary + fifty:
-        w["cf"] = [[k, s2t.convert(k), target(k, w["w"])] for k in rel.get(w["w"], [])]
+        w["cf"] = [[k, s2t.convert(k), target(k, w["w"]), m] for k, m in rel.get(w["w"], [])]
         if not w["cf"]:
             del w["cf"]
     cl, skipped = clips()
