@@ -81,6 +81,9 @@ html,body{overscroll-behavior-y:auto}
 /* Chengyu and stratagem results are links to the chengyu page, marked 成语 or 计 and the number. */
 #vFind a.row{color:inherit;text-decoration:none}
 #vFind .tg{margin-right:.5em;padding:0 .35em;border:1px solid var(--line-strong);border-radius:4px;font-size:.8em;color:var(--ink-2)}
+/* Results come in three sections, each under a red header: Glossary (every Tone Pairs word), Stratagems, Chengyu. */
+#vFind .fh{margin:var(--s4) 0 var(--s1);font-family:var(--font);font-weight:600;font-size:var(--fs-sm);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+#vFind .fh:first-child{margin-top:var(--s2)}
 .tp{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--s5) 0;touch-action:pan-y}
 .tp-word{display:flex;justify-content:center;gap:.04em;border:0;background:transparent;color:var(--ink);padding:var(--s3);cursor:pointer;
   font-family:var(--cy);font-weight:var(--cyw);
@@ -904,21 +907,36 @@ function find(q){
   });
   return hits.sort((a, b) => b[0] - a[0] || a[1] - b[1] || a[2] - b[2]).map(h => FIDX[h[2]]);
 }
+/* Results in three sections, each under a red header and in this order: Glossary (every word on Tone Pairs),
+   Stratagems, Chengyu. Within a section the best match comes first. A section with no match is left out. */
+const FSEC = {w: {en: 'Glossary', fr: 'Glossaire', es: 'Glosario', de: 'Glossar', zh: '词汇', zht: '詞彙'},
+              s36: {en: 'Stratagems', fr: 'Stratagèmes', es: 'Estratagemas', de: 'Strategeme', zh: '三十六计', zht: '三十六計'},
+              cy: {en: 'Chengyu', fr: 'Chengyu', es: 'Chengyu', de: 'Chengyu', zh: '成语', zht: '成語'}};
 function runFind(){
-  const q = $('#fq').value, all = find(q), res = all.slice(0, 80), ul = $('#fList');
-  ul.replaceChildren(...res.map(x => {
-    const li = document.createElement('li'), w = x.w, cy = x.k !== 'w';
-    const b = document.createElement(cy ? 'a' : 'button'); b.className = 'row';
-    if(cy) b.href = x.href; else { b.type = 'button'; b.dataset.go = w.w; }
-    const c = document.createElement('b'); c.lang = LT(); c.textContent = cy ? (LANG === 'zht' ? x.te : x.e) : form(w);
-    const pd = document.createElement('span'); pd.className = 'pd';
-    if(cy){ const t = document.createElement('span'); t.className = 'tg'; t.lang = 'zh-Hans'; t.textContent = x.k === 's36' ? '计' + x.n : '成语'; pd.append(t); }
-    const p = document.createElement('span'); p.className = 'p'; p.lang = 'zh-Latn-pinyin'; p.textContent = cy ? x.p0 : (w.g || w.p);
-    const d = document.createElement('span'); d.className = 'd'; d.textContent = cy ? x.en : mean(w);
-    pd.append(p, ' ', d); b.append(c, pd); li.append(b); return li;
-  }));
+  const q = $('#fq').value, all = find(q), ul = $('#fList'), MAX = 80, out = [];
+  let shown = 0;
+  ['w', 's36', 'cy'].forEach(k => {
+    const hits = all.filter(x => x.k === k), res = hits.slice(0, MAX);
+    if(!res.length) return;
+    shown += res.length;
+    const h = document.createElement('li'); h.className = 'fh'; h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '3');
+    h.textContent = (FSEC[k][LANG] || FSEC[k].en) + ' · ' + (hits.length > res.length ? res.length + '/' + hits.length : hits.length);
+    out.push(h);
+    res.forEach(x => {
+      const li = document.createElement('li'), w = x.w, cy = x.k !== 'w';
+      const b = document.createElement(cy ? 'a' : 'button'); b.className = 'row';
+      if(cy) b.href = x.href; else { b.type = 'button'; b.dataset.go = w.w; }
+      const c = document.createElement('b'); c.lang = LT(); c.textContent = cy ? (LANG === 'zht' ? x.te : x.e) : form(w);
+      const pd = document.createElement('span'); pd.className = 'pd';
+      if(x.k === 's36'){ const t = document.createElement('span'); t.className = 'tg'; t.lang = 'zh-Hans'; t.textContent = '计' + x.n; pd.append(t); }
+      const p = document.createElement('span'); p.className = 'p'; p.lang = 'zh-Latn-pinyin'; p.textContent = cy ? x.p0 : (w.g || w.p);
+      const d = document.createElement('span'); d.className = 'd'; d.textContent = cy ? x.en : mean(w);
+      pd.append(p, ' ', d); b.append(c, pd); li.append(b); out.push(li);
+    });
+  });
+  ul.replaceChildren(...out);
   const tot = DECKS.all.length + ' words' + (CY ? ', ' + CY.filter(x => x.k === 'cy').length + ' chengyu, 36 stratagems' : '');
-  $('#fCount').textContent = !q.trim() ? tot : all.length ? (all.length > res.length ? 'First ' + res.length + ' of ' + all.length + ' matches' : all.length + (all.length === 1 ? ' match' : ' matches'))
+  $('#fCount').textContent = !q.trim() ? tot : all.length ? (all.length > shown ? 'First ' + shown + ' of ' + all.length + ' matches' : all.length + (all.length === 1 ? ' match' : ' matches'))
     : 'No match. Try fewer letters, pinyin without tones, or English.';
 }
 $('#fq').addEventListener('input', runFind);
