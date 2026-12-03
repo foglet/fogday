@@ -1702,24 +1702,33 @@ function bannerCanvas(){   // 980 x 300: a random background from the code's own
       d[o5] = c5[0]; d[o5+1] = c5[1]; d[o5+2] = c5[2];
     }
   }
-  var QT = 'QR GENERATOR', qtw = textWidth(glyphs(QT)), room = Math.round(Wb*0.6), capT = ($('cap').value || '').trim().toUpperCase();
-  function fitN(tilt){ var co = Math.abs(Math.cos(tilt)), si = Math.abs(Math.sin(tilt));   // the largest size that fits, by arithmetic (same sizes as stampMake with two rings, 5 rows)
-    for (var n = 40; n >= 1; n--){ var e = n + n + Math.max(1, Math.round(n/2)) + Math.max(2, Math.round(n*1.5)), w = qtw*n + 2*e, h = 5*n + 2*e; if (w*co + h*si <= room && w*si + h*co <= Hb*0.62) return n; } return 1; }
+  var capT = ($('cap').value || '').trim().toUpperCase();
+  // QR and GENERATOR are separate stamps, each pressed 1 to 3 times: own size, angle, place (edges may cut them) and ink
+  function fitWord(text, roomW, roomH){ var tw = textWidth(glyphs(text));   // the largest size that fits upright, by arithmetic (same sizes as stampMake, two rings, 5 rows)
+    for (var n = 60; n >= 1; n--){ var e = n + n + Math.max(1, Math.round(n/2)) + Math.max(2, Math.round(n*1.5)); if (tw*n + 2*e <= roomW && 5*n + 2*e <= roomH) return n; } return 1; }
   function turn(){ var k = r(), base = k < 0.55 ? 0 : k < 0.8 ? Math.PI : (r() < 0.5 ? 1 : -1)*Math.PI/2;   // any way round: mostly upright, often upside down, now and then on its side
     return base + (r() - 0.5)*0.7; }
-  var qn = fitN(0), tA = turn(), tB = turn();   // each press its own size-fit, angle and place, anywhere (edges may cut them)
-  var p1 = [Wb*(0.12 + r()*0.76), Hb*(0.15 + r()*0.7)], p2;
-  for (var tries = 0; tries < 20; tries++){ p2 = [Wb*(0.12 + r()*0.76), Hb*(0.15 + r()*0.7)]; if (Math.hypot(p2[0] - p1[0], (p2[1] - p1[1])*2) > Wb*0.28) break; }   // far enough apart that both read
-  var Q1 = stampMake(QT, qn, tA, p1[0], p1[1], 2), Q2 = stampMake(QT, Math.max(1, qn + Math.round((r() - 0.5)*qn*0.4)), tB, p2[0], p2[1], 2);
+  var gn = fitWord('GENERATOR', Wb*0.5, Hb*0.5), qn2 = fitWord('QR', Wb*0.3, Hb*0.62), PRESS = [], spots = [];
+  function spot(){ var best = null, bd = -1;   // somewhere new: the best of 12 tries, away from the presses already down
+    for (var t = 0; t < 12; t++){ var p = [Wb*(0.08 + r()*0.84), Hb*(0.12 + r()*0.76)], md = spots.reduce(function(m, q){ return Math.min(m, Math.hypot(p[0] - q[0], (p[1] - q[1])*2)); }, 1e9); if (md > bd){ bd = md; best = p; } }
+    spots.push(best); return best; }
+  var words = [];
+  for (var nq = 1 + Math.floor(r()*3); nq > 0; nq--) words.push('QR');
+  for (var ng = 1 + Math.floor(r()*3); ng > 0; ng--) words.push('GENERATOR');
+  words.sort(function(){ return r() - 0.5; });   // pressed in a random order, so either word can land on top
   var REDS = [[196,30,36], [214,48,49], [168,24,32], [226,62,52]];   // stamp-pad reds: often, never always
   function bestInk(S, avoid){ var ink = null, bs = 0;
     var cands = pal.concat(r() < 0.45 ? [REDS[Math.floor(r()*REDS.length)]] : []), red = cands.length > pal.length ? cands[cands.length - 1] : null;
-    cands.forEach(function(c){ var sv = readScore(S, c) - (avoid && c === avoid ? 1.5 : 0); if (c === red && sv >= 3) sv += 2; if (sv > bs){ bs = sv; ink = c; } });   // a red that reads wins; the second press leans to another ink
+    cands.forEach(function(c){ var sv = readScore(S, c) - (avoid && c === avoid ? 1.5 : 0); if (c === red && sv >= 3) sv += 2; if (sv > bs){ bs = sv; ink = c; } });   // a red that reads wins; each press leans away from the last one's ink
     if (bs < 4.5) [[36,22,48], [250,236,200]].forEach(function(c){ var sv = readScore(S, c); if (sv > bs){ bs = sv; ink = c; } });
     return {ink: ink, score: bs}; }
-  var I1 = bestInk(Q1, null), I2 = bestInk(Q2, I1.ink);
-  stampPaint(Q1, I1.ink, {str: 0.82 + r()*0.12, worn: 0.14, tilt2: 0.15, wash: I1.score < 3 && !capT ? (lum(I1.ink) > 0.3 ? [24,16,32] : [250,244,232]) : null});
-  stampPaint(Q2, I2.ink, {str: 0.82 + r()*0.12, worn: 0.14, tilt2: 0.15});
+  var INKS = [], lastInk = null;
+  words.forEach(function(w, i){
+    var base = w === 'QR' ? qn2 : gn, n = Math.max(1, base + Math.round((r() - 0.5)*base*0.5)), p = spot();
+    var S = stampMake(w, n, turn(), p[0], p[1], r() < 0.75 ? 2 : 1), I = bestInk(S, lastInk);
+    stampPaint(S, I.ink, {str: 0.8 + r()*0.14, worn: 0.14, tilt2: 0.15, wash: i === 0 && I.score < 3 && !capT ? (lum(I.ink) > 0.3 ? [24,16,32] : [250,244,232]) : null});
+    INKS.push(I.ink); lastInk = I.ink;
+  });
   if (capT){   // the caption: the whole of it on the banner and easy to read, pressed last; its angle and size mixed up
     var cgs = glyphs(capT), ctw = textWidth(cgs), cup = cgs.reduce(function(a, g){ return Math.max(a, g.length - (g.desc || 0)); }, 5), cdn = cgs.reduce(function(a, g){ return Math.max(a, g.desc || 0); }, 0);
     var k = r(), ct2 = k < 0.35 ? (r() - 0.5)*0.1 : k < 0.7 ? (r() < 0.5 ? -1 : 1)*(0.15 + r()*0.3) : (r() < 0.5 ? -1 : 1)*(Math.PI/2 + (r() - 0.5)*0.08);   // level, tilted, or turned 90 degrees
@@ -1732,11 +1741,12 @@ function bannerCanvas(){   // 980 x 300: a random background from the code's own
     C.ls = []; for (var sy3 = Math.floor(ccy - C.hh); sy3 < ccy + C.hh; sy3 += 2) for (var sx3 = Math.floor(ccx - C.hw); sx3 < ccx + C.hw; sx3 += 3){   // read against what is there now, QR GENERATOR presses included
       var k3 = C.at(sx3, sy3); if (k3 < 0 || !C.mask[k3] || sx3 < 0 || sy3 < 0 || sx3 >= Wb || sy3 >= Hb) continue; var o8 = (sy3*Wb + sx3)*4; C.ls.push(lum([d[o8], d[o8+1], d[o8+2]])); }
     var near = function(a, b){ return a && b && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 90; };
-    var h0 = rgbHue(I1.ink || pal[0]) + 180, cink = null, cbest = -1;
+    var h0 = rgbHue(INKS[0] || pal[0]) + 180, cink = null, cbest = -1;
     [0, 30, -30, 60, -60, 90, -90].forEach(function(dh){ [92, 86, 78, 68, 56, 44, 32, 22, 14, 8].forEach(function(L){
-      var c = hsl(h0 + dh, 78, L); if (near(c, I1.ink) || near(c, I2.ink)) return;
+      var c = hsl(h0 + dh, 78, L); if (INKS.some(function(k){ return near(c, k); })) return;   // unlike every press's ink
       var sv = readScore(C, c) + (dh === 0 ? 0.3 : 0); if (sv > cbest){ cbest = sv; cink = c; } }); });
-    if (!cink || cbest < 4.5) [[36,22,48], [250,236,200]].forEach(function(c){ var sv = readScore(C, c); if (sv > cbest && !near(c, I1.ink) && !near(c, I2.ink)){ cbest = sv; cink = c; } });
+    if (!cink || cbest < 4.5) [[36,22,48], [250,236,200]].forEach(function(c){ var sv = readScore(C, c); if (sv > cbest && !INKS.some(function(k){ return near(c, k); })){ cbest = sv; cink = c; } });
+    if (!cink) cink = readScore(C, [36,22,48]) >= readScore(C, [250,236,200]) ? [36,22,48] : [250,236,200];   // never left out
     if (cink){
       var gd = Math.max(1, Math.round(cn*0.35)), ga = r()*Math.PI*2;
       stampPaint(C, cink, {str: 0.16, worn: 0.3, tilt2: 0.3, dx: Math.round(Math.cos(ga)*gd), dy: Math.round(Math.sin(ga)*gd)});   // a faint ghost press, just off
