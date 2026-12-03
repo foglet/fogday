@@ -1652,84 +1652,83 @@ function bannerCanvas(){   // 980 x 300: a random background from the code's own
     d[o] = c[0]; d[o+1] = c[1]; d[o+2] = c[2]; d[o+3] = 255;
   }
   // the words: QR GENERATOR as a rubber stamp (double rounded border, a slight tilt, worn ink), in the code colour that reads best
-  var gs = glyphs('QR GENERATOR'), tw = textWidth(gs), room = Math.round(Wb*0.6);   // each stamp about 60% of the width at most
-  var capT = ($('cap').value || '').trim().toUpperCase(), sMid = capT ? Hb*0.42 : Hb/2, sMax = capT ? 0.5 : 0.62;   // a caption in the box: the stamps move up to make room for it
-  var up = gs.reduce(function(a, g){ return Math.max(a, g.length - (g.desc || 0)); }, 5), dn = gs.reduce(function(a, g){ return Math.max(a, g.desc || 0); }, 0);
-  function stamp(cx, cy, avoid){   // one press of the stamp at cx, cy (art px); returns its ink
-    var tilt = (r() < 0.5 ? -1 : 1)*(0.05 + r()*0.1), co = Math.abs(Math.cos(tilt)), si = Math.abs(Math.sin(tilt));
-    function stampDims(n){ var t1 = n, t2 = Math.max(1, Math.round(n/2)), gap = n, pad = Math.max(2, Math.round(n*1.5)), e = t1 + gap + t2 + pad;
-      return {n: n, t1: t1, t2: t2, gap: gap, e: e, w: tw*n + 2*e, h: (up + dn)*n + 2*e}; }
-    var SD = null;
-    for (var n = 40; n >= 1; n--){ var sd = stampDims(n); if (sd.w*co + sd.h*si <= room && sd.w*si + sd.h*co <= Hb*sMax){ SD = sd; break; } }
-    if (SD){
-      var Mw = SD.w, Mh = SD.h, mask = new Uint8Array(Mw*Mh), rad = Math.round(SD.n*2.5);
-      var inRR = function(x, y, x0, y0, x1, y1, rr){ if (x < x0 || y < y0 || x >= x1 || y >= y1) return false;
-        var qx = x < x0 + rr ? x0 + rr - x - 0.5 : x >= x1 - rr ? x - (x1 - rr) + 0.5 : 0, qy = y < y0 + rr ? y0 + rr - y - 0.5 : y >= y1 - rr ? y - (y1 - rr) + 0.5 : 0;
-        return qx*qx + qy*qy <= rr*rr; };
-      var i1 = SD.t1 + SD.gap, i2 = i1 + SD.t2;
-      for (var my = 0; my < Mh; my++) for (var mx = 0; mx < Mw; mx++){
-        var ring1 = inRR(mx, my, 0, 0, Mw, Mh, rad) && !inRR(mx, my, SD.t1, SD.t1, Mw - SD.t1, Mh - SD.t1, Math.max(0, rad - SD.t1));
-        var ring2 = inRR(mx, my, i1, i1, Mw - i1, Mh - i1, Math.max(0, rad - i1)) && !inRR(mx, my, i2, i2, Mw - i2, Mh - i2, Math.max(0, rad - i2));
-        if (ring1 || ring2) mask[my*Mw + mx] = 1;
-      }
-      var tx0 = SD.e, base0 = SD.e + up*SD.n;
-      gs.forEach(function(g){
-        var top = base0 - (g.length - (g.desc || 0))*SD.n;
-        for (var gy = 0; gy < g.length; gy++) for (var gx = 0; gx < g[0].length; gx++) if (g[gy][gx] === '1')
-          for (var a = 0; a < SD.n; a++) for (var b = 0; b < SD.n; b++){ var X = tx0 + gx*SD.n + b, Y = top + gy*SD.n + a; if (X < Mw && Y < Mh) mask[Y*Mw + X] = 1; }
-        tx0 += (g[0].length + 1)*SD.n;
-      });
-      var scx = cx, scy = cy, ct = Math.cos(tilt), st = Math.sin(tilt), hw = (Mw*co + Mh*si)/2 + 1, hh = (Mw*si + Mh*co)/2 + 1;
-      var at = function(x, y){   // the stamp's own pixel under banner pixel x, y (or -1 outside); inside tells whether it is within the outer border
-        var dx = x + 0.5 - scx, dy = y + 0.5 - scy, u = Math.floor(dx*ct + dy*st + Mw/2), v = Math.floor(-dx*st + dy*ct + Mh/2);
-        return (u < 0 || v < 0 || u >= Mw || v >= Mh) ? -1 : v*Mw + u; };
-      var ls = [];
-      for (var sy = Math.floor(scy - hh); sy < scy + hh; sy += 2) for (var sx = Math.floor(scx - hw); sx < scx + hw; sx += 3){
-        var k0 = at(sx, sy); if (k0 < 0 || sx < 0 || sy < 0 || sx >= Wb || sy >= Hb) continue; var o4 = (sy*Wb + sx)*4; ls.push(lum([d0[o4], d0[o4+1], d0[o4+2]]));   // the bare background, not the other press
-      }
-      var conts = function(c){ var l = lum(c); return ls.map(function(l2){ return (Math.max(l, l2) + 0.05)/(Math.min(l, l2) + 0.05); }).sort(function(a, b){ return a - b; }); };
-      var score = function(c){ var cs = conts(c); return cs.length ? cs[Math.floor(cs.length*0.1)] : 21; };
-      var ink = null, bs = 0;
-      pal.forEach(function(c){ var sv = score(c) - (avoid && c === avoid ? 1.5 : 0); if (sv > bs){ bs = sv; ink = c; } });   // the second stamp leans to another ink
-      if (bs < 4.5) [[36,22,48], [250,236,200]].forEach(function(c){ var sv = score(c); if (sv > bs){ bs = sv; ink = c; } });
-      var wash = bs < 3 && !avoid ? (lum(ink) > 0.3 ? [24,16,32] : [250,244,232]) : null;   // a busy background: the stamp lands on a pale (or dark) label first
-      var wk = Math.floor(r()*1e9), strength = 0.82 + r()*0.12;
-      for (var y2 = Math.max(0, Math.floor(scy - hh)); y2 < Math.min(Hb, scy + hh); y2++) for (var x2 = Math.max(0, Math.floor(scx - hw)); x2 < Math.min(Wb, scx + hw); x2++){
-        var k2 = at(x2, y2); if (k2 < 0) continue;
-        var u2 = k2 % Mw, v2 = Math.floor(k2/Mw), o5 = (y2*Wb + x2)*4, bgc = [d[o5], d[o5+1], d[o5+2]];
-        if (wash && inRR(u2, v2, 0, 0, Mw, Mh, rad)) bgc = bannerMix(bgc, wash, 0.7);
-        var c5 = bgc;
-        if (mask[k2]){   // worn ink: patchy where the rubber pressed light, a few bare specks, never quite solid
-          var wear = bannerNoise(u2/(SD.n*2.2), v2/(SD.n*2.2), wk), speck = bannerHash(u2, v2, wk + 7);
-          var a5 = wear < 0.14 ? 0.45 : speck < 0.06 ? 0 : strength*(0.85 + 0.15*bannerNoise(u2/3, v2/3, wk + 3));
-          c5 = bannerMix(bgc, ink, a5);
-        }
-        d[o5] = c5[0]; d[o5+1] = c5[1]; d[o5+2] = c5[2];
-      }
-      return ink;
+  // the stamps: QR GENERATOR pressed twice, and a caption in the box pressed bigger, tilted harder and running off the edges underneath them
+  var d0 = new Uint8ClampedArray(d);   // the background before any ink
+  var inRR = function(x, y, x0, y0, x1, y1, rr){ if (x < x0 || y < y0 || x >= x1 || y >= y1) return false;
+    var qx = x < x0 + rr ? x0 + rr - x - 0.5 : x >= x1 - rr ? x - (x1 - rr) + 0.5 : 0, qy = y < y0 + rr ? y0 + rr - y - 0.5 : y >= y1 - rr ? y - (y1 - rr) + 0.5 : 0;
+    return qx*qx + qy*qy <= rr*rr; };
+  function stampMake(text, n, tilt, cx, cy, rings){   // geometry: mask of border(s) + letters at n art px per font pixel, turned by tilt about cx, cy
+    var gs = glyphs(text), tw = textWidth(gs), up = gs.reduce(function(a, g){ return Math.max(a, g.length - (g.desc || 0)); }, 5), dn = gs.reduce(function(a, g){ return Math.max(a, g.desc || 0); }, 0);
+    var t1 = n, t2 = Math.max(1, Math.round(n/2)), gap = n, pad = Math.max(2, Math.round(n*1.5)), e = rings === 2 ? t1 + gap + t2 + pad : t1 + pad;
+    var Mw = tw*n + 2*e, Mh = (up + dn)*n + 2*e, mask = new Uint8Array(Mw*Mh), rad = Math.round(n*2.5), i1 = t1 + gap, i2 = i1 + t2;
+    var inner = (rings === 2 ? i2 : t1) + rad + 1;   // pixels this far inside every edge are in no border: skip them
+    for (var my = 0; my < Mh; my++) for (var mx = 0; mx < Mw; mx++){
+      if (my >= inner && my < Mh - inner && mx === inner && Mw - inner > inner){ mx = Mw - inner - 1; continue; }
+      var r1 = inRR(mx, my, 0, 0, Mw, Mh, rad) && !inRR(mx, my, t1, t1, Mw - t1, Mh - t1, Math.max(0, rad - t1));
+      var r2 = rings === 2 && inRR(mx, my, i1, i1, Mw - i1, Mh - i1, Math.max(0, rad - i1)) && !inRR(mx, my, i2, i2, Mw - i2, Mh - i2, Math.max(0, rad - i2));
+      if (r1 || r2) mask[my*Mw + mx] = 1;
+    }
+    var tx0 = e, base0 = e + up*n;
+    gs.forEach(function(g){
+      var top = base0 - (g.length - (g.desc || 0))*n;
+      for (var gy = 0; gy < g.length; gy++) for (var gx = 0; gx < g[0].length; gx++) if (g[gy][gx] === '1')
+        for (var a = 0; a < n; a++) for (var b = 0; b < n; b++){ var X = tx0 + gx*n + b, Y = top + gy*n + a; if (X < Mw && Y < Mh) mask[Y*Mw + X] = 1; }
+      tx0 += (g[0].length + 1)*n;
+    });
+    var co = Math.abs(Math.cos(tilt)), si = Math.abs(Math.sin(tilt)), ct = Math.cos(tilt), st = Math.sin(tilt);
+    var S = {n: n, Mw: Mw, Mh: Mh, mask: mask, rad: rad, cx: cx, cy: cy, hw: (Mw*co + Mh*si)/2 + 1, hh: (Mw*si + Mh*co)/2 + 1};
+    S.at = function(x, y){ var dx = x + 0.5 - S.cx, dy = y + 0.5 - S.cy, u = Math.floor(dx*ct + dy*st + Mw/2), v = Math.floor(-dx*st + dy*ct + Mh/2);
+      return (u < 0 || v < 0 || u >= Mw || v >= Mh) ? -1 : v*Mw + u; };
+    S.ls = [];   // the bare background under it, for choosing an ink that reads
+    for (var sy = Math.floor(cy - S.hh); sy < cy + S.hh; sy += 2) for (var sx = Math.floor(cx - S.hw); sx < cx + S.hw; sx += 3){
+      var k0 = S.at(sx, sy); if (k0 < 0 || sx < 0 || sy < 0 || sx >= Wb || sy >= Hb) continue; var o4 = (sy*Wb + sx)*4; S.ls.push(lum([d0[o4], d0[o4+1], d0[o4+2]]));
+    }
+    return S;
+  }
+  function readScore(S, c){ var l = lum(c), cs = S.ls.map(function(l2){ return (Math.max(l, l2) + 0.05)/(Math.min(l, l2) + 0.05); }).sort(function(a, b){ return a - b; }); return cs.length ? cs[Math.floor(cs.length*0.1)] : 21; }
+  function stampPaint(S, ink, o){   // worn ink: patchy where the rubber pressed light, bare specks, pressed harder on one side
+    var wk = Math.floor(r()*1e9), pa = r()*Math.PI*2, pc = Math.cos(pa), ps = Math.sin(pa), dx0 = o.dx || 0, dy0 = o.dy || 0;
+    for (var y2 = Math.max(0, Math.floor(S.cy + dy0 - S.hh)); y2 < Math.min(Hb, S.cy + dy0 + S.hh); y2++) for (var x2 = Math.max(0, Math.floor(S.cx + dx0 - S.hw)); x2 < Math.min(Wb, S.cx + dx0 + S.hw); x2++){
+      var k2 = S.at(x2 - dx0, y2 - dy0); if (k2 < 0) continue;
+      var u2 = k2 % S.Mw, v2 = Math.floor(k2/S.Mw), o5 = (y2*Wb + x2)*4, bgc = [d[o5], d[o5+1], d[o5+2]];
+      if (o.wash && inRR(u2, v2, 0, 0, S.Mw, S.Mh, S.rad)) bgc = bannerMix(bgc, o.wash, 0.7);
+      var c5 = bgc;
+      if (S.mask[k2]){
+        var wear = bannerNoise(u2/(S.n*2.2), v2/(S.n*2.2), wk), speck = bannerHash(Math.floor(u2/Math.max(1, S.n >> 2)), Math.floor(v2/Math.max(1, S.n >> 2)), wk + 7);
+        var press = 1 - o.tilt2*(0.5 + 0.5*((u2/S.Mw - 0.5)*pc + (v2/S.Mh - 0.5)*ps));   // one side pressed harder
+        var a5 = wear < o.worn ? 0.45*o.str : speck < 0.06 ? 0 : o.str*press*(0.85 + 0.15*bannerNoise(u2/3, v2/3, wk + 3));
+        c5 = bannerMix(bgc, ink, Math.max(0, Math.min(1, a5)));
+      } else if (o.wash && inRR(u2, v2, 0, 0, S.Mw, S.Mh, S.rad)) c5 = bgc;
+      d[o5] = c5[0]; d[o5+1] = c5[1]; d[o5+2] = c5[2];
     }
   }
-  var sx1 = (0.08 + r()*0.08)*Wb, sy1 = (0.06 + r()*0.08)*Hb, flip = r() < 0.5 ? 1 : -1;   // two presses, offset so they overlap; the second's ink goes over the first, never a label over it
-  var d0 = new Uint8ClampedArray(d);   // the background before any ink
-  if (capT) sy1 *= 0.6;
-  var ink1 = stamp(Wb/2 - sx1, sMid - flip*sy1, null), ink2 = stamp(Wb/2 + sx1, sMid + flip*sy1, ink1);
-  if (capT){   // the caption: all caps along the bottom, plain, in a colour complementary to the stamps and unlike either
-    var cg = glyphs(capT), cw = textWidth(cg), cup = cg.reduce(function(a, g){ return Math.max(a, g.length - (g.desc || 0)); }, 5), cdn = cg.reduce(function(a, g){ return Math.max(a, g.desc || 0); }, 0);
-    var cn = Math.max(1, Math.floor(Math.min(Wb*0.86/cw, Hb*0.12/(cup + cdn)))), cx1 = Math.floor((Wb - cw*cn)/2), cb = Math.round(Hb*0.9) - cdn*cn, cl = [];
-    for (var yy = cb - cup*cn; yy < cb + cdn*cn; yy += 2) for (var xx = cx1; xx < cx1 + cw*cn; xx += 3){ var o6 = (Math.max(0, Math.min(Hb-1, yy))*Wb + Math.max(0, Math.min(Wb-1, xx)))*4; cl.push(lum([d[o6], d[o6+1], d[o6+2]])); }
+  var QT = 'QR GENERATOR', qtw = textWidth(glyphs(QT)), room = Math.round(Wb*0.6), capT = ($('cap').value || '').trim().toUpperCase();
+  function fitN(tilt){ var co = Math.abs(Math.cos(tilt)), si = Math.abs(Math.sin(tilt));   // the largest size that fits, by arithmetic (same sizes as stampMake with two rings, 5 rows)
+    for (var n = 40; n >= 1; n--){ var e = n + n + Math.max(1, Math.round(n/2)) + Math.max(2, Math.round(n*1.5)), w = qtw*n + 2*e, h = 5*n + 2*e; if (w*co + h*si <= room && w*si + h*co <= Hb*0.62) return n; } return 1; }
+  var sx1 = (0.08 + r()*0.08)*Wb, sy1 = (0.06 + r()*0.08)*Hb, flip = r() < 0.5 ? 1 : -1;   // two presses, offset so they overlap
+  var tA = (r() < 0.5 ? -1 : 1)*(0.05 + r()*0.1), tB = (r() < 0.5 ? -1 : 1)*(0.05 + r()*0.1);
+  var Q1 = stampMake(QT, fitN(tA), tA, Wb/2 - sx1, Hb/2 - flip*sy1, 2), Q2 = stampMake(QT, fitN(tB), tB, Wb/2 + sx1, Hb/2 + flip*sy1, 2);
+  function bestInk(S, avoid){ var ink = null, bs = 0;
+    pal.forEach(function(c){ var sv = readScore(S, c) - (avoid && c === avoid ? 1.5 : 0); if (sv > bs){ bs = sv; ink = c; } });   // the second press leans to another ink
+    if (bs < 4.5) [[36,22,48], [250,236,200]].forEach(function(c){ var sv = readScore(S, c); if (sv > bs){ bs = sv; ink = c; } });
+    return {ink: ink, score: bs}; }
+  var I1 = bestInk(Q1, null), I2 = bestInk(Q2, I1.ink);
+  if (capT){   // the caption: bigger letters than QR GENERATOR, a harder tilt, off the edges; a complementary ink unlike both, with a faint ghost press
+    var cn = Math.max(Q1.n + 2, Math.round(Q1.n*(1.7 + r()*0.7))), ct2 = (r() < 0.5 ? -1 : 1)*(0.12 + r()*0.22);
+    var C = stampMake(capT, cn, ct2, Wb*(0.3 + r()*0.4), Hb*(0.38 + r()*0.3), r() < 0.5 ? 1 : 2);
     var near = function(a, b){ return a && b && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 90; };
-    var cscore = function(c){ var l = lum(c), cs = cl.map(function(l2){ return (Math.max(l, l2) + 0.05)/(Math.min(l, l2) + 0.05); }).sort(function(a, b){ return a - b; }); return cs.length ? cs[Math.floor(cs.length*0.1)] : 21; };
-    var h0 = rgbHue(ink1 || pal[0]) + 180, cink = null, cbest = 0;
-    [0, 30, -30, 60, -60].forEach(function(dh){ [88, 80, 72, 62, 50, 38, 26, 16, 10].forEach(function(L){
-      var c = hsl(h0 + dh, 75, L); if (near(c, ink1) || near(c, ink2)) return;
-      var sv = cscore(c) + (dh === 0 ? 0.3 : 0); if (sv > cbest){ cbest = sv; cink = c; } }); });
-    if (cink) cg.forEach(function(g){
-      var top = cb - (g.length - (g.desc || 0))*cn;
-      for (var gy = 0; gy < g.length; gy++) for (var gx = 0; gx < g[0].length; gx++) if (g[gy][gx] === '1')
-        for (var a = 0; a < cn; a++) for (var b = 0; b < cn; b++){ var X = cx1 + gx*cn + b, Y = top + gy*cn + a; if (X >= 0 && Y >= 0 && X < Wb && Y < Hb){ var o7 = (Y*Wb + X)*4; d[o7] = cink[0]; d[o7+1] = cink[1]; d[o7+2] = cink[2]; } }
-      cx1 += (g[0].length + 1)*cn;
-    });
+    var h0 = rgbHue(I1.ink || pal[0]) + 180, cink = null, cbest = -1;
+    [0, 30, -30, 60, -60, 90, -90].forEach(function(dh){ [88, 80, 72, 62, 50, 38, 26, 16, 10].forEach(function(L){
+      var c = hsl(h0 + dh, 78, L); if (near(c, I1.ink) || near(c, I2.ink)) return;
+      var sv = readScore(C, c) + (dh === 0 ? 0.3 : 0); if (sv > cbest){ cbest = sv; cink = c; } }); });
+    if (cink){
+      var gd = Math.max(2, Math.round(cn*(0.6 + r()*0.8))), ga = r()*Math.PI*2;
+      stampPaint(C, cink, {str: 0.22, worn: 0.3, tilt2: 0.3, dx: Math.round(Math.cos(ga)*gd), dy: Math.round(Math.sin(ga)*gd)});   // the ghost: a light first press, slightly off
+      stampPaint(C, cink, {str: 0.8 + r()*0.12, worn: 0.16, tilt2: 0.35});
+    }
   }
+  stampPaint(Q1, I1.ink, {str: 0.82 + r()*0.12, worn: 0.14, tilt2: 0.15, wash: I1.score < 3 && !capT ? (lum(I1.ink) > 0.3 ? [24,16,32] : [250,244,232]) : null});
+  stampPaint(Q2, I2.ink, {str: 0.82 + r()*0.12, worn: 0.14, tilt2: 0.15});
   var a1 = document.createElement('canvas'); a1.width = Wb; a1.height = Hb; a1.getContext('2d').putImageData(new ImageData(d, Wb, Hb), 0, 0);
   return {art: a1, s: s, big: H > 300, kind: kind};
 }
