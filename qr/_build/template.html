@@ -139,6 +139,7 @@ html.idle #qr{filter:none}
 .meta #dragons{align-self:stretch}
 #trees[aria-pressed="true"]{border-color:#3a9a4c;box-shadow:inset 0 0 0 1px #3a9a4c}
 .btn:not(.zh):not(.dtog),.field select{font-size:15px!important;color:var(--muted)!important}
+#cap{text-transform:uppercase}   /* the caption box: always capitals */
 #cap,#cap::placeholder,#siteFree::placeholder{font-size:15px!important;color:var(--muted)}   /* every button label: one size, grey */
 .sitedu>.sitef{flex:0 1 auto;min-width:0}
 .duo>.bento{flex:0 0 44px;width:44px;height:40px;padding:0;align-self:center;background:none!important;border:0!important}   /* 44 px like the icon buttons, but never a background */
@@ -1702,19 +1703,21 @@ function bannerCanvas(){   // 980 x 300: a random background from the code's own
       d[o5] = c5[0]; d[o5+1] = c5[1]; d[o5+2] = c5[2];
     }
   }
-  var capT = ($('cap').value || '').trim().toUpperCase();
+  var WORDS = ($('cap').value || '').trim().toUpperCase().split(/\s+/).filter(Boolean);   // the caption box: a name, then two words of anything; always capitals
+  var capT = WORDS[0] || '', W2 = WORDS[1] || 'QR', W3 = WORDS[2] || 'GENERATOR';   // missing words fall back to QR GENERATOR; past three words are left out
   // QR and GENERATOR are separate stamps, each pressed 1 to 3 times: own size, angle, place (edges may cut them) and ink
   function fitWord(text, roomW, roomH){ var tw = textWidth(glyphs(text));   // the largest size that fits upright, by arithmetic (same sizes as stampMake, two rings, 5 rows)
     for (var n = 60; n >= 1; n--){ var e = n + n + Math.max(1, Math.round(n/2)) + Math.max(2, Math.round(n*1.5)); if (tw*n + 2*e <= roomW && 5*n + 2*e <= roomH) return n; } return 1; }
   function turn(){ var k = r(), base = k < 0.55 ? 0 : k < 0.8 ? Math.PI : (r() < 0.5 ? 1 : -1)*Math.PI/2;   // any way round: mostly upright, often upside down, now and then on its side
     return base + (r() - 0.5)*0.7; }
-  var gn = fitWord('GENERATOR', Wb*0.5, Hb*0.5), qn2 = fitWord('QR', Wb*0.3, Hb*0.62), PRESS = [], spots = [];
+  var roomFor = function(w){ return fitWord(w, Wb*Math.min(0.5, 0.1 + 0.045*w.length), Hb*0.55); };   // short words chunkier, long ones wider
+  var n2 = roomFor(W2), n3 = roomFor(W3), PRESS = [], spots = [];
   function spot(){ var best = null, bd = -1;   // somewhere new: the best of 12 tries, away from the presses already down
     for (var t = 0; t < 12; t++){ var p = [Wb*(0.08 + r()*0.84), Hb*(0.12 + r()*0.76)], md = spots.reduce(function(m, q){ return Math.min(m, Math.hypot(p[0] - q[0], (p[1] - q[1])*2)); }, 1e9); if (md > bd){ bd = md; best = p; } }
     spots.push(best); return best; }
   var words = [];
-  for (var nq = 1 + Math.floor(r()*3); nq > 0; nq--) words.push('QR');
-  for (var ng = 1 + Math.floor(r()*3); ng > 0; ng--) words.push('GENERATOR');
+  for (var nq = 1 + Math.floor(r()*3); nq > 0; nq--) words.push(W2);   // each of the two words pressed 1 to 3 times
+  for (var ng = 1 + Math.floor(r()*3); ng > 0; ng--) words.push(W3);
   words.sort(function(){ return r() - 0.5; });   // pressed in a random order, so either word can land on top
   var REDS = [[196,30,36], [214,48,49], [168,24,32], [226,62,52]];   // stamp-pad reds: often, never always
   function bestInk(S, avoid){ var ink = null, bs = 0;
@@ -1724,12 +1727,12 @@ function bannerCanvas(){   // 980 x 300: a random background from the code's own
     return {ink: ink, score: bs}; }
   var INKS = [], lastInk = null;
   words.forEach(function(w, i){
-    var base = w === 'QR' ? qn2 : gn, n = Math.max(1, base + Math.round((r() - 0.5)*base*0.5)), p = spot();
+    var base = w === W2 ? n2 : n3, n = Math.max(1, base + Math.round((r() - 0.5)*base*0.5)), p = spot();
     var S = stampMake(w, n, turn(), p[0], p[1], r() < 0.75 ? 2 : 1), I = bestInk(S, lastInk);
     stampPaint(S, I.ink, {str: 0.8 + r()*0.14, worn: 0.14, tilt2: 0.15, wash: i === 0 && I.score < 3 && !capT ? (lum(I.ink) > 0.3 ? [24,16,32] : [250,244,232]) : null});
     INKS.push(I.ink); lastInk = I.ink;
   });
-  if (capT){   // the caption: the whole of it on the banner and easy to read, pressed last; its angle and size mixed up
+  if (capT){   // the name: the whole of it on the banner and easy to read, pressed last so it is always on top; its angle and size mixed up
     var cgs = glyphs(capT), ctw = textWidth(cgs), cup = cgs.reduce(function(a, g){ return Math.max(a, g.length - (g.desc || 0)); }, 5), cdn = cgs.reduce(function(a, g){ return Math.max(a, g.desc || 0); }, 0);
     var k = r(), ct2 = k < 0.35 ? (r() - 0.5)*0.1 : k < 0.7 ? (r() < 0.5 ? -1 : 1)*(0.15 + r()*0.3) : (r() < 0.5 ? -1 : 1)*(Math.PI/2 + (r() - 0.5)*0.08);   // level, tilted, or turned 90 degrees
     var rings = r() < 0.5 ? 1 : 2, mg = Math.round(Hb*0.04), co2 = Math.abs(Math.cos(ct2)), si2 = Math.abs(Math.sin(ct2));
