@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
 ZHCY = ROOT / "zhcy" / "_build" / "template.html"
 # Audio folders under assets/echo/. GitHub caps a folder at 1000 files, so recordings are split across folders.
-AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh5", "zh6", "zh8", "zh9", "zh10", "zh11", "q", "glossary"]   # zh10: the flip deck (⇄)   # zh9: Azure voices for the 口语 deck   # q: the 口语 deck's own uploads   # zh11: Azure voices for the 词汇 glossary deck   # glossary: its own uploads
+AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh5", "zh6", "zh8", "zh9", "zh10", "zh11", "zh12", "q", "glossary"]   # zh12: Azure voices for the 50 deck   # zh10: the flip deck (⇄)   # zh9: Azure voices for the 口语 deck   # q: the 口语 deck's own uploads   # zh11: Azure voices for the 词汇 glossary deck   # glossary: its own uploads
 AUDIO = ROOT / "assets" / "echo"
 OUT = HERE.parent / "index.html"
 
@@ -114,7 +114,7 @@ def zhcy_parts():
     # (skyline) → 中; it shows the current deck's mark.
     # (2026-12-02) Layout: language · 拼注音 · 單 · deck · 聲 in the bottom row; the robot sits in the top row, left of speed.
     DECK_BTN = ('<button class="n36 nfc yoyo" id="yoyo" type="button" aria-pressed="false" aria-label="Yoyo 20">'
-                  '<span class="dk-yoyo">20</span><svg class="ph dk-lotus" viewBox="0 0 256 256" aria-hidden="true"><path d="' + LOTUS + '"/></svg><svg class="ph dk-colloq" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SPARKLE + '"/></svg><svg class="ph dk-glossary" viewBox="0 0 256 256" aria-hidden="true"><path d="' + NOTEBOOK + '"/></svg>'
+                  '<span class="dk-yoyo">20</span><span class="dk-fifty">50</span><svg class="ph dk-lotus" viewBox="0 0 256 256" aria-hidden="true"><path d="' + LOTUS + '"/></svg><svg class="ph dk-colloq" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SPARKLE + '"/></svg><svg class="ph dk-glossary" viewBox="0 0 256 256" aria-hidden="true"><path d="' + NOTEBOOK + '"/></svg>'
                   '<svg class="ph dk-dimsum" viewBox="0 0 256 256" aria-hidden="true"><path d="' + BOWL + '"/></svg>'
                   '<svg class="ph dk-seafood" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SHRIMP + '"/></svg>'
                   '<svg class="ph dk-flip" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SWAP + '"/></svg>'
@@ -465,6 +465,9 @@ def main():
         if a["w"][::-1] != b["w"]:
             raise SystemExit(f"flip.json: {b['w']} is not {a['w']} reversed (keep each pair together, in order)")
         flips[a["w"]], flips[b["w"]] = b["w"], a["w"]
+    # The 50 deck: 50 chengyu from a Mandarin Corner video, in its order. cf: the chengyu page card it is on
+    # (the word, or 36-n for a stratagem), shown as [Cf. …] under the meaning.
+    fifty = json.loads((HERE / "fifty.json").read_text(encoding="utf-8"))
     lotus = lotus_scan()   # welcoming words (Daoist, Buddhist, Confucian): whatever is recorded in assets/echo/zh8/
     colloq = colloq_scan()   # everyday spoken phrases (sparkle): colloquial.json + new uploads in assets/echo/q/
     glossary = colloq_scan("glossary", "glossary", "词汇")   # glossary (notebook): glossary.json + uploads in assets/echo/glossary/
@@ -472,12 +475,12 @@ def main():
     # A word may sit in more than one deck (北京 is in Tone Pairs and cities); heard marks and voice turns key on the
     # word, so they are shared. Its entries must then agree, and Yoyo 20 words must come from Tone Pairs.
     # A 口语 phrase that is already a word in another deck (真的 is in Tone Pairs) uses that deck's entry, so the two agree.
-    known = {w["w"]: w for d in (words, snacks, seafood, flip, cities, lotus) for w in d}
+    known = {w["w"]: w for d in (words, snacks, seafood, flip, cities, lotus, fifty) for w in d}
     colloq = [{k: v for k, v in known[w["w"]].items() if k != "last"} if w["w"] in known else w for w in colloq]
     known.update({w["w"]: w for w in colloq})
     glossary = [{k: v for k, v in known[w["w"]].items() if k != "last"} if w["w"] in known else w for w in glossary]
     seen, entry = {}, {}
-    for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("flip", flip), ("cities", cities), ("lotus", lotus), ("colloq", colloq), ("glossary", glossary)):
+    for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("flip", flip), ("cities", cities), ("lotus", lotus), ("colloq", colloq), ("glossary", glossary), ("fifty", fifty)):
         for w in deck:
             k = w["w"]
             if k in entry and {**entry[k], "last": None} != {**w, "last": None}:
@@ -488,15 +491,22 @@ def main():
     if lost:
         raise SystemExit("yoyo.json words must be words.json words: " + " ".join(lost))
     s2t, t2s = opencc.OpenCC("s2tw"), opencc.OpenCC("tw2s")
-    for w in words + snacks + seafood + flip + cities + lotus + colloq + glossary:
+    for w in words + snacks + seafood + flip + cities + lotus + colloq + glossary + fifty:
         w["hs"], w["ht"] = t2s.convert(w["w"]), s2t.convert(w["w"])
         w["zht"] = s2t.convert(w["zh"])
     cl, skipped = clips()
     # A card also gets recordings filed under its other script (学校 files on the 學校 card),
     # unless that other form is a card of its own (银行 and 銀行 stay separate).
-    cards = {w["w"] for w in words + snacks + seafood + flip + cities + lotus + colloq + glossary}
+    cards = {w["w"] for w in words + snacks + seafood + flip + cities + lotus + colloq + glossary + fifty}
+    # 50-deck words also play their chengyu-page voices (assets/echo/cy*, and s36 for 借刀杀人).
+    fw = {w["w"] for w in fifty}
+    for d in sorted(p.name for p in AUDIO.glob("cy*")) + ["s36"]:
+        for f in sorted((AUDIO / d).glob("*.mp3")):
+            m = PAT.match(unicodedata.normalize("NFC", f.name))
+            if m and m.group("word").strip() in fw and f.stat().st_size >= 512:
+                cl.setdefault(m.group("word").strip(), []).append(f"{d}/{f.name}")
     clip, dupes = {}, 0
-    for w in words + snacks + seafood + flip + cities + lotus + colloq + glossary:
+    for w in words + snacks + seafood + flip + cities + lotus + colloq + glossary + fifty:
         k = w["w"]
         v = list(cl.get(k, []))
         for o in {w["hs"], w["ht"]} - {k}:
@@ -528,6 +538,7 @@ def main():
                .replace("/*CITIES*/[]", json.dumps(G(cities), ensure_ascii=False, separators=(",", ":")))
                .replace("/*LOTUS*/[]", json.dumps(G(lotus), ensure_ascii=False, separators=(",", ":")))
                .replace("/*COLLOQ*/[]", json.dumps(G(colloq), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*FIFTY*/[]", json.dumps(G(fifty), ensure_ascii=False, separators=(",", ":")))
                .replace("/*GLOSSARY*/[]", json.dumps(G(glossary), ensure_ascii=False, separators=(",", ":")))
                .replace("/*YOYO*/[]", json.dumps(yoyo, ensure_ascii=False, separators=(",", ":")))
                .replace("/*CLIPS*/{}", json.dumps(clip, ensure_ascii=False, separators=(",", ":")))
@@ -535,7 +546,7 @@ def main():
                                                   if not k.startswith("_")}, ensure_ascii=False)))
     OUT.write_text(html, encoding="utf-8")
     cy_index()
-    print(f"{len(words)} words + {len(snacks)} snacks + {len(seafood)} seafood + {len(flip)} flip + {len(cities)} cities + {len(lotus)} lotus + {len(colloq)} colloquial + {len(glossary)} glossary (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
+    print(f"{len(words)} words + {len(snacks)} snacks + {len(seafood)} seafood + {len(flip)} flip + {len(cities)} cities + {len(lotus)} lotus + {len(colloq)} colloquial + {len(glossary)} glossary + {len(fifty)} fifty (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
     if ungrouped:
         print("pinyin not grouped into words (add a line to pinyin_words.txt):", " ".join(sorted(ungrouped)))
     if missing:

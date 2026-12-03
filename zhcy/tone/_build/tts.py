@@ -120,7 +120,7 @@ async def main(deck, folder, labels, only=()):
                   "say": re.sub(r"\s*[(（]\s*", "，", x["e"]).rstrip(")） ")} for x in items]
     elif deck == "tonepairs":   # every Tone Pairs deck at once (use with "only" to top up words across decks)
         words, seen = [], set()
-        for d in ("words", "snacks", "seafood", "flip", "cities", "lotus", "colloquial", "glossary"):
+        for d in ("words", "snacks", "seafood", "flip", "cities", "lotus", "colloquial", "glossary", "fifty"):
             for x in json.loads((ROOT / "zhcy/tone/_build" / f"{d}.json").read_text(encoding="utf-8")):
                 if isinstance(x, dict) and x["w"] not in seen:
                     seen.add(x["w"]); words.append(x)
