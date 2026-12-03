@@ -182,7 +182,7 @@ html:not(.boxed) .btn,html:not(.boxed) .field select:not(:focus),html:not(.boxed
 #boxes{flex:0 0 44px;padding:0;color:var(--muted)}
 #boxes[aria-pressed="true"]{color:var(--ink)}
 /* Camera (Phosphor camera, no label): tap to clear the /px scene and use the device camera as a live background; tap again for the scene */
-.cambg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none;display:none;background:#000}
+.cambg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none;display:none;background:#241630}   /* never #000 */
 html.cam .cambg{display:block}
 html.cam .bgpx,html.cam .fgpx{visibility:hidden}
 #cam{flex:0 0 44px;padding:0;color:var(--muted)}
@@ -1756,12 +1756,21 @@ function bannerCanvas(){   // 980 x 300: a random background from the code's own
   var a1 = document.createElement('canvas'); a1.width = Wb; a1.height = Hb; a1.getContext('2d').putImageData(new ImageData(d, Wb, Hb), 0, 0);
   return {art: a1, s: s, big: H > 300, kind: kind};
 }
+function noBlack(c, rad, keepAlpha){   // crisp rounded corners (each pixel fully in or fully out, no faint edge pixels) and never #000: the darkest is a deep ink
+  var g = c.getContext('2d'), W = c.width, H = c.height, im = g.getImageData(0, 0, W, H), a = im.data;
+  for (var y = 0; y < H; y++) for (var x = 0; x < W; x++){
+    var o = (y*W + x)*4, qx = x < rad ? rad - x - 0.5 : x >= W - rad ? x - (W - rad) + 0.5 : 0, qy = y < rad ? rad - y - 0.5 : y >= H - rad ? y - (H - rad) + 0.5 : 0;
+    if (qx*qx + qy*qy > rad*rad){ a[o] = a[o+1] = a[o+2] = a[o+3] = 0; continue; }
+    if (!keepAlpha) a[o+3] = 255; else if (!a[o+3]) continue;   // the code's PNG keeps its own see-through ground
+    if (a[o] < 10 && a[o+1] < 10 && a[o+2] < 10){ a[o] = 16; a[o+1] = 12; a[o+2] = 22; }
+  }
+  g.putImageData(im, 0, 0); return c;
+}
 function bannerOut(B, k){   // the banner at 1x (980 x 300, 10 px corners) or 2x (1960 x 600, 20 px corners: the same 10 px on a 2x screen)
   var c = document.createElement('canvas'); c.width = 980*k; c.height = 300*k;
   var g2 = c.getContext('2d'); g2.imageSmoothingEnabled = false;
-  if (g2.roundRect){ g2.beginPath(); g2.roundRect(0, 0, c.width, c.height, 10*k); g2.clip(); }
   if (B.big) g2.drawImage(B.art, 0, 0, c.width, c.height); else g2.drawImage(B.art, 0, 0, B.art.width*B.s*k, B.art.height*B.s*k);
-  return c;
+  return noBlack(c, 10*k);
 }
 var BANNER = null;
 function showBanner(){ var im = $('bannerImg'); BANNER = bannerCanvas(); BANNER.name = bannerName(); im.src = bannerOut(BANNER, 2).toDataURL('image/png'); im.dataset.kind = BANNER.kind; im.hidden = false; document.documentElement.classList.add('banner'); $('banner').setAttribute('aria-pressed', 'true'); }   // a new banner on every tap
@@ -1786,9 +1795,8 @@ function pngBlob(cb){
   var g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   art.width = cur.W; art.height = cur.H; art.getContext('2d').putImageData(new ImageData(frameData(), cur.W, cur.H), 0, 0);
   var rad = Math.round(10 * c.width / (parseFloat(canvas.style.width) || c.width));   // the same 10px rounding as on screen
-  if (g.roundRect){ g.beginPath(); g.roundRect(0, 0, c.width, c.height, rad); g.clip(); }
   g.drawImage(art, 0, 0, c.width, c.height);
-  c.toBlob(cb, 'image/png');
+  noBlack(c, rad, true).toBlob(cb, 'image/png');
 }
 function fileName(ext){ return host(state.url).toLowerCase().replace(/[^a-z0-9.-]+/g,'-').replace(/\./g,'-') + '-qr-' + state.seed + '.' + (ext || 'png'); }
 function textIt(){
