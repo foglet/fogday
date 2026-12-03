@@ -34,6 +34,13 @@ def page_chars():
             for t in [w["w"]] + [c.lstrip("≈≠") for c in (w.get("cf") or []) if isinstance(c, str)]:
                 for v in (t, s2t.convert(t), t2s.convert(t)):
                     out |= set(v)
+    auto = HERE / "related_auto.json"   # related terms found automatically
+    if auto.exists():
+        for ts in json.loads(auto.read_text(encoding="utf-8")).values():
+            for t in ts:
+                t = t.lstrip("≈≠")
+                for v in (t, s2t.convert(t), t2s.convert(t)):
+                    out |= set(v)
     return out
 
 
