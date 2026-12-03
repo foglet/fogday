@@ -191,7 +191,7 @@ html.qrclear #qr{filter:none!important;border:1px solid rgba(0,0,0,.1);border-ra
 /* the same double tap also clears the white glow and the paper chips behind text */
 html.qrclear *,html.qrclear *::placeholder{text-shadow:none!important}
 html.qrclear .meta,html.qrclear #meta .mtxt,html.qrclear .field>label,html.qrclear .status,html.qrclear .field .check{background-color:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-#bannerImg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:var(--qrw,90vw);height:auto;border-radius:10px;z-index:2;cursor:pointer;-webkit-touch-callout:default;image-rendering:pixelated}
+#bannerImg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:var(--qrw,90vw);height:auto;border-radius:10px;z-index:2;cursor:pointer;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation;image-rendering:pixelated}
 html.banner #bannerImg{display:block}
 html.banner #qr{visibility:hidden}   /* the barcode button: a banner shows where the code was; tap it or the button for a new one */
 #banner[aria-pressed="true"]{box-shadow:inset 0 0 0 1px currentColor}
@@ -1731,19 +1731,30 @@ function bannerCanvas(){   // 980 x 300: a random background from the code's own
     });
   }
   var a1 = document.createElement('canvas'); a1.width = Wb; a1.height = Hb; a1.getContext('2d').putImageData(new ImageData(d, Wb, Hb), 0, 0);
-  var c = document.createElement('canvas'); c.width = 980; c.height = 300;
+  return {art: a1, s: s, big: H > 300, kind: kind};
+}
+function bannerOut(B, k){   // the banner at 1x (980 x 300, 10 px corners) or 2x (1960 x 600, 20 px corners: the same 10 px on a 2x screen)
+  var c = document.createElement('canvas'); c.width = 980*k; c.height = 300*k;
   var g2 = c.getContext('2d'); g2.imageSmoothingEnabled = false;
-  if (g2.roundRect){ g2.beginPath(); g2.roundRect(0, 0, 980, 300, 10); g2.clip(); }
-  if (H > 300) g2.drawImage(a1, 0, 0, 980, 300); else g2.drawImage(a1, 0, 0, Wb*s, Hb*s);
-  c.kind = kind;
+  if (g2.roundRect){ g2.beginPath(); g2.roundRect(0, 0, c.width, c.height, 10*k); g2.clip(); }
+  if (B.big) g2.drawImage(B.art, 0, 0, c.width, c.height); else g2.drawImage(B.art, 0, 0, B.art.width*B.s*k, B.art.height*B.s*k);
   return c;
 }
-function showBanner(){ var im = $('bannerImg'), c = bannerCanvas(); im.src = c.toDataURL('image/png'); im.dataset.kind = c.kind; im.hidden = false; document.documentElement.classList.add('banner'); $('banner').setAttribute('aria-pressed', 'true'); }   // a new banner on every tap
+var BANNER = null;
+function showBanner(){ var im = $('bannerImg'); BANNER = bannerCanvas(); BANNER.name = bannerName(); im.src = bannerOut(BANNER, 2).toDataURL('image/png'); im.dataset.kind = BANNER.kind; im.hidden = false; document.documentElement.classList.add('banner'); $('banner').setAttribute('aria-pressed', 'true'); }   // a new banner on every tap
 function bannerName(){ var t = new Date(), p = function(n){ return String(n).padStart(2, '0'); };
   return 'banner-' + t.getFullYear() + p(t.getMonth() + 1) + p(t.getDate()) + '-' + p(t.getHours()) + p(t.getMinutes()) + p(t.getSeconds()) + '.png'; }
-function saveBanner(){   // a long hold with a mouse or pen saves the PNG (on a phone the hold opens the system's own Save menu instead)
-  var a = document.createElement('a'); a.href = $('bannerImg').src; a.download = bannerName();
-  document.body.appendChild(a); a.click(); a.remove(); say('Saved ' + a.download);
+function saveBanner(){   // a hold: the share sheet with both files where it takes files (iPhone: Save 2 Images), else two downloads
+  if (!BANNER) return;
+  var b1 = bannerOut(BANNER, 1), b2 = bannerOut(BANNER, 2), base = BANNER.name.replace(/\.png$/, '');
+  if (navigator.canShare){   // files are made synchronously so the share keeps the tap's permission
+    var dataFile = function(c, n){ var u = c.toDataURL('image/png'), bin = atob(u.split(',')[1]), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new File([a], n, {type: 'image/png'}); };
+    var fs = [dataFile(b1, base + '.png'), dataFile(b2, base + '@2x.png')];
+    if (navigator.canShare({files: fs}) && matchMedia('(pointer: coarse)').matches){ navigator.share({files: fs}).catch(function(){}); return; }
+  }
+  [[b1, base + '.png'], [b2, base + '@2x.png']].forEach(function(f, i){ setTimeout(function(){
+    var a = document.createElement('a'); a.href = f[0].toDataURL('image/png'); a.download = f[1]; document.body.appendChild(a); a.click(); a.remove(); }, i*400); });
+  say('Saved ' + base + '.png and @2x');
 }
 function hideBanner(){ $('bannerImg').hidden = true; document.documentElement.classList.remove('banner'); $('banner').setAttribute('aria-pressed', 'false'); }
 function pngBlob(cb){
@@ -1844,10 +1855,12 @@ function boot(){
   $('mono').addEventListener('click', function(){ setMode('mono'); remix(); });
   $('trees').addEventListener('click', function(){ setMode('trees'); remix(); });
   $('banner').addEventListener('click', showBanner);
-  (function(){   // tap: a new banner; hold: save it (phones use their own hold menu: Save to Photos)
-    var im = $('bannerImg'), hold = null, held = false;
-    im.addEventListener('pointerdown', function(e){ held = false; if (e.pointerType === 'touch') return; clearTimeout(hold); hold = setTimeout(function(){ held = true; saveBanner(); }, 600); });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function(ev){ im.addEventListener(ev, function(){ clearTimeout(hold); }); });
+  (function(){   // tap: a new banner; hold (0.6 s): save both sizes. Mouse saves at 0.6 s; touch on release, which lets the share sheet open
+    var im = $('bannerImg'), hold = null, held = false, t0 = 0;
+    im.addEventListener('pointerdown', function(e){ held = false; t0 = performance.now(); clearTimeout(hold); if (e.pointerType === 'mouse') hold = setTimeout(function(){ held = true; saveBanner(); }, 600); });
+    im.addEventListener('pointerup', function(e){ clearTimeout(hold); if (e.pointerType !== 'mouse' && performance.now() - t0 >= 600){ held = true; saveBanner(); } });
+    ['pointerleave', 'pointercancel'].forEach(function(ev){ im.addEventListener(ev, function(){ clearTimeout(hold); }); });
+    im.addEventListener('contextmenu', function(e){ if (!matchMedia('(pointer: fine)').matches) e.preventDefault(); });
     im.addEventListener('click', function(e){ if (held){ held = false; e.preventDefault(); return; } showBanner(); });
   })();
   document.addEventListener('click', function(e){ var t = e.target && e.target.closest && e.target.closest('button,select,input,a'); if (t && t.id !== 'banner' && document.documentElement.classList.contains('banner')) hideBanner(); }, true);   // any other control goes back to the code
