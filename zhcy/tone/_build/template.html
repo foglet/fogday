@@ -504,7 +504,11 @@ const LANGS = ['en', 'fr', 'es', 'de', 'zh', 'zht'];
 const LANG_CODE = {en: 'EN', es: 'ES', de: 'DE', fr: 'FR', zh: '简', zht: '繁'};   // what the footer button shows
 const LANG_NAME = {en: 'English', fr: 'Français', es: 'Español', de: 'Deutsch', zh: '简体中文', zht: '繁體中文'};
 let LANG = (l => LANGS.includes(l) ? l : 'en')(store.get('tone:lang', store.get('lang', 'en')));
-let DECK = hashDeck() || 'yoyo';   // the page opens on Yoyo 20 (a short list doesn't overwhelm); #all (中), #dimsum, #seafood, #flip, #cities, #lotus, #colloq, #glossary, #fifty, #tone open a deck
+/* #w=词: open that card (from a related-term link on the chengyu page), in the first deck that has it. */
+const DEEP = (() => { const m = /^#w=(.+)$/.exec(location.hash); let k = null; try{ k = m && decodeURIComponent(m[1]); }catch(e){}
+  return k && DECKS.all.find(w => w.w === k || w.hs === k || w.ht === k) || null; })();
+const deckOf = k => ['tone', 'fifty', 'lotus', 'colloq', 'glossary', 'dimsum', 'seafood', 'flip', 'cities'].find(n => DECKS[n].some(x => x.w === k)) || 'all';
+let DECK = DEEP ? deckOf(DEEP.w) : hashDeck() || 'yoyo';   // the page opens on Yoyo 20 (a short list doesn't overwhelm); #all (中), #dimsum, #seafood, #flip, #cities, #lotus, #colloq, #glossary, #fifty, #tone open a deck
 let W = DECKS[DECK];
 /* Tone pair of a word, from the pinyin syllables (w.s): 1-4 by the tone mark, 0 for neutral. e.g. "3-2". */
 /* Yoyo 20 is the Yoyo Chinese chart in order, one word per pair (1-1 … 4-0), so there a word's pair is its chart slot:
@@ -519,7 +523,8 @@ const CK = () => DECK === 'tone' ? 'tone:cur' : 'tone:cur:' + DECK;
 const loadCur = () => Math.min(Math.max(+store.get(CK(), 0) || 0, 0), W.length - 1);
 let cur = loadCur();
 { let v = null; try{ v = sessionStorage.getItem('tone:view'); }catch(e){}   // a new visit to Yoyo 20 starts on the welcome word
-  if(DECK === 'yoyo' && !v) cur = 0; }
+  if(DECK === 'yoyo' && !v) cur = 0;
+  if(DEEP){ cur = Math.max(0, W.findIndex(x => x.w === DEEP.w)); store.set(CK(), cur); } }
 let clipPos = store.get('tone:pos', {}) || {};
 /* tone:heard: per word, the recordings already played. Seeded from tone:pos, which counts up through the voices in order. */
 let heard = store.get('tone:heard', null);
@@ -876,8 +881,7 @@ function goTo(k){
   if(TONE) setTone('');
   let i = W.findIndex(x => x.w === k);
   if(i < 0){
-    const d = ['tone', 'fifty', 'lotus', 'colloq', 'glossary', 'dimsum', 'seafood', 'flip', 'cities'].find(n => DECKS[n].some(x => x.w === k)) || 'all';
-    setDeck(d); i = W.findIndex(x => x.w === k);
+    setDeck(deckOf(k)); i = W.findIndex(x => x.w === k);
   }
   if(i < 0) return false;
   cur = i; return true;
@@ -1502,7 +1506,13 @@ $('#yoyo').addEventListener('click', () => {
   deckPending = d; clearTimeout(deckTimer);
   deckTimer = setTimeout(() => { deckPending = null; twinkleIn = true; setDeck(d); }, 440);
 });
-addEventListener('hashchange', () => { const d = hashDeck() || 'yoyo'; if(d !== DECK){ setDeck(d); if(VIEW === 'info') view('books'); } });
+addEventListener('hashchange', () => {
+  const m = /^#w=(.+)$/.exec(location.hash);
+  if(m){ let k = ''; try{ k = decodeURIComponent(m[1]); }catch(e){}
+    const e = DECKS.all.find(w => w.w === k || w.hs === k || w.ht === k);
+    if(e && goTo(e.w)) view('home');
+    return; }
+  const d = hashDeck() || 'yoyo'; if(d !== DECK){ setDeck(d); if(VIEW === 'info') view('books'); } });
 paintDeck();
 /* Tone menu: 聲 opens it; pick a pair to bring its words to the front of the grid in red (opens the grid if needed),
    or 全部 for all. The button shows the chosen pair. Resets to all when the deck changes. */
@@ -1590,7 +1600,11 @@ applyLang();
 /* Tone Pairs opens on the word grid; 單 switches to the single word. A refresh (or the title) keeps the single word
    if that is where you were (sessionStorage, so a new visit still starts on the grid). */
 let v0 = null; try{ v0 = sessionStorage.getItem('tone:view'); }catch(e){}
-view(v0 === 'home' ? 'home' : 'books');
+if(DEEP){   // a related-term link: straight to the card, no opening screen
+  store.set('tone:start', Date.now());
+  try{ history.replaceState(null, '', DECK === 'yoyo' ? location.pathname : '#' + DECK); }catch(e){}
+}
+view(DEEP || v0 === 'home' ? 'home' : 'books');
 startShow();
 if(START.hidden) chrome();
 })();

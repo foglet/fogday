@@ -494,20 +494,26 @@ def main():
     for w in words + snacks + seafood + flip + cities + lotus + colloq + glossary + fifty:
         w["hs"], w["ht"] = t2s.convert(w["w"]), s2t.convert(w["w"])
         w["zht"] = s2t.convert(w["zh"])
-    # [Cf. …] on 50-deck cards: [simplified, traditional, link]; link "" = a card here, else the chengyu page.
+    # Related terms, (A, B, …) after a card's meaning: the site-wide graph (zhcy/_build/related.py), both ways, so a
+    # card listed in another's cf links back. Each: [simplified, traditional, link]; link "" = a card here, else the
+    # chengyu page (../#词 or ../#36-n for a stratagem).
+    import sys
+    sys.path.insert(0, str(ROOT / "zhcy" / "_build"))
+    from related import graph
+    rel = graph()
     z = (ROOT / "zhcy" / "index.html").read_text(encoding="utf-8")
-    cyw = {r["e"] for r in json.loads(re.search(r"\nconst D = (.*?);\n", z).group(1))}
+    cyw = {re.sub(r"[^\u3400-\u9fff]", "", r["e"]) for r in json.loads(re.search(r"\nconst D = (.*?);\n", z).group(1))}
     s36n = {x[0]: i + 1 for i, x in enumerate(json.loads(re.search(r"\nconst S36 = (.*?);\n", z).group(1))["items"])}
     here = {w["w"] for d in (words, snacks, seafood, flip, cities, lotus, colloq, glossary, fifty) for w in d}
-    for w in fifty:
-        out = []
-        for k in w.get("cf", []):
-            if k in here: h = ""
-            elif k in s36n: h = f"../#36-{s36n[k]}"
-            elif k in cyw: h = "../#" + k
-            else: raise SystemExit(f"fifty.json: Cf. {k} (on {w['w']}) is not a card or a chengyu on the site")
-            out.append([k, s2t.convert(k), h])
-        w["cf"] = out
+    def target(k, on):
+        if k in here: return ""
+        if k in s36n: return f"../#36-{s36n[k]}"
+        if k in cyw: return "../#" + k
+        raise SystemExit(f"related: {k} (with {on}) is not a card, a chengyu or a stratagem on the site")
+    for w in words + snacks + seafood + flip + cities + lotus + colloq + glossary + fifty:
+        w["cf"] = [[k, s2t.convert(k), target(k, w["w"])] for k in rel.get(w["w"], [])]
+        if not w["cf"]:
+            del w["cf"]
     cl, skipped = clips()
     # A card also gets recordings filed under its other script (学校 files on the 學校 card),
     # unless that other form is a card of its own (银行 and 銀行 stay separate).
