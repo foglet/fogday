@@ -468,6 +468,9 @@ body[data-vert="1"] .tp-word.tp-long,body[data-vert="1"] .tp-word.tp-long.tp-bp{
 html,body{overscroll-behavior-y:auto}
 /* Grid entry: the tiles come in themselves (staggered, see enterTiles), so the view does not slide in as a block. */
 #vBooks.in{animation:none}
+/* Search (books icon): padded like Info; the field sticks under the header while results scroll. */
+#vFind{padding:var(--s2) 0 calc(var(--s5) + env(safe-area-inset-bottom))}
+#vFind .search{position:sticky;top:0;z-index:2;background:var(--paper)}
 .tp{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--s5) 0;touch-action:pan-y}
 .tp-word{display:flex;justify-content:center;gap:.04em;border:0;background:transparent;color:var(--ink);padding:var(--s3);cursor:pointer;
   font-family:var(--cy);font-weight:var(--cyw);
@@ -725,6 +728,8 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
       </div>
     </div>
     <nav class="acts" aria-label="Sections">
+      <button class="ibtn tab" id="bFind" type="button" data-view="find" aria-controls="vFind" aria-label="Search" title="Search">
+        <svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M231.65,194.55,198.46,36.75a16,16,0,0,0-19-12.39L132.65,34.42a16.08,16.08,0,0,0-12.3,19l33.19,157.8A16,16,0,0,0,169.16,224a16.25,16.25,0,0,0,3.38-.36l46.81-10.06A16.09,16.09,0,0,0,231.65,194.55ZM136,50.15c0-.06,0-.09,0-.09l46.8-10,3.33,15.87L139.33,66Zm6.62,31.47,46.82-10.05,3.34,15.9L146,97.53Zm6.64,31.57,46.82-10.06,13.3,63.24-46.82,10.06ZM216,197.94l-46.8,10-3.33-15.87L212.67,182,216,197.85C216,197.91,216,197.94,216,197.94ZM104,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V48A16,16,0,0,0,104,32ZM56,48h48V64H56Zm0,32h48v96H56Zm48,128H56V192h48v16Z"/></svg></button>
       <button class="ibtn tab" id="bInfo" type="button" data-view="info" aria-controls="vInfo" aria-label="Info" data-ta="info">
         <svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M248,112H220.08l-47.5-65.41a16,16,0,0,0-25.31-.72l-12.85,14.9-.2.23a7.95,7.95,0,0,1-12.44,0l-.2-.23-12.85-14.9a16,16,0,0,0-25.31.72L35.92,112H8a8,8,0,0,0,0,16H248a8,8,0,0,0,0-16ZM96.34,56l.19.23,12.85,14.89a24,24,0,0,0,37.24,0l12.85-14.89c.06-.08.1-.15.17-.23l40.66,56H55.69ZM180,144a36,36,0,0,0-35.77,32H111.77a36,36,0,1,0-1.83,16h36.12A36,36,0,1,0,180,144ZM76,200a20,20,0,1,1,20-20A20,20,0,0,1,76,200Zm104,0a20,20,0,1,1,20-20A20,20,0,0,1,180,200Z"/></svg></button>
 
@@ -854,6 +859,16 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
     <section aria-labelledby="bH">
       <h2 class="vh" id="bH">Word grid</h2>
       <ul class="tp-grid" id="list"></ul>
+    </section>
+  </div>
+
+  <div class="view" id="vFind" hidden>
+    <section class="pane" aria-labelledby="fH">
+      <h2 class="ph2" id="fH">Search</h2>
+      <div class="search"><svg class="search-ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>
+      <input class="field" id="fq" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="北京, bei jing, coffee" aria-label="Search every deck by characters, pinyin or meaning"></div>
+      <p class="count" id="fCount" aria-live="polite"></p>
+      <ul class="list" id="fList"></ul>
     </section>
   </div>
 
@@ -1372,16 +1387,66 @@ function linked(w){
   return nodes;
 }
 /* Tap a link: go to that card and play it, in this deck when it has it, else the first deck that does. */
-$('#def').addEventListener('click', ev => {
-  const b = ev.target.closest('.tp-xl'); if(!b) return;
-  const k = b.dataset.go; if(TONE) setTone('');
+function goTo(k){
+  if(TONE) setTone('');
   let i = W.findIndex(x => x.w === k);
   if(i < 0){
     const d = ['tone', 'lotus', 'colloq', 'glossary', 'dimsum', 'seafood', 'flip', 'cities'].find(n => DECKS[n].some(x => x.w === k)) || 'all';
     setDeck(d); i = W.findIndex(x => x.w === k);
   }
-  if(i < 0) return;
-  cur = i; render(1); play(); prefetchAround();
+  if(i < 0) return false;
+  cur = i; return true;
+}
+$('#def').addEventListener('click', ev => {
+  const b = ev.target.closest('.tp-xl'); if(!b) return;
+  if(goTo(b.dataset.go)){ render(1); play(); prefetchAround(); }
+});
+
+/* ---------- search (books icon, top bar): every word on the site, by characters (simplified or traditional),
+   pinyin (tone marks optional, spaces optional, v or u for ü) or meaning in any language. Tap a result to open its card and play it. ---------- */
+const fold = s => s.normalize('NFD').replace(/u\u0308/gi, 'v').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const FIDX = DECKS.all.map(w => ({w, c: [w.w, w.hs, w.ht].filter(Boolean),
+  p: fold(w.p || ''), m: ' ' + [w.en, w.fr, w.es, w.de].filter(Boolean).join(' ; ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') + ' '}));
+function find(q){
+  const cjk = q.replace(/[^㐀-鿿]/g, ''), f = fold(q),
+        lq = ' ' + q.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if(!cjk && !f) return [];
+  const hits = [];
+  FIDX.forEach((x, i) => {
+    let s = 0;
+    if(cjk){ if(x.c.includes(cjk)) s = 100; else if(x.c.some(c => c.startsWith(cjk))) s = 80; else if(x.c.some(c => c.includes(cjk))) s = 60; }
+    else {
+      const pv = x.p.replace(/v/g, 'u'), fu = f.replace(/v/g, 'u');
+      if(x.p === f || pv === fu) s = 95; else if(x.p.startsWith(f) || pv.startsWith(fu)) s = 75; else if(f.length > 1 && (x.p.includes(f) || pv.includes(fu))) s = 45;
+      const w = lq.trim();
+      if(w.length > 1){
+        if(new RegExp('[\\s;,(/]' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s;,.)!?/]').test(x.m)) s = Math.max(s, 70);
+        else if(w.length > 2 && x.m.includes(lq)) s = Math.max(s, 50); else if(w.length > 3 && x.m.includes(w)) s = Math.max(s, 30);
+      }
+    }
+    if(s) hits.push([s, i]);
+  });
+  return hits.sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(h => FIDX[h[1]].w);
+}
+function runFind(){
+  const q = $('#fq').value, res = find(q).slice(0, 80), ul = $('#fList');
+  ul.replaceChildren(...res.map(w => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button'; b.className = 'row'; b.dataset.go = w.w;
+    const c = document.createElement('b'); c.lang = LT(); c.textContent = form(w);
+    const pd = document.createElement('span'); pd.className = 'pd';
+    const p = document.createElement('span'); p.className = 'p'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.g || w.p;
+    const d = document.createElement('span'); d.className = 'd'; d.textContent = mean(w);
+    pd.append(p, ' ', d); b.append(c, pd); li.append(b); return li;
+  }));
+  $('#fCount').textContent = !q.trim() ? DECKS.all.length + ' words in every deck' : res.length ? res.length + (res.length === 1 ? ' match' : ' matches') : 'No match. Try fewer letters, pinyin without tones, or English.';
+}
+$('#fq').addEventListener('input', runFind);
+$('#fq').addEventListener('keydown', e => { if(e.key === 'Enter'){ const b = $('#fList .row'); if(b){ e.preventDefault(); b.click(); } } });
+$('#fList').addEventListener('click', ev => {
+  const b = ev.target.closest('.row'); if(!b) return;
+  $('#fq').blur();
+  if(goTo(b.dataset.go)){ view('home'); play(); prefetchAround(); }
 });
 /* Swipes on the single card wrap round and round: past the last word comes the first, and back. With a tone pair
    chosen (e.g. 3-2), a swipe steps through that pair's words only. */
@@ -1544,12 +1609,14 @@ let VIEW = 'home';
 const GAME_SVG = '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M176,112H152a8,8,0,0,1,0-16h24a8,8,0,0,1,0,16ZM104,96H96V88a8,8,0,0,0-16,0v8H72a8,8,0,0,0,0,16h8v8a8,8,0,0,0,16,0v-8h8a8,8,0,0,0,0-16ZM241.48,200.65a36,36,0,0,1-54.94,4.81c-.12-.12-.24-.24-.35-.37L146.48,160h-37L69.81,205.09l-.35.37A36.08,36.08,0,0,1,44,216,36,36,0,0,1,8.56,173.75a.68.68,0,0,1,0-.14L24.93,89.52A59.88,59.88,0,0,1,83.89,40H172a60.08,60.08,0,0,1,59,49.25c0,.06,0,.12,0,.18l16.37,84.17a.68.68,0,0,1,0,.14A35.74,35.74,0,0,1,241.48,200.65ZM172,144a44,44,0,0,0,0-88H83.89A43.9,43.9,0,0,0,40.68,92.37l0,.13L24.3,176.59A20,20,0,0,0,58,194.3l41.92-47.59a8,8,0,0,1,6-2.71Zm59.7,32.59-8.74-45A60,60,0,0,1,172,160h-4.2L198,194.31a20.09,20.09,0,0,0,17.46,5.39,20,20,0,0,0,16.23-23.11Z"/></svg>';
 function view(v){
   VIEW = v;
-  if(v !== 'info'){ try{ sessionStorage.setItem('tone:view', v); }catch(e){} }   // a refresh comes back to this view
-  $('#vHome').hidden = v !== 'home'; $('#vBooks').hidden = v !== 'books'; $('#vInfo').hidden = v !== 'info';
-  const el = $({home: '#vHome', books: '#vBooks', info: '#vInfo'}[v]);
+  if(v !== 'info' && v !== 'find'){ try{ sessionStorage.setItem('tone:view', v); }catch(e){} }   // a refresh comes back to this view
+  $('#vHome').hidden = v !== 'home'; $('#vBooks').hidden = v !== 'books'; $('#vInfo').hidden = v !== 'info'; $('#vFind').hidden = v !== 'find';
+  const el = $({home: '#vHome', books: '#vBooks', info: '#vInfo', find: '#vFind'}[v]);
   $('#bInfo').toggleAttribute('aria-current', v === 'info'); if(v === 'info') $('#bInfo').setAttribute('aria-current', 'page');
+  $('#bFind').toggleAttribute('aria-current', v === 'find'); if(v === 'find') $('#bFind').setAttribute('aria-current', 'page');
   el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
-  $('#trow').hidden = v === 'info'; if(v === 'info') fontPanel(false);
+  $('#trow').hidden = v === 'info' || v === 'find'; if(v === 'info' || v === 'find') fontPanel(false);
+  if(v === 'find'){ runFind(); if(matchMedia('(hover: hover)').matches) $('#fq').focus({preventScroll: true}); }
   $('#vrt').disabled = v !== 'home';   // 直 belongs to the single card (dimmed elsewhere, so page 2 keeps its slots)
   /* Centre button: 單 on the grid (and info) opens the single word card; there it is the game controller, back to the grid. */
   const f = $('#bfc');
@@ -1568,6 +1635,8 @@ $('#bfc').addEventListener('click', () => {
   $('#bfc').focus(); });
 /* Header: Info (detective) shows Tone Pairs info here; tap again to go back. */
 $('#bInfo').addEventListener('click', () => view(VIEW === 'info' ? 'home' : 'info'));
+/* Header: Search (books) across every deck; tap again to go back. */
+$('#bFind').addEventListener('click', () => view(VIEW === 'find' ? 'home' : 'find'));
 
 /* ---------- language: the translate button cycles EN → FR → ES → 简 → 繁 ---------- */
 function applyLang(){

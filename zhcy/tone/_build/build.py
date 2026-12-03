@@ -102,18 +102,19 @@ def zhcy_parts():
     header = sub(header, 'data-pg="tone" href="tone/" aria-checked="false"', 'data-pg="tone" href="./" aria-checked="true"')
     header = sub(header, '<b data-t="brand">Chengyu</b> <small lang="zh-Hans" class="sub" id="sub">每日成语</small>',
                  '<b>Tone Pairs</b> <small lang="zh-Hans" class="sub" id="sub">声调组合</small>')
-        # No books icon on Tone Pairs (Meaning and search belongs to the chengyu). Info and the bento stay put.
-    m = re.search(r'\s*<button class="ibtn tab" id="bBooks".*?</button>', header, re.S)
+    # Books icon (Phosphor books, as on fogday.com/cn-dr), left of the detective: here it opens Search across every deck.
+    m = re.search(r'<button class="ibtn tab" id="bBooks"[^>]*>', header)
     if not m:
         raise SystemExit("zhcy template changed, cannot find the books button")
-    header = header.replace(m.group(0), '')
+    header = header.replace(m.group(0),
+        '<button class="ibtn tab" id="bFind" type="button" data-view="find" aria-controls="vFind" aria-label="Search" title="Search">')
 
     # Footer row: the 36 slot holds 20, the Yoyo 20 deck switch (Yoyo Chinese chart words); 發財 is the current page.
     # Footer row: the 36 slot holds the deck button. Taps cycle 中 (every word, the default) → Yoyo 20 → 點心 (bowl) → 海鲜 (shrimp) → cities
     # (skyline) → 中; it shows the current deck's mark.
     # (2026-12-02) Layout: language · 拼注音 · 單 · deck · 聲 in the bottom row; the robot sits in the top row, left of speed.
     DECK_BTN = ('<button class="n36 nfc yoyo" id="yoyo" type="button" aria-pressed="false" aria-label="Yoyo 20">'
-                  '<span class="dk-yoyo">20</span><svg class="ph dk-lotus" viewBox="0 0 256 256" aria-hidden="true"><path d="' + LOTUS + '"/></svg><svg class="ph dk-colloq" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SPARKLE + '"/></svg><svg class="ph dk-glossary" viewBox="0 0 256 256" aria-hidden="true"><path d="' + NOTEBOOK + '"/></svg><span class="dk-all" lang="zh-Hant">中</span>'
+                  '<span class="dk-yoyo">20</span><svg class="ph dk-lotus" viewBox="0 0 256 256" aria-hidden="true"><path d="' + LOTUS + '"/></svg><svg class="ph dk-colloq" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SPARKLE + '"/></svg><svg class="ph dk-glossary" viewBox="0 0 256 256" aria-hidden="true"><path d="' + NOTEBOOK + '"/></svg>'
                   '<svg class="ph dk-dimsum" viewBox="0 0 256 256" aria-hidden="true"><path d="' + BOWL + '"/></svg>'
                   '<svg class="ph dk-seafood" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SHRIMP + '"/></svg>'
                   '<svg class="ph dk-flip" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SWAP + '"/></svg>'
