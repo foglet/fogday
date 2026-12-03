@@ -61,7 +61,8 @@ jobs:
       - name: Cut subsets
         run: python3 zhcy/_build/cut_fonts.py /tmp/fontsrc
 
-      - name: Rebuild and push
+      # Land the new subsets (and cut_fonts_report.txt) first, so they are kept even if a rebuild step fails.
+      - name: Commit fonts
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
@@ -69,10 +70,20 @@ jobs:
           git diff --cached --quiet && { echo "Nothing new."; exit 0; }
           git commit -m "Fonts: re-cut the /zhcy subsets with every site character"
           for i in 1 2 3 4 5; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
+
+      - name: Rebuild and push
+        run: |
+          exec > >(tee /tmp/rebuild.log) 2>&1
+          set -x
+          for i in 1 2 3 4 5; do
             git pull --rebase origin main
-            cp zhcy/tone/fonts/lxgw-wenkai-tone.woff2 /tmp/old-tone.woff2
             python3 zhcy/_build/build.py
-            python3 zhcy/tone/_build/fonts.py /tmp/fnt/node_modules /tmp/old-tone.woff2
+            cp zhcy/tone/fonts/lxgw-wenkai-tone.woff2 /tmp/old-tone.woff2
+            python3 zhcy/tone/_build/fonts.py /tmp/fnt/node_modules /tmp/old-tone.woff2 2>&1 | grep -v "NOT subset"
             python3 zhcy/tone/_build/bpmf_font.py /tmp/fnt/node_modules/@fontsource/bpmf-zihi-kai-std/files/bpmf-zihi-kai-std-chinese-traditional-400-normal.woff2
             python3 zhcy/tone/_build/build.py
             git checkout -- zhcy/tone/_build/lotus.json
@@ -84,3 +95,13 @@ jobs:
             sleep $((i * 5))
           done
           exit 1
+
+      # Logs need sign-in to read, so a failed rebuild leaves its log in the repo (zhcy/fonts/rebuild_log.txt).
+      - name: Save the rebuild log
+        if: failure()
+        run: |
+          cp /tmp/rebuild.log /tmp/keep.log 2>/dev/null || echo "no log" > /tmp/keep.log
+          git reset -q --hard origin/main 2>/dev/null || true
+          git pull -q --rebase origin main || true
+          cp /tmp/keep.log zhcy/fonts/rebuild_log.txt
+          git add zhcy/fonts/rebuild_log.txt && git commit -q -m "Fonts: rebuild log (failed run)" && git push origin HEAD:main || true
