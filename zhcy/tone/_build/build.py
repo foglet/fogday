@@ -352,6 +352,9 @@ def colloq_scan(name="colloquial", up="q", label="口语"):
             line = unicodedata.normalize("NFC", raw.strip())
             if not line or line.startswith("#"):
                 continue
+            # Tags: #word at the end of the line (#tw: a term used specifically in Taiwan).
+            tags = re.findall(r"\s#([A-Za-z]+)\b", line)
+            line = re.sub(r"\s#[A-Za-z]+\b", "", line).strip()
             m = re.match(r"([\u3400-\u9fff]+)\s*(?:\|\s*)?(.*)$", line)
             k = m.group(1) if m else ""
             if not k or any(w["w"] == k for w in deck):
@@ -365,10 +368,12 @@ def colloq_scan(name="colloquial", up="q", label="口语"):
                     w.update(p=fresh["p"], s=fresh["s"], z=fresh["z"])   # the pinyin was edited
             if mean and mean != w["en"]:
                 w.update(en=mean, de="", es="", fr="")
+            if tags: w["tags"] = sorted(set(t.lower() for t in tags))
+            else: w.pop("tags", None)
             deck.append(w)
             lines.append(k)
             if fix:   # tone marks were missing (or numbered): the file gets the marked pinyin
-                src[at] = f"{k} | {' '.join(w['s'])}" + (f" | {mean}" if mean else "")
+                src[at] = f"{k} | {' '.join(w['s'])}" + (f" | {mean}" if mean else "") + "".join(f" #{t}" for t in tags)
                 fixed += 1
         if fixed:
             txt.write_text("\n".join(src) + "\n", encoding="utf-8")
@@ -476,9 +481,15 @@ def main():
     # word, so they are shared. Its entries must then agree, and Yoyo 20 words must come from Tone Pairs.
     # A 口语 phrase that is already a word in another deck (真的 is in Tone Pairs) uses that deck's entry, so the two agree.
     known = {w["w"]: w for d in (words, snacks, seafood, flip, cities, lotus, fifty) for w in d}
+    # (A #tw tag on a list line is kept: tags belong to the word wherever it is.)
+    tagged = {w["w"]: w["tags"] for w in colloq + glossary if w.get("tags")}
     colloq = [{k: v for k, v in known[w["w"]].items() if k != "last"} if w["w"] in known else w for w in colloq]
     known.update({w["w"]: w for w in colloq})
     glossary = [{k: v for k, v in known[w["w"]].items() if k != "last"} if w["w"] in known else w for w in glossary]
+    for d in (words, snacks, seafood, flip, cities, lotus, fifty, colloq, glossary):
+        for w in d:
+            if w["w"] in tagged:
+                w["tags"] = sorted(set(w.get("tags", [])) | set(tagged[w["w"]]))
     seen, entry = {}, {}
     for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("flip", flip), ("cities", cities), ("lotus", lotus), ("colloq", colloq), ("glossary", glossary), ("fifty", fifty)):
         for w in deck:
@@ -540,6 +551,8 @@ def main():
                 seen.add(h)
                 uniq.append(f)
         dupes += len(v) - len(uniq)
+        if "tw" in (w.get("tags") or []):   # a term used in Taiwan: the Taiwanese voices come first
+            uniq.sort(key=lambda f: not re.search(r"tw", f.rsplit("/", 1)[-1], re.I))
         clip[k] = uniq
     missing = [w for w, v in clip.items() if not v]
 
