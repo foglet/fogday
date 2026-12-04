@@ -72,7 +72,18 @@ html{scroll-behavior:smooth;scroll-padding-top:16px}
 .dy.tap,.eh.tap{cursor:pointer}
 @media (hover:hover){.dy.tap:hover b,.eh.tap:hover :is(h2,.ez){color:var(--red)}}
 .acc.focus .dy:not(.lit){opacity:.4}
-.dy.lit{background:color-mix(in srgb,var(--red) 9%,transparent)}
+.dy{padding-left:10px}
+.dy.lit{box-shadow:inset 3px 0 0 var(--red)}
+/* reigns: chips under the bar for the chosen dynasty; the chosen reign is a red line on the bar */
+.eras .main{position:relative}
+.eras .rl{position:absolute;top:0;bottom:0;min-width:3px;background:var(--red);pointer-events:none;box-shadow:0 0 0 1px var(--bg)}
+.reigns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.reigns[hidden]{display:none}
+.reigns button{display:inline-flex;align-items:baseline;gap:6px;min-height:36px;padding:0 12px;border:0;border-radius:18px;background:color-mix(in srgb,var(--cob) 12%,transparent);color:var(--cob);font:500 15px "Noto Serif SC","Songti TC",serif;cursor:pointer}
+.reigns button small{font:italic 13px Spectral,Georgia,serif;color:var(--mute)}
+.reigns button[aria-pressed=true]{background:var(--red);color:var(--bg)}
+.reigns button[aria-pressed=true] small{color:inherit}
+.reigns button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .dy.lit b{color:var(--red)}
 .key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-top:14px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:baseline}
@@ -126,6 +137,7 @@ html{scroll-behavior:smooth;scroll-padding-top:16px}
   </div>
   <div class="eras" id="bar" role="group" aria-label="Dynasties, 206 BCE to 1912. Choose one to show it in the list below."></div>
   <div class="yrs" id="yrs"></div>
+  <div class="reigns" id="reigns" role="group" hidden></div>
   <details class="acc" id="acc"><summary data-i="acc">Dynasties and Reign</summary><ul class="dyn" id="dyn"></ul></details>
 </div></section>
 
@@ -552,11 +564,22 @@ const yr=y=>{const m=y.match(/(\d+)( BCE)?\D+(\d+)/);return [m[2]?-m[1]:+m[1],+m
 /* timeline bar: every dynasty in the list; tapping one opens the list with that dynasty (and its reigns) lit */
 const BAR=[['han','Han','汉','206 BCE–220 CE',-206,220,['han']],['tang','Tang','唐','618–907',618,907,['tang']],['wudai','五代','五代','Five Dynasties and Ten Kingdoms 907–960',907,960,['wudai']],['song','Song','宋','Northern Song 960–1127',960,1127,['song']],['nansong','S. Song','南宋','Southern Song 1127–1279',1127,1279,['song','nansong']],['yuan','Yuan','元','1279–1368',1279,1368,['yuan']],['ming','Ming','明','1368–1644',1368,1644,['ming','yongle','xuande','jiajing','mingqing']],['qing','Qing','清','1644–1912',1644,1912,['qing','mingqing','kangxi','yongzheng','qianlong']]];
 const bar=document.getElementById('bar'),acc=document.getElementById('acc');
-let lit=null;
-const light=k=>{lit=k;const g=k?BAR.find(d=>d[0]===k)[6]:[];
- bar.querySelectorAll('button').forEach(b=>{const on=b.dataset.k===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
- document.querySelectorAll('.dy').forEach(r=>r.classList.toggle('lit',g.includes(r.dataset.k)));
- acc.classList.toggle('focus',!!k);};
+let lit=null,litR=null;
+const REIGNS={ming:['yongle','xuande','jiajing','mingqing'],qing:['mingqing','kangxi','yongzheng','qianlong']};
+const reigns=document.getElementById('reigns');
+const light=(k,r=null)=>{lit=k;litR=r;const g=r?[r]:k?BAR.find(d=>d[0]===k)[6]:[];
+ bar.querySelectorAll('button').forEach(b=>{const on=b.dataset.k===k;b.classList.toggle('on',on&&!r);b.setAttribute('aria-pressed',on)});
+ document.querySelectorAll('.dy').forEach(x=>x.classList.toggle('lit',g.includes(x.dataset.k)));
+ acc.classList.toggle('focus',!!k);
+ /* reign chips for Ming and Qing */
+ const rs=REIGNS[k]||[];reigns.hidden=!rs.length;
+ reigns.innerHTML=rs.map(id=>{const d=DYN.find(x=>x[0]===id);return `<button type="button" data-r="${id}" aria-pressed="${id===r}" aria-controls="acc"><span lang="${HZL()}">${hz(d[1])}</span><small>${d[2]}</small></button>`}).join('');
+ /* the chosen reign as a red line on the bar, at its true dates */
+ bar.querySelector('.rl')?.remove();
+ if(r){const [a,b]=yr(DYN.find(x=>x[0]===r)[4]);bar.querySelector('.main').insertAdjacentHTML('beforeend',`<i class="rl" style="left:${pct(a)}%;width:${(pct(b)-pct(a)).toFixed(2)}%"></i>`)}};
+reigns.addEventListener('click',ev=>{const b=ev.target.closest('[data-r]');if(!b)return;
+ light(lit,litR===b.dataset.r?null:b.dataset.r);acc.open=true;
+ setTimeout(()=>{const x=document.querySelector('.dy.lit');if(x)x.scrollIntoView({block:'nearest'})},350)});
 bar.addEventListener('click',ev=>{
  const b=ev.target.closest('button');if(!b)return;
  if(lit===b.dataset.k&&acc.open){acc.open=false;return}
@@ -597,7 +620,7 @@ function render(){
  bar.setAttribute('aria-label',tr('ui.barAria','Dynasties, 206 BCE to 1912. Choose one to show it in the list below.'));
  bar.innerHTML=btn(BAR[0],1)+`<span class="brk" aria-hidden="true" title="${tr('ui.brk','220–618 not shown')}"></span><div class="main">`+BAR.slice(1).map(btn).join('')+'</div>';
  document.getElementById('yrs').innerHTML=`<span>${LANG==='en'?'206 BCE':'−206'}</span><div class="r">`+[618,960,1368,1644,1912].map(y=>`<span style="left:${pct(y)}%">${y}</span>`).join('')+'</div>';
- if(lit)light(lit);
+ if(lit)light(lit,litR);
 
  document.getElementById('terms').innerHTML=TERMS.map(t=>{const R=tr('terms.'+t.id,{});return `<div class="term"><b lang="${HZL()}">${hz(t.w)}</b><i>${t.p} · ${R.en||t.en}</i><div class="corner">${sayBtn(t.id,hz(t.w))}</div><p>${R.t||t.t}</p></div>`}).join('');
 
