@@ -88,6 +88,11 @@ def main():
         left -= set(has)
     if left:
         raise SystemExit("LXGW WenKai lacks: " + "".join(sorted(left)))
+    if not need:   # the /zhcy WenKai subset (re-cut by cut_fonts.py) already has every page character
+        print(f"{len(chars)} page characters; Kaiti fill not needed, {OUT.name} left as it is")
+        for k in cov:
+            print(f"  {k} lacks {len(gaps[k])}")
+        return
     m = Merger().merge(parts) if len(parts) > 1 else TTFont(parts[0])
     m.flavor = "woff2"; m.save(OUT)
     got = cmap([OUT])
