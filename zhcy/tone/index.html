@@ -460,13 +460,14 @@ body[data-vert="1"] .tp-col>.tp-py{grid-column:1;grid-row:1;justify-self:end;mar
 body[data-vert="1"] .tp-word.tp-bp .tp-col+.tp-col{margin-left:0;margin-top:.06em}
 body[data-vert="1"] .tp-word.tp-long,body[data-vert="1"] .tp-word.tp-long.tp-bp{font-size:clamp(2.2rem,calc(56vh / (var(--n) * 1.15)),7rem)}
 .actions>.trow>.vrt[hidden]{display:none}   /* single card only: the grid stays horizontal */
-/* Deck list (press and hold the deck button): the same upward panel, one deck per row: mark, name, Chinese name. */
-.dlist{display:flex;flex-direction:column;gap:2px;padding:8px 10px}
-.dlist>button{display:grid;grid-template-columns:28px 1fr auto;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:var(--r-sm);
-  background:var(--paper);color:var(--ink);font:400 15px/1 var(--font);text-align:left;cursor:pointer}
-.dlist>button>.dm{display:grid;place-items:center;width:28px;font:400 16px/1 var(--hei);font-variant-numeric:tabular-nums}
+/* Deck list (press and hold the deck button): the same upward panel, two decks across: mark, then name over Chinese name. */
+.dlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:8px 10px;width:min(372px,calc(100vw - 24px));box-sizing:border-box}
+.dlist>button{display:grid;grid-template-columns:24px 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;min-height:52px;padding:6px 10px;border:0;border-radius:var(--r-sm);
+  background:var(--paper);color:var(--ink);font:400 14px/1.2 var(--font);text-align:left;cursor:pointer}
+.dlist>button>.dm{grid-row:1/3;display:grid;place-items:center;width:24px;font:400 15px/1 var(--hei);font-variant-numeric:tabular-nums}
 .dlist>button>.dm svg{width:22px;height:22px;fill:currentColor}
-.dlist>button>.dz{padding-left:12px;text-align:right;color:var(--ink-2);font-family:var(--cy);font-size:14px}
+.dlist>button>.dn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dlist>button>.dz{color:var(--ink-2);font-family:var(--cy);font-size:12px;white-space:nowrap}
 @media (hover:hover){.dlist>button:hover{background:var(--surface-2)}}
 .dlist>button[aria-pressed="true"],.dlist>button[aria-pressed="true"]:hover{background:#c41e3a;color:#fff;font-weight:700}
 .dlist>button[aria-pressed="true"]>.dz{color:#fff}
@@ -2195,10 +2196,10 @@ function fillAll(){
   $('#copyAll').setAttribute('aria-label', 'Copy all ' + DECK_UI[DECK].n);
   $('#all').replaceChildren(...W.map(w => { const li = document.createElement('li'); li.lang = 'zh'; li.textContent = w.w; li.title = w.p; return li; }));
 }
-/* ---------- deck: one button cycles Tone Pairs, Yoyo 20, 點心, 海鲜, cities ---------- */
+/* ---------- deck: a tap steps Yoyo 20 → 口语 → boba; press and hold opens every deck ---------- */
 function paintDeck(){
   const y = $('#yoyo'); y.dataset.d = DECK; y.setAttribute('aria-pressed', String(DECK !== 'all'));   // 中 is never on this button: the all-words grid shows 20 in grey (tap → Yoyo 20); the rest red
-  y.setAttribute('aria-label', {tone: 'Yoyo 20', all: 'Yoyo 20', yoyo: '50 chengyu', fifty: 'Lotus', lotus: 'Colloquial', colloq: 'Glossary', glossary: 'Snacks and dim sum', dimsum: 'Seafood', seafood: 'Boba', boba: 'Flip pairs', flip: 'Cities', cities: 'All words'}[DECK]);
+  y.setAttribute('aria-label', DECK_UI[NEXT_DECK[DECK] || 'yoyo'].all + '. Press and hold for every deck');
   $('#sub').textContent = DECK_UI[DECK].sub;
   document.title = DECK_UI[DECK].title + ' | fogday';
   fillAll();
@@ -2219,12 +2220,13 @@ $('#cqNote').addEventListener('click', ev => {
   const i = W.findIndex(x => x.w === b.dataset.w); if(i < 0) return;
   cur = i; view('home'); play(); prefetchAround();
 });
-const NEXT_DECK = {all: 'yoyo', yoyo: 'fifty', fifty: 'lotus', lotus: 'colloq', colloq: 'glossary', glossary: 'dimsum', dimsum: 'seafood', seafood: 'boba', boba: 'flip', flip: 'cities', cities: 'yoyo', tone: 'yoyo'};   // 中 (all) is out of the cycle for now; the tone-pair picker opens it
+/* A tap on the deck button steps Yoyo 20 → 口语 → boba → Yoyo 20; from any other deck (opened from the hold menu) it goes to Yoyo 20. */
+const NEXT_DECK = {yoyo: 'colloq', colloq: 'boba', boba: 'yoyo'};   // 中 (all) is out of the cycle for now; the tone-pair picker opens it
 /* Deck switch in the grid: the old words dim out at random, then the new deck twinkles in (see enterTiles). Quick
    repeated taps keep cycling from the deck already on its way. */
 let deckPending = null, deckTimer = 0;
 $('#yoyo').addEventListener('click', () => {
-  let d = NEXT_DECK[deckPending || DECK] || 'tone';
+  let d = NEXT_DECK[deckPending || DECK] || 'yoyo';
   while(!(DECKS[d] && DECKS[d].length)) d = NEXT_DECK[d] || 'yoyo';   // skip a deck with no words yet
   if(VIEW !== 'books' || matchMedia('(prefers-reduced-motion: reduce)').matches){ setDeck(d); if(VIEW !== 'books') view('books'); return; }
   robotStop(); stopAll();
@@ -2243,7 +2245,7 @@ function paintDecks(){
     const b = document.createElement('button'); b.type = 'button'; b.dataset.d = d; b.setAttribute('aria-pressed', String(d === DECK));
     const m = document.createElement('span'); m.className = 'dm'; const ic = $('#yoyo .dk-' + d);
     if(ic){ const c = ic.cloneNode(true); c.removeAttribute('class'); if(c.tagName === 'svg') c.setAttribute('class', 'ph'); m.append(c); }
-    const n = document.createElement('span'); n.textContent = DECK_UI[d].all;
+    const n = document.createElement('span'); n.className = 'dn'; n.textContent = d === 'dimsum' ? 'Dim Sum' : DECK_UI[d].all;   // short enough for two across
     const z = document.createElement('span'); z.className = 'dz'; z.lang = 'zh-Hans'; z.textContent = DECK_UI[d].sub;
     b.append(m, n, z); return b; }));
 }
