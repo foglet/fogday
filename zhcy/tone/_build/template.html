@@ -257,7 +257,7 @@ html,body{overscroll-behavior-y:auto}
 /* Deck button (the 20 slot): taps cycle Yoyo 20 (the default) → 50 (fifty chengyu) → lotus → sparkle (口语) → notebook (词汇) → 點心 → 海鲜 → flip → cities → Yoyo 20, and show the grid.
    It never shows 中: on the all-words grid (from the tone menu or #all) it shows 20 in grey; otherwise 20, the bowl, the shrimp and the skyline, red while that deck is showing. */
 .yoyo>svg,.yoyo>span{display:none}
-.yoyo[data-d="tone"]>.dk-yoyo,.yoyo[data-d="yoyo"]>.dk-yoyo,.yoyo[data-d="lotus"]>.dk-lotus,.yoyo[data-d="colloq"]>.dk-colloq,.yoyo[data-d="glossary"]>.dk-glossary,.yoyo[data-d="dimsum"]>.dk-dimsum,.yoyo[data-d="seafood"]>.dk-seafood,.yoyo[data-d="boba"]>.dk-boba,.yoyo[data-d="flip"]>.dk-flip,.yoyo[data-d="cities"]>.dk-cities,.yoyo[data-d="all"]>.dk-yoyo,.yoyo[data-d="fifty"]>.dk-fifty{display:inline-block}
+.yoyo[data-d="tone"]>.dk-yoyo,.yoyo[data-d="yoyo"]>.dk-yoyo,.yoyo[data-d="lotus"]>.dk-lotus,.yoyo[data-d="colloq"]>.dk-colloq,.yoyo[data-d="glossary"]>.dk-glossary,.yoyo[data-d="dimsum"]>.dk-dimsum,.yoyo[data-d="seafood"]>.dk-seafood,.yoyo[data-d="boba"]>.dk-boba,.yoyo[data-d="flip"]>.dk-flip,.yoyo[data-d="cities"]>.dk-cities,.yoyo[data-d="all"]>.dk-yoyo,.yoyo[data-d="fifty"]>.dk-fifty,.yoyo[data-d="health"]>.dk-health{display:inline-block}
 .yoyo>svg.ph{width:24px;height:24px;fill:currentColor}
 .yoyo>.dk-yoyo,.yoyo>.dk-fifty{font-weight:400}   /* 20 in regular type: the numerals read heavy in semibold */
 
@@ -461,7 +461,7 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
    Yoyo Chinese chart words, the same cards as in Tone Pairs, in chart order). The bowl switches to 點心, the skyline
    to cities, 20 to Yoyo 20, the lotus to the lotus deck; #dimsum, #seafood, #cities, #lotus and #all open a deck (no hash: Yoyo 20). Each deck keeps its own place
    (tone:cur, tone:cur:<deck>); voice turns and heard marks key on the word, so Yoyo 20 shares them with Tone Pairs. */
-const DECKS = {tone: /*WORDS*/[], dimsum: /*SNACKS*/[], seafood: /*SEAFOOD*/[], boba: /*BOBA*/[], flip: /*FLIP*/[], cities: /*CITIES*/[], lotus: /*LOTUS*/[], colloq: /*COLLOQ*/[], glossary: /*GLOSSARY*/[], fifty: /*FIFTY*/[]};
+const DECKS = {tone: /*WORDS*/[], dimsum: /*SNACKS*/[], seafood: /*SEAFOOD*/[], boba: /*BOBA*/[], flip: /*FLIP*/[], cities: /*CITIES*/[], lotus: /*LOTUS*/[], colloq: /*COLLOQ*/[], glossary: /*GLOSSARY*/[], fifty: /*FIFTY*/[], health: /*HEALTH*/[]};
 /* Flip pairs (swap icon, flip.json): each word's characters reversed make another word (蜜蜂 bee ⇄ 蜂蜜 honey).
    FLIPS maps each to the other; the single card shows the flipped word on any deck (牛奶 in Tone Pairs too). */
 const FLIPS = /*FLIPS*/{};
@@ -488,11 +488,12 @@ const DECK_UI = {tone: {sub: '声调组合', all: 'Tone Pairs', n: 'tone pairs',
   colloq: {sub: '口语', all: 'Colloquial', n: 'everyday phrases', title: '口語 · Tone Pairs'},
   glossary: {sub: '词汇', all: 'Glossary', n: 'glossary words', title: '詞彙 · Tone Pairs'},
   fifty: {sub: '五十成语', all: '50 Chengyu', n: 'chengyu', title: '50 Chengyu · Tone Pairs'},
+  health: {sub: '保养', all: 'Health', n: 'health words', title: 'Health · Tone Pairs'},
   all: {sub: '全部声调', all: 'All tone pairs', n: 'words', title: 'All · Tone Pairs'}};
 /* All: every word on the site (Tone Pairs, 點心, 海鲜, cities; Yoyo 20 is already in Tone Pairs), for the tone menu.
    Only 自摸 ends it, so 饮茶 joins the grid as an ordinary word. */
 DECKS.all = (() => { const seen = new Set(), out = [];
-  [...DECKS.tone.filter(w => !w.last), ...DECKS.dimsum.map(w => w.last ? Object.assign({}, w, {last: false}) : w), ...DECKS.seafood, ...DECKS.boba, ...DECKS.flip, ...DECKS.cities, ...DECKS.lotus, ...DECKS.colloq, ...DECKS.glossary, ...DECKS.fifty, ...DECKS.tone.filter(w => w.last)]
+  [...DECKS.tone.filter(w => !w.last), ...DECKS.dimsum.map(w => w.last ? Object.assign({}, w, {last: false}) : w), ...DECKS.seafood, ...DECKS.boba, ...DECKS.flip, ...DECKS.cities, ...DECKS.lotus, ...DECKS.colloq, ...DECKS.glossary, ...DECKS.fifty, ...DECKS.health, ...DECKS.tone.filter(w => w.last)]
     .forEach(w => { if(!seen.has(w.w)){ seen.add(w.w); out.push(w); } });
   return out; })();
 const hashDeck = () => { const h = location.hash.slice(1); return h !== 'yoyo' && DECKS[h] && DECKS[h].length ? h : null; };   // an empty deck (a new list) opens Yoyo 20
@@ -576,7 +577,7 @@ let LANG = (l => LANGS.includes(l) ? l : 'en')(store.get('tone:lang', store.get(
 /* #w=词: open that card (from a related-term link on the chengyu page), in the first deck that has it. */
 const DEEP = (() => { const m = /^#w=(.+)$/.exec(location.hash); let k = null; try{ k = m && decodeURIComponent(m[1]); }catch(e){}
   return k && DECKS.all.find(w => w.w === k || w.hs === k || w.ht === k) || null; })();
-const deckOf = k => ['tone', 'fifty', 'lotus', 'colloq', 'glossary', 'dimsum', 'seafood', 'boba', 'flip', 'cities'].find(n => DECKS[n].some(x => x.w === k)) || 'all';
+const deckOf = k => ['tone', 'fifty', 'lotus', 'colloq', 'glossary', 'dimsum', 'seafood', 'boba', 'flip', 'cities', 'health'].find(n => DECKS[n].some(x => x.w === k)) || 'all';
 let DECK = DEEP ? deckOf(DEEP.w) : hashDeck() || 'yoyo';   // the page opens on Yoyo 20 (a short list doesn't overwhelm); #all (中), #dimsum, #seafood, #boba, #flip, #cities, #lotus, #colloq, #glossary, #fifty, #tone open a deck
 let W = DECKS[DECK];
 /* Tone pair of a word, from the pinyin syllables (w.s): 1-4 by the tone mark, 0 for neutral. e.g. "3-2". */
@@ -1014,7 +1015,8 @@ const inDeck = x => x.k === 'w' && DECKS[FDK].some(w => w.w === x.w.w);
    needs both. Typing # alone lists the tags. Add a section's tags to DECK_TAGS when it is loaded. */
 const DECK_TAGS = {tone: ['tonepairs', 'main'], dimsum: ['food', 'snacks', '点心'], seafood: ['food', '海鲜'],
   boba: ['drinks', 'food', 'tea', '奶茶'], flip: ['flip'], cities: ['places', 'china', '城市'], yoyo: ['20'],
-  lotus: ['lotus'], colloq: ['spoken', '口语'], glossary: ['词汇'], fifty: ['50', 'chengyu', '成语']};
+  lotus: ['lotus'], colloq: ['spoken', '口语'], glossary: ['词汇'], fifty: ['50', 'chengyu', '成语'],
+  health: ['health', 'concept', 'asian', 'acupressure', 'accupressure', '保养', '养生']};
 const TAGS = (() => {   // tag -> the words it covers, in deck order
   const m = new Map(), add = (t, w) => { t = t.toLowerCase(); if(!m.has(t)) m.set(t, []); const a = m.get(t); if(!a.includes(w)) a.push(w); };
   Object.keys(DECK_UI).filter(d => d !== 'all' && DECKS[d]).forEach(d =>
@@ -1736,12 +1738,13 @@ $('#yoyo').addEventListener('click', () => {
 });
 /* Deck list: double-tap the deck button to open an accordion of every deck; tap one to open it in the grid.
    A single tap steps to the next deck, 250ms after the tap (the wait for a possible second tap). */
-const DECK_ORDER = ['yoyo', 'fifty', 'lotus', 'colloq', 'glossary', 'seafood', 'boba', 'flip', 'cities', 'dimsum'];
+const DECK_ORDER = ['yoyo', 'fifty', 'health', 'lotus', 'colloq', 'glossary', 'seafood', 'boba', 'flip', 'cities', 'dimsum'];
 var dpOpen = false;   // var: applyLang checks it before this line runs
 /* Deck names in the menu, in the language of the translate button (EN, FR, ES, DE, 简, 繁). */
 const DECK_MENU = {
   yoyo: {en: 'Yoyo 20', fr: 'Yoyo 20', es: 'Yoyo 20', de: 'Yoyo 20', zh: '常用二十词', zht: '常用二十詞'},
   fifty: {en: '50 Chengyu', fr: '50 chengyu', es: '50 chengyu', de: '50 Chengyu', zh: '五十成语', zht: '五十成語'},
+  health: {en: 'Health', fr: 'Santé', es: 'Salud', de: 'Gesundheit', zh: '保养', zht: '保養'},
   lotus: {en: 'Lotus', fr: 'Lotus', es: 'Loto', de: 'Lotus', zh: '儒释道', zht: '儒釋道'},
   colloq: {en: 'Colloquial', fr: 'Langue parlée', es: 'Coloquial', de: 'Umgangssprache', zh: '口语', zht: '口語'},
   glossary: {en: 'Glossary', fr: 'Glossaire', es: 'Glosario', de: 'Glossar', zh: '词汇', zht: '詞彙'},
