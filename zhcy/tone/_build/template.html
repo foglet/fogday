@@ -57,6 +57,7 @@ body[data-vert="1"] .tp-word.tp-long,body[data-vert="1"] .tp-word.tp-long.tp-bp{
   background:var(--paper);color:var(--ink);font:400 14px/1.2 var(--font);text-align:left;cursor:pointer}
 .dlist>button>.dm{grid-row:1/3;display:grid;place-items:center;width:24px;font:400 15px/1 var(--hei);font-variant-numeric:tabular-nums}
 .dlist>button>.dm svg{width:22px;height:22px;fill:currentColor}
+.dlist>button[data-d="new"]{grid-column:2}   /* New (meteor) always sits bottom right */
 .dlist>button>.dn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dlist>button>.dn.dzh{grid-row:1/3;font-family:var(--cy);font-size:16px}   /* 简 and 繁: the Chinese name alone, centred on the mark */
 .dlist>button>.dz[hidden]{display:none}
@@ -260,7 +261,7 @@ html,body{overscroll-behavior-y:auto}
 /* Deck button (the 20 slot): taps cycle Yoyo 20 (the default) → 50 (fifty chengyu) → lotus → sparkle (口语) → notebook (词汇) → 點心 → 海鲜 → flip → cities → Yoyo 20, and show the grid.
    It never shows 中: on the all-words grid (from the tone menu or #all) it shows 20 in grey; otherwise 20, the bowl, the shrimp and the skyline, red while that deck is showing. */
 .yoyo>svg,.yoyo>span{display:none}
-.yoyo[data-d="tone"]>.dk-yoyo,.yoyo[data-d="yoyo"]>.dk-yoyo,.yoyo[data-d="lotus"]>.dk-lotus,.yoyo[data-d="colloq"]>.dk-colloq,.yoyo[data-d="glossary"]>.dk-glossary,.yoyo[data-d="dimsum"]>.dk-dimsum,.yoyo[data-d="seafood"]>.dk-seafood,.yoyo[data-d="boba"]>.dk-boba,.yoyo[data-d="flip"]>.dk-flip,.yoyo[data-d="cities"]>.dk-cities,.yoyo[data-d="all"]>.dk-yoyo,.yoyo[data-d="fifty"]>.dk-fifty,.yoyo[data-d="health"]>.dk-health{display:inline-block}
+.yoyo[data-d="tone"]>.dk-yoyo,.yoyo[data-d="yoyo"]>.dk-yoyo,.yoyo[data-d="lotus"]>.dk-lotus,.yoyo[data-d="colloq"]>.dk-colloq,.yoyo[data-d="glossary"]>.dk-glossary,.yoyo[data-d="dimsum"]>.dk-dimsum,.yoyo[data-d="seafood"]>.dk-seafood,.yoyo[data-d="boba"]>.dk-boba,.yoyo[data-d="flip"]>.dk-flip,.yoyo[data-d="cities"]>.dk-cities,.yoyo[data-d="all"]>.dk-yoyo,.yoyo[data-d="fifty"]>.dk-fifty,.yoyo[data-d="health"]>.dk-health,.yoyo[data-d="new"]>.dk-new{display:inline-block}
 .yoyo>svg.ph{width:24px;height:24px;fill:currentColor}
 .yoyo>.dk-yoyo,.yoyo>.dk-fifty{font-weight:400}   /* 20 in regular type: the numerals read heavy in semibold */
 
@@ -492,6 +493,7 @@ const DECK_UI = {tone: {sub: '声调组合', all: 'Tone Pairs', n: 'tone pairs',
   glossary: {sub: '词汇', all: 'Glossary', n: 'glossary words', title: '詞彙 · Tone Pairs'},
   fifty: {sub: '五十成语', all: '50 Chengyu', n: 'chengyu', title: '50 Chengyu · Tone Pairs'},
   health: {sub: '保养', all: 'Health', n: 'health words', title: 'Health · Tone Pairs'},
+  new: {sub: '最新', all: 'New', n: 'new cards', title: 'New · Tone Pairs'},
   all: {sub: '全部声调', all: 'All tone pairs', n: 'words', title: 'All · Tone Pairs'}};
 /* All: every word on the site (Tone Pairs, 點心, 海鲜, cities; Yoyo 20 is already in Tone Pairs), for the tone menu.
    Only 自摸 ends it, so 饮茶 joins the grid as an ordinary word. */
@@ -499,6 +501,8 @@ DECKS.all = (() => { const seen = new Set(), out = [];
   [...DECKS.tone.filter(w => !w.last), ...DECKS.dimsum.map(w => w.last ? Object.assign({}, w, {last: false}) : w), ...DECKS.seafood, ...DECKS.boba, ...DECKS.flip, ...DECKS.cities, ...DECKS.lotus, ...DECKS.colloq, ...DECKS.glossary, ...DECKS.fifty, ...DECKS.health, ...DECKS.tone.filter(w => w.last)]
     .forEach(w => { if(!seen.has(w.w)){ seen.add(w.w); out.push(w); } });
   return out; })();
+/* New (meteor): the 100 most recently added cards on the site, newest first (build.py, added.json). Not shuffled. */
+DECKS.new = /*NEW*/[].map(k => DECKS.all.find(w => w.w === k)).filter(Boolean).map(w => w.last ? Object.assign({}, w, {last: false}) : w);
 const hashDeck = () => { const h = location.hash.slice(1); return h !== 'yoyo' && DECKS[h] && DECKS[h].length ? h : null; };   // an empty deck (a new list) opens Yoyo 20
 const CLIPS_ALL = /*CLIPS*/{};
 /* Regional voices (Sichuan, Henan, Shandong, Liaoning, Shaanxi; Cantonese -hk) don't use standard Mandarin tones, so
@@ -1271,7 +1275,7 @@ function pick(li, animate){
 }
 function list(){
   /* No set order: all the words, 4 wide, shuffled each time the grid opens (自摸 stays last). The word in focus is red, bold and 2 x 2. */
-  const END = i => W[i].end && DECK !== 'all';   // end: true (the long boba phrases) ends its deck's grid, shortest to longest
+  const END = i => W[i].end && DECK !== 'all' && DECK !== 'new';   // end: true (the long boba phrases) ends its deck's grid, shortest to longest
   const order = W.map((_, i) => i).filter(i => !W[i].last && !END(i));
   if(DECK === 'all'){
     /* 中 (every word, opened from the tone menu): alphabetical by pinyin, not shuffled. Letters first (tone marks off,
@@ -1280,7 +1284,7 @@ function list(){
     const tn = w => (w.s || [w.p || '']).map(x => { const m = x.normalize('NFD').match(/[\u0304\u0301\u030C\u0300]/);
       return m ? {'\u0304': 1, '\u0301': 2, '\u030C': 3, '\u0300': 4}[m[0]] : 5; }).join('');
     order.sort((a, b) => key(W[a]).localeCompare(key(W[b])) || tn(W[a]).localeCompare(tn(W[b])) || W[a].w.localeCompare(W[b].w, 'zh'));
-  } else for(let k = order.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
+  } else if(DECK !== 'new') for(let k = order.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
   /* 口语 (phrases of every length): a stone wall. Each phrase is about half a column per character (1 for one or two
      characters, 1.5 for three, 2 for four, 3 for six); rows are packed to the four-column width from the shuffled
      order, short and long mixed, and every row stretches to fill, so the joints never line up. */
@@ -1750,7 +1754,7 @@ $('#yoyo').addEventListener('click', () => {
 });
 /* Deck list: double-tap the deck button to open an accordion of every deck; tap one to open it in the grid.
    A single tap steps to the next deck, 250ms after the tap (the wait for a possible second tap). */
-const DECK_ORDER = ['yoyo', 'fifty', 'health', 'lotus', 'colloq', 'glossary', 'seafood', 'boba', 'flip', 'cities', 'dimsum'];
+const DECK_ORDER = ['yoyo', 'fifty', 'health', 'lotus', 'colloq', 'glossary', 'seafood', 'boba', 'flip', 'cities', 'dimsum', 'new'];   // new: always last, bottom right
 var dpOpen = false;   // var: applyLang checks it before this line runs
 /* Deck names in the menu, in the language of the translate button (EN, FR, ES, DE, 简, 繁). */
 const DECK_MENU = {
@@ -1764,7 +1768,8 @@ const DECK_MENU = {
   boba: {en: 'Boba', fr: 'Boba', es: 'Boba', de: 'Boba', zh: '珍珠奶茶', zht: '珍珠奶茶'},
   flip: {en: 'Flip pairs', fr: 'Mots inversés', es: 'Pares invertidos', de: 'Umkehrpaare', zh: '倒序词', zht: '倒序詞'},
   cities: {en: 'Cities', fr: 'Villes', es: 'Ciudades', de: 'Städte', zh: '中国城市', zht: '中國城市'},
-  dimsum: {en: 'Dim Sum / Snacks', fr: 'Dim sum / en-cas', es: 'Dim sum / snacks', de: 'Dim Sum / Snacks', zh: '点心小吃', zht: '點心小吃'}};
+  dimsum: {en: 'Dim Sum / Snacks', fr: 'Dim sum / en-cas', es: 'Dim sum / snacks', de: 'Dim Sum / Snacks', zh: '点心小吃', zht: '點心小吃'},
+  new: {en: 'New', fr: 'Nouveau', es: 'Nuevo', de: 'Neu', zh: '最新', zht: '最新'}};
 function paintDecks(){
   $('#dlist').replaceChildren(...DECK_ORDER.filter(d => DECKS[d] && DECKS[d].length).map(d => {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.d = d; b.setAttribute('aria-pressed', String(d === DECK));
