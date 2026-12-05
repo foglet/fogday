@@ -1003,7 +1003,32 @@ let FTW = false;   // 台 TW on: only terms common in Taiwan
 const QUICK = ['boba'];   // quick-search chips under the search field, one per deck, in this order
 let FDK = null;   // the deck whose chip is on: that deck only, as a list in deck order
 const inDeck = x => x.k === 'w' && DECKS[FDK].some(w => w.w === x.w.w);
+/* Hashtags: search by section. Each deck answers to its slug (#boba), its Chinese name (#口语) and the tags in
+   DECK_TAGS (#food); a card's own tags (#tw, from its list line) work too. #food 糖 searches inside; #food #drinks
+   needs both. Typing # alone lists the tags. Add a section's tags to DECK_TAGS when it is loaded. */
+const DECK_TAGS = {tone: ['tonepairs', 'main'], dimsum: ['food', 'snacks', '点心'], seafood: ['food', '海鲜'],
+  boba: ['drinks', 'food', 'tea', '奶茶'], flip: ['flip'], cities: ['places', 'china', '城市'], yoyo: ['20'],
+  lotus: ['lotus'], colloq: ['spoken', '口语'], glossary: ['词汇'], fifty: ['50', 'chengyu', '成语']};
+const TAGS = (() => {   // tag -> the words it covers, in deck order
+  const m = new Map(), add = (t, w) => { t = t.toLowerCase(); if(!m.has(t)) m.set(t, []); const a = m.get(t); if(!a.includes(w)) a.push(w); };
+  Object.keys(DECK_UI).filter(d => d !== 'all' && DECKS[d]).forEach(d =>
+    [d, DECK_UI[d].sub, ...(DECK_TAGS[d] || [])].forEach(t => DECKS[d].forEach(w => add(t, w.w))));
+  DECKS.all.forEach(w => (w.tags || []).forEach(t => add(t, w.w)));
+  return m;
+})();
+let FTAG = '';   // the hashtags in the current search, for the section header
 function find(q){
+  const tags = (q.match(/#[^\s#]+/g) || []).map(t => t.slice(1).toLowerCase());
+  FTAG = '';
+  if(tags.length && !/^\s*#[^\s#]*\s*$/.test(q) || tags.length && TAGS.has(tags[0])){
+    if(!tags.every(t => TAGS.has(t))) return [];
+    FTAG = tags.map(t => '#' + t).join(' ');
+    const keep = TAGS.get(tags[0]).filter(w => tags.every(t => TAGS.get(t).includes(w)));
+    const rest = q.replace(/#[^\s#]+/g, ' ');
+    if(rest.trim()){ const ok = new Set(keep); return findAll(rest).filter(x => x.k === 'w' && ok.has(x.w.w)); }
+    return keep.map(w => FIDX.find(x => x.k === 'w' && x.w.w === w)).filter(Boolean);
+  }
+  if(/^\s*#/.test(q)) return [];   // a tag being typed: runFind lists the matching tags
   if(FDK) return q.trim() ? findAll(q).filter(inDeck) : DECKS[FDK].map(w => FIDX.find(x => x.k === 'w' && x.w.w === w.w)).filter(Boolean);
   if(FTW) return q.trim() ? findAll(q).filter(x => x.k === 'w' && isTW(x.w)) : FIDX.filter(x => x.k === 'w' && isTW(x.w));
   return findAll(q);
@@ -1102,7 +1127,7 @@ function runFind(){
     const hits = all.filter(x => x.k === k), res = hits.slice(0, MAX);
     if(!res.length) return;
     const h = document.createElement('li'); h.className = 'fh'; h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '3');
-    h.textContent = FDK && k === 'w' ? (LANG === 'zh' || LANG === 'zht' ? DECK_UI[FDK].sub : DECK_UI[FDK].all) : FSEC[k][LANG] || FSEC[k].en;
+    h.textContent = FTAG && k === 'w' ? FTAG : FDK && k === 'w' ? (LANG === 'zh' || LANG === 'zht' ? DECK_UI[FDK].sub : DECK_UI[FDK].all) : FSEC[k][LANG] || FSEC[k].en;
     out.push(h);
     res.forEach(x => {
       const li = document.createElement('li'), w = x.w, cy = x.k !== 'w';
@@ -1116,12 +1141,24 @@ function runFind(){
       pd.append(p, ' ', d); b.append(c, pd); li.append(b); out.push(li);
     });
   });
+  const tq = q.match(/^\s*#([^\s#]*)\s*$/);
+  if(tq && !all.length){   // typing a tag: offer the tags that start with it, with how many cards each covers
+    const pre = tq[1].toLowerCase(), hits = [...TAGS.keys()].filter(t => t.startsWith(pre)).sort((a, b) => TAGS.get(b).length - TAGS.get(a).length || a.localeCompare(b));
+    if(hits.length){
+      const h = document.createElement('li'); h.className = 'fh'; h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '3');
+      h.textContent = LANG === 'zh' || LANG === 'zht' ? '标签' : 'Tags'; out.push(h);
+      hits.forEach(t => { const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.className = 'row'; b.dataset.tag = t;
+        const c = document.createElement('b'); c.textContent = '#' + t; const pd = document.createElement('span'); pd.className = 'pd';
+        const d = document.createElement('span'); d.className = 'd'; d.textContent = TAGS.get(t).length + (TAGS.get(t).length === 1 ? ' card' : ' cards'); pd.append(d);
+        b.append(c, pd); li.append(b); out.push(li); });
+    }
+  }
   ul.replaceChildren(...out);
   const tot = DECKS.all.length + ' words' + (CY ? ', ' + CY.filter(x => x.k === 'cy').length + ' chengyu, 36 stratagems' : '');
   // No match counts, overall or per section: the line shows the totals before a search and help when nothing matches.
-  $('#fCount').textContent = FDK ? (all.length ? '' : 'No match in ' + DECK_UI[FDK].all + '. Tap its button again to search everything.') : FTW ? (all.length ? '' : 'No 台 match. Tap 台 TW to search everything.')
+  $('#fCount').textContent = FTAG ? (all.length ? '' : 'No match in ' + FTAG + '.') : /^\s*#/.test(q) ? (out.length ? '' : 'No such tag. Type # to see them all.') : FDK ? (all.length ? '' : 'No match in ' + DECK_UI[FDK].all + '. Tap its button again to search everything.') : FTW ? (all.length ? '' : 'No 台 match. Tap 台 TW to search everything.')
     : !q.trim() ? tot : all.length ? '' : 'No match. Try fewer letters, pinyin without tones, or English.';
-  $('#fCount').hidden = FDK ? !!all.length : FTW ? !!all.length : !!(q.trim() && all.length);
+  $('#fCount').hidden = FTAG || /^\s*#/.test(q) ? !!out.length : FDK ? !!all.length : FTW ? !!all.length : !!(q.trim() && all.length);
 }
 $('#fq').addEventListener('input', runFind);
 function paintFilters(){
@@ -1143,6 +1180,8 @@ $('#ftw').addEventListener('click', () => {
 });
 $('#fq').addEventListener('keydown', e => { if(e.key === 'Enter'){ const b = $('#fList .row'); if(b){ e.preventDefault(); b.click(); } } });
 $('#fList').addEventListener('click', ev => {
+  const t = ev.target.closest('.row[data-tag]');
+  if(t){ $('#fq').value = '#' + t.dataset.tag + ' '; runFind(); $('#fq').focus(); return; }   // a tag: list its section
   const b = ev.target.closest('.row'); if(!b || !b.dataset.go) return;   // chengyu and stratagems are links to the chengyu page
   $('#fq').blur();
   if(goTo(b.dataset.go)){ view('home'); play(); prefetchAround(); }
