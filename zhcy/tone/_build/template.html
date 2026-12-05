@@ -51,7 +51,7 @@ body[data-vert="1"] .tp-col>.tp-py{grid-column:1;grid-row:1;justify-self:end;mar
 body[data-vert="1"] .tp-word.tp-bp .tp-col+.tp-col{margin-left:0;margin-top:.06em}
 body[data-vert="1"] .tp-word.tp-long,body[data-vert="1"] .tp-word.tp-long.tp-bp{font-size:clamp(2.2rem,calc(56vh / (var(--n) * 1.15)),7rem)}
 .actions>.trow>.vrt[hidden]{display:none}   /* single card only: the grid stays horizontal */
-/* Deck list (press and hold the deck button): the same upward panel, two decks across: mark, then name over Chinese name. */
+/* Deck list (double-tap the deck button): the same upward panel, two decks across: mark, then name over Chinese name. */
 .dlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:8px 10px;width:min(372px,calc(100vw - 24px));box-sizing:border-box}
 .dlist>button{display:grid;grid-template-columns:24px 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;min-height:52px;padding:6px 8px;border:0;border-radius:var(--r-sm);
   background:var(--paper);color:var(--ink);font:400 14px/1.2 var(--font);text-align:left;cursor:pointer}
@@ -62,7 +62,7 @@ body[data-vert="1"] .tp-word.tp-long,body[data-vert="1"] .tp-word.tp-long.tp-bp{
 @media (hover:hover){.dlist>button:hover{background:var(--surface-2)}}
 .dlist>button[aria-pressed="true"],.dlist>button[aria-pressed="true"]:hover{background:#c41e3a;color:#fff;font-weight:700}
 .dlist>button[aria-pressed="true"]>.dz{color:#fff}
-.yoyo{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}   /* a long press opens the deck list, not the iOS callout */
+.yoyo{touch-action:manipulation;-webkit-user-select:none;user-select:none}   /* a double tap opens the deck list, never zooms */
 .tgrid{display:grid;grid-template-columns:repeat(5,52px);gap:4px;padding:8px 10px}
 .tgrid>button{justify-self:center;min-width:0;width:fit-content;padding:0 7px;height:40px;border:0;border-radius:var(--r-sm);background:var(--paper);color:var(--ink);font:400 15px/1 var(--font);
   font-variant-numeric:tabular-nums;cursor:pointer}
@@ -1639,10 +1639,10 @@ function fillAll(){
   $('#copyAll').setAttribute('aria-label', 'Copy all ' + DECK_UI[DECK].n);
   $('#all').replaceChildren(...W.map(w => { const li = document.createElement('li'); li.lang = 'zh'; li.textContent = w.w; li.title = w.p; return li; }));
 }
-/* ---------- deck: a tap steps Yoyo 20 → 口语 → boba; press and hold opens every deck ---------- */
+/* ---------- deck: a tap steps Yoyo 20 → 口语 → boba; a double tap opens every deck ---------- */
 function paintDeck(){
   const y = $('#yoyo'); y.dataset.d = DECK; y.setAttribute('aria-pressed', String(DECK !== 'all'));   // 中 is never on this button: the all-words grid shows 20 in grey (tap → Yoyo 20); the rest red
-  y.setAttribute('aria-label', DECK_UI[NEXT_DECK[DECK] || 'yoyo'].all + '. Press and hold for every deck');
+  y.setAttribute('aria-label', DECK_UI[NEXT_DECK[DECK] || 'yoyo'].all + '. Double-tap for every deck');
   $('#sub').textContent = DECK_UI[DECK].sub;
   document.title = DECK_UI[DECK].title + ' | fogday';
   fillAll();
@@ -1663,7 +1663,7 @@ $('#cqNote').addEventListener('click', ev => {
   const i = W.findIndex(x => x.w === b.dataset.w); if(i < 0) return;
   cur = i; view('home'); play(); prefetchAround();
 });
-/* A tap on the deck button steps Yoyo 20 → 口语 → boba → Yoyo 20; from any other deck (opened from the hold menu) it goes to Yoyo 20. */
+/* A tap on the deck button steps Yoyo 20 → 口语 → boba → Yoyo 20; from any other deck (opened from the double-tap menu) it goes to Yoyo 20. */
 const NEXT_DECK = {yoyo: 'colloq', colloq: 'boba', boba: 'yoyo'};   // 中 (all) is out of the cycle for now; the tone-pair picker opens it
 /* Deck switch in the grid: the old words dim out at random, then the new deck twinkles in (see enterTiles). Quick
    repeated taps keep cycling from the deck already on its way. */
@@ -1679,10 +1679,10 @@ $('#yoyo').addEventListener('click', () => {
   deckPending = d; clearTimeout(deckTimer);
   deckTimer = setTimeout(() => { deckPending = null; twinkleIn = true; setDeck(d); }, 440);
 });
-/* Deck list: press and hold the deck button (500ms) to open an accordion of every deck; tap one to open it in the grid.
-   A plain tap still steps to the next deck. The tap that ends a hold is swallowed, so it does not also step. */
+/* Deck list: double-tap the deck button to open an accordion of every deck; tap one to open it in the grid.
+   A single tap steps to the next deck, 250ms after the tap (the wait for a possible second tap). */
 const DECK_ORDER = ['yoyo', 'fifty', 'lotus', 'colloq', 'glossary', 'seafood', 'boba', 'flip', 'cities', 'dimsum'];
-let dpOpen = false, holdT = 0, held = false;
+let dpOpen = false;
 function paintDecks(){
   $('#dlist').replaceChildren(...DECK_ORDER.filter(d => DECKS[d] && DECKS[d].length).map(d => {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.d = d; b.setAttribute('aria-pressed', String(d === DECK));
@@ -1698,13 +1698,14 @@ function deckPanel(open){
   $('#dpanel').classList.toggle('open', open); $('#dpanel').inert = !open; $('#yoyo').setAttribute('aria-expanded', String(open));
 }
 { const y = $('#yoyo'); y.setAttribute('aria-controls', 'dpanel'); y.setAttribute('aria-expanded', 'false');
-  const cancel = () => clearTimeout(holdT);
-  y.addEventListener('pointerdown', () => { held = false; cancel();
-    holdT = setTimeout(() => { held = true; try{ navigator.vibrate && navigator.vibrate(10); }catch(e){} deckPanel(!dpOpen); }, 500); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => y.addEventListener(t, cancel));
-  y.addEventListener('contextmenu', e => e.preventDefault());
-  y.addEventListener('click', e => { if(held){ held = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // before the step and the flash
-  y.addEventListener('click', () => deckPanel(false));   // a plain tap steps on and closes the list
+  let tapT = 0, pass = false;
+  y.addEventListener('click', e => {
+    if(pass) return;   // the delayed single tap, let through to the step and the flash
+    e.stopImmediatePropagation(); y.classList.add('hot'); setTimeout(() => y.classList.remove('hot'), 250);
+    if(tapT){ clearTimeout(tapT); tapT = 0; deckPanel(!dpOpen); return; }   // second tap: the deck list
+    tapT = setTimeout(() => { tapT = 0; pass = true; y.click(); pass = false; }, 250);   // no second tap: step on
+  }, true);
+  y.addEventListener('click', () => deckPanel(false));   // a single tap steps on and closes the list
 }
 $('#dlist').addEventListener('click', ev => {
   const b = ev.target.closest('button[data-d]'); if(!b) return;
