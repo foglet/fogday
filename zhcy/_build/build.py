@@ -125,6 +125,18 @@ def rel_href(k):
     if k in tonek: return "tone/#w=" + k
     raise SystemExit(f"related: {k} is not a chengyu, a stratagem or a Tone Pairs card")
 rel = {a: [[b, cc.convert(b), rel_href(b), m] for b, m in bs] for a, bs in graph().items() if a in cyk or a in s36k}
+# The single card also shows the dataset's 近义 (≈) and 反义 (≠) for a chengyu or stratagem, after the related terms,
+# the same lists as the Meaning view. A term not on the site shows as plain text (link null).
+_hz = lambda x: re.sub(r"[^\u3400-\u9fff]", "", x)
+for r in data:
+    a = _hz(r["e"])
+    if a not in cyk and a not in s36k:
+        continue
+    for f, m in (("syn", "≈"), ("ant", "≠")):
+        for b in [_hz(x) for x in (r.get(f) or "").split("、")]:
+            if b and b != a and b not in [x[0] for x in rel.get(a, [])]:
+                href = rel_href(b) if (b in cyk or b in s36k or b in tonek) else None
+                rel.setdefault(a, []).append([b, cc.convert(b), href, m])
 
 def js(o):
     return (json.dumps(o, ensure_ascii=False, separators=(",", ":"))
