@@ -81,16 +81,20 @@ def main():
     for name, rows in sheets(get(ODS, 300)):
         if not rows:
             continue
+        if name != "詞目":   # the headword sheet; the others (例句, 又唸作 …) reuse the same column names
+            continue
         head = rows[0]
         hz = next((i for i, h in enumerate(head) if h == "漢字"), None)
         rid = next((i for i, h in enumerate(head) if h in ("詞目id", "詞目ID", "id", "ID")), None)
         lo = next((i for i, h in enumerate(head) if "羅馬字" in h and "音檔" not in h), None)
+        af = next((i for i, h in enumerate(head) if "音檔" in h), None)   # 羅馬字音檔檔名: the recording's file name
         if hz is None or rid is None:
             continue
         log.append(f"sheet {name}: columns {head[:8]}")
         for r in rows[1:]:
             if len(r) > max(hz, rid):
-                index.setdefault(r[hz], []).append((r[rid], r[lo] if lo is not None and lo < len(r) else ""))
+                index.setdefault(r[hz], []).append((r[rid], r[lo] if lo is not None and lo < len(r) else "",
+                                                    r[af] if af is not None and af < len(r) else ""))
     if not index:
         log.append("no sheet with 漢字 and 詞目id columns found")
     for w in todo:
@@ -100,15 +104,21 @@ def main():
         if not hit:
             log.append(f"{w['w']}: not in the dictionary")
             continue
+        log.append(f"{w['w']}: entry {hit}")
         sid = re.sub(r"\D", "", hit[0])
+        names = [re.sub(r"\.mp3$", "", n.strip()) for n in re.split(r"[,、;；\s]+", hit[2]) if n.strip()] + [sid]
+        tries = []
+        for n in dict.fromkeys(x for x in names if x):
+            num = re.sub(r"\D", "", n.split("(")[0]) or "0"
+            tries += [MP3.format(f=f, id=n) for f in dict.fromkeys([str(int(num) // 1000), "0"])]
         data = None
-        for folder in dict.fromkeys([str(int(sid) // 1000), "0"]):
+        for url in dict.fromkeys(tries):
             try:
-                data = get(MP3.format(f=folder, id=sid))
+                data = get(url)
                 if len(data) > 512:
                     break
             except Exception as e:
-                log.append(f"{w['w']}: {MP3.format(f=folder, id=sid)}: {e}")
+                log.append(f"{w['w']}: {url}: {e}")
                 data = None
         if not data or len(data) <= 512:
             continue
