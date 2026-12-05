@@ -572,6 +572,7 @@ def main():
     html = (tpl.replace("/*ZHCY_STYLE*/", style)
                .replace("<!--ZHCY_HEADER-->", header)
                .replace("<!--ZHCY_ACTIONS-->", actions)
+               .replace("<!--BOBA_ICON-->", '<svg viewBox="' + BOBA_VB + '" aria-hidden="true"><path d="' + BOBA + '"/></svg>')
                .replace("<!--GAME_ICON-->", '<svg class="ph tp-icon" viewBox="0 0 256 256" role="img" aria-label="(game controller icon)"><path d="' + GAME + '"/></svg>')
                .replace("/*WORDS*/[]", json.dumps(G(words), ensure_ascii=False, separators=(",", ":")))
                .replace("/*SNACKS*/[]", json.dumps(G(snacks), ensure_ascii=False, separators=(",", ":")))
