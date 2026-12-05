@@ -126,6 +126,7 @@ async def main(deck, folder, labels, only=()):
                     seen.add(x["w"]); words.append(x)
     else:
         words = json.loads((ROOT / "zhcy/tone/_build" / f"{deck}.json").read_text(encoding="utf-8"))
+    words = [w for w in words if "nan" not in (w.get("tags") or [])]   # Taiwanese (Hokkien): Azure has no voice for it (taigi_audio.py)
     auto = folder == "cy"
     out = ROOT / "assets/echo" / (folder + "1" if auto else folder)
     out.mkdir(parents=True, exist_ok=True)

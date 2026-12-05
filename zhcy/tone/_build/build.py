@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
 ZHCY = ROOT / "zhcy" / "_build" / "template.html"
 # Audio folders under assets/echo/. GitHub caps a folder at 1000 files, so recordings are split across folders.
-AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh5", "zh6", "zh8", "zh9", "zh10", "zh11", "zh12", "zh13", "zh14", "zh15", "zh16", "q", "glossary"]   # zh15: boba voices once zh14 filled (589)   # zh14: Azure voices for the boba deck   # zh13: 口语 voices once zh9 filled (959)   # zh12: Azure voices for the 50 deck   # zh10: the flip deck (⇄)   # zh9: Azure voices for the 口语 deck   # q: the 口语 deck's own uploads   # zh11: Azure voices for the 词汇 glossary deck   # glossary: its own uploads
+AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh5", "zh6", "zh8", "zh9", "zh10", "zh11", "zh12", "zh13", "zh14", "zh15", "zh16", "q", "glossary", "nan"]   # zh15: boba voices once zh14 filled (589)   # zh14: Azure voices for the boba deck   # zh13: 口语 voices once zh9 filled (959)   # zh12: Azure voices for the 50 deck   # zh10: the flip deck (⇄)   # zh9: Azure voices for the 口语 deck   # q: the 口语 deck's own uploads   # nan: Taiwanese (Hokkien) recordings, from the MOE Taigi dictionary (taigi_audio.py)   # zh11: Azure voices for the 词汇 glossary deck   # glossary: its own uploads
 AUDIO = ROOT / "assets" / "echo"
 OUT = HERE.parent / "index.html"
 
@@ -347,6 +347,20 @@ def colloq_entry(k, py):
     return {"w": k, "p": "".join(syl), "z": z, "s": syl, "en": "", "zh": k, "de": "", "es": "", "fr": ""}
 
 
+def nan_entry(k, tl, w=None):
+    """A Taiwanese (Hokkien) card: tl is its Tâi-lô (pháinn-sè), shown where pinyin goes. Syllables split on "-";
+    no zhuyin (Mandarin zhuyin would be wrong) and no tone-pair label (the page skips cards tagged nan)."""
+    tl = unicodedata.normalize("NFC", tl.strip())
+    syl = [x for x in re.split(r"-+|\s+", tl) if x]
+    n = len(_hz(k))
+    if len(syl) != n:
+        raise SystemExit(f"{k}: Tâi-lô '{tl}' has {len(syl)} syllables for {n} characters")
+    base = {"w": k, "zh": k, "en": "", "de": "", "es": "", "fr": ""}
+    base.update({x: y for x, y in (w or {}).items() if x in ("en", "de", "es", "fr", "cf", "tags")})
+    base.update(p=tl, g=tl, s=syl, z=[""] * n)
+    return base
+
+
 def colloq_scan(name="colloquial", up="q", label="口语"):
     """The 口语 deck. colloquial.txt is the list (one phrase per line: phrase | pinyin | meaning, the separators may
     also be a tab or two spaces; pinyin and meaning optional). It sets the deck's phrases and order:
@@ -376,6 +390,15 @@ def colloq_scan(name="colloquial", up="q", label="口语"):
             if not k or any(w["w"] == k for w in deck):
                 continue
             rest = re.sub(r"^/[\u3400-\u9fff]+", "", m.group(2).strip())   # 说得对/說得對: the traditional form comes by itself
+            if "nan" in [t.lower() for t in tags]:   # Taiwanese (Hokkien): the reading is Tâi-lô, not pinyin; no tone pair, no zhuyin
+                parts = [x.strip() for x in re.split(r"\s*\|\s*", rest, maxsplit=1)] + [""]
+                w = dict(old.get(k, {})); w.update(nan_entry(k, parts[0], w))
+                mean = parts[1]
+                if mean and mean != w.get("en"):
+                    w.update(en=mean, de="", es="", fr="")
+                w["tags"] = sorted(set(t.lower() for t in tags))
+                deck.append(w); lines.append(k)
+                continue
             py, mean, fix = colloq_line(k, rest)
             w = dict(old[k]) if k in old else colloq_entry(k, py)
             if k in old and py:
@@ -446,7 +469,9 @@ def grouped(deck, split, ungrouped):
     res = []
     for w in deck:
         w = dict(w); hz = _hz(w["w"]); s = w.get("s") or []
-        if s and len(s) == len(hz):
+        if "nan" in (w.get("tags") or []):
+            w["g"] = w["p"]   # Tâi-lô as written (pháinn-sè)
+        elif s and len(s) == len(hz):
             if len(hz) <= 2:
                 w["g"] = _join(s)
             elif "".join(hz) in split and sum(split["".join(hz)]) == len(hz):
