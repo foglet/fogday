@@ -721,27 +721,47 @@ function deviceInfo(){
     "Touch: "+(n.maxTouchPoints>0?"yes":"no"),"Online: "+(n.onLine?"yes":"no"),"Image: "+S.W+" x "+S.H].join("\n");
 }
 function message(){const note=$("#note").value.trim();let t=note;if($("#attachInfo").checked)t+=(t?"\n\n":"")+"Device details\n"+deviceInfo();return t}
-let outBlob=null,outURL="";
+let outBlob=null,outURL="",busy=false;
 function stamp(){const d=new Date(),p=n=>String(n).padStart(2,"0");return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"-"+p(d.getHours())+p(d.getMinutes())}
 const fileName=()=>"pinpoint-"+stamp()+".png";
-function exportBlob(){const out=document.createElement("canvas");out.width=S.W;out.height=S.H;render(out.getContext("2d"),true);return new Promise(r=>out.toBlob(r,"image/png"))}
+// One reused export canvas: iPhones cap total canvas memory, and a new full-size canvas per export runs it out.
+const outCv=document.createElement("canvas");
+function exportBlob(){outCv.width=S.W;outCv.height=S.H;const c=outCv.getContext("2d");if(!c)return Promise.resolve(null);render(c,true);
+  return new Promise(r=>outCv.toBlob(b=>{outCv.width=outCv.height=1;r(b)},"image/png"))}
+let canShareFiles=false;
 $("#sendBtn").addEventListener("click",async()=>{
-  closePalette(); outBlob=await exportBlob(); if(outURL)URL.revokeObjectURL(outURL); outURL=URL.createObjectURL(outBlob);
-  $("#preview").src=outURL; $("#attachInfo").checked=settings.info; $("#infoPre").textContent=deviceInfo();
-  $("#infoPre").hidden=true; $("#infoToggle").setAttribute("aria-expanded","false"); $("#infoToggle").textContent="Show what is attached";
-  const canShareFiles=!!(navigator.canShare&&navigator.canShare({files:[new File([outBlob],"x.png",{type:"image/png"})]}));
-  $("#shareBtn").hidden=!canShareFiles; $("#shareNote").hidden=!canShareFiles;
-  $("#copyBtn").hidden=!(navigator.clipboard&&window.ClipboardItem);
-  openDlg("sendDlg");
+  if(busy)return; busy=true; closePalette();
+  try{
+    const b=await exportBlob();
+    if(!b){toast("This image is too big to export on this device.");return}
+    outBlob=b; if(outURL)URL.revokeObjectURL(outURL); outURL=URL.createObjectURL(outBlob);
+    $("#preview").src=outURL; $("#attachInfo").checked=settings.info; $("#infoPre").textContent=deviceInfo();
+    $("#infoPre").hidden=true; $("#infoToggle").setAttribute("aria-expanded","false"); $("#infoToggle").textContent="Show what is attached";
+    canShareFiles=!!(navigator.canShare&&navigator.canShare({files:[new File([outBlob],"x.png",{type:"image/png"})]}));
+    // On phones the share sheet already has Save Image, Mail and Messages. A download link there opens a page
+    // with no way back (worst in a Home Screen app), so Save and Email only show where the share sheet does not.
+    $("#shareBtn").hidden=!canShareFiles; $("#shareNote").hidden=!canShareFiles;
+    $("#saveBtn").hidden=canShareFiles; $("#mailBtn").hidden=canShareFiles;
+    $("#copyBtn").hidden=!(navigator.clipboard&&window.ClipboardItem);
+    openDlg("sendDlg");
+  }catch(e){toast("Export did not work: "+(e&&e.message||e))}
+  finally{busy=false}
 });
 $("#infoToggle").addEventListener("click",e=>{const p=$("#infoPre"),open=p.hidden;p.hidden=!open;p.textContent=deviceInfo();e.currentTarget.setAttribute("aria-expanded",String(open));e.currentTarget.textContent=open?"Hide what is attached":"Show what is attached"});
-$("#shareBtn").addEventListener("click",async()=>{
-  const f=new File([outBlob],fileName(),{type:"image/png"}),text=message(),data={files:[f],title:settings.subject};if(text)data.text=text;
-  try{await navigator.share(data);toast("Shared")}catch(e){if(e.name!=="AbortError")toast("Sharing did not work. Try Save image.")}
+let sharing=false;
+$("#shareBtn").addEventListener("click",()=>{
+  if(sharing||!outBlob)return; sharing=true;
+  // navigator.share is called straight from the tap, with the image already made, so iOS allows it.
+  const f=new File([outBlob],fileName(),{type:"image/png"}),text=message(),data={files:[f]};if(text)data.text=text;
+  navigator.share(data).then(()=>{closeDlg($("#sendDlg"));toast("Shared")})
+    .catch(e=>{if(e&&e.name!=="AbortError")toast("Sharing did not work: "+(e.message||e.name))})
+    .finally(()=>{sharing=false});
 });
 function download(){const a=document.createElement("a");a.href=outURL;a.download=fileName();document.body.appendChild(a);a.click();a.remove()}
 $("#saveBtn").addEventListener("click",()=>{download();toast("Image saved to Downloads")});
-$("#copyBtn").addEventListener("click",async()=>{try{await navigator.clipboard.write([new ClipboardItem({"image/png":outBlob})]);toast("Image copied")}catch(e){toast("Copy was blocked here.")}});
+$("#copyBtn").addEventListener("click",()=>{
+  navigator.clipboard.write([new ClipboardItem({"image/png":outBlob})]).then(()=>toast("Image copied"),()=>toast("Copy was blocked here."));
+});
 $("#mailBtn").addEventListener("click",()=>{
   // mailto cannot carry an attachment, so save the image first and say so in the body
   download();
