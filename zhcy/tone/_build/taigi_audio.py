@@ -106,7 +106,8 @@ def main():
             continue
         log.append(f"{w['w']}: entry {hit}")
         sid = re.sub(r"\D", "", hit[0])
-        names = [re.sub(r"\.mp3$", "", n.strip()) for n in re.split(r"[,、;；\s]+", hit[2]) if n.strip()] + [sid]
+        names = [re.sub(r"\.mp3$", "", n.strip()) for n in re.split(r"[,、;；\s]+", hit[2]) if n.strip()]
+        names = [x for n in names for x in (n, n.split("(")[0])] + [sid]   # "1093(1)": the file is subak/1/1093.mp3
         tries = []
         for n in dict.fromkeys(x for x in names if x):
             num = re.sub(r"\D", "", n.split("(")[0]) or "0"
