@@ -460,6 +460,17 @@ body[data-vert="1"] .tp-col>.tp-py{grid-column:1;grid-row:1;justify-self:end;mar
 body[data-vert="1"] .tp-word.tp-bp .tp-col+.tp-col{margin-left:0;margin-top:.06em}
 body[data-vert="1"] .tp-word.tp-long,body[data-vert="1"] .tp-word.tp-long.tp-bp{font-size:clamp(2.2rem,calc(56vh / (var(--n) * 1.15)),7rem)}
 .actions>.trow>.vrt[hidden]{display:none}   /* single card only: the grid stays horizontal */
+/* Deck list (press and hold the deck button): the same upward panel, one deck per row: mark, name, Chinese name. */
+.dlist{display:flex;flex-direction:column;gap:2px;padding:8px 10px}
+.dlist>button{display:grid;grid-template-columns:28px 1fr auto;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:var(--r-sm);
+  background:var(--paper);color:var(--ink);font:400 15px/1 var(--font);text-align:left;cursor:pointer}
+.dlist>button>.dm{display:grid;place-items:center;width:28px;font:400 16px/1 var(--hei);font-variant-numeric:tabular-nums}
+.dlist>button>.dm svg{width:22px;height:22px;fill:currentColor}
+.dlist>button>.dz{padding-left:12px;text-align:right;color:var(--ink-2);font-family:var(--cy);font-size:14px}
+@media (hover:hover){.dlist>button:hover{background:var(--surface-2)}}
+.dlist>button[aria-pressed="true"],.dlist>button[aria-pressed="true"]:hover{background:#c41e3a;color:#fff;font-weight:700}
+.dlist>button[aria-pressed="true"]>.dz{color:#fff}
+.yoyo{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}   /* a long press opens the deck list, not the iOS callout */
 .tgrid{display:grid;grid-template-columns:repeat(5,52px);gap:4px;padding:8px 10px}
 .tgrid>button{justify-self:center;min-width:0;width:fit-content;padding:0 7px;height:40px;border:0;border-radius:var(--r-sm);background:var(--paper);color:var(--ink);font:400 15px/1 var(--font);
   font-variant-numeric:tabular-nums;cursor:pointer}
@@ -966,6 +977,7 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
            The chevron opens the font panel (a random chengyu in every font) above this row. -->
       <div class="trow" id="trow">
         <div class="fpanel tpanel" id="tpanel" inert><div class="fpin"><div class="tgrid" id="tgrid" role="group" aria-label="Tone pair"></div></div></div>
+        <div class="fpanel dpanel" id="dpanel" inert><div class="fpin"><div class="dlist" id="dlist" role="group" aria-label="Decks"></div></div></div>
         <div class="fpanel" id="fpanel" inert><div class="fpin"><div class="fgrid" id="fgrid" role="group" data-ta="fonts"></div></div></div>
       </div>
       <hr class="rule">
@@ -1956,7 +1968,7 @@ function paintFonts(){
 }
 function fontPanel(open){
   if(open === fpOpen) return;
-  fpOpen = open; if(open){ paintFonts(); $('#fgrid').scrollTop = 0; }
+  fpOpen = open; if(open){ if(dpOpen) deckPanel(false); paintFonts(); $('#fgrid').scrollTop = 0; }
   $('#fpanel').classList.toggle('open', open); $('#fpanel').inert = !open; $('#fchev').setAttribute('aria-expanded', String(open));
   clearTimeout(fpIdle); if(open) fpIdle = setTimeout(() => fontPanel(false), 3000);
   pgBump(open ? 0 : 5000);   // the row waits while the panel is open, then slides back
@@ -2222,6 +2234,40 @@ $('#yoyo').addEventListener('click', () => {
   deckPending = d; clearTimeout(deckTimer);
   deckTimer = setTimeout(() => { deckPending = null; twinkleIn = true; setDeck(d); }, 440);
 });
+/* Deck list: press and hold the deck button (500ms) to open an accordion of every deck; tap one to open it in the grid.
+   A plain tap still steps to the next deck. The tap that ends a hold is swallowed, so it does not also step. */
+const DECK_ORDER = ['yoyo', 'fifty', 'lotus', 'colloq', 'glossary', 'dimsum', 'seafood', 'boba', 'flip', 'cities'];
+let dpOpen = false, holdT = 0, held = false;
+function paintDecks(){
+  $('#dlist').replaceChildren(...DECK_ORDER.filter(d => DECKS[d] && DECKS[d].length).map(d => {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.d = d; b.setAttribute('aria-pressed', String(d === DECK));
+    const m = document.createElement('span'); m.className = 'dm'; const ic = $('#yoyo .dk-' + d);
+    if(ic){ const c = ic.cloneNode(true); c.removeAttribute('class'); if(c.tagName === 'svg') c.setAttribute('class', 'ph'); m.append(c); }
+    const n = document.createElement('span'); n.textContent = DECK_UI[d].all;
+    const z = document.createElement('span'); z.className = 'dz'; z.lang = 'zh-Hans'; z.textContent = DECK_UI[d].sub;
+    b.append(m, n, z); return b; }));
+}
+function deckPanel(open){
+  if(open === dpOpen) return; dpOpen = open;
+  if(open){ fontPanel(false); tonePanel(false); paintDecks(); }
+  $('#dpanel').classList.toggle('open', open); $('#dpanel').inert = !open; $('#yoyo').setAttribute('aria-expanded', String(open));
+}
+{ const y = $('#yoyo'); y.setAttribute('aria-controls', 'dpanel'); y.setAttribute('aria-expanded', 'false');
+  const cancel = () => clearTimeout(holdT);
+  y.addEventListener('pointerdown', () => { held = false; cancel();
+    holdT = setTimeout(() => { held = true; try{ navigator.vibrate && navigator.vibrate(10); }catch(e){} deckPanel(!dpOpen); }, 500); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => y.addEventListener(t, cancel));
+  y.addEventListener('contextmenu', e => e.preventDefault());
+  y.addEventListener('click', e => { if(held){ held = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // before the step and the flash
+  y.addEventListener('click', () => deckPanel(false));   // a plain tap steps on and closes the list
+}
+$('#dlist').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-d]'); if(!b) return;
+  deckPanel(false);
+  if(b.dataset.d !== DECK) setDeck(b.dataset.d);
+  if(VIEW !== 'books') view('books');
+});
+document.addEventListener('click', ev => { if(dpOpen && !ev.target.closest('#dpanel,#yoyo')) deckPanel(false); });
 addEventListener('hashchange', () => {
   const m = /^#w=(.+)$/.exec(location.hash);
   if(m){ let k = ''; try{ k = decodeURIComponent(m[1]); }catch(e){}
@@ -2247,7 +2293,7 @@ function paintTones(){
   $('#tgrid').lastChild.dataset.t = ''; $('#tgrid').lastChild.setAttribute('aria-pressed', String(!TONE));
 }
 function tonePanel(open){
-  if(open === tpOpen) return; tpOpen = open; if(open){ fontPanel(false); paintTones(); }
+  if(open === tpOpen) return; tpOpen = open; if(open){ fontPanel(false); if(dpOpen) deckPanel(false); paintTones(); }
   $('#tpanel').classList.toggle('open', open); $('#tpanel').inert = !open; $('#tnb').setAttribute('aria-expanded', String(open));
 }
 function setTone(t){

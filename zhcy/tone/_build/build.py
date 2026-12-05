@@ -152,6 +152,7 @@ def zhcy_parts():
     # The tone menu (聲) opens a panel like the font panel, in the same top row.
     actions = sub(actions, '<div class="fpanel" id="fpanel" inert>',
                   '<div class="fpanel tpanel" id="tpanel" inert><div class="fpin"><div class="tgrid" id="tgrid" role="group" aria-label="Tone pair"></div></div></div>\n'
+                  '        <div class="fpanel dpanel" id="dpanel" inert><div class="fpin"><div class="dlist" id="dlist" role="group" aria-label="Decks"></div></div></div>\n'
                   '        <div class="fpanel" id="fpanel" inert>')
     # 直 (vertical characters) sits in the top row, over 拼注音, next to 方 (accents).
     m = re.search(r'<button class="ibtn acc" id="acc".*?</button>', actions, re.S)
