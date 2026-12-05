@@ -86,14 +86,17 @@ html,body{overscroll-behavior-y:auto}
 #vFind .ftw[aria-pressed="true"]{border:2px solid #c41e3a;color:#c41e3a;font-weight:700;padding:0 9px}
 #vFind .ftw:focus{outline:none}
 #vFind .ftw:focus-visible{border-color:#c41e3a}
-#vFind .search .field{padding-left:86px;padding-right:50px}
-/* Boba cup (right end of the search field): lists the boba deck in deck order; typing then searches only that deck.
-   Same off/on look as 台 TW; the two are exclusive. The BOBA section header says what is listed. */
-#vFind .fdk{position:absolute;right:6px;z-index:1;display:inline-flex;align-items:center;justify-content:center;width:38px;height:36px;padding:0;border:1px solid var(--line-strong);border-radius:9px;background:none;color:var(--ink);cursor:pointer}
-#vFind .fdk svg{width:24px;height:24px;fill:currentColor}
-#vFind .fdk[aria-pressed="true"]{border:2px solid #c41e3a;color:#c41e3a}
-#vFind .fdk:focus{outline:none}
-#vFind .fdk:focus-visible{border-color:#c41e3a}
+#vFind .search .field{padding-left:86px}
+/* Quick searches: a row of chips under the search field. Each lists one deck as rows in deck order (its mark is copied
+   from the deck button); typing then searches only that deck. Same off/on look as 台 TW; only one filter is on at a time.
+   The section header names the deck. Add a deck to QUICK (script) for another chip; the row scrolls sideways when full. */
+#vFind .fqk{display:flex;gap:8px;margin:var(--s2) 0 0;padding:0 6px;overflow-x:auto;scrollbar-width:none}
+#vFind .fqk::-webkit-scrollbar{display:none}
+#vFind .fqk button{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:36px;padding:0 8px;border:1px solid var(--line-strong);border-radius:9px;background:none;color:var(--ink);font:600 15px/1 var(--font);cursor:pointer}
+#vFind .fqk svg{width:24px;height:24px;fill:currentColor}
+#vFind .fqk button[aria-pressed="true"]{border:2px solid #c41e3a;color:#c41e3a;padding:0 7px}
+#vFind .fqk button:focus{outline:none}
+#vFind .fqk button:focus-visible{border-color:#c41e3a}
 #vFind .ftws{margin:var(--s2) 0 0;font-size:var(--fs-sm);color:#c41e3a}
 #vFind .ftws[hidden]{display:none}
 /* Chengyu and stratagem results are links to the chengyu page, marked 成语 or 计 and the number. */
@@ -387,8 +390,9 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
   <div class="view" id="vFind" hidden>
     <section class="pane" aria-labelledby="fH">
       <h2 class="ph2" id="fH">Search</h2>
-      <div class="search"><button type="button" class="ftw" id="ftw" aria-pressed="false" aria-label="Only terms common in Taiwan"><span class="tz" lang="zh-Hant">台</span><span class="tl">TW</span></button><button type="button" class="fdk" id="fdk" aria-pressed="false" aria-label="List the boba deck"><!--BOBA_ICON--></button>
+      <div class="search"><button type="button" class="ftw" id="ftw" aria-pressed="false" aria-label="Only terms common in Taiwan"><span class="tz" lang="zh-Hant">台</span><span class="tl">TW</span></button>
       <input class="field" id="fq" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="北京, hua she, snake" aria-label="Search every deck, the chengyu and the 36 Stratagems by characters, pinyin or meaning"></div>
+      <div class="fqk" id="fqk" role="group" aria-label="Quick searches"></div>
       <p class="ftws" id="ftwS" role="status" hidden><span lang="zh-Hant">台</span> Common Taiwan</p>
       <p class="count" id="fCount" aria-live="polite"></p>
       <ul class="list" id="fList"></ul>
@@ -961,10 +965,11 @@ function loadCy(){
 /* tags: "tw" = a term common in Taiwan (a #tw on its list line). Search 台, 臺 or #tw lists them. */
 const isTW = w => !!(w && w.tags && w.tags.includes('tw'));
 let FTW = false;   // 台 TW on: only terms common in Taiwan
-let FDK = false;   // boba cup on: the boba deck only, as a list in deck order
-const inBoba = x => x.k === 'w' && DECKS.boba.some(w => w.w === x.w.w);
+const QUICK = ['boba'];   // quick-search chips under the search field, one per deck, in this order
+let FDK = null;   // the deck whose chip is on: that deck only, as a list in deck order
+const inDeck = x => x.k === 'w' && DECKS[FDK].some(w => w.w === x.w.w);
 function find(q){
-  if(FDK) return q.trim() ? findAll(q).filter(inBoba) : DECKS.boba.map(w => FIDX.find(x => x.k === 'w' && x.w.w === w.w)).filter(Boolean);
+  if(FDK) return q.trim() ? findAll(q).filter(inDeck) : DECKS[FDK].map(w => FIDX.find(x => x.k === 'w' && x.w.w === w.w)).filter(Boolean);
   if(FTW) return q.trim() ? findAll(q).filter(x => x.k === 'w' && isTW(x.w)) : FIDX.filter(x => x.k === 'w' && isTW(x.w));
   return findAll(q);
 }
@@ -1000,7 +1005,7 @@ function runFind(){
     const hits = all.filter(x => x.k === k), res = hits.slice(0, MAX);
     if(!res.length) return;
     const h = document.createElement('li'); h.className = 'fh'; h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '3');
-    h.textContent = FDK && k === 'w' ? (LANG === 'zh' || LANG === 'zht' ? DECK_UI.boba.sub : DECK_UI.boba.all) : FSEC[k][LANG] || FSEC[k].en;
+    h.textContent = FDK && k === 'w' ? (LANG === 'zh' || LANG === 'zht' ? DECK_UI[FDK].sub : DECK_UI[FDK].all) : FSEC[k][LANG] || FSEC[k].en;
     out.push(h);
     res.forEach(x => {
       const li = document.createElement('li'), w = x.w, cy = x.k !== 'w';
@@ -1017,18 +1022,27 @@ function runFind(){
   ul.replaceChildren(...out);
   const tot = DECKS.all.length + ' words' + (CY ? ', ' + CY.filter(x => x.k === 'cy').length + ' chengyu, 36 stratagems' : '');
   // No match counts, overall or per section: the line shows the totals before a search and help when nothing matches.
-  $('#fCount').textContent = FDK ? (all.length ? '' : 'No boba match. Tap the cup to search everything.') : FTW ? (all.length ? '' : 'No 台 match. Tap 台 TW to search everything.')
+  $('#fCount').textContent = FDK ? (all.length ? '' : 'No match in ' + DECK_UI[FDK].all + '. Tap its button again to search everything.') : FTW ? (all.length ? '' : 'No 台 match. Tap 台 TW to search everything.')
     : !q.trim() ? tot : all.length ? '' : 'No match. Try fewer letters, pinyin without tones, or English.';
   $('#fCount').hidden = FDK ? !!all.length : FTW ? !!all.length : !!(q.trim() && all.length);
 }
 $('#fq').addEventListener('input', runFind);
 function paintFilters(){
   $('#ftw').setAttribute('aria-pressed', String(FTW)); $('#ftwS').hidden = !FTW;
-  $('#fdk').setAttribute('aria-pressed', String(FDK));
+  document.querySelectorAll('#fqk button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.d === FDK)));
 }
-$('#fdk').addEventListener('click', () => { FDK = !FDK; if(FDK) FTW = false; paintFilters(); runFind(); });
+QUICK.filter(d => DECKS[d] && DECKS[d].length).forEach(d => {
+  const b = document.createElement('button'), m = $('#yoyo .dk-' + d);
+  b.type = 'button'; b.dataset.d = d; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-label', 'List ' + DECK_UI[d].all);
+  if(m){ const c = m.cloneNode(true); c.removeAttribute('class'); b.append(c); } else b.textContent = DECK_UI[d].sub;
+  $('#fqk').append(b);
+});
+$('#fqk').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-d]'); if(!b) return;
+  FDK = FDK === b.dataset.d ? null : b.dataset.d; if(FDK) FTW = false; paintFilters(); runFind();
+});
 $('#ftw').addEventListener('click', () => {
-  FTW = !FTW; if(FTW) FDK = false; paintFilters(); runFind();
+  FTW = !FTW; if(FTW) FDK = null; paintFilters(); runFind();
 });
 $('#fq').addEventListener('keydown', e => { if(e.key === 'Enter'){ const b = $('#fList .row'); if(b){ e.preventDefault(); b.click(); } } });
 $('#fList').addEventListener('click', ev => {
