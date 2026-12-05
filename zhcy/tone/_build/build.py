@@ -41,8 +41,13 @@ GAME = ("M176,112H152a8,8,0,0,1,0-16h24a8,8,0,0,1,0,16ZM104,96H96V88a8,8,0,0,0-1
 BOWL = ("M224,112H32a8,8,0,0,0-8,8,104.35,104.35,0,0,0,56,92.28V216a16,16,0,0,0,16,16h64a16,16,0,0,0,16-16v-3.72A104.35,104.35,0,0,0,232,120,8,8,0,0,0,224,112Zm-59.34,88a8,8,0,0,0-4.66,7.27V216H96v-8.71A8,8,0,0,0,91.34,200a88.29,88.29,0,0,1-51-72H215.63A88.29,88.29,0,0,1,164.66,200ZM81.77,55c5.35-6.66,6.67-11.16,6.12-13.14-.42-1.49-2.41-2.26-2.43-2.26A8,8,0,0,1,88,24a8.11,8.11,0,0,1,2.38.36c1,.31,9.91,3.33,12.79,12.76,2.46,8.07-.55,17.45-8.94,27.89-5.35,6.66-6.67,11.16-6.12,13.14.42,1.49,2.37,2.24,2.39,2.25A8,8,0,0,1,88,96a8.11,8.11,0,0,1-2.38-.36c-1-.31-9.91-3.33-12.79-12.76C70.37,74.81,73.38,65.43,81.77,55Zm40,0c5.35-6.66,6.67-11.16,6.12-13.14-.42-1.49-2.41-2.26-2.43-2.26A8,8,0,0,1,128,24a8.11,8.11,0,0,1,2.38.36c1,.31,9.91,3.33,12.79,12.76,2.46,8.07-.55,17.45-8.94,27.89-5.35,6.66-6.67,11.16-6.12,13.14.42,1.49,2.37,2.24,2.39,2.25A8,8,0,0,1,128,96a8.11,8.11,0,0,1-2.38-.36c-1-.31-9.91-3.33-12.79-12.76C110.37,74.81,113.38,65.43,121.77,55Zm40,0c5.35-6.66,6.67-11.16,6.12-13.14-.42-1.49-2.41-2.26-2.43-2.26A8,8,0,0,1,168,24a8.11,8.11,0,0,1,2.38.36c1,.31,9.91,3.33,12.79,12.76,2.46,8.07-.55,17.45-8.94,27.89-5.35,6.66-6.67,11.16-6.12,13.14.42,1.49,2.37,2.24,2.39,2.25A8,8,0,0,1,168,96a8.11,8.11,0,0,1-2.38-.36c-1-.31-9.91-3.33-12.79-12.76C150.37,74.81,153.38,65.43,161.77,55Z")
 
 
-# Phosphor coffee (regular): the boba deck (奶茶, boba.json), ordering bubble tea your way.
-COFFEE = "M80,56V24a8,8,0,0,1,16,0V56a8,8,0,0,1-16,0Zm40,8a8,8,0,0,0,8-8V24a8,8,0,0,0-16,0V56A8,8,0,0,0,120,64Zm32,0a8,8,0,0,0,8-8V24a8,8,0,0,0-16,0V56A8,8,0,0,0,152,64Zm96,56v8a40,40,0,0,1-37.51,39.91,96.59,96.59,0,0,1-27,40.09H208a8,8,0,0,1,0,16H32a8,8,0,0,1,0-16H56.54A96.3,96.3,0,0,1,24,136V88a8,8,0,0,1,8-8H208A40,40,0,0,1,248,120ZM200,96H40v40a80.27,80.27,0,0,0,45.12,72h69.76A80.27,80.27,0,0,0,200,136Zm32,24a24,24,0,0,0-16-22.62V136a95.78,95.78,0,0,1-1.2,15A24,24,0,0,0,232,128Z"
+# The boba deck's mark: Fogfish's boba cup, assets/svg/boba.svg. Only its outline (the black, cls-2 paths) is drawn, in
+# the button's colour; the white fill paths are left out. Edit that file and rebuild to change the mark.
+_BOBA_SVG = (ROOT / "assets" / "svg" / "boba.svg").read_text(encoding="utf-8")
+BOBA_VB = re.search(r'viewBox="([^"]+)"', _BOBA_SVG).group(1)
+BOBA = " ".join(m.group(1) for m in re.finditer(r'<path d="([^"]+)" class="cls-2"\s*/>', _BOBA_SVG))
+if not BOBA:
+    raise SystemExit("assets/svg/boba.svg: no outline (class cls-2) paths found")
 
 # Phosphor shrimp (regular): the seafood deck (海鲜).
 SHRIMP = "M136,116a12,12,0,1,1,12,12A12,12,0,0,1,136,116Zm87.8-30.62A80.09,80.09,0,0,1,144,160H112a12,12,0,0,0,0,24h56a8,8,0,0,1,0,16H120v16h32a8,8,0,0,1,0,16H96A80,80,0,0,1,96,72H212a12,12,0,0,0,0-24H128a24,24,0,0,1-24-24,8,8,0,0,1,16,0,8,8,0,0,0,8,8h84a28,28,0,0,1,11.8,53.38Zm-173,111.91,33.22-23.73c0-.51,0-1,0-1.56a28,28,0,0,1,1-7.48L33,140.87a63.74,63.74,0,0,0,17.84,56.42Zm39-8.2L64.12,207.46A63.6,63.6,0,0,0,96,216h8V198.83A28.13,28.13,0,0,1,89.84,189.09ZM104,145.17V88H96a64.07,64.07,0,0,0-58.22,37.48l55.87,25.39A28,28,0,0,1,104,145.17ZM207.5,88H120v56h24A64.09,64.09,0,0,0,207.5,88Z"
@@ -120,7 +125,7 @@ def zhcy_parts():
                   '<span class="dk-yoyo">20</span><span class="dk-fifty">50</span><svg class="ph dk-lotus" viewBox="0 0 256 256" aria-hidden="true"><path d="' + LOTUS + '"/></svg><svg class="ph dk-colloq" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SPARKLE + '"/></svg><svg class="ph dk-glossary" viewBox="0 0 256 256" aria-hidden="true"><path d="' + NOTEBOOK + '"/></svg>'
                   '<svg class="ph dk-dimsum" viewBox="0 0 256 256" aria-hidden="true"><path d="' + BOWL + '"/></svg>'
                   '<svg class="ph dk-seafood" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SHRIMP + '"/></svg>'
-                  '<svg class="ph dk-boba" viewBox="0 0 256 256" aria-hidden="true"><path d="' + COFFEE + '"/></svg>'
+                  '<svg class="ph dk-boba" viewBox="' + BOBA_VB + '" aria-hidden="true"><path d="' + BOBA + '"/></svg>'
                   '<svg class="ph dk-flip" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SWAP + '"/></svg>'
                   '<svg class="city-ic dk-cities" viewBox="0 0 256 256" aria-hidden="true"><path d="' + CITY + '"/></svg></button>')
     # The 36 slot (second) holds the reading toggle: 拼 (pinyin) over 注音 (zhuyin).
@@ -466,7 +471,7 @@ def main():
     words = json.loads((HERE / "words.json").read_text(encoding="utf-8"))
     snacks = json.loads((HERE / "snacks.json").read_text(encoding="utf-8"))   # the 點心 deck
     seafood = json.loads((HERE / "seafood.json").read_text(encoding="utf-8"))   # the 海鲜 deck
-    boba = json.loads((HERE / "boba.json").read_text(encoding="utf-8"))   # the boba deck (coffee icon): ordering bubble tea
+    boba = json.loads((HERE / "boba.json").read_text(encoding="utf-8"))   # the boba deck (boba cup, assets/svg/boba.svg): ordering bubble tea
     cities = json.loads((HERE / "cities.json").read_text(encoding="utf-8"))
     # The flip deck (swap icon): pairs in order, each word then its flip (蜜蜂, 蜂蜜, 牛奶, 奶牛, ...).
     flip = json.loads((HERE / "flip.json").read_text(encoding="utf-8"))
