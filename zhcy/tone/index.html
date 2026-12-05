@@ -467,6 +467,8 @@ body[data-vert="1"] .tp-word.tp-long,body[data-vert="1"] .tp-word.tp-long.tp-bp{
 .dlist>button>.dm{grid-row:1/3;display:grid;place-items:center;width:24px;font:400 15px/1 var(--hei);font-variant-numeric:tabular-nums}
 .dlist>button>.dm svg{width:22px;height:22px;fill:currentColor}
 .dlist>button>.dn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dlist>button>.dn.dzh{grid-row:1/3;font-family:var(--cy);font-size:16px}   /* 简 and 繁: the Chinese name alone, centred on the mark */
+.dlist>button>.dz[hidden]{display:none}
 .dlist>button>.dz{color:var(--ink-2);font-family:var(--cy);font-size:12px;white-space:nowrap}
 @media (hover:hover){.dlist>button:hover{background:var(--surface-2)}}
 .dlist>button[aria-pressed="true"],.dlist>button[aria-pressed="true"]:hover{background:#c41e3a;color:#fff;font-weight:700}
@@ -1902,6 +1904,7 @@ function applyLang(){
   const sp = document.createElement('span'); sp.textContent = LANG_CODE[LANG]; sp.lang = isZh() ? LT() : LANG;
   lb.replaceChildren(sp); lb.classList.toggle('zh', isZh());   // the button reads the current language: EN, ES, FR, 简, 繁
   if(VIEW === 'books') list(); else render(0);
+  if(typeof dpOpen !== 'undefined' && dpOpen) paintDecks();   // the open deck menu follows the language
   prefetchAround();
 }
 /* ---------- footer snap row: settings past 聲 ---------- */
@@ -2246,14 +2249,27 @@ $('#yoyo').addEventListener('click', () => {
 /* Deck list: double-tap the deck button to open an accordion of every deck; tap one to open it in the grid.
    A single tap steps to the next deck, 250ms after the tap (the wait for a possible second tap). */
 const DECK_ORDER = ['yoyo', 'fifty', 'lotus', 'colloq', 'glossary', 'seafood', 'boba', 'flip', 'cities', 'dimsum'];
-let dpOpen = false;
+var dpOpen = false;   // var: applyLang checks it before this line runs
+/* Deck names in the menu, in the language of the translate button (EN, FR, ES, DE, 简, 繁). */
+const DECK_MENU = {
+  yoyo: {en: 'Yoyo 20', fr: 'Yoyo 20', es: 'Yoyo 20', de: 'Yoyo 20', zh: '常用二十词', zht: '常用二十詞'},
+  fifty: {en: '50 Chengyu', fr: '50 chengyu', es: '50 chengyu', de: '50 Chengyu', zh: '五十成语', zht: '五十成語'},
+  lotus: {en: 'Lotus', fr: 'Lotus', es: 'Loto', de: 'Lotus', zh: '儒释道', zht: '儒釋道'},
+  colloq: {en: 'Colloquial', fr: 'Langue parlée', es: 'Coloquial', de: 'Umgangssprache', zh: '口语', zht: '口語'},
+  glossary: {en: 'Glossary', fr: 'Glossaire', es: 'Glosario', de: 'Glossar', zh: '词汇', zht: '詞彙'},
+  seafood: {en: 'Seafood', fr: 'Fruits de mer', es: 'Mariscos', de: 'Meeresfrüchte', zh: '海鲜', zht: '海鮮'},
+  boba: {en: 'Boba', fr: 'Boba', es: 'Boba', de: 'Boba', zh: '珍珠奶茶', zht: '珍珠奶茶'},
+  flip: {en: 'Flip pairs', fr: 'Mots inversés', es: 'Pares invertidos', de: 'Umkehrpaare', zh: '倒序词', zht: '倒序詞'},
+  cities: {en: 'Cities', fr: 'Villes', es: 'Ciudades', de: 'Städte', zh: '中国城市', zht: '中國城市'},
+  dimsum: {en: 'Dim Sum / Snacks', fr: 'Dim sum / en-cas', es: 'Dim sum / snacks', de: 'Dim Sum / Snacks', zh: '点心小吃', zht: '點心小吃'}};
 function paintDecks(){
   $('#dlist').replaceChildren(...DECK_ORDER.filter(d => DECKS[d] && DECKS[d].length).map(d => {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.d = d; b.setAttribute('aria-pressed', String(d === DECK));
     const m = document.createElement('span'); m.className = 'dm'; const ic = $('#yoyo .dk-' + d);
     if(ic){ const c = ic.cloneNode(true); c.removeAttribute('class'); if(c.tagName === 'svg') c.setAttribute('class', 'ph'); m.append(c); }
-    const n = document.createElement('span'); n.className = 'dn'; n.textContent = d === 'dimsum' ? 'Dim Sum / Snacks' : DECK_UI[d].all;   // short enough for two across
-    const z = document.createElement('span'); z.className = 'dz'; z.lang = 'zh-Hans'; z.textContent = DECK_UI[d].sub;
+    const L = DECK_MENU[d], zh = isZh();
+    const n = document.createElement('span'); n.className = 'dn' + (zh ? ' dzh' : ''); n.lang = zh ? LT() : LANG; n.textContent = L[LANG] || L.en;
+    const z = document.createElement('span'); z.className = 'dz'; z.lang = 'zh-Hans'; z.textContent = L.zh; z.hidden = zh;   // the Chinese line only under a non-Chinese name
     b.append(m, n, z); return b; }));
 }
 function deckPanel(open){
