@@ -150,5 +150,20 @@ def main():
     print("\n".join(REPORT))
 
 
+def check():
+    """--check: how many wanted characters are in none of the subsets (a character the last cut never saw).
+    Prints new=N for the workflow (GITHUB_OUTPUT); 0 means nothing to re-cut. Characters a source font lacks are
+    still in the other subsets, so they don't count here."""
+    want = wanted()
+    have = set()
+    for name in TARGETS:
+        p = FONTS / name
+        if p.exists():
+            have |= cmap(TTFont(str(p)))
+    new = sorted(c for c in want - have if CJK.match(c))
+    print(f"new={len(new)}")
+    print(f"{len(new)} new character(s): {''.join(new[:200])}", file=sys.stderr)
+
+
 if __name__ == "__main__":
-    main()
+    check() if sys.argv[1:] == ["--check"] else main()

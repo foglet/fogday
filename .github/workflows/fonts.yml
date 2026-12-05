@@ -1,15 +1,23 @@
 # Re-cuts the self-hosted /zhcy font subsets (zhcy/fonts/*-zhcy.woff2: Maoken, GenSen Rounded, LXGW WenKai, AR PL UKai,
 # Fusion Pixel) so they hold every character on /zhcy and Tone Pairs; a missing glyph shows in the phone's system font,
 # mixing fonts inside a word. Downloads the full fonts, runs zhcy/_build/cut_fonts.py (report: zhcy/fonts/cut_fonts_report.txt),
-# refreshes the Tone Pairs font data, rebuilds both pages and pushes. Run it after a deck adds characters
-# (Actions tab → Re-cut fonts → Run workflow); it also runs when cut_fonts.py or this file changes.
+# refreshes the Tone Pairs font data, rebuilds both pages and pushes. It now runs on its own when characters are added
+# (or by hand: Actions tab → Re-cut fonts → Run workflow); a change to cut_fonts.py or this file always re-cuts.
 # Last re-cut by a push here: 2026-12-05 (乳 冬 冻 咖 啡 季 您 柚 柠 檬 洛 芋 芭 苹 荞 酪 麦 for the boba Taiwan words).
 name: Re-cut fonts
 
+# Runs by itself whenever characters may have been added: a push to any deck or list, the chengyu data or a page
+# template, and after each deck workflow (their pushes don't trigger `push`). A quick check (cut_fonts.py --check)
+# first: if every character is already in a subset, nothing else runs. Run by hand or a change to cut_fonts.py or
+# this file always re-cuts.
 on:
   push:
     branches: [main]
-    paths: ["zhcy/_build/cut_fonts.py", ".github/workflows/fonts.yml"]
+    paths: ["zhcy/_build/cut_fonts.py", ".github/workflows/fonts.yml", "zhcy/tone/_build/*.json", "zhcy/tone/_build/*.txt",
+            "zhcy/_build/data/**", "zhcy/_build/template.html", "zhcy/tone/_build/template.html"]
+  workflow_run:
+    workflows: ["Rebuild boba", "Rebuild 50", "Rebuild flip", "Rebuild 口语", "Rebuild 词汇", "Make tone audio"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -32,7 +40,17 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Any new characters?
+        id: check
+        run: |
+          pip install -q opencc fonttools brotli
+          force=${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (contains(toJSON(github.event.commits), 'cut_fonts.py') || contains(toJSON(github.event.commits), '.github/workflows/fonts.yml'))) }}
+          git pull -q --rebase origin main || true   # after a deck workflow, its own push is the latest
+          python3 zhcy/_build/cut_fonts.py --check | tee -a "$GITHUB_OUTPUT"
+          [ "$force" = true ] && echo "new=forced" >> "$GITHUB_OUTPUT" || true
+
       - name: Install
+        if: steps.check.outputs.new != '0'
         run: |
           pip install opencc pypinyin fonttools brotli
           sudo apt-get update -qq && sudo apt-get install -y -qq fonts-arphic-ukai p7zip-full unzip
@@ -41,6 +59,7 @@ jobs:
 
       # Each source is optional: one that fails to download is reported and its subset left as it is.
       - name: Download source fonts
+        if: steps.check.outputs.new != '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -60,10 +79,12 @@ jobs:
           find $S -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' \) | sed "s#$S/##" | head -200
 
       - name: Cut subsets
+        if: steps.check.outputs.new != '0'
         run: python3 zhcy/_build/cut_fonts.py /tmp/fontsrc
 
       # Land the new subsets (and cut_fonts_report.txt) first, so they are kept even if a rebuild step fails.
       - name: Commit fonts
+        if: steps.check.outputs.new != '0'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
@@ -77,6 +98,7 @@ jobs:
           exit 1
 
       - name: Rebuild and push
+        if: steps.check.outputs.new != '0'
         run: |
           exec > >(tee /tmp/rebuild.log) 2>&1
           set -x
