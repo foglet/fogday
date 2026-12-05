@@ -527,6 +527,8 @@ def main():
     cyw = {re.sub(r"[^\u3400-\u9fff]", "", r["e"]) for r in json.loads(re.search(r"\nconst D = (.*?);\n", z).group(1))}
     s36n = {x[0]: i + 1 for i, x in enumerate(json.loads(re.search(r"\nconst S36 = (.*?);\n", z).group(1))["items"])}
     here = {w["w"] for d in (words, snacks, seafood, boba, flip, cities, lotus, colloq, glossary, fifty) for w in d}
+    HZ = lambda x: re.sub(r"[^\u3400-\u9fff]", "", x)
+    CYDS = {HZ(r["e"]): r for r in json.loads((ROOT / "zhcy" / "_build" / "data" / "chengyu.json").read_text(encoding="utf-8"))}
     def target(k, on):
         if k in here: return ""
         if k in s36n: return f"../#36-{s36n[k]}"
@@ -534,6 +536,12 @@ def main():
         raise SystemExit(f"related: {k} (with {on}) is not a card, a chengyu or a stratagem on the site")
     for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty:
         w["cf"] = [[k, s2t.convert(k), target(k, w["w"]), m] for k, m in rel.get(w["w"], [])]
+        # Then every 近义 (≈) and 反义 (≠) the chengyu dataset gives for the card's word, as on the chengyu page's card.
+        # A term not on the site shows as plain text (link None).
+        for f, m in (("syn", "≈"), ("ant", "≠")):
+            for k in [HZ(x) for x in (CYDS.get(w["w"], {}).get(f) or "").split("、")]:
+                if k and k != w["w"] and k not in [x[0] for x in w["cf"]]:
+                    w["cf"].append([k, s2t.convert(k), target(k, w["w"]) if (k in here or k in s36n or k in cyw) else None, m])
         if not w["cf"]:
             del w["cf"]
     cl, skipped = clips()

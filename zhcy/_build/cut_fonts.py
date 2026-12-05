@@ -45,7 +45,10 @@ def cmap(ft):
 
 def wanted():
     conv = [opencc.OpenCC(c) for c in ("s2t", "s2tw", "t2s", "tw2s")]
-    texts = [r["e"] for r in json.loads((ROOT / "zhcy/_build/data/chengyu.json").read_text(encoding="utf-8"))]
+    cy = json.loads((ROOT / "zhcy/_build/data/chengyu.json").read_text(encoding="utf-8"))
+    texts = [r["e"] for r in cy]
+    # 近义 / 反义 terms: shown in the related row on the chengyu card and on Tone Pairs cards (2026-12-05)
+    texts += [r.get(f) or "" for r in cy for f in ("syn", "ant")]
     texts += [i[0] for i in json.loads((ROOT / "zhcy/_build/data/stratagems.json").read_text(encoding="utf-8"))["items"]]
     for p in sorted((ROOT / "zhcy/tone/_build").glob("*.json")):
         try:
