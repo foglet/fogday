@@ -951,7 +951,20 @@ $('#def').addEventListener('click', ev => {
    Tap a word to open its card and play it; a chengyu or stratagem opens on the chengyu page. ---------- */
 const fold = s => s.normalize('NFD').replace(/ü/gi, 'v').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const flat = s => ' ' + s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '') + ' ';
-const FIDX = DECKS.all.map(w => ({k: 'w', w, c: [w.w, w.hs, w.ht].filter(Boolean), p: fold(w.p || ''), m: flat([w.en, w.fr, w.es, w.de].filter(Boolean).join(' ; '))}));
+/* Search index extras (Pleco-style matching): b = where each syllable starts in the folded pinyin and t = its tone (1-5),
+   so pinyin matches at syllable starts only, typed spaces must fall between syllables (xi an ≠ xian 仙), and tone
+   numbers filter (zhen1zhu1); mw = the meanings' words and mj = the meanings with spaces and hyphens taken out, for
+   any-order words (sugar half), joined words (milktea) and typos (tapicoa). */
+const TONE_MARK = {'\u0304': 1, '\u0301': 2, '\u030c': 3, '\u0300': 4};
+function pyIdx(syl){
+  if(!syl || !syl.length) return {b: null, t: null};
+  const b = [], t = []; let n = 0;
+  syl.forEach(y => { const d = y.normalize('NFD'); b.push(n); t.push([...d].map(c => TONE_MARK[c]).find(Boolean) || 5); n += fold(y).length; });
+  return {b, t};
+}
+const mIdx = m => ({mw: m.split(/[^a-z0-9\u00df-\u024f]+/).filter(Boolean), mj: m.replace(/[\s\-'’]+/g, '')});
+const FIDX = DECKS.all.map(w => { const m = flat([w.en, w.fr, w.es, w.de].filter(Boolean).join(' ; '));
+  return Object.assign({k: 'w', w, c: [w.w, w.hs, w.ht].filter(Boolean), p: fold(w.p || ''), m}, pyIdx(w.s), mIdx(m)); });
 let CY = null, cyLoad = null;
 function loadCy(){
   if(cyLoad) return cyLoad;
@@ -959,7 +972,7 @@ function loadCy(){
     const plain = e => e.replace(/[\s()]/g, '');
     CY = [...j.c.map(x => ({k: 'cy', e: x[0], te: x[1], p0: x[2], en: x[3], href: '../#' + encodeURIComponent(plain(x[0]))})),
           ...j.s.map((x, i) => ({k: 's36', n: i + 1, e: x[0], te: x[1], p0: x[2], en: x[3], href: '../#36-' + (i + 1)}))]
-      .map(x => Object.assign(x, {c: [...new Set([x.e, x.te].map(plain))], p: fold(x.p0), m: flat(x.en)}));
+      .map(x => Object.assign(x, {c: [...new Set([x.e, x.te].map(plain))], p: fold(x.p0), m: flat(x.en)}, pyIdx(x.p0.trim().split(/\s+/)), mIdx(flat(x.en))));
     FIDX.push(...CY); if(VIEW === 'find') runFind();
   }).catch(() => { cyLoad = null; });
   return cyLoad;
@@ -975,24 +988,86 @@ function find(q){
   if(FTW) return q.trim() ? findAll(q).filter(x => x.k === 'w' && isTW(x.w)) : FIDX.filter(x => x.k === 'w' && isTW(x.w));
   return findAll(q);
 }
+/* Pinyin query: parts split at spaces, hyphens and apostrophes, and after a tone number (zhen1zhu1 = zhen 1, zhu 1).
+   Each part: folded letters and its tone (0 = any). */
+function pyQuery(q){
+  const parts = [];
+  q.normalize('NFD').replace(/ü/gi, 'v').split(/[\s\-'’]+/).forEach(chunk => {
+    const re = /([a-z\u0300-\u036f:]+)([1-5])?/gi; let m;
+    while((m = re.exec(chunk))){ const f = fold(m[1]); if(f) parts.push({f, t: m[2] ? +m[2] : 0}); }
+  });
+  return parts;
+}
+/* Score a pinyin query against one entry: it must start at a syllable start; a part that ends where the user typed a
+   space or a tone number must end at a syllable end; a tone number must match that syllable's tone. u also finds ü. */
+function pyScore(x, qp){
+  if(!qp.length) return 0;
+  const f = qp.map(p => p.f).join(''), P = [x.p, x.p.replace(/v/g, 'u')];
+  const starts = x.b || [...x.p].map((_, i) => i), ends = x.b ? new Set([...x.b.slice(1), x.p.length]) : null;
+  let best = 0;
+  for(const pos of starts){
+    if(!P.some(p => p.startsWith(f, pos))) continue;
+    let ok = true, at = pos;
+    qp.forEach((part, k) => {
+      if(!ok) return;
+      const end = at + part.f.length, last = k === qp.length - 1;
+      if(ends && (!last || part.t) && !ends.has(end) && end !== x.p.length) ok = false;   // a typed break or a tone ends a syllable
+      if(ok && part.t && x.b){ const si = x.b.lastIndexOf(x.b.filter(v => v < end).pop()); if(x.t[si] !== part.t && !(part.t === 5 && x.t[si] === 5)) ok = false; }
+      at = end;
+    });
+    if(!ok) continue;
+    const s = pos === 0 ? (f.length === x.p.length ? 95 : 75) : f.length > 1 ? 45 : 0;
+    best = Math.max(best, s);
+  }
+  return best;
+}
+/* Typo distance: edits (with swaps) between a and b or the start of b (tapio… in tapioca); Infinity past 1 edit for
+   4-6 letters, 2 for longer. */
+function near(a, b){
+  const k = a.length >= 7 ? 2 : 1;
+  if(b.length < a.length - k) return Infinity;
+  const B = b.slice(0, a.length + k);
+  const d = []; for(let i = 0; i <= a.length; i++){ d.push([i]); }
+  for(let j = 1; j <= B.length; j++) d[0][j] = j;
+  for(let i = 1; i <= a.length; i++) for(let j = 1; j <= B.length; j++){
+    const c = a[i - 1] === B[j - 1] ? 0 : 1;
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+    if(i > 1 && j > 1 && a[i - 1] === B[j - 2] && a[i - 2] === B[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  let m = Infinity; for(let j = Math.max(0, a.length - k); j <= B.length; j++) m = Math.min(m, d[a.length][j]);
+  return m <= k ? m : Infinity;
+}
 function findAll(q){
   if(/^\s*(台|臺|#tw)\s*$/i.test(q)) return FIDX.filter(x => x.k === 'w' && isTW(x.w));
   const cjk = q.replace(/[^㐀-鿿]/g, ''), f = fold(q), lq = flat(q.trim()).trimEnd();
   if(!cjk && !f) return [];
+  const qp = pyQuery(q), qw = lq.trim().split(/[^a-z0-9\u00df-\u024f]+/).filter(Boolean), qj = lq.trim().replace(/[\s\-'’]+/g, '');
   const hits = [], rank = {w: 0, cy: 1, s36: 2};
   FIDX.forEach((x, i) => {
     let s = 0;
     if(cjk){ if(x.c.includes(cjk)) s = 100; else if(x.c.some(c => c.startsWith(cjk))) s = 80; else if(x.c.some(c => c.includes(cjk))) s = 60; }
     else {
-      const pv = x.p.replace(/v/g, 'u');   // typed u also finds ü; typed v (or ü) finds ü only
-      if(x.p === f || pv === f) s = 95; else if(x.p.startsWith(f) || pv.startsWith(f)) s = 75; else if(f.length > 1 && (x.p.includes(f) || pv.includes(f))) s = 45;
+      s = pyScore(x, qp);
       const w = lq.trim();
       if(w.length > 1){
         if(new RegExp('[\\s;,(/]' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s;,.)!?/]').test(x.m)) s = Math.max(s, 70);
         else if(w.length > 2 && x.m.includes(lq)) s = Math.max(s, 50); else if(w.length > 3 && x.m.includes(w)) s = Math.max(s, 30);
+        if(s < 40 && qw.length > 1 && qw.every(t => x.mw.some(v => v.startsWith(t)))) s = 40;   // every word, any order
+        if(s < 40 && qj.length > 3 && x.mj.includes(qj)) s = 40;   // milktea, milk-tea
       }
     }
     if(s) hits.push([s, rank[x.k], i]);
+  });
+  /* Typos (tapicoa, jasmne, snkae), only when nothing matched directly, as Pleco does: every word of the query must be
+     close to a word of the meaning (or start one, for words under 4 letters); fewer edits rank first. */
+  if(!hits.length && !cjk && qw.some(t => t.length >= 4)) FIDX.forEach((x, i) => {
+    let cost = 0;
+    for(const t of qw){
+      if(t.length < 4){ if(!x.mw.some(v => v.startsWith(t))) return; continue; }
+      let d = Infinity; x.mw.forEach(v => { const e = near(t, v); if(e < d) d = e + (v[0] === t[0] ? 0 : .5); });
+      if(d === Infinity) return; cost += d;
+    }
+    hits.push([20 - cost, rank[x.k], i]);
   });
   return hits.sort((a, b) => b[0] - a[0] || a[1] - b[1] || a[2] - b[2]).map(h => FIDX[h[2]]);
 }
