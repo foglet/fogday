@@ -6,7 +6,9 @@ Two sources, merged:
      phrase or saying, from any deck, list or upload) is scanned once against everything on the site and its
      matches are saved there. The file is never overwritten for a term already in it, so edits stick: change a
      term's list by hand, set it to [] for no links, or delete the term to have it scanned again on the next build.
-Each term may start with ≈ (similar meaning) or ≠ (opposite); no mark = related. Relations go both ways: when A lists
+Each term may start with ≈ (similar meaning) or ≠ (opposite); no mark = related. A hand-picked term may end with a
+short note in brackets, shown after it on the card: "≈我决定了 (more decisive)". Notes belong to the card that lists
+the term; the link back carries no note (it reads the other way). Relations go both ways: when A lists
 B, B's card shows A too (same mark), wherever B lives. Both builds (zhcy/_build/build.py, zhcy/tone/_build/build.py)
 call graph(), so the pages agree. Terms are keyed by their simplified characters.
 
@@ -98,6 +100,28 @@ def _scan(cards):
     return auto
 
 
+def _term(c):
+    """"≈我决定了 (more decisive)" -> ("我决定了", "≈", "more decisive")."""
+    m = c[0] if c[0] in "≈≠" else ""
+    t = c[len(m):].strip()
+    note = ""
+    if t.endswith(")") and " (" in t:
+        t, note = t.split(" (", 1)
+        note = note[:-1].strip()
+    return t.strip(), m, note
+
+
+def notes():
+    """(card, related term) -> the note written on the card's own cf list."""
+    out = {}
+    for w, cf in _decks():
+        for c in cf or []:
+            t, _, n = _term(c)
+            if n:
+                out.setdefault((w, t), n)
+    return out
+
+
 def graph():
     """term -> [(related term, kind)], kind "≈", "≠" or ""; own list first (in its order), then the terms that list it."""
     cards = _decks()
@@ -118,7 +142,7 @@ def graph():
             continue
         seen.add(w)
         src = hand[w] if w in hand else auto.get(w, [])
-        lists.append((w, [(c.lstrip("≈≠"), c[0] if c[0] in "≈≠" else "") for c in src if c]))
+        lists.append((w, [_term(c)[:2] for c in src if c]))
     for a, cf in lists:      # own lists first
         for b, k in cf:
             add(a, b, k)

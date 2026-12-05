@@ -525,27 +525,34 @@ def main():
     # chengyu page (../#词 or ../#36-n for a stratagem).
     import sys
     sys.path.insert(0, str(ROOT / "zhcy" / "_build"))
-    from related import graph
-    rel = graph()
+    from related import graph, notes
+    rel, rnote = graph(), notes()
     z = (ROOT / "zhcy" / "index.html").read_text(encoding="utf-8")
     cyw = {re.sub(r"[^\u3400-\u9fff]", "", r["e"]) for r in json.loads(re.search(r"\nconst D = (.*?);\n", z).group(1))}
     s36n = {x[0]: i + 1 for i, x in enumerate(json.loads(re.search(r"\nconst S36 = (.*?);\n", z).group(1))["items"])}
     here = {w["w"] for d in (words, snacks, seafood, boba, flip, cities, lotus, colloq, glossary, fifty, health) for w in d}
     HZ = lambda x: re.sub(r"[^\u3400-\u9fff]", "", x)
     CYDS = {HZ(r["e"]): r for r in json.loads((ROOT / "zhcy" / "_build" / "data" / "chengyu.json").read_text(encoding="utf-8"))}
+    S36EN = {x[0]: x[2] for x in json.loads((ROOT / "zhcy" / "_build" / "data" / "stratagems.json").read_text(encoding="utf-8"))["items"]}
+    def gloss(k):
+        if k in here: return ""
+        return S36EN.get(k) or (CYDS.get(k) or {}).get("en") or ""
     def target(k, on):
         if k in here: return ""
         if k in s36n: return f"../#36-{s36n[k]}"
         if k in cyw: return "../#" + k
         raise SystemExit(f"related: {k} (with {on}) is not a card, a chengyu or a stratagem on the site")
     for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health:
-        w["cf"] = [[k, s2t.convert(k), target(k, w["w"]), m] for k, m in rel.get(w["w"], [])]
+        # Each: [simplified, traditional, link, kind, note, gloss]. note: the hand-written note on this card's cf
+        # ("more decisive"), else "". gloss: for a term that isn't a card here, its English meaning (chengyu dataset
+        # or stratagem), else "" -- a card's own meaning is looked up on the page, in the page's language.
+        w["cf"] = [[k, s2t.convert(k), target(k, w["w"]), m, rnote.get((w["w"], k), ""), gloss(k)] for k, m in rel.get(w["w"], [])]
         # Then every 近义 (≈) and 反义 (≠) the chengyu dataset gives for the card's word, as on the chengyu page's card.
         # A term not on the site shows as plain text (link None).
         for f, m in (("syn", "≈"), ("ant", "≠")):
             for k in [HZ(x) for x in (CYDS.get(w["w"], {}).get(f) or "").split("、")]:
                 if k and k != w["w"] and k not in [x[0] for x in w["cf"]]:
-                    w["cf"].append([k, s2t.convert(k), target(k, w["w"]) if (k in here or k in s36n or k in cyw) else None, m])
+                    w["cf"].append([k, s2t.convert(k), target(k, w["w"]) if (k in here or k in s36n or k in cyw) else None, m, "", gloss(k)])
         if not w["cf"]:
             del w["cf"]
     cl, skipped = clips()

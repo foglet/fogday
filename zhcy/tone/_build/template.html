@@ -146,6 +146,9 @@ html,body{overscroll-behavior-y:auto}
 .tp-rel svg{width:18px;height:18px;fill:currentColor;flex:none}
 .tp-rel>button,.tp-rel>a,.tp-rel>span{display:inline-flex;align-items:center;gap:3px;min-height:44px;padding:0 var(--s1);border:0;background:none;color:inherit;font:inherit;text-decoration:none;cursor:pointer}
 .tp-rel>span{cursor:default}
+/* Each related term carries a short note in grey after it: the note written on the card ("more decisive"), else the
+   term's own meaning, first clause, in the page's language. */
+.tp-rel .rn{font-size:var(--fs-sm, .9em);color:var(--ink-2);margin-left:2px;white-space:nowrap}
 .tp-rel>button svg,.tp-rel>a svg,.tp-rel>span svg{width:14px;height:14px}
 .tp-rel .rw{font-family:var(--cy);font-weight:var(--cyw);font-size:var(--fs-lg);color:var(--ink)}   /* the card's font */
 .tp-rel>button:focus,.tp-rel>a:focus{outline:none}
@@ -897,9 +900,13 @@ function render(dir){
   if(isTW(w)){ const g = document.createElement('span'); g.className = 'tp-twg'; g.lang = 'zh-Hant'; g.textContent = '台';
     g.title = 'Common in Taiwan'; g.setAttribute('aria-label', 'Common in Taiwan.'); d.prepend(g); }
   const rr = $('#rel'), rl = w.cf || [], zt = LANG === 'zht';
+  /* A meaning cut to its first clause for the related row: "Really? / Is that true?" -> "Really?" */
+  const relGloss = x => { if(!x) return ''; x = String(x).split(/\s*(?:;|；| — | \/ |: |\. )\s*/)[0].replace(/[.,;:]$/, '').trim();
+    if(x.length <= 30) return x; const c = x.slice(0, 30), sp = c.lastIndexOf(' ');   // cut at a word, not mid-word
+    return (sp > 12 ? c.slice(0, sp) : c).replace(/[\s,;:]+$/, '') + '…'; };
   rr.hidden = !rl.length;
   if(rl.length){
-    rr.replaceChildren(...rl.map(([k, t, h, m]) => {
+    rr.replaceChildren(...rl.map(([k, t, h, m, nt, gl]) => {
       // h: "" = a card here (button), a url = the chengyu page (link), null = not on the site (plain text, as on the chengyu card)
       const e = h === '' && DECKS.all.find(y => y.w === k), txt = e ? form(e) : zt ? t : k;
       const b = document.createElement(h ? 'a' : h === '' ? 'button' : 'span');
@@ -907,7 +914,9 @@ function render(dir){
       b.innerHTML = m ? REL_ICON[m] : '';
       const sw = document.createElement('span'); sw.className = 'rw'; sw.lang = zt ? 'zh-Hant' : 'zh-Hans'; sw.textContent = txt; b.append(sw);
       fontFor(sw, txt);
-      b.setAttribute('aria-label', REL_SAY[m || ''] + txt + (h ? ', on the chengyu page' : e ? ', ' + e.p + '. Go to it' : ''));
+      const note = nt || (isZh() ? '' : relGloss(e ? (e[LANG] || e.en) : gl));   // no English gloss on a Chinese page
+      if(note){ const sn = document.createElement('span'); sn.className = 'rn'; sn.textContent = note; b.append(sn); }
+      b.setAttribute('aria-label', REL_SAY[m || ''] + txt + (note ? ', ' + note : '') + (h ? ', on the chengyu page' : e ? ', ' + e.p + '. Go to it' : ''));
       return b;
     }));
   } else rr.replaceChildren();
