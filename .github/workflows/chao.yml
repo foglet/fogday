@@ -1,0 +1,48 @@
+# fogday.com/chao: pronunciation clips for the dynasty and reign names, six Azure voices.
+# Saving zh/chao/_build/words.json (or the script) makes any missing clips into zh/chao/audio and pushes them.
+# Pages redeploys after it (see "Chao audio" in pages.yml). Safe to rerun from the Actions tab.
+name: Chao audio
+
+on:
+  push:
+    branches: [main]
+    paths: ["zh/chao/_build/words.json", "zh/chao/_build/tts.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: chao
+  cancel-in-progress: false
+
+jobs:
+  audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install opencc
+      - name: Voices
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+        run: python3 zh/chao/_build/tts.py 2>&1 | tee zh/chao/_build/tts.log
+      - name: Push
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add zh/chao/audio zh/chao/_build/tts.log
+          git diff --cached --quiet && exit 0
+          git commit -m "chao: pronunciation clips"
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
