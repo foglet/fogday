@@ -46,11 +46,11 @@ BOWL = ("M224,112H32a8,8,0,0,0-8,8,104.35,104.35,0,0,0,56,92.28V216a16,16,0,0,0,
 _BOBA_SVG = (ROOT / "assets" / "svg" / "boba.svg").read_text(encoding="utf-8")
 BOBA_VB = re.search(r'viewBox="([^"]+)"', _BOBA_SVG).group(1)
 BOBA = " ".join(m.group(1) for m in re.finditer(r'<path d="([^"]+)" class="cls-2"\s*/>', _BOBA_SVG))
-_TW_SVG = (ROOT / "assets" / "svg" / "twFormosa.svg").read_text(encoding="utf-8")
-TW_VB = re.search(r'viewBox="([^"]+)"', _TW_SVG).group(1)   # the Taiwan deck's mark: the walking Formosan black bear, assets/svg/twFormosa.svg
-TW_BEAR = " ".join(re.findall(r'<path d="([^"]+)" class="cls-2"', _TW_SVG))   # its outline (black, cls-2) only, in the button's colour
+_TW_SVG = (ROOT / "assets" / "svg" / "twBear.svg").read_text(encoding="utf-8")
+TW_VB = re.search(r'viewBox="([^"]+)"', _TW_SVG).group(1)   # the Taiwan deck's mark: the sitting Formosan black bear, assets/svg/twBear.svg
+TW_BEAR = " ".join(re.findall(r' d="([^"]+)"', _TW_SVG))   # all its (black) paths as one, in the button's colour
 if not TW_BEAR:
-    raise SystemExit("assets/svg/twFormosa.svg: no outline (class cls-2) paths found")
+    raise SystemExit("assets/svg/twBear.svg: no paths found")
 if not BOBA:
     raise SystemExit("assets/svg/boba.svg: no outline (class cls-2) paths found")
 
