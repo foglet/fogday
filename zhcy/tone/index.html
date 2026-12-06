@@ -1567,8 +1567,10 @@ function pyIdx(syl){
   return {b, t};
 }
 const mIdx = m => ({mw: m.split(/[^a-z0-9\u00df-\u024f]+/).filter(Boolean), mj: m.replace(/[\s\-'’]+/g, '')});
-const FIDX = DECKS.all.map(w => { const m = flat([w.en, w.fr, w.es, w.de].filter(Boolean).join(' ; '));
-  return Object.assign({k: 'w', w, c: [w.w, w.hs, w.ht].filter(Boolean), p: fold(w.p || ''), m}, pyIdx(w.s), mIdx(m)); });
+const MLANGS = ['en', 'fr', 'es', 'de'];
+const FIDX = DECKS.all.map(w => { const m = flat(MLANGS.map(l => w[l]).filter(Boolean).join(' ; '));
+  const L = {}; MLANGS.forEach(l => { if(w[l]) L[l] = Object.assign({m: flat(w[l])}, mIdx(flat(w[l]))); });   // each language alone, to tell which one a search matched
+  return Object.assign({k: 'w', w, c: [w.w, w.hs, w.ht].filter(Boolean), p: fold(w.p || ''), m, L}, pyIdx(w.s), mIdx(m)); });
 let CY = null, cyLoad = null;
 function loadCy(){
   if(cyLoad) return cyLoad;
@@ -1706,8 +1708,31 @@ function findAll(q){
 const FSEC = {w: {en: 'Glossary', fr: 'Glossaire', es: 'Glosario', de: 'Glossar', zh: '词汇', zht: '詞彙'},
               s36: {en: 'Stratagems', fr: 'Stratagèmes', es: 'Estratagemas', de: 'Strategeme', zh: '三十六计', zht: '三十六計'},
               cy: {en: 'Chengyu', fr: 'Chengyu', es: 'Chengyu', de: 'Chengyu', zh: '成语', zht: '成語'}};
+/* Search in any language without touching the language selector: each result's meaning is shown in the language the
+   query matched (fraise → fraise; taro, which every language shares, → the selector's language, else the language
+   most results matched), and characters typed in traditional show in traditional. Pinyin queries follow the selector. */
+function mHit(t, q){   // does the query match this one language's meaning t ({m, mw, mj})? Same tests as findAll
+  const lq = flat(q.trim()).trimEnd(), w = lq.trim(), qw = w.split(/[^a-z0-9\u00df-\u024f]+/).filter(Boolean), qj = w.replace(/[\s\-'’]+/g, '');
+  if(w.length < 2) return false;
+  if(new RegExp('[\\s;,(/]' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s;,.)!?/]').test(t.m)) return true;
+  if(w.length > 2 && t.m.includes(lq) || w.length > 3 && t.m.includes(w)) return true;
+  if(qw.length > 1 && qw.every(x => t.mw.some(v => v.startsWith(x)))) return true;
+  if(qj.length > 3 && t.mj.includes(qj)) return true;
+  return qw.some(x => x.length >= 4) && qw.every(x => x.length < 4 ? t.mw.some(v => v.startsWith(x)) : t.mw.some(v => near(x, v) !== Infinity));
+}
+function searchLangs(q, hits){
+  const by = new Map(), count = {};
+  if(/[㐀-鿿]/.test(q) || !fold(q)) return {by, pick: () => null};
+  hits.forEach(x => { if(x.k !== 'w' || !x.L) return; const ls = MLANGS.filter(l => x.L[l] && mHit(x.L[l], q)); by.set(x, ls);
+    if(ls.length === 1) count[ls[0]] = (count[ls[0]] || 0) + 1; });
+  const ql = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+  const order = [...new Set([isZh() ? null : LANG, ql, 'en', ...MLANGS].filter(Boolean))];
+  return {by, pick: x => { const ls = by.get(x); return ls && ls.length ? order.find(l => ls.includes(l)) : null; }};
+}
 function runFind(){
   const q = $('#fq').value, all = find(q), ul = $('#fList'), MAX = 80, out = [];
+  const SL = searchLangs(q, all.slice(0, 240)), cjk = q.replace(/[^㐀-鿿]/g, '');
+  const trad = (s, t) => !!(cjk && t && t.replace(/[\s()]/g, '').includes(cjk) && !(s || '').replace(/[\s()]/g, '').includes(cjk));   // typed in traditional
   ['w', 's36', 'cy'].forEach(k => {
     const hits = all.filter(x => x.k === k), res = hits.slice(0, MAX);
     if(!res.length) return;
@@ -1718,11 +1743,14 @@ function runFind(){
       const li = document.createElement('li'), w = x.w, cy = x.k !== 'w';
       const b = document.createElement(cy ? 'a' : 'button'); b.className = 'row';
       if(cy) b.href = x.href; else { b.type = 'button'; b.dataset.go = w.w; }
-      const c = document.createElement('b'); c.lang = LT(); c.textContent = cy ? (LANG === 'zht' ? x.te : x.e) : form(w);
+      const tz = cy ? trad(x.e, x.te) : trad(w.w, w.ht), sz = cjk && !tz;   // a Chinese query decides the script
+      const c = document.createElement('b'); c.lang = tz ? 'zh-Hant' : sz ? 'zh-Hans' : LT();
+      c.textContent = cy ? (tz || !sz && LANG === 'zht' ? x.te : x.e) : tz ? (w.ht || w.w) : sz ? (w.hs || w.w) : form(w);
       const pd = document.createElement('span'); pd.className = 'pd';
       if(x.k === 's36'){ const t = document.createElement('span'); t.className = 'tg'; t.lang = 'zh-Hans'; t.textContent = '计' + x.n; pd.append(t); }
       const p = document.createElement('span'); p.className = 'p'; p.lang = 'zh-Latn-pinyin'; p.textContent = cy ? x.p0 : (w.g || w.p);
-      const d = document.createElement('span'); d.className = 'd'; d.textContent = cy ? x.en : mean(w);
+      const ml = cy ? null : SL.pick(x), d = document.createElement('span'); d.className = 'd';
+      d.textContent = cy ? x.en : ml ? w[ml] : mean(w); d.lang = cy ? 'en' : ml || (!isZh() && w[LANG] ? LANG : 'en');
       pd.append(p, ' ', d); b.append(c, pd); li.append(b); out.push(li);
     });
   });
