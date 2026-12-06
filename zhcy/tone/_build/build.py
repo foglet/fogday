@@ -46,6 +46,9 @@ BOWL = ("M224,112H32a8,8,0,0,0-8,8,104.35,104.35,0,0,0,56,92.28V216a16,16,0,0,0,
 _BOBA_SVG = (ROOT / "assets" / "svg" / "boba.svg").read_text(encoding="utf-8")
 BOBA_VB = re.search(r'viewBox="([^"]+)"', _BOBA_SVG).group(1)
 BOBA = " ".join(m.group(1) for m in re.finditer(r'<path d="([^"]+)" class="cls-2"\s*/>', _BOBA_SVG))
+_TW_SVG = (ROOT / "assets" / "svg" / "taiwanBear.svg").read_text(encoding="utf-8")
+TW_VB = re.search(r'viewBox="([^"]+)"', _TW_SVG).group(1)   # the Taiwan deck's mark: the Formosan black bear, all its paths as one
+TW_BEAR = " ".join(re.findall(r' d="([^"]+)"', _TW_SVG))
 if not BOBA:
     raise SystemExit("assets/svg/boba.svg: no outline (class cls-2) paths found")
 
@@ -132,6 +135,7 @@ def zhcy_parts():
                   '<svg class="ph dk-health" viewBox="0 0 256 256" aria-hidden="true"><path d="' + WAVES + '"/></svg>'
                   '<svg class="ph dk-seafood" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SHRIMP + '"/></svg>'
                   '<svg class="ph dk-boba" viewBox="' + BOBA_VB + '" aria-hidden="true"><path d="' + BOBA + '"/></svg>'
+                  '<svg class="ph dk-tw" viewBox="' + TW_VB + '" aria-hidden="true"><path d="' + TW_BEAR + '"/></svg>'
                   '<svg class="ph dk-flip" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SWAP + '"/></svg>'
                   '<svg class="city-ic dk-cities" viewBox="0 0 256 256" aria-hidden="true"><path d="' + CITY + '"/></svg></button>')
     # The 36 slot (second) holds the reading toggle: 拼 (pinyin) over 注音 (zhuyin).
