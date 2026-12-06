@@ -537,7 +537,8 @@ def main():
     for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("boba", boba), ("flip", flip), ("cities", cities), ("lotus", lotus), ("colloq", colloq), ("glossary", glossary), ("fifty", fifty), ("health", health)):
         for w in deck:
             k = w["w"]
-            if k in entry and {**entry[k], "last": None} != {**w, "last": None}:
+            # last and cat (the boba search section) are per-deck fields, not part of the word
+            if k in entry and {**entry[k], "last": None, "cat": None} != {**w, "last": None, "cat": None}:
                 raise SystemExit(f"{k} is in {seen[k]} and {name} with different entries")
             seen.setdefault(k, name)
             entry.setdefault(k, dict(w))

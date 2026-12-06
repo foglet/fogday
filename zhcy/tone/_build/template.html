@@ -1146,6 +1146,16 @@ function findAll(q){
 }
 /* Results in three sections, each under a red header and in this order: Glossary (every word on Tone Pairs),
    Stratagems, Chengyu. Within a section the best match comes first. A section with no match is left out. */
+/* Boba search sections (cat in boba.json), in the order you order a drink; a card with no cat goes under Ordering. */
+const BOBA_SEC = [
+  ['base', {en: 'Drink base & flavor', fr: 'Base et parfum', es: 'Base y sabor', de: 'Grundgetränk & Geschmack', zh: '饮品与口味', zht: '飲品與口味'}],
+  ['size', {en: 'Size', fr: 'Taille', es: 'Tamaño', de: 'Größe', zh: '大小', zht: '大小'}],
+  ['sweet', {en: 'Sweetness', fr: 'Sucre', es: 'Dulzor', de: 'Süße', zh: '甜度', zht: '甜度'}],
+  ['ice', {en: 'Ice & temperature', fr: 'Glaçons et température', es: 'Hielo y temperatura', de: 'Eis & Temperatur', zh: '冰块与温度', zht: '冰塊與溫度'}],
+  ['top', {en: 'Toppings', fr: 'Garnitures', es: 'Toppings', de: 'Toppings', zh: '配料', zht: '配料'}],
+  ['milk', {en: 'Milk', fr: 'Lait', es: 'Leche', de: 'Milch', zh: '奶类', zht: '奶類'}],
+  ['order', {en: 'Ordering', fr: 'Commander', es: 'Pedir', de: 'Bestellen', zh: '点单', zht: '點單'}]];
+const BOBA_CAT = new Map((DECKS.boba || []).map(w => [w.w, w.cat]));
 const FSEC = {w: {en: 'Glossary', fr: 'Glossaire', es: 'Glosario', de: 'Glossar', zh: '词汇', zht: '詞彙'},
               s36: {en: 'Stratagems', fr: 'Stratagèmes', es: 'Estratagemas', de: 'Strategeme', zh: '三十六计', zht: '三十六計'},
               cy: {en: 'Chengyu', fr: 'Chengyu', es: 'Chengyu', de: 'Chengyu', zh: '成语', zht: '成語'}};
@@ -1184,12 +1194,19 @@ function runFind(){
   const SL = searchLangs(q, all.slice(0, 240)), cjk = q.replace(/[^㐀-鿿]/g, '');
   const trad = (s, t) => !!(cjk && t && t.replace(/[\s()]/g, '').includes(cjk) && !(s || '').replace(/[\s()]/g, '').includes(cjk));   // typed in traditional
   ['w', 's36', 'cy'].forEach(k => {
-    const hits = all.filter(x => x.k === k), res = hits.slice(0, MAX);
+    const hits = all.filter(x => x.k === k);
+    const boba = k === 'w' && hits.length && (FDK === 'boba' || FTAG && hits.every(x => BOBA_CAT.has(x.w.w)));
+    const res = boba ? hits : hits.slice(0, MAX);   // the whole boba deck, every section
     if(!res.length) return;
-    const h = document.createElement('li'); h.className = 'fh'; h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '3');
-    h.textContent = FTAG && k === 'w' ? FTAG : FDK && k === 'w' ? (LANG === 'zh' || LANG === 'zht' ? DECK_UI[FDK].sub : DECK_UI[FDK].all) : FSEC[k][LANG] || FSEC[k].en;
-    out.push(h);
-    res.forEach(x => {
+    const head = t => { const h = document.createElement('li'); h.className = 'fh'; h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '3'); h.textContent = t; out.push(h); };
+    if(boba){   // boba search: one red header per part of the order, in ordering order; cards keep their rank inside
+      BOBA_SEC.forEach(([c, L]) => { const g = res.filter(x => (BOBA_CAT.get(x.w.w) || 'order') === c); if(g.length){ head(L[LANG] || L.en); g.forEach(row); } });
+      return;
+    }
+    head(FTAG && k === 'w' ? FTAG : FDK && k === 'w' ? (LANG === 'zh' || LANG === 'zht' ? DECK_UI[FDK].sub : DECK_UI[FDK].all) : FSEC[k][LANG] || FSEC[k].en);
+    res.forEach(row);
+  });
+  function row(x){
       const li = document.createElement('li'), w = x.w, cy = x.k !== 'w';
       const b = document.createElement(cy ? 'a' : 'button'); b.className = 'row';
       if(cy) b.href = x.href; else { b.type = 'button'; b.dataset.go = w.w; }
@@ -1202,8 +1219,7 @@ function runFind(){
       const ml = cy ? null : SL.pick(x), d = document.createElement('span'); d.className = 'd';
       d.textContent = cy ? x.en : ml ? w[ml] : mean(w); d.lang = cy ? 'en' : ml || (!isZh() && w[LANG] ? LANG : 'en');
       pd.append(p, ' ', d); b.append(c, pd); li.append(b); out.push(li);
-    });
-  });
+  }
   const tq = q.match(/^\s*#([^\s#]*)\s*$/);
   if(tq && !all.length){   // typing a tag: offer the tags that start with it, with how many cards each covers
     const pre = tq[1].toLowerCase(), hits = [...TAGS.keys()].filter(t => t.startsWith(pre)).sort((a, b) => TAGS.get(b).length - TAGS.get(a).length || a.localeCompare(b));
