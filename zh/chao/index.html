@@ -24,21 +24,21 @@ h1{line-height:1.05;text-wrap:balance;margin:0;font-weight:600}
 
 .dr-h{font-size:clamp(30px,5vw,48px);color:var(--cob);margin:0 0 14px}
 /* era bar: Han, a hatched 220–618 break, then Tang to Qing by years */
-.eras{display:grid;grid-template-columns:48px 8px minmax(0,1fr);height:40px;margin-top:22px;border-radius:4px;overflow:hidden;font-size:13px}
+.eras{display:grid;grid-template-columns:minmax(0,1fr) 8px minmax(0,7fr);height:40px;margin-top:22px;border-radius:4px;overflow:hidden;font-size:13px}
 .eras .main{display:flex;position:relative}
+.eras .main button{flex:1 1 0}
 .eras button{display:flex;align-items:center;justify-content:center;min-width:0;padding:0;border:0;border-right:1px solid var(--bg);color:var(--bg);background:var(--cob);font:inherit;white-space:nowrap;overflow:hidden;cursor:pointer;transition:background-color .25s,filter .2s}
 .eras button.alt{background:color-mix(in srgb,var(--cob) 78%,#000)}
 .eras button:hover{filter:brightness(1.18)}
 .eras button.on{background:var(--red)}
 .eras button:focus-visible{outline:2px solid var(--red);outline-offset:-2px}
 .eras .narrow{font:500 12px Spectral,"Kaiti SC","STKaiti","KaiTi","Kaiti TC","BiauKai","DFKai-SB","LXGW WenKai TC",serif}
-@media(max-width:640px){.eras .narrow span{display:none}}
 .eras .brk{background:repeating-linear-gradient(135deg,var(--soft) 0 2px,transparent 2px 5px)}
 .eras .z{display:none;font:500 14px Spectral,"Kaiti SC","STKaiti","KaiTi","Kaiti TC","BiauKai","DFKai-SB","LXGW WenKai TC",serif}
 @media(max-width:640px){.eras .e{display:none}.eras .z{display:inline}}
 /* a chosen reign: a red line along the bottom of the bar at its true dates */
 .eras .rl{position:absolute;bottom:0;height:5px;background:var(--red);pointer-events:none;border-radius:2px 2px 0 0}
-.yrs{display:grid;grid-template-columns:56px minmax(0,1fr);font-size:12px;color:var(--mute);margin-top:4px;height:1.5em;white-space:nowrap}
+.yrs{display:grid;grid-template-columns:minmax(0,1fr) 8px minmax(0,7fr);font-size:12px;color:var(--mute);margin-top:4px;height:1.5em;white-space:nowrap}
 .yrs .r{position:relative}
 .yrs .r span{position:absolute;top:0;translate:-50% 0}
 .yrs .r span:first-child{translate:none}.yrs .r span:last-child{translate:-100% 0}
@@ -128,7 +128,8 @@ const hz=s=>LANG==='zht'?(D.chars&&D.chars[s])||s:s;
 const HZL=()=>LANG==='zht'?'zh-Hant':'zh-Hans';
 
 const T0=618,T1=1912,SEGS=[[618,907],[907,960],[960,1127],[1127,1279],[1279,1368],[1368,1644],[1644,1912]];
-const pct=y=>((Math.min(Math.max(y,T0),T1)-T0)/(T1-T0)*100).toFixed(2);
+/* the bar gives every dynasty an equal block (for tapping), so a date is placed within its own block by years: not to scale across blocks */
+const pct=y=>{y=Math.min(Math.max(y,T0),T1);let i=SEGS.findIndex(([a,b])=>y<=b);if(i<0)i=SEGS.length-1;const [a,b]=SEGS[i];return ((i+(y-a)/(b-a))/SEGS.length*100).toFixed(2)};
 const tl=(a,b)=>`<div class="tl" role="img" aria-label="${(a<0?-a+' '+tr('ui.bce','BCE'):a)+'–'+b} ${tr('ui.tlAria','on a timeline from 618 to 1912')}"><span class="th"><i></i>${b<T0?'<em></em>':''}</span><span class="tb"></span><span class="tm">${SEGS.map(([x,y])=>`<i style="left:${pct(x)}%;width:calc(${(pct(y)-pct(x)).toFixed(2)}% - 1px)"></i>`).join('')}${b<T0?'':`<em style="left:${pct(a)}%;width:max(4px,${(pct(b)-pct(a)).toFixed(2)}%)"></em>`}</span></div>`;
 
 const VOICES=[['Xiaoxiao','F','Beijing'],['Yunxi','M','Beijing'],['Xiaochen','F','Beijing'],['Yunjian','M','Beijing'],['HsiaoChen-TW','F','Taipei'],['YunJhe-TW','M','Taipei']];
@@ -154,7 +155,8 @@ bar.addEventListener('click',ev=>{
  light(b.dataset.k);
  setTimeout(()=>{const r=document.querySelector('.dy.lit');if(r)r.scrollIntoView({block:'nearest',behavior:'smooth'})},250);
 });
-const syncTl=()=>{const w=bar.getBoundingClientRect().width;if(!w)return;const r=document.documentElement.style;r.setProperty('--hr',(48/w).toFixed(4));r.setProperty('--br',(8/w).toFixed(4))};
+/* the small timelines take Han's and the break's share of the width from the bar itself */
+const syncTl=()=>{const w=bar.getBoundingClientRect().width,h=bar.firstElementChild?.getBoundingClientRect().width;if(!w||!h)return;const r=document.documentElement.style;r.setProperty('--hr',(h/w).toFixed(4));r.setProperty('--br',(8/w).toFixed(4))};
 if(typeof ResizeObserver==='function')new ResizeObserver(syncTl).observe(bar);addEventListener('resize',syncTl);
 
 const EN={};document.querySelectorAll('[data-i]').forEach(el=>EN[el.dataset.i]=el.innerHTML);
@@ -172,11 +174,12 @@ function render(){
   return `<li class="dy" data-k="${id}"><span class="yr">${R.y||y}</span><div class="nmc"><b lang="${HZL()}">${hz(zh)}</b><div><i>${py}</i>${same?(REIGN.includes(id)?`<span class="n">${tr('ui.reign','reign')}</span>`:''):`<span class="n">${nm}</span>`}${nt?`<span class="nt">${nt}</span>`:''}</div></div>${tl(...yr(y))}${sayBtn(id,hz(zh))}</li>`}).join('');
  document.querySelectorAll('.dy').forEach((d,i)=>d.style.setProperty('--i',i));
  const btn=(d,i)=>{const B=tr('bar.'+d[0],{}),l=B.l||d[1],t=B.t||(d[0]==='wudai'?d[3]:d[1]+' '+d[3]);
-  return `<button type="button" class="${i%2?'alt':''}${d[0]==='wudai'?' narrow':''}" data-k="${d[0]}" aria-pressed="${lit===d[0]}" aria-controls="acc" title="${t}" aria-label="${t}"${d[4]>=T0?` style="flex:${d[5]-d[4]}"`:''}><span class="e">${l}</span><span class="z" lang="${HZL()}">${hz(d[2])}</span></button>`};
+  return `<button type="button" class="${i%2?'alt':''}" data-k="${d[0]}" aria-pressed="${lit===d[0]}" aria-controls="acc" title="${t}" aria-label="${t}"><span class="e">${l}</span><span class="z" lang="${HZL()}">${hz(d[2])}</span></button>`};
  bar.setAttribute('aria-label',tr('ui.barAria','Dynasties, 206 BCE to 1912. Choose one to show it in the list below.'));
  bar.innerHTML=btn(BAR[0],1)+`<span class="brk" aria-hidden="true" title="${tr('ui.brk','220–618 not shown')}"></span><div class="main">`+BAR.slice(1).map(btn).join('')+'</div>';
- document.getElementById('yrs').innerHTML=`<span>${LANG==='en'?'206 BCE':'−206'}</span><div class="r">`+[618,960,1368,1644,1912].map(y=>`<span style="left:${pct(y)}%">${y}</span>`).join('')+'</div>';
+ document.getElementById('yrs').innerHTML=`<span>${LANG==='en'?'206 BCE':'−206'}</span><span></span><div class="r">`+[618,907,960,1127,1279,1368,1644,1912].map(y=>`<span style="left:${pct(y)}%">${y}</span>`).join('')+'</div>';
  if(lit)light(lit,litR);
+ syncTl();
  const nx=LANGS[(LANGS.indexOf(LANG)+1)%LANGS.length];
  document.querySelectorAll('.lang').forEach(lb=>{lb.textContent=LANG_CODE[LANG];lb.setAttribute('aria-label',`Language: ${LANG_NAME[LANG]}. Tap for ${LANG_NAME[nx]}.`);lb.title=LANG_NAME[nx]});
  showSay();
