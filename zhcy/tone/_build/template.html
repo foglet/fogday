@@ -1149,26 +1149,35 @@ function findAll(q){
 const FSEC = {w: {en: 'Glossary', fr: 'Glossaire', es: 'Glosario', de: 'Glossar', zh: '词汇', zht: '詞彙'},
               s36: {en: 'Stratagems', fr: 'Stratagèmes', es: 'Estratagemas', de: 'Strategeme', zh: '三十六计', zht: '三十六計'},
               cy: {en: 'Chengyu', fr: 'Chengyu', es: 'Chengyu', de: 'Chengyu', zh: '成语', zht: '成語'}};
-/* Search in any language without touching the language selector: each result's meaning is shown in the language the
-   query matched (fraise → fraise; taro, which every language shares, → the selector's language, else the language
-   most results matched), and characters typed in traditional show in traditional. Pinyin queries follow the selector. */
-function mHit(t, q){   // does the query match this one language's meaning t ({m, mw, mj})? Same tests as findAll
-  const lq = flat(q.trim()).trimEnd(), w = lq.trim(), qw = w.split(/[^a-z0-9\u00df-\u024f]+/).filter(Boolean), qj = w.replace(/[\s\-'’]+/g, '');
-  if(w.length < 2) return false;
-  if(new RegExp('[\\s;,(/]' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s;,.)!?/]').test(t.m)) return true;
-  if(w.length > 2 && t.m.includes(lq) || w.length > 3 && t.m.includes(w)) return true;
-  if(qw.length > 1 && qw.every(x => t.mw.some(v => v.startsWith(x)))) return true;
-  if(qj.length > 3 && t.mj.includes(qj)) return true;
-  return qw.some(x => x.length >= 4) && qw.every(x => x.length < 4 ? t.mw.some(v => v.startsWith(x)) : t.mw.some(v => near(x, v) !== Infinity));
+/* Search in any language without touching the language selector: each result's meaning is shown in the language
+   the query matched, so the meaning shown explains the match. When it is unclear, per result:
+   1. strongest match wins: a whole word (or every word, any order) beats part of a word, joined words or a typo;
+   2. a card found by its pinyin (te → 特) ignores part-of-word matches (té ⊂ très), so it shows the selector's language;
+   3. a tie goes to the selector's language (EN/FR/ES/DE), then the language most results matched alone, then EN, FR, ES, DE;
+   4. no meaning match (pinyin, characters) → the selector's language, as before.
+   Characters typed in traditional show in traditional, in simplified show in simplified. */
+function mHit(t, q){   // how well the query matches one language's meaning t ({m, mw, mj}): 2 whole word, 1 weaker, 0 none
+  const lq = flat(q.trim()).trimEnd(), w = lq.trim(), qw = w.split(/[^a-z0-9ß-ɏ]+/).filter(Boolean), qj = w.replace(/[\s\-'’]+/g, '');
+  if(w.length < 2) return 0;
+  if(new RegExp('[\\s;,(/]' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s;,.)!?/]').test(t.m)) return 2;
+  if(qw.length > 1 && qw.every(x => t.mw.includes(x))) return 2;
+  if(w.length > 2 && t.m.includes(lq) || w.length > 3 && t.m.includes(w)) return 1;
+  if(qw.length > 1 && qw.every(x => t.mw.some(v => v.startsWith(x)))) return 1;
+  if(qj.length > 3 && t.mj.includes(qj)) return 1;
+  return qw.some(x => x.length >= 4) && qw.every(x => x.length < 4 ? t.mw.some(v => v.startsWith(x)) : t.mw.some(v => near(x, v) !== Infinity)) ? 1 : 0;
 }
 function searchLangs(q, hits){
   const by = new Map(), count = {};
-  if(/[㐀-鿿]/.test(q) || !fold(q)) return {by, pick: () => null};
-  hits.forEach(x => { if(x.k !== 'w' || !x.L) return; const ls = MLANGS.filter(l => x.L[l] && mHit(x.L[l], q)); by.set(x, ls);
-    if(ls.length === 1) count[ls[0]] = (count[ls[0]] || 0) + 1; });
+  if(/[㐀-鿿]/.test(q) || !fold(q)) return {pick: () => null};
+  const qp = pyQuery(q);
+  hits.forEach(x => { if(x.k !== 'w' || !x.L) return;
+    const sc = {}; MLANGS.forEach(l => { if(x.L[l]) sc[l] = mHit(x.L[l], q); });
+    const top = Math.max(0, ...Object.values(sc)), floor = pyScore(x, qp) ? 2 : 1;
+    const ls = top >= floor ? MLANGS.filter(l => sc[l] === top) : [];
+    by.set(x, ls); if(ls.length === 1) count[ls[0]] = (count[ls[0]] || 0) + 1; });
   const ql = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
-  const order = [...new Set([isZh() ? null : LANG, ql, 'en', ...MLANGS].filter(Boolean))];
-  return {by, pick: x => { const ls = by.get(x); return ls && ls.length ? order.find(l => ls.includes(l)) : null; }};
+  const order = [...new Set([isZh() ? null : LANG, ql, ...MLANGS].filter(Boolean))];
+  return {pick: x => { const ls = by.get(x); return ls && ls.length ? order.find(l => ls.includes(l)) : null; }};
 }
 function runFind(){
   const q = $('#fq').value, all = find(q), ul = $('#fList'), MAX = 80, out = [];
