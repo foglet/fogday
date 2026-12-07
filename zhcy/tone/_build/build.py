@@ -567,6 +567,8 @@ def main():
     for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health:
         w["hs"], w["ht"] = t2s.convert(w["w"]), s2t.convert(w["w"])
         w["zht"] = s2t.convert(w["zh"])
+        if w.get("cl"):   # measure words (量词): [[simplified, pinyin], …] in the deck file → [simplified, traditional, pinyin]
+            w["cl"] = [[c[0], s2t.convert(c[0]), c[-1]] for c in w["cl"]]
     # Related terms, a row under the card's meaning: the site-wide graph (zhcy/_build/related.py), both ways, so a
     # card listed in another's cf links back. Each: [simplified, traditional, link, kind ≈/≠/""]; link "" = a card here, else the
     # chengyu page (../#词 or ../#36-n for a stratagem).

@@ -59,6 +59,8 @@ def wanted():
             texts += [w["w"] for w in d if isinstance(w, dict) and isinstance(w.get("w"), str)]
             # related words on 50-deck cards are shown too
             texts += [c for w in d if isinstance(w, dict) for c in (w.get("cf") or []) if isinstance(c, str)]
+            # measure words (量词, "cl") shown under the meaning (2026-12-06)
+            texts += [c[0] for w in d if isinstance(w, dict) for c in (w.get("cl") or []) if c]
         elif isinstance(d, dict) and p.name == "related_auto.json":   # related terms found automatically
             texts += [t for ts in d.values() for t in ts]
     texts += [(ROOT / "zhcy/_build/template.html").read_text(encoding="utf-8"),

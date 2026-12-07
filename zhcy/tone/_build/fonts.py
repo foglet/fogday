@@ -31,7 +31,7 @@ def page_chars():
     for d in DECKS:
         for w in json.loads((HERE / d).read_text(encoding="utf-8")):
             # the word, and its related terms (shown in the card's font under the meaning)
-            for t in [w["w"]] + [c.lstrip("≈≠") for c in (w.get("cf") or []) if isinstance(c, str)]:
+            for t in [w["w"]] + [c.lstrip("≈≠") for c in (w.get("cf") or []) if isinstance(c, str)] + [c[0] for c in (w.get("cl") or []) if c]:
                 for v in (t, s2t.convert(t), t2s.convert(t)):
                     out |= set(v)
     auto = HERE / "related_auto.json"   # related terms found automatically
