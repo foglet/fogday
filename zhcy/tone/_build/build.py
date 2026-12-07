@@ -49,6 +49,9 @@ BOBA = " ".join(m.group(1) for m in re.finditer(r'<path d="([^"]+)" class="cls-2
 _TW_SVG = (ROOT / "assets" / "svg" / "twBear.svg").read_text(encoding="utf-8")
 TW_VB = re.search(r'viewBox="([^"]+)"', _TW_SVG).group(1)   # the Taiwan deck's mark: the sitting Formosan black bear, assets/svg/twBear.svg
 TW_BEAR = " ".join(re.findall(r' d="([^"]+)"', _TW_SVG))   # all its (black) paths as one, in the button's colour
+_SLANG_SVG = (ROOT / "assets" / "svg" / "sound-slang.svg").read_text(encoding="utf-8")
+SLANG_VB = re.search(r'viewBox="([^"]+)"', _SLANG_SVG).group(1)   # the Slang deck's mark: assets/svg/sound-slang.svg, a stroke icon
+SLANG = " ".join(re.findall(r' d="([^"]+)"', _SLANG_SVG))
 if not TW_BEAR:
     raise SystemExit("assets/svg/twBear.svg: no paths found")
 if not BOBA:
@@ -138,6 +141,7 @@ def zhcy_parts():
                   '<svg class="ph dk-seafood" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SHRIMP + '"/></svg>'
                   '<svg class="ph dk-boba" viewBox="' + BOBA_VB + '" aria-hidden="true"><path d="' + BOBA + '"/></svg>'
                   '<svg class="ph dk-tw" viewBox="' + TW_VB + '" aria-hidden="true"><path d="' + TW_BEAR + '"/></svg>'
+                  '<svg class="ph dk-slang" viewBox="' + SLANG_VB + '" style="fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round" aria-hidden="true"><path d="' + SLANG + '"/></svg>'
                   '<svg class="ph dk-flip" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SWAP + '"/></svg>'
                   '<svg class="city-ic dk-cities" viewBox="0 0 256 256" aria-hidden="true"><path d="' + CITY + '"/></svg></button>')
     # The 36 slot (second) holds the reading toggle: 拼 (pinyin) over 注音 (zhuyin).
