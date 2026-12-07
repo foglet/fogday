@@ -661,6 +661,8 @@ def main():
                                                   if not k.startswith("_")}, ensure_ascii=False)))
     OUT.write_text(html, encoding="utf-8")
     cy_index()
+    import chars   # chars.json (Search modes 部 旁 频 ⿰ 笔 ㄅ): refreshed only when a character or card is new
+    chars.update()
     print(f"{len(words)} words + {len(snacks)} snacks + {len(seafood)} seafood + {len(boba)} boba + {len(flip)} flip + {len(cities)} cities + {len(lotus)} lotus + {len(colloq)} colloquial + {len(glossary)} glossary + {len(fifty)} fifty + {len(health)} health (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
     if ungrouped:
         print("pinyin not grouped into words (add a line to pinyin_words.txt):", " ".join(sorted(ungrouped)))
