@@ -1159,6 +1159,12 @@ const BOBA_SEC = [
   ['milk', {en: 'Milk', fr: 'Lait', es: 'Leche', de: 'Milch', zh: '奶类', zht: '奶類'}],
   ['order', {en: 'Ordering', fr: 'Commander', es: 'Pedir', de: 'Bestellen', zh: '点单', zht: '點單'}]];
 const BOBA_CAT = new Map((DECKS.boba || []).map(w => [w.w, w.cat]));
+/* 词汇 search sections (cat in glossary.json); a card with no cat goes under Phrases. */
+const GLOSS_SEC = [
+  ['say', {en: 'Phrases', fr: 'Expressions', es: 'Frases', de: 'Redewendungen', zh: '常用语', zht: '常用語'}],
+  ['new', {en: 'Modern words', fr: 'Mots d’aujourd’hui', es: 'Palabras modernas', de: 'Moderne Wörter', zh: '新词', zht: '新詞'}],
+  ['film', {en: 'Movie lines', fr: 'Répliques de films', es: 'Frases de películas', de: 'Filmzitate', zh: '电影台词', zht: '電影台詞'}]];
+const GLOSS_CAT = new Map((DECKS.glossary || []).map(w => [w.w, w.cat]));
 const FSEC = {w: {en: 'Glossary', fr: 'Glossaire', es: 'Glosario', de: 'Glossar', zh: '词汇', zht: '詞彙'},
               s36: {en: 'Stratagems', fr: 'Stratagèmes', es: 'Estratagemas', de: 'Strategeme', zh: '三十六计', zht: '三十六計'},
               cy: {en: 'Chengyu', fr: 'Chengyu', es: 'Chengyu', de: 'Chengyu', zh: '成语', zht: '成語'}};
@@ -1199,11 +1205,13 @@ function runFind(){
   ['w', 's36', 'cy'].forEach(k => {
     const hits = all.filter(x => x.k === k);
     const boba = k === 'w' && hits.length && (FDK === 'boba' || FTAG && hits.every(x => BOBA_CAT.has(x.w.w)));
-    const res = boba ? hits : hits.slice(0, MAX);   // the whole boba deck, every section
+    const gloss = !boba && k === 'w' && hits.length && (FDK === 'glossary' || FTAG && hits.every(x => GLOSS_CAT.has(x.w.w)));
+    const res = boba || gloss ? hits : hits.slice(0, MAX);   // the whole boba / 词汇 deck, every section
     if(!res.length) return;
     const head = t => { const h = document.createElement('li'); h.className = 'fh'; h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '3'); h.textContent = t; out.push(h); };
-    if(boba){   // boba search: one red header per part of the order, in ordering order; cards keep their rank inside
-      BOBA_SEC.forEach(([c, L]) => { const g = res.filter(x => (BOBA_CAT.get(x.w.w) || 'order') === c); if(g.length){ head(L[LANG] || L.en); g.forEach(row); } });
+    if(boba || gloss){   // one red header per section (boba: in ordering order); cards keep their rank inside
+      const [SEC, CAT, dflt] = boba ? [BOBA_SEC, BOBA_CAT, 'order'] : [GLOSS_SEC, GLOSS_CAT, 'say'];
+      SEC.forEach(([c, L]) => { const g = res.filter(x => (CAT.get(x.w.w) || dflt) === c); if(g.length){ head(L[LANG] || L.en); g.forEach(row); } });
       return;
     }
     head(FTAG && k === 'w' ? FTAG : FDK && k === 'w' ? (LANG === 'zh' || LANG === 'zht' ? DECK_UI[FDK].sub : DECK_UI[FDK].all) : FSEC[k][LANG] || FSEC[k].en);
