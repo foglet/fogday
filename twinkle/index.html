@@ -194,17 +194,17 @@ function randomize(species = 'starlings', textOrigins) {
     spacing: random(2, 6), meshWarp: random(.18, .32),
     scaleX: random(.93, 1.07), scaleY: random(.96, 1.08),
     shape: species ? {
-      species, rotation: species === 'sphere' ? 0 : random(-.48, .48),
+      species, rotation: species === 'sphere' || species === 'heart' ? 0 : random(-.48, .48),
       size: species === 'sphere' ? 178 : random(144, 184), mirror: Math.random() < .5 ? -1 : 1,
       variation: random(.69, 1.28), bend: random(.18, .39), drift: random(0, tau),
       pace: random(.77, 1.28), spread: random(.83, 1.20),
-      screenShare: random(40, 100), flightCycle: random(8, 14)
+      screenShare: species === 'heart' ? 92 : random(40, 100), flightCycle: random(8, 14)
     } : null
   };
   const sphere = species === 'sphere';
   const stage = get('stage');
   stage.classList.toggle('sphere-mode', sphere);
-  stage.classList.toggle('murmur-mode', species === 'starlings');
+  stage.classList.toggle('murmur-mode', species === 'starlings' || species === 'heart');
   if (sphere) {
     const diameter = scene.shape.size * .90 * 2;
     stage.style.setProperty('--sphere-frame-size', 80 * boardWidth / diameter + 'svmin');
@@ -227,7 +227,7 @@ function randomize(species = 'starlings', textOrigins) {
     rebuildMask();
   }
   buildDots(mesh);
-  if (species === 'starlings') fitMurmur(stage);
+  if (species === 'starlings' || species === 'heart') fitMurmur(stage);
   if (textOrigins?.length && dots.length) setTextHandoff(textOrigins);
   fieldOffsets = new Float32Array(dots.length * 4);
   restingSphereLayers = undefined;
@@ -294,7 +294,7 @@ function dissolveText() {
     radius: dot.endRadius * scaleX,
     shade: dot.shade
   }));
-  randomize('starlings', origins);
+  randomize('heart', origins);
 }
 
 function setTextHandoff(origins) {
@@ -605,6 +605,10 @@ function maskContains(x, y) {
 
 function shapeContains(shape, x, y) {
   if (shape.species === 'sphere') return x * x + y * y <= .90 ** 2;
+  if (shape.species === 'heart') {
+    const u = x / .85, v = -y / .85;
+    return (u * u + v * v - 1) ** 3 <= u * u * v ** 3;
+  }
   const span = 1 - (x / 1.07) ** 2;
   if (span <= 0) return false;
   const current = shape.bend * Math.sin(2.8 * x + shape.drift) - .13 * x;
@@ -803,7 +807,9 @@ function buildDots(mesh) {
         const endY = seedY + (warpedY - seedY) * .08;
         const light = sphere
           ? .78 + .42 * Math.sqrt(Math.max(0, 1 - (localX ** 2 + localY ** 2) / .90 ** 2)) : 1;
-        const shade = mesh(endX, endY, accept);
+        const shade = species === 'heart'
+          ? pick(localX + localY < -.35 ? ['#ff5c72', '#ff304e'] : ['#ff304e', '#ff153a', '#ff4360'])
+          : mesh(endX, endY, accept);
         targets.push({endX, endY, shade, endRadius: random(.56, .9) * Math.sqrt(coverage) * light});
       }
     }
@@ -1087,10 +1093,16 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
     context.fill(layer);
   }
   context.globalAlpha = textHandoff ? t : .18 + .82 * t;
+  const heart = scene.shape?.species === 'heart';
+  if (heart) {
+    context.shadowColor = '#ff1649';
+    context.shadowBlur = 13;
+  }
   for (const [shade, layer] of layers) {
     context.fillStyle = shade;
     context.fill(layer);
   }
+  if (heart) context.shadowBlur = 0;
   context.globalAlpha = 1;
 }
 
