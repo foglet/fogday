@@ -130,14 +130,18 @@ function paintLightSpeed(progress) {
   if (streak < .02) return;
   const cx = starWidth / 2, cy = starHeight / 2;
   const trails = [new Path2D(), new Path2D()];
-  for (let index = 0; index < stars.length; index++) {
-    const star = stars[index];
-    const dx = star.x - cx, dy = star.y - cy;
-    const run = .72 + ((progress * 3.8 + index * .618) % 1) * .60;
-    const length = (.38 + star.brightness * .38) * streak;
+  const distance = progress * 1.1 + progress ** 2 * 11;
+  const total = Math.max(440, stars.length * 3);
+  for (let index = 0; index < total; index++) {
+    const phase = (index * .61803398875 + distance * (1 + index % 7 * .033)) % 1;
+    const theta = index * 2.3999632297;
+    const dx = Math.cos(theta), dy = Math.sin(theta);
+    const edge = Math.min(cx / Math.max(.001, Math.abs(dx)), cy / Math.max(.001, Math.abs(dy)));
+    const head = (.04 + phase ** 2.35 * 1.72) * edge;
+    const tail = Math.max(0, head - edge * (.11 + phase ** 1.4 * .95) * streak);
     const trail = trails[index % 2];
-    trail.moveTo(cx + dx * Math.max(.04, run - length), cy + dy * Math.max(.04, run - length));
-    trail.lineTo(cx + dx * run, cy + dy * run);
+    trail.moveTo(cx + dx * tail, cy + dy * tail);
+    trail.lineTo(cx + dx * head, cy + dy * head);
   }
   for (let layer = 0; layer < trails.length; layer++) {
     starContext.globalAlpha = streak * (layer ? .79 : .48);
@@ -231,7 +235,7 @@ function paintMeteorShower(seconds, width, height) {
   starContext.globalAlpha = 1;
 }
 
-function paintStarfield(seconds, interaction) {
+function paintStarfield(seconds, interaction, warp = 0) {
   const width = starfield.clientWidth, height = starfield.clientHeight;
   if (!width || !height) return;
   const scale = Math.min(2, window.devicePixelRatio || 1);
@@ -281,10 +285,10 @@ function paintStarfield(seconds, interaction) {
     }
     starContext.fillStyle = star.color;
     if (star.glint) {
-      starContext.globalAlpha = star.brightness * .20 * twinkle ** 4;
+      starContext.globalAlpha = star.brightness * .20 * twinkle ** 4 * (1 - .86 * warp);
       starContext.fill(star.glint);
     }
-    starContext.globalAlpha = star.brightness * (.16 + .84 * twinkle ** 2);
+    starContext.globalAlpha = star.brightness * (.16 + .84 * twinkle ** 2) * (1 - .86 * warp);
     starContext.fill(star.path);
     if (interaction) starContext.restore();
   }
@@ -1371,8 +1375,9 @@ function drawMorph(now) {
     if (strokes.length || presses.length) fieldMotion = 64;
     const interaction = fieldMotion > 0
       ? {dt, damping: .83 ** dt, strokes: strokes.splice(0), presses} : undefined;
-    paintStarfield(seconds, skyInteraction(interaction));
-    if (textHandoff && progress < 1) paintLightSpeed(progress);
+    const jump = textHandoff && progress < 1 ? heartBurst(progress).streak : 0;
+    paintStarfield(seconds, skyInteraction(interaction), jump);
+    if (jump > .02) paintLightSpeed(progress);
     if (textHandoff && progress < 1) {
       paintHandoff(progress, seconds, interaction);
     } else {
