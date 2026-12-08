@@ -1,0 +1,1180 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twinkle</title>
+<style>
+:root{color-scheme:dark;font:15px system-ui,sans-serif;background:#06122b;color:#f5efeb;--accent:#ffafd2;--control-blue:#a7d9ff}
+*{box-sizing:border-box}
+body{margin:0;isolation:isolate;min-height:100svh}
+#starfield{position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+radial-gradient(ellipse at 22% 28%,#112753 0%,transparent 52%),
+radial-gradient(ellipse at 80% 82%,#0b2047 0%,transparent 51%),#06122b}
+#skyTouch{position:fixed;inset:0;z-index:0;touch-action:pinch-zoom;cursor:grab}
+#skyTouch:active{cursor:grabbing}
+header{position:relative;z-index:2;pointer-events:none;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:16px clamp(14px,3vw,44px);border-bottom:1px solid #383236}
+h1{font:600 27px Georgia,serif;margin:0;color:var(--control-blue)}
+.actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+button,input{font:inherit}
+.actions button{border-radius:6px;background:transparent;color:inherit;padding:7px 10px;cursor:pointer}
+header .actions{pointer-events:auto}
+.actions button:focus-visible{outline:2px solid var(--control-blue);outline-offset:3px}
+.icon-button{display:inline-grid;place-items:center;min-width:39px;min-height:37px}
+.icon-button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+#random{border:0;color:var(--control-blue)}
+#textMode{border:1px solid var(--control-blue)}
+main{position:relative;z-index:1;pointer-events:none;padding:18px}
+figure{margin:0}
+.art{position:relative;pointer-events:auto;width:min(100%,45svh);margin:auto;aspect-ratio:9 / 16}
+main.sphere-mode,main.murmur-mode{position:fixed;inset:0;overflow:hidden;padding:0}
+.sphere-mode .art,.murmur-mode .art{position:absolute;top:50%;left:50%;margin:0}
+.sphere-mode .art{transform:translate(-50%,-50%);width:var(--sphere-frame-size)}
+.murmur-mode .art{transform:translate(var(--murmur-shift-x),var(--murmur-shift-y));width:min(var(--murmur-fit-width),var(--murmur-fit-height))}
+canvas{display:block;width:100%;height:100%}
+#handoffArt{position:fixed;inset:0;z-index:1;pointer-events:none}
+#artEntry{position:absolute;inset:0;width:100%;background:none;border:0;cursor:grab;touch-action:none;user-select:none}
+#artEntry:active{cursor:grabbing}
+#artEntry:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:70px;border:1px solid #ffafd2;border-radius:8px;background:#18131bf5;color:#fff;padding:10px 3px;font-size:16px;text-align:center;caret-color:var(--accent)}
+#text::placeholder{color:#bfb2bb;font-size:10px}
+figcaption{text-align:center;color:#c0b3ba;font-size:12px;margin-top:12px}
+[hidden]{display:none!important}
+</style>
+<canvas id="starfield" aria-hidden="true"></canvas>
+<div id="skyTouch" aria-hidden="true"></div>
+<header><h1>Twinkle</h1><div class="actions">
+<button id="random" class="icon-button" type="button" title="Randomize" aria-label="Randomize"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m3-8v12m3-10v8m3-13v18m3-15v12m3-9v6m3-4v2"/></svg></button>
+<button id="textMode" class="icon-button" type="button" title="Add text" aria-label="Add text" aria-pressed="false">T</button>
+</div></header>
+<main id="stage"><figure><div id="artboard" class="art">
+<canvas id="art" width="450" height="800" role="img" aria-label="Mesh-driven dot typography"></canvas>
+<button id="artEntry" type="button" aria-label="Edit text"></button>
+<input id="text" type="text" placeholder="type here" aria-label="type here" dir="auto" autocomplete="off" enterkeyhint="done" hidden>
+</div></figure></main>
+<canvas id="handoffArt" aria-hidden="true" hidden></canvas>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const art = get('art');
+const starfield = get('starfield');
+const starContext = starfield.getContext('2d');
+const ctx = art.getContext('2d');
+const handoffArt = get('handoffArt');
+const handoffContext = handoffArt.getContext('2d');
+const mask = document.createElement('canvas');
+const stamp = mask.getContext('2d', {willReadFrequently: true});
+const textInput = get('text');
+const artEntry = get('artEntry');
+const skyTouch = get('skyTouch');
+const tau = Math.PI * 2;
+const radians = degrees => degrees * Math.PI / 180;
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+const random = (low, high) => low + Math.random() * (high - low);
+const pick = choices => choices[Math.floor(Math.random() * choices.length)];
+const segmenter = typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, {granularity: 'grapheme'}) : null;
+const palettes = [
+  ['#668cff','#ffc2dd','#7ee9cf','#fff3a6','#b28cff'],
+  ['#a48bff','#ffb4c8','#f8d489','#ff896a','#c4a8ff'],
+  ['#52d9ca','#a1ffc8','#75e3ff','#ffef99','#c0b1ff'],
+  ['#ff768f','#ffd0a9','#ffa2c6','#b4d7fc','#ffe67e'],
+  ['#6cabff','#8be4ff','#ffeeac','#ffb6df','#aff1c8']
+];
+const boardWidth = art.width, boardHeight = art.height;
+mask.width = boardWidth;
+mask.height = boardHeight;
+let phase, vortex;
+let meshNodes, typeOrigin, pixels, scene;
+let text = '';
+let generationTimer;
+let textDissolveTimer;
+let textHandoff = false;
+let composing = false;
+let frame;
+let morphStart;
+let dots = [];
+let lastDraw = -Infinity;
+let fieldOffsets;
+let restingSphereLayers;
+let sphereProjection;
+let sphereRotation = [1, 0, 0, 0];
+let sphereSpin = [0, 0, 0];
+let glowTexture;
+const glowResolution = 120;
+const glowMeshSize = 15;
+let skyOffsets;
+let fieldMotion = 0;
+let suppressTap = false;
+const pointers = new Map();
+const strokes = [];
+const morphDuration = 1350;
+const breathPeriod = 4;
+const pressDelay = 100;
+const dentHold = 2000;
+const tearHold = 2000;
+const tearHealing = 4200;
+let heldDents = [];
+let heldTears = [];
+const sphereGlowIntensity = seconds => .72 + .28 * Math.sin(tau * seconds / breathPeriod);
+let stars = [];
+let starWidth = 0, starHeight = 0, starScale = 0;
+
+function paintStarfield(seconds, interaction) {
+  const width = starfield.clientWidth, height = starfield.clientHeight;
+  if (!width || !height) return;
+  const scale = Math.min(2, window.devicePixelRatio || 1);
+  if (width !== starWidth || height !== starHeight || scale !== starScale) {
+    starWidth = width;
+    starHeight = height;
+    starScale = scale;
+    starfield.width = Math.round(width * scale);
+    starfield.height = Math.round(height * scale);
+    starContext.setTransform(scale, 0, 0, scale, 0, 0);
+    const count = clamp(Math.round(width * height / 3800), 72, 480);
+    const colors = ['#cfdbff', '#b4caff', '#f4e4cf', '#d3dbff', '#d7c8ff'];
+    stars = Array.from({length: count}, () => {
+      const kind = pick([0, 0, 0, 0, 4, 4, 6]);
+      const size = kind ? random(1.4, 3.8) : random(.35, 1.25);
+      const x = random(0, width), y = random(0, height);
+      const path = new Path2D();
+      if (!kind) {
+        path.arc(x, y, size, 0, tau);
+      } else {
+        const rotation = random(-.4, .4);
+        for (let pt = 0; pt < kind * 2; pt++) {
+          const angle = rotation + pt * Math.PI / kind;
+          const radius = pt % 2 ? size * .24 : size;
+          const pointX = x + Math.cos(angle) * radius;
+          const pointY = y + Math.sin(angle) * radius;
+          if (pt === 0) path.moveTo(pointX, pointY);
+          else path.lineTo(pointX, pointY);
+        }
+        path.closePath();
+      }
+      const glint = kind ? new Path2D() : null;
+      if (glint) glint.arc(x, y, size * .95, 0, tau);
+      return {x, y, path, glint, color: pick(colors), brightness: random(.46, .90),
+        speed: random(1.1, 3), phase: random(0, tau)};
+    });
+    skyOffsets = new Float32Array(stars.length * 4);
+  }
+  starContext.clearRect(0, 0, width, height);
+  for (let index = 0; index < stars.length; index++) {
+    const star = stars[index];
+    const twinkle = .5 + .5 * Math.sin(star.phase + seconds * star.speed);
+    if (interaction) {
+      moveDot(index, star.x, star.y, interaction, skyOffsets, 45);
+      starContext.save();
+      starContext.translate(skyOffsets[index * 4], skyOffsets[index * 4 + 1]);
+    }
+    starContext.fillStyle = star.color;
+    if (star.glint) {
+      starContext.globalAlpha = star.brightness * .20 * twinkle ** 4;
+      starContext.fill(star.glint);
+    }
+    starContext.globalAlpha = star.brightness * (.16 + .84 * twinkle ** 2);
+    starContext.fill(star.path);
+    if (interaction) starContext.restore();
+  }
+  starContext.globalAlpha = 1;
+}
+
+window.addEventListener('resize', () => {
+  if (frame === undefined) frame = requestAnimationFrame(drawMorph);
+});
+
+function randomize(species = 'starlings', textOrigins) {
+  clearTimeout(textDissolveTimer);
+  textHandoff = false;
+  handoffArt.hidden = true;
+  const colors = pick(palettes);
+  const shortSide = Math.min(boardWidth, boardHeight);
+  scene = {
+    glow: colors[0], weight: random(1, 5),
+    size: random(.35, .47) * shortSide, rotation: random(-6, 6),
+    curved: Math.random() < .22, curve: random(-.065, .065) * shortSide,
+    spacing: random(2, 6), meshWarp: random(.18, .32),
+    scaleX: random(.93, 1.07), scaleY: random(.96, 1.08),
+    shape: species ? {
+      species, rotation: species === 'sphere' ? 0 : random(-.48, .48),
+      size: species === 'sphere' ? 178 : random(144, 184), mirror: Math.random() < .5 ? -1 : 1,
+      variation: random(.69, 1.28), bend: random(.18, .39), drift: random(0, tau),
+      pace: random(.77, 1.28), spread: random(.83, 1.20),
+      screenShare: random(40, 100), flightCycle: random(8, 14)
+    } : null
+  };
+  const sphere = species === 'sphere';
+  const stage = get('stage');
+  stage.classList.toggle('sphere-mode', sphere);
+  stage.classList.toggle('murmur-mode', species === 'starlings');
+  if (sphere) {
+    const diameter = scene.shape.size * .90 * 2;
+    stage.style.setProperty('--sphere-frame-size', 80 * boardWidth / diameter + 'svmin');
+  }
+  phase = random(0, tau);
+  vortex = {x: random(.25, .75) * boardWidth, y: random(.24, .76) * boardHeight};
+  const inset = 20;
+  meshNodes = Array.from({length: 9}, (_, index) => {
+    const homeX = inset + index % 3 * (boardWidth - inset * 2) / 2;
+    const homeY = inset + Math.floor(index / 3) * (boardHeight - inset * 2) / 2;
+    return {
+      homeX, homeY, color: pick(colors),
+      x: clamp(homeX + random(-.14, .14) * boardWidth, inset, boardWidth - inset),
+      y: clamp(homeY + random(-.14, .14) * boardHeight, inset, boardHeight - inset)
+    };
+  });
+  const mesh = makeMeshSampler();
+  if (text && !scene.shape) {
+    centerTypeOnMesh(mesh);
+    rebuildMask();
+  }
+  buildDots(mesh);
+  if (species === 'starlings') fitMurmur(stage);
+  if (textOrigins?.length && dots.length) setTextHandoff(textOrigins);
+  fieldOffsets = new Float32Array(dots.length * 4);
+  restingSphereLayers = undefined;
+  sphereProjection = undefined;
+  sphereRotation = [1, 0, 0, 0];
+  sphereSpin = [0, 0, 0];
+  skyOffsets?.fill(0);
+  fieldMotion = 0;
+  strokes.length = 0;
+  heldDents = [];
+  heldTears = [];
+  morphStart = undefined;
+  lastDraw = -Infinity;
+  if (frame === undefined) frame = requestAnimationFrame(drawMorph);
+}
+
+function fitMurmur(stage) {
+  let left = boardWidth, right = 0, top = boardHeight, bottom = 0;
+  for (const dot of dots) {
+    left = Math.min(left, dot.endX);
+    right = Math.max(right, dot.endX);
+    top = Math.min(top, dot.endY);
+    bottom = Math.max(bottom, dot.endY);
+  }
+  const size = scene.shape.screenShare;
+  scene.shape.bounds = {top, bottom};
+  stage.style.setProperty('--murmur-fit-width', size * boardWidth / Math.max(1, right - left) + 'svw');
+  stage.style.setProperty('--murmur-fit-height', size * boardWidth / Math.max(1, bottom - top) + 'svh');
+  stage.style.setProperty('--murmur-shift-x', -50 * (right + left) / boardWidth + '%');
+  stage.style.setProperty('--murmur-shift-y', -50 * (bottom + top) / boardHeight + '%');
+}
+
+function closeTextEntry() {
+  clearTimeout(generationTimer);
+  generationTimer = undefined;
+  composing = false;
+  textInput.hidden = true;
+  textInput.value = '';
+  textInput.blur();
+  get('textMode').setAttribute('aria-pressed', 'false');
+  artEntry.hidden = false;
+}
+
+function openTextEntry() {
+  clearTimeout(textDissolveTimer);
+  get('textMode').setAttribute('aria-pressed', 'true');
+  artEntry.hidden = true;
+  textInput.hidden = false;
+  textInput.focus();
+}
+function generateFromText() {
+  text = textInput.value;
+  closeTextEntry();
+  ctx.clearRect(0, 0, boardWidth, boardHeight);
+  randomize(text.trim() ? null : 'starlings');
+  if (text.trim()) textDissolveTimer = setTimeout(dissolveText, 3000);
+}
+function dissolveText() {
+  if (scene.shape || !dots.length) return;
+  const bounds = art.getBoundingClientRect();
+  const scaleX = bounds.width / boardWidth, scaleY = bounds.height / boardHeight;
+  const origins = dots.map((dot, index) => ({
+    x: bounds.left + (dot.endX + fieldOffsets[index * 4]) * scaleX,
+    y: bounds.top + (dot.endY + fieldOffsets[index * 4 + 1]) * scaleY,
+    radius: dot.endRadius * scaleX,
+    shade: dot.shade
+  }));
+  randomize('starlings', origins);
+}
+
+function setTextHandoff(origins) {
+  const bounds = art.getBoundingClientRect();
+  const scaleX = bounds.width / boardWidth, scaleY = bounds.height / boardHeight;
+  const targets = dots;
+  const count = Math.max(origins.length, targets.length);
+  dots = Array.from({length: count}, (_, index) => {
+    const source = origins[Math.floor(index * origins.length / count)];
+    const targetIndex = Math.floor(index * targets.length / count);
+    const reachesFlock = index === 0 || targetIndex !== Math.floor((index - 1) * targets.length / count);
+    const startX = (source.x - bounds.left) / scaleX, startY = (source.y - bounds.top) / scaleY;
+    const target = reachesFlock ? targets[targetIndex] : {endX: startX + random(-34, 34),
+      endY: startY + random(-32, 32), endRadius: 0, shade: source.shade};
+    return {...target, startX, startY, radius: source.radius / scaleX,
+      sourceShade: source.shade, fades: !reachesFlock};
+  });
+  textHandoff = true;
+  ctx.clearRect(0, 0, boardWidth, boardHeight);
+  handoffArt.hidden = false;
+}
+
+function queueGeneration() {
+  clearTimeout(generationTimer);
+  if (!composing && !textInput.hidden) generationTimer = setTimeout(generateFromText, 2000);
+}
+function fieldPoint(event) {
+  const bounds = art.getBoundingClientRect();
+  return {
+    x: (event.clientX - bounds.left) / bounds.width * boardWidth,
+    y: (event.clientY - bounds.top) / bounds.height * boardHeight,
+    time: event.timeStamp
+  };
+}
+function stirField(from, to, flick = false) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const span = Math.hypot(dx, dy);
+  if (span < .1) return;
+  const speed = clamp(span / Math.max(8, to.time - from.time), .15, 3);
+  if (strokes.length >= 18) strokes.shift();
+  strokes.push({x: from.x, y: from.y, dx, dy, span,
+    power: (4 + speed * 6) * (flick ? .9 : 1)});
+  if (frame === undefined) frame = requestAnimationFrame(drawMorph);
+}
+function bindFieldGestures(surface) {
+  surface.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    if (!pointers.size) suppressTap = false;
+    const point = fieldPoint(event);
+    const press = surface === artEntry ? spherePress(point) : undefined;
+    const sphereGesture = surface === artEntry && scene.shape?.species === 'sphere';
+    pointers.set(event.pointerId, {start: point, last: point, previous: point, moved: false, press, sphereGesture});
+    surface.setPointerCapture(event.pointerId);
+    if (press && frame === undefined) frame = requestAnimationFrame(drawMorph);
+  });
+  surface.addEventListener('pointermove', event => {
+    const pointer = pointers.get(event.pointerId);
+    if (!pointer) return;
+    const point = fieldPoint(event);
+    if (!pointer.moved && Math.hypot(point.x - pointer.start.x, point.y - pointer.start.y) < 7) return;
+    pointer.moved = true;
+    suppressTap = true;
+    extendSphereTear(pointer, point);
+    steerSphere(pointer, point);
+    stirField(pointer.last, point);
+    pointer.previous = pointer.last;
+    pointer.last = point;
+  });
+  surface.addEventListener('pointerup', event => {
+    const pointer = pointers.get(event.pointerId);
+    if (!pointer) return;
+    pointers.delete(event.pointerId);
+    const end = fieldPoint(event);
+    extendSphereTear(pointer, end);
+    steerSphere(pointer, end);
+    if (pointer.tear) holdSphereTear(pointer.tear, end.time);
+    if (scene.shape?.species === 'sphere' && pointer.press && end.time - pointer.start.time >= pressDelay) {
+      const {ux, uy} = pointer.press;
+      if (heldDents.length >= 8) heldDents.shift();
+      heldDents.push({ux, uy, depth: pointer.dentDepth ?? 27, until: end.time + dentHold});
+      suppressTap = true;
+    }
+    if (!pointer.moved && Math.hypot(end.x - pointer.start.x, end.y - pointer.start.y) < 7) return;
+    suppressTap = true;
+    stirField(pointer.last, end);
+    if (end.time - pointer.last.time > 95) return;
+    const vx = pointer.last.x - pointer.previous.x, vy = pointer.last.y - pointer.previous.y;
+    if (Math.hypot(vx, vy) > 4) {
+      stirField(end, {x: end.x + vx * 1.4, y: end.y + vy * 1.4, time: end.time + 20}, true);
+    }
+  });
+  for (const event of ['pointercancel', 'lostpointercapture']) {
+    surface.addEventListener(event, input => {
+      const pointer = pointers.get(input.pointerId);
+      if (pointer?.tear) holdSphereTear(pointer.tear, input.timeStamp);
+      pointers.delete(input.pointerId);
+    });
+  }
+}
+bindFieldGestures(artEntry);
+bindFieldGestures(skyTouch);
+artEntry.addEventListener('click', event => {
+  if (event.detail && suppressTap) return;
+  openTextEntry();
+});
+get('textMode').addEventListener('click', openTextEntry);
+textInput.addEventListener('input', queueGeneration);
+textInput.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.isComposing || composing || event.keyCode === 229) return;
+  event.preventDefault();
+  generateFromText();
+});
+textInput.addEventListener('compositionstart', () => {
+  composing = true;
+  clearTimeout(generationTimer);
+});
+textInput.addEventListener('compositionend', () => {
+  composing = false;
+  queueGeneration();
+});
+get('random').addEventListener('click', () => {
+  closeTextEntry();
+  randomize();
+});
+
+function makeMeshSampler(forward = false) {
+  const warp = forward ? -1 : scene.meshWarp;
+  const nodes = meshNodes.map(node => ({
+    x: forward ? node.homeX : node.x,
+    y: forward ? node.homeY : node.y,
+    rgb: forward ? null : [1, 3, 5].map(start => parseInt(node.color.slice(start, start + 2), 16)),
+    dx: (node.homeX - node.x) * warp,
+    dy: (node.homeY - node.y) * warp
+  }));
+  return (x, y, inType) => {
+    let total = 0, dx = 0, dy = 0, red = 0, green = 0, blue = 0;
+    for (const node of nodes) {
+      const distance = (x - node.x) ** 2 + (y - node.y) ** 2;
+      if (distance < 1e-10) {
+        total = 1;
+        dx = node.dx;
+        dy = node.dy;
+        if (!forward) [red, green, blue] = node.rgb;
+        break;
+      }
+      const weight = 1 / distance;
+      total += weight;
+      dx += weight * node.dx;
+      dy += weight * node.dy;
+      if (!forward) {
+        red += weight * node.rgb[0];
+        green += weight * node.rgb[1];
+        blue += weight * node.rgb[2];
+      }
+    }
+    const mappedX = x + dx / total, mappedY = y + dy / total;
+    if (forward) return [mappedX, mappedY];
+    if (!inType(mappedX, mappedY)) return false;
+    // Group nearby shades so each color can be painted in a single pass.
+    const channel = sum => Math.min(255, Math.round(sum / total / 12) * 12);
+    return 'rgb(' + channel(red) + ',' + channel(green) + ',' + channel(blue) + ')';
+  };
+}
+
+function makePath() {
+  const bend = scene.curve;
+  const points = [];
+  const halfPathWidth = boardWidth * .4375;
+  let length = 0;
+  for (let index = 0; index <= 240; index++) {
+    const u = index / 120 - 1;
+    const dx = u * halfPathWidth;
+    const dy = bend * u * u;
+    const point = {
+      x: dx,
+      y: dy,
+      angle: Math.atan2(2 * bend * u, halfPathWidth)
+    };
+    const previous = points.at(-1);
+    if (previous) length += Math.hypot(point.x - previous.x, point.y - previous.y);
+    points.push({...point, length});
+  }
+  return points;
+}
+
+function atDistance(points, distance) {
+  let low = 0, high = points.length - 1;
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if (points[mid].length < distance) low = mid;
+    else high = mid;
+  }
+  const a = points[low], b = points[high];
+  const fraction = (distance - a.length) / (b.length - a.length);
+  return {
+    x: a.x + (b.x - a.x) * fraction,
+    y: a.y + (b.y - a.y) * fraction,
+    angle: a.angle + (b.angle - a.angle) * fraction
+  };
+}
+
+function splitGraphemes(value) {
+  return segmenter ? Array.from(segmenter.segment(value), item => item.segment) : Array.from(value);
+}
+
+function wrapText(value, maxWidth) {
+  const lines = [];
+  let line = '';
+  const fits = candidate => stamp.measureText(candidate).width <= maxWidth;
+  for (const word of value.trim().split(/\s+/u)) {
+    const combined = line ? line + ' ' + word : word;
+    if (fits(combined)) {
+      line = combined;
+    } else {
+      if (line) lines.push(line);
+      line = '';
+      if (fits(word)) {
+        line = word;
+        continue;
+      }
+      for (const glyph of splitGraphemes(word)) {
+        if (line && !fits(line + glyph)) {
+          lines.push(line);
+          line = '';
+        }
+        line += glyph;
+      }
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function rebuildMask() {
+  const content = text.trim();
+  stamp.clearRect(0, 0, boardWidth, boardHeight);
+  stamp.save();
+  stamp.translate(typeOrigin.x, typeOrigin.y);
+  stamp.scale(scene.scaleX, scene.scaleY);
+  stamp.rotate(radians(scene.rotation));
+  const font = size => '800 ' + size + 'px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
+  const available = boardWidth * .77 / scene.scaleX;
+  let size = scene.size;
+  stamp.font = font(size);
+  let lines = wrapText(content, available);
+  while (lines.length * size * 1.13 > boardHeight * .57 && size > 8) {
+    size *= .86;
+    stamp.font = font(size);
+    lines = wrapText(content, available);
+  }
+  stamp.textAlign = 'center';
+  stamp.textBaseline = 'alphabetic';
+  stamp.lineJoin = 'round';
+  stamp.lineWidth = Math.max(.6, scene.weight * size / scene.size);
+  function drawText(value, x, y, angle = 0) {
+    stamp.save();
+    stamp.translate(x, y);
+    stamp.rotate(angle);
+    stamp.fillText(value, 0, 0);
+    stamp.strokeText(value, 0, 0);
+    stamp.restore();
+  }
+  const curved = scene.curved && lines.length === 1 && /^[\p{Script=Latin}\p{Script=Han}0-9]+$/u.test(content)
+    && stamp.measureText(content).width + content.length * scene.spacing < available;
+  if (curved) {
+    const path = makePath();
+    const glyphs = splitGraphemes(content);
+    const widths = glyphs.map(glyph => stamp.measureText(glyph).width);
+    const total = widths.reduce((sum, width) => sum + width, 0) + (glyphs.length - 1) * scene.spacing;
+    let distance = (path.at(-1).length - total) / 2;
+    glyphs.forEach((glyph, index) => {
+      const point = atDistance(path, distance + widths[index] / 2);
+      const metrics = stamp.measureText(glyph);
+      const baseline = (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+      drawText(glyph, point.x - Math.sin(point.angle) * baseline,
+        point.y + Math.cos(point.angle) * baseline, point.angle);
+      distance += widths[index] + scene.spacing;
+    });
+  } else {
+    lines.forEach((line, index) => {
+      const metrics = stamp.measureText(line);
+      const baseline = (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+      drawText(line, 0, (index - (lines.length - 1) / 2) * size * 1.13 + baseline);
+    });
+  }
+  stamp.restore();
+  pixels = stamp.getImageData(0, 0, boardWidth, boardHeight).data;
+}
+
+// Warp glyph sampling before the particles settle into the text.
+function makeSampler(readMask = maskContains) {
+  return (x, y) => {
+    const dx = x - vortex.x, dy = y - vortex.y;
+    const radius = Math.hypot(dx, dy);
+    const turn = .25 * Math.exp(-radius / 290);
+    const cos = Math.cos(turn), sin = Math.sin(turn);
+    const mappedX = vortex.x + dx * cos - dy * sin + 7 * Math.sin(y / 77 + phase);
+    const mappedY = vortex.y + dx * sin + dy * cos + 4 * Math.sin(dx / 67 - phase);
+    return readMask(mappedX, mappedY);
+  };
+}
+function maskContains(x, y) {
+  const ix = Math.round(x), iy = Math.round(y);
+  return ix >= 0 && iy >= 0 && ix < boardWidth && iy < boardHeight
+    && pixels[(iy * boardWidth + ix) * 4 + 3] >= 110;
+}
+
+function shapeContains(shape, x, y) {
+  if (shape.species === 'sphere') return x * x + y * y <= .90 ** 2;
+  const span = 1 - (x / 1.07) ** 2;
+  if (span <= 0) return false;
+  const current = shape.bend * Math.sin(2.8 * x + shape.drift) - .13 * x;
+  return Math.abs(y - current) < .39 * span ** .63 * shape.variation;
+}
+
+function starlingMotion(x, y, seconds) {
+  const {pace, spread, drift} = scene.shape;
+  const time = seconds * pace;
+  const offset = (x - boardWidth / 2) / 150;
+  const wave = time * 1.2 + offset * 2.7 + drift;
+  return {
+    x: x + (21 * Math.sin(time * .38) + 16 * Math.sin(wave + y * .017)) * spread,
+    y: y + (22 * Math.sin(wave) + 10 * Math.cos(time * 1.65 - y * .029)) * spread
+  };
+}
+
+function murmurationLift(seconds) {
+  const bounds = art.getBoundingClientRect();
+  if (!bounds.height) return 0;
+  const {top, bottom} = scene.shape.bounds;
+  const visibleHeight = Math.min(boardHeight, starfield.clientHeight * boardHeight / bounds.height);
+  const clearance = Math.max(0, Math.min(top, boardHeight - bottom, (visibleHeight - (bottom - top)) / 2) - 14);
+  const distance = Math.min(clearance, visibleHeight * .31);
+  return Math.sin(seconds * tau / scene.shape.flightCycle + scene.shape.drift) * distance;
+}
+
+function extendSphereTear(pointer, point) {
+  if (!pointer.sphereGesture || scene.shape?.species !== 'sphere') return;
+  const dx = point.x - pointer.start.x, dy = point.y - pointer.start.y;
+  if (!pointer.tear) {
+    if (Math.abs(dx) < 42 || Math.abs(dy) > Math.abs(dx) * .55) return;
+    const y = (point.y + pointer.start.y) / 2;
+    const radius = scene.shape.size * .90;
+    const vertical = y - boardHeight / 2;
+    if (Math.abs(vertical) > radius * .92) return;
+    const reach = Math.sqrt(radius ** 2 - vertical ** 2);
+    const startX = pointer.start.x - boardWidth / 2;
+    if (Math.abs(Math.abs(startX) - reach) > 35 || startX * dx >= 0) return;
+    const left = Math.min(point.x, pointer.start.x), right = Math.max(point.x, pointer.start.x);
+    if (right < boardWidth / 2 - reach || left > boardWidth / 2 + reach) return;
+    pointer.tear = {left, right, y};
+    pointer.press = undefined;
+  }
+  pointer.tear.left = Math.min(pointer.tear.left, point.x);
+  pointer.tear.right = Math.max(pointer.tear.right, point.x);
+}
+function holdSphereTear(tear, now) {
+  if (scene.shape?.species !== 'sphere') return;
+  if (heldTears.length >= 6) heldTears.shift();
+  heldTears.push({...tear, healAt: now + tearHold});
+}
+function sphereTears(now) {
+  if (scene.shape?.species !== 'sphere') return [];
+  heldTears = heldTears.filter(tear => now < tear.healAt + tearHealing);
+  const tears = heldTears.map(tear => {
+    const healed = clamp((now - tear.healAt) / tearHealing, 0, 1);
+    return {...tear, strength: 1 - healed ** 2 * (3 - 2 * healed)};
+  });
+  for (const pointer of pointers.values()) {
+    if (pointer.tear) tears.push({...pointer.tear, strength: 1});
+  }
+  return tears;
+}
+function sphereTearOpening(x, tear) {
+  const tip = clamp(Math.min(x - tear.left, tear.right - x) / 27, 0, 1);
+  return 24 * tear.strength * tip ** 2 * (3 - 2 * tip);
+}
+function sphereTearShift(x, y, tears) {
+  let shift = 0;
+  for (const tear of tears) {
+    const distance = y - tear.y;
+    if (Math.abs(distance) >= 82) continue;
+    const opening = sphereTearOpening(x, tear);
+    shift += (distance < 0 ? -1 : 1) * opening * (1 - Math.abs(distance) / 82) ** 2;
+  }
+  return clamp(shift, -44, 44);
+}
+
+function spherePress(point) {
+  if (scene.shape?.species !== 'sphere') return undefined;
+  const x = point.x - boardWidth / 2, y = point.y - boardHeight / 2;
+  const distance = Math.hypot(x, y);
+  if (Math.abs(distance - scene.shape.size * .90) > 37) return undefined;
+  return {ux: x / distance, uy: y / distance};
+}
+
+function spherePresses(now) {
+  if (scene.shape?.species !== 'sphere') return [];
+  const radius = scene.shape.size * .90;
+  const centerX = boardWidth / 2, centerY = boardHeight / 2;
+  heldDents = heldDents.filter(dent => dent.until > now);
+  const atRim = ({ux, uy, depth}) => ({x: centerX + radius * ux, y: centerY + radius * uy, ux, uy, depth});
+  const presses = heldDents.map(atRim);
+  for (const pointer of pointers.values()) {
+    if (!pointer.press || now - pointer.start.time < pressDelay) continue;
+    const {ux, uy} = pointer.press;
+    const cursorRadius = (pointer.last.x - centerX) * ux + (pointer.last.y - centerY) * uy;
+    pointer.dentDepth = 27 + clamp(radius - cursorRadius, 0, 52) * .72;
+    presses.push(atRim({ux, uy, depth: pointer.dentDepth}));
+  }
+  return presses;
+}
+
+function turnSphere(x, y, z) {
+  const angle = Math.hypot(x, y, z);
+  if (angle < 1e-5) return;
+  const gain = Math.sin(angle / 2) / angle;
+  const a = Math.cos(angle / 2), b = x * gain, c = y * gain, d = z * gain;
+  const [w, i, j, k] = sphereRotation;
+  const next = [
+    a * w - b * i - c * j - d * k,
+    a * i + b * w + c * k - d * j,
+    a * j - b * k + c * w + d * i,
+    a * k + b * j - c * i + d * w
+  ];
+  const length = Math.hypot(...next);
+  sphereRotation = next.map(value => value / length);
+  sphereProjection = undefined;
+  restingSphereLayers = undefined;
+}
+
+function steerSphere(pointer, point) {
+  if (!pointer.sphereGesture || pointer.tear || pointer.press || scene.shape?.species !== 'sphere') return;
+  const sx = pointer.start.x - boardWidth / 2, sy = pointer.start.y - boardHeight / 2;
+  if (Math.hypot(sx, sy) > scene.shape.size) return;
+  const dx = point.x - pointer.last.x, dy = point.y - pointer.last.y;
+  if (Math.hypot(dx, dy) < .3) return;
+  const roll = clamp((sx * dy - sy * dx) / scene.shape.size, -24, 24);
+  const angles = [-dy * .004, dx * .004, roll * .0025];
+  turnSphere(...angles);
+  sphereSpin = sphereSpin.map((value, axis) => clamp(value + angles[axis] * 6, -1.65, 1.65));
+}
+
+function animateSphereSpin(seconds, elapsed) {
+  const damping = Math.exp(-1.7 * elapsed);
+  sphereSpin = sphereSpin.map(value => value * damping);
+  turnSphere(
+    (.145 + .115 * Math.sin(seconds * .13) + sphereSpin[0]) * elapsed,
+    (.20 + .128 * Math.cos(seconds * .17) + sphereSpin[1]) * elapsed,
+    (.075 * Math.sin(seconds * .22) + sphereSpin[2]) * elapsed
+  );
+}
+
+function projectSphere() {
+  if (sphereProjection) return sphereProjection;
+  const [w, ix, iy, iz] = sphereRotation;
+  const xx = 1 - 2 * (iy * iy + iz * iz), xy = 2 * (ix * iy - w * iz), xz = 2 * (ix * iz + w * iy);
+  const yx = 2 * (ix * iy + w * iz), yy = 1 - 2 * (ix * ix + iz * iz), yz = 2 * (iy * iz - w * ix);
+  const zx = 2 * (ix * iz - w * iy), zy = 2 * (iy * iz + w * ix), zz = 1 - 2 * (ix * ix + iy * iy);
+  const points = new Float32Array(dots.length * 3);
+  for (let index = 0; index < dots.length; index++) {
+    const {x, y, z} = dots[index].position;
+    points[index * 3] = boardWidth / 2 + xx * x + xy * y + xz * z;
+    points[index * 3 + 1] = boardHeight / 2 + yx * x + yy * y + yz * z;
+    points[index * 3 + 2] = zx * x + zy * y + zz * z;
+  }
+  sphereProjection = points;
+  return points;
+}
+
+function buildDots(mesh) {
+  const warp = makeMeshSampler(true);
+  const targets = [];
+  const accept = () => true;
+  if (text.trim() && !scene.shape) {
+    const inType = makeSampler();
+    for (let row = 0, y = 1; y < boardHeight; row++, y += 1.72) {
+      for (let x = 1 + row % 2 * .86; x < boardWidth; x += 1.72) {
+        const endX = x + random(-.18, .18), endY = y + random(-.18, .18);
+        const shade = mesh(endX, endY, inType);
+        if (shade) targets.push({endX, endY, shade, endRadius: random(.68, .87)});
+      }
+    }
+  }
+  if (scene.shape) {
+    const {species, rotation, size, mirror} = scene.shape;
+    const cos = Math.cos(rotation), sin = Math.sin(rotation);
+    const centerY = boardHeight / 2;
+    const sphere = species === 'sphere';
+    const step = 1.95;
+    const jitter = .92;
+    const edge = .013;
+    const offsets = [[-edge, 0], [edge, 0], [0, -edge], [0, edge]];
+    for (let y = 54; y < boardHeight - 54; y += step) {
+      for (let x = 9; x < boardWidth - 9; x += step) {
+        const seedX = x + random(-jitter, jitter), seedY = y + random(-jitter, jitter);
+        const dx = (seedX - boardWidth / 2) / size, dy = (seedY - centerY) / size;
+        const localX = (dx * cos + dy * sin) * mirror;
+        const localY = -dx * sin + dy * cos;
+        const coverage = offsets.filter(([offsetX, offsetY]) =>
+          shapeContains(scene.shape, localX + offsetX, localY + offsetY)).length / 4;
+        if (!coverage) continue;
+        const [warpedX, warpedY] = warp(seedX, seedY);
+        const endX = seedX + (warpedX - seedX) * .08;
+        const endY = seedY + (warpedY - seedY) * .08;
+        const light = sphere
+          ? .78 + .42 * Math.sqrt(Math.max(0, 1 - (localX ** 2 + localY ** 2) / .90 ** 2)) : 1;
+        const shade = mesh(endX, endY, accept);
+        targets.push({endX, endY, shade, endRadius: random(.56, .9) * Math.sqrt(coverage) * light});
+      }
+    }
+  }
+  const sphere = scene.shape?.species === 'sphere';
+  dots = targets.map(target => {
+    if (!sphere) {
+      return {...target, startX: target.endX + random(-12, 12),
+        startY: target.endY + random(-12, 12), radius: target.endRadius * .76};
+    }
+    const radius = scene.shape.size * .90;
+    const x = target.endX - boardWidth / 2, y = target.endY - boardHeight / 2;
+    const scale = Math.min(1, radius / Math.max(1, Math.hypot(x, y)));
+    const z = Math.sqrt(Math.max(0, radius ** 2 - (x ** 2 + y ** 2) * scale ** 2)) * random(-1, 1);
+    return {...target, radius: target.endRadius, position: {x: x * scale, y: y * scale, z}};
+  });
+}
+
+function moveDot(index, x, y, interaction, offsets = fieldOffsets, radius = 52) {
+  const k = index * 4;
+  let vx = offsets[k + 2], vy = offsets[k + 3];
+  const px = x + offsets[k], py = y + offsets[k + 1];
+  for (const stroke of interaction.strokes) {
+    const dx = px - stroke.x, dy = py - stroke.y;
+    if (dx < Math.min(0, stroke.dx) - radius || dx > Math.max(0, stroke.dx) + radius
+      || dy < Math.min(0, stroke.dy) - radius || dy > Math.max(0, stroke.dy) + radius) continue;
+    const along = clamp((dx * stroke.dx + dy * stroke.dy) / stroke.span ** 2, 0, 1);
+    const awayX = dx - along * stroke.dx, awayY = dy - along * stroke.dy;
+    const distance = Math.hypot(awayX, awayY);
+    if (distance >= radius) continue;
+    const impulse = (1 - distance / radius) ** 2 * stroke.power;
+    vx += impulse * (.83 * stroke.dx / stroke.span + .48 * awayX / Math.max(8, distance));
+    vy += impulse * (.83 * stroke.dy / stroke.span + .48 * awayY / Math.max(8, distance));
+  }
+  for (const press of interaction.presses || []) {
+    const dx = x - press.x, dy = y - press.y;
+    const across = dx * press.uy - dy * press.ux;
+    const inward = dx * press.ux + dy * press.uy;
+    if (Math.abs(across) > 78 || Math.abs(inward) > 86) continue;
+    const depth = press.depth * (1 - (across / 78) ** 2) ** 2 * (1 - Math.abs(inward) / 86);
+    vx -= press.ux * depth * .038 * interaction.dt;
+    vy -= press.uy * depth * .038 * interaction.dt;
+  }
+  offsets[k + 2] = clamp((vx - offsets[k] * .038 * interaction.dt) * interaction.damping, -34, 34);
+  offsets[k + 3] = clamp((vy - offsets[k + 1] * .038 * interaction.dt) * interaction.damping, -34, 34);
+  offsets[k] = clamp(offsets[k] + offsets[k + 2] * interaction.dt, -165, 165);
+  offsets[k + 1] = clamp(offsets[k + 1] + offsets[k + 3] * interaction.dt, -165, 165);
+}
+
+function paintSphereGlow(context, intensity) {
+  const x = boardWidth / 2, y = boardHeight / 2;
+  const radius = scene.shape.size * .90;
+  const extent = radius;
+  const halo = context.createRadialGradient(x, y, 0, x, y, radius);
+  const glow = scene.glow;
+  halo.addColorStop(0, glow + '88');
+  halo.addColorStop(.48, glow + '65');
+  halo.addColorStop(.76, glow + '3D');
+  halo.addColorStop(.91, glow + '1B');
+  halo.addColorStop(1, glow + '00');
+  const aura = new Path2D();
+  aura.arc(x, y, extent, 0, tau);
+  context.fillStyle = halo;
+  context.globalAlpha = intensity;
+  context.fill(aura);
+
+  const lightX = x - radius * .28, lightY = y - radius * .30;
+  const lightRadius = radius * .56;
+  const highlight = context.createRadialGradient(lightX, lightY, 0, lightX, lightY, lightRadius);
+  highlight.addColorStop(0, '#edfaff80');
+  highlight.addColorStop(.42, '#e0efff36');
+  highlight.addColorStop(1, '#e0efff00');
+  const light = new Path2D();
+  light.arc(lightX, lightY, lightRadius, 0, tau);
+  context.fillStyle = highlight;
+  context.globalAlpha = intensity * .73;
+  context.fill(light);
+  context.globalAlpha = 1;
+}
+
+// Cache the resting glow as a texture, then displace it with a coarse motion
+// field sampled from the same dots that the user moves.
+function sphereGlowTexture() {
+  if (glowTexture?.color === scene.glow && glowTexture.size === scene.shape.size) return glowTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = glowResolution;
+  const context = canvas.getContext('2d', {willReadFrequently: true});
+  const span = scene.shape.size * .90 * 2.70;
+  const left = (boardWidth - span) / 2, top = (boardHeight - span) / 2;
+  const scale = glowResolution / span;
+  context.setTransform(scale, 0, 0, scale, -left * scale, -top * scale);
+  paintSphereGlow(context, 1);
+  const source = context.getImageData(0, 0, glowResolution, glowResolution).data;
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  const image = context.createImageData(glowResolution, glowResolution);
+  glowTexture = {canvas, context, source, image, span, scale, left, top, color: scene.glow, size: scene.shape.size};
+  return glowTexture;
+}
+
+function sphereGlowMotion(texture) {
+  const size = glowMeshSize;
+  const scale = (size - 1) / texture.span;
+  const sums = new Float32Array(size * size * 2);
+  const counts = new Uint16Array(size * size);
+  const points = projectSphere();
+  for (let index = 0; index < dots.length; index += 3) {
+    const x = clamp(Math.round((points[index * 3] - texture.left) * scale), 0, size - 1);
+    const y = clamp(Math.round((points[index * 3 + 1] - texture.top) * scale), 0, size - 1);
+    const cell = y * size + x;
+    sums[cell * 2] += fieldOffsets[index * 4];
+    sums[cell * 2 + 1] += fieldOffsets[index * 4 + 1];
+    counts[cell]++;
+  }
+  const field = new Float32Array(sums.length);
+  const weights = [1, 3, 9, 3, 1];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let total = 0, dx = 0, dy = 0;
+      for (let row = Math.max(0, y - 2); row <= Math.min(size - 1, y + 2); row++) {
+        for (let column = Math.max(0, x - 2); column <= Math.min(size - 1, x + 2); column++) {
+          const cell = row * size + column;
+          const weight = weights[row - y + 2] * weights[column - x + 2];
+          total += counts[cell] * weight;
+          dx += sums[cell * 2] * weight;
+          dy += sums[cell * 2 + 1] * weight;
+        }
+      }
+      const index = (y * size + x) * 2;
+      if (total) {
+        field[index] = dx / total;
+        field[index + 1] = dy / total;
+      }
+    }
+  }
+  return field;
+}
+
+function paintMovedSphereGlow(context, intensity, interaction, tears) {
+  const texture = sphereGlowTexture();
+  const {source, image, scale, left, top, span} = texture;
+  const field = interaction ? sphereGlowMotion(texture) : null;
+  if (!tears.length && (!field || !field.some(value => Math.abs(value) > .15))) {
+    paintSphereGlow(context, intensity);
+    return;
+  }
+  const resolution = glowResolution;
+  const meshScale = (glowMeshSize - 1) / resolution;
+  const pixels = image.data;
+  for (let y = 0; y < resolution; y++) {
+    const gy = (y + .5) * meshScale;
+    const row = Math.floor(gy);
+    const fy = gy - row;
+    const worldY = top + (y + .5) / scale;
+    for (let x = 0; x < resolution; x++) {
+      let dx = 0, dy = 0, alpha = 1;
+      if (field) {
+        const gx = (x + .5) * meshScale;
+        const column = Math.floor(gx);
+        const fx = gx - column;
+        const index = (row * glowMeshSize + column) * 2;
+        const below = index + glowMeshSize * 2;
+        dx = (field[index] * (1 - fx) + field[index + 2] * fx) * (1 - fy)
+          + (field[below] * (1 - fx) + field[below + 2] * fx) * fy;
+        dy = (field[index + 1] * (1 - fx) + field[index + 3] * fx) * (1 - fy)
+          + (field[below + 1] * (1 - fx) + field[below + 3] * fx) * fy;
+      }
+      const worldX = left + (x + .5) / scale;
+      for (const tear of tears) {
+        const distance = worldY - tear.y;
+        if (Math.abs(distance) >= 82) continue;
+        const opening = sphereTearOpening(worldX, tear);
+        dy += (distance < 0 ? -1 : 1) * opening * (1 - Math.abs(distance) / 82) ** 2;
+        if (opening > 0) alpha *= clamp((Math.abs(distance) - opening * .50) / (opening * .65 + 1), 0, 1);
+      }
+      const index = (y * resolution + x) * 4;
+      const sx = x - dx * scale, sy = y - dy * scale;
+      if (sx < 0 || sx >= resolution - 1 || sy < 0 || sy >= resolution - 1) {
+        pixels[index + 3] = 0;
+        continue;
+      }
+      const sampleColumn = Math.floor(sx), sampleRow = Math.floor(sy);
+      const mixX = sx - sampleColumn, mixY = sy - sampleRow;
+      const sample = (sampleRow * resolution + sampleColumn) * 4;
+      const below = sample + resolution * 4;
+      for (let channel = 0; channel < 4; channel++) {
+        const top = source[sample + channel] * (1 - mixX) + source[sample + 4 + channel] * mixX;
+        const bottom = source[below + channel] * (1 - mixX) + source[below + 4 + channel] * mixX;
+        pixels[index + channel] = (top * (1 - mixY) + bottom * mixY) * (channel === 3 ? alpha : 1);
+      }
+    }
+  }
+  texture.context.putImageData(image, 0, 0);
+  context.globalAlpha = intensity;
+  context.drawImage(texture.canvas, left, top, span, span);
+  context.globalAlpha = 1;
+}
+
+function paintSphereArtwork(context, seconds, interaction, tears) {
+  const moving = Boolean(interaction || tears.length);
+  let layers = moving ? undefined : restingSphereLayers;
+  if (!layers) {
+    const points = projectSphere();
+    layers = [new Map(), new Map()];
+    for (let index = 0; index < dots.length; index++) {
+      const dot = dots[index];
+      const restX = points[index * 3], restY = points[index * 3 + 1];
+      let x = restX, y = restY;
+      if (interaction) {
+        moveDot(index, x, y, interaction);
+        x += fieldOffsets[index * 4];
+        y += fieldOffsets[index * 4 + 1];
+      }
+      if (tears.length) y += sphereTearShift(restX, restY, tears);
+      const radius = dot.endRadius * .30;
+      const side = layers[Number(points[index * 3 + 2] >= 0)];
+      if (!side.has(dot.shade)) side.set(dot.shade, new Path2D());
+      const layer = side.get(dot.shade);
+      layer.moveTo(x + radius, y);
+      layer.arc(x, y, radius, 0, tau);
+    }
+    if (!moving) restingSphereLayers = layers;
+  }
+  const intensity = sphereGlowIntensity(seconds);
+  if (moving) paintMovedSphereGlow(context, intensity, interaction, tears);
+  else paintSphereGlow(context, intensity);
+  layers.forEach((side, index) => {
+    context.globalAlpha = index === 0 ? .44 : 1;
+    for (const [shade, layer] of side) {
+      context.fillStyle = shade;
+      context.fill(layer);
+    }
+  });
+  context.globalAlpha = 1;
+}
+
+function paintArtwork(context, progress, seconds = 0, interaction, tears = [], clear = true) {
+  const t = progress ** 2 * (3 - 2 * progress);
+  if (clear) context.clearRect(0, 0, boardWidth, boardHeight);
+  if (scene.shape?.species === 'sphere') {
+    paintSphereArtwork(context, seconds, interaction, tears);
+    return;
+  }
+  const layers = new Map();
+  const sourceLayers = new Map();
+  const flock = scene.shape?.species === 'starlings';
+  const lift = seconds && flock ? murmurationLift(seconds) : 0;
+  const addDot = (group, shade, x, y, radius) => {
+    if (!group.has(shade)) group.set(shade, new Path2D());
+    const layer = group.get(shade);
+    layer.moveTo(x + radius, y);
+    layer.arc(x, y, radius, 0, tau);
+  };
+  for (let index = 0; index < dots.length; index++) {
+    const dot = dots[index];
+    if (dot.fades && !textHandoff) continue;
+    let x = dot.startX + (dot.endX - dot.startX) * t;
+    let y = dot.startY + (dot.endY - dot.startY) * t;
+    if (seconds) {
+      if (flock && !dot.fades) {
+        const bird = starlingMotion(x, y, seconds);
+        const flight = textHandoff ? t : 1;
+        x += (bird.x - x) * flight;
+        y += (bird.y - y + lift) * flight;
+      }
+      const amount = scene.shape ? 1.2 : .43;
+      x += Math.sin(seconds * 3.7 + dot.startX * .17 + dot.startY * .2) * amount;
+      y += Math.cos(seconds * 3.1 + dot.startY * .15 - dot.startX * .18) * amount;
+    }
+    if (interaction) {
+      moveDot(index, x, y, interaction);
+      x += fieldOffsets[index * 4];
+      y += fieldOffsets[index * 4 + 1];
+    }
+    const radius = (dot.radius + (dot.endRadius - dot.radius) * t) * .90;
+    if (textHandoff && dot.sourceShade) addDot(sourceLayers, dot.sourceShade, x, y, radius);
+    if (!dot.fades) addDot(layers, dot.shade, x, y, radius);
+  }
+  context.globalAlpha = 1 - t;
+  for (const [shade, layer] of sourceLayers) {
+    context.fillStyle = shade;
+    context.fill(layer);
+  }
+  context.globalAlpha = textHandoff ? t : .18 + .82 * t;
+  for (const [shade, layer] of layers) {
+    context.fillStyle = shade;
+    context.fill(layer);
+  }
+  context.globalAlpha = 1;
+}
+
+function skyInteraction(interaction) {
+  if (!interaction) return undefined;
+  const bounds = art.getBoundingClientRect();
+  const scaleX = bounds.width / boardWidth;
+  const scaleY = bounds.height / boardHeight;
+  return {...interaction, presses: [], strokes: interaction.strokes.map(stroke => {
+    const dx = stroke.dx * scaleX, dy = stroke.dy * scaleY;
+    return {
+      x: bounds.left + stroke.x * scaleX, y: bounds.top + stroke.y * scaleY,
+      dx, dy, span: Math.max(.1, Math.hypot(dx, dy)), power: stroke.power
+    };
+  })};
+}
+
+function paintHandoff(progress, seconds, interaction) {
+  const scale = Math.min(2, window.devicePixelRatio || 1);
+  const width = Math.round(starfield.clientWidth * scale), height = Math.round(starfield.clientHeight * scale);
+  if (handoffArt.width !== width || handoffArt.height !== height) {
+    handoffArt.width = width;
+    handoffArt.height = height;
+  }
+  handoffContext.setTransform(1, 0, 0, 1, 0, 0);
+  handoffContext.clearRect(0, 0, width, height);
+  const bounds = art.getBoundingClientRect();
+  handoffContext.setTransform(scale * bounds.width / boardWidth, 0, 0,
+    scale * bounds.height / boardHeight, bounds.left * scale, bounds.top * scale);
+  paintArtwork(handoffContext, progress, seconds, interaction, [], false);
+}
+
+function drawMorph(now) {
+  frame = undefined;
+  if (morphStart === undefined) morphStart = now;
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const progress = reduced || scene.shape?.species === 'sphere'
+    ? 1 : clamp((now - morphStart) / morphDuration, 0, 1);
+  const tears = sphereTears(now);
+  if (now - lastDraw >= 32 || (reduced && !fieldMotion && !tears.length)) {
+    const dt = Number.isFinite(lastDraw) ? clamp((now - lastDraw) / 33, .5, 2) : 1;
+    const seconds = reduced ? 0 : now / 1000;
+    if (!reduced && scene.shape?.species === 'sphere' && Number.isFinite(lastDraw)) {
+      animateSphereSpin(seconds, Math.min(.06, Math.max(0, now - lastDraw) / 1000));
+    }
+    const presses = spherePresses(now);
+    if (strokes.length || presses.length) fieldMotion = 64;
+    const interaction = fieldMotion > 0
+      ? {dt, damping: .83 ** dt, strokes: strokes.splice(0), presses} : undefined;
+    paintStarfield(seconds, skyInteraction(interaction));
+    if (textHandoff && progress < 1) {
+      paintHandoff(progress, seconds, interaction);
+    } else {
+      if (textHandoff) {
+        textHandoff = false;
+        handoffArt.hidden = true;
+      }
+      paintArtwork(ctx, progress, seconds, interaction, tears);
+    }
+    if (fieldMotion > 0 && (fieldMotion -= dt) <= 0) {
+      fieldMotion = 0;
+      fieldOffsets.fill(0);
+      skyOffsets?.fill(0);
+      if (reduced) {
+        paintStarfield(0);
+        paintArtwork(ctx, progress, 0, undefined, tears);
+      }
+    }
+    lastDraw = now;
+  }
+  const pendingPress = scene.shape?.species === 'sphere' && [...pointers.values()].some(pointer => pointer.press);
+  if (!reduced || fieldMotion > 0 || strokes.length || pendingPress || tears.length) frame = requestAnimationFrame(drawMorph);
+}
+
+function centerTypeOnMesh(mesh) {
+  const center = meshNodes[4];
+  mesh(center.x, center.y, makeSampler((x, y) => {
+    typeOrigin = {x, y};
+    return true;
+  }));
+}
+
+randomize('sphere');
+</script>
+</html>
