@@ -686,10 +686,16 @@ function shapeContains(shape, x, y) {
     const u = x / .85, v = -y / .85;
     return (u * u + v * v - 1) ** 3 <= u * u * v ** 3;
   }
-  const span = 1 - (x / 1.07) ** 2;
-  if (span <= 0) return false;
-  const current = shape.bend * Math.sin(2.8 * x + shape.drift) - .13 * x;
-  return Math.abs(y - current) < .39 * span ** .63 * shape.variation;
+  const width = murmurWidth(shape, x);
+  const current = shape.bend * Math.sin(2.8 * x + shape.drift) - .13 * x
+    + .082 * Math.sin(6.7 * x - shape.drift);
+  return Math.abs(y - current) < width;
+}
+
+function murmurWidth(shape, x) {
+  const taper = Math.max(0, 1 - (x / 1.07) ** 2);
+  const lobes = 1 + .31 * Math.sin(5.3 * x + shape.drift) + .14 * Math.cos(9.1 * x - shape.drift);
+  return .39 * taper ** .63 * shape.variation * lobes;
 }
 
 function starlingMotion(x, y, seconds) {
@@ -904,7 +910,8 @@ function buildDots(mesh) {
     const scale = Math.min(1, radius / Math.max(1, Math.hypot(x, y)));
     const z = Math.sqrt(Math.max(0, radius ** 2 - (x ** 2 + y ** 2) * scale ** 2)) * random(-1, 1);
     const u = x * scale / radius, v = y * scale / radius, w = z / radius;
-    const contour = 1 + .032 * (u * u - v * v) + .019 * (v + u * w);
+    const contour = 1 + .046 * (u * u - v * v) + .040 * (v + u * w)
+      + .093 * (u * u * u - 3 * u * v * v) + .033 * w * (u - v);
     return {...target, position: {x: x * scale * contour, y: y * scale * contour, z: z * contour}};
   });
 }
