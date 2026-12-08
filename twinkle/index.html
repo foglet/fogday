@@ -1114,6 +1114,17 @@ function mantaFlight(seconds) {
   return {time, x, y: Math.sin(time * .48) * 38};
 }
 
+function heartBurst(progress) {
+  const phase = clamp(progress / .58, 0, 1);
+  const capture = clamp((progress - .24) / .62, 0, 1);
+  const pop = clamp((progress - .70) / .30, 0, 1);
+  return {
+    streak: Math.sin(Math.PI * phase),
+    expansion: 1 + .14 * Math.sin(Math.PI * pop),
+    gather: capture ** 2 * (3 - 2 * capture)
+  };
+}
+
 function paintArtwork(context, progress, seconds = 0, interaction, tears = [], clear = true) {
   const t = progress ** 2 * (3 - 2 * progress);
   if (clear) context.clearRect(0, 0, boardWidth, boardHeight);
@@ -1127,6 +1138,9 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   const heart = scene.shape?.species === 'heart';
   const manta = scene.shape?.species === 'manta';
   const flightPath = manta ? mantaFlight(seconds) : null;
+  const burst = heart && textHandoff ? heartBurst(progress) : null;
+  const mix = burst ? burst.gather : t;
+  const trails = burst?.streak > .02 ? new Path2D() : null;
   const angle = heart ? heartAngle(seconds) : 0;
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const blend = clamp(angle / (Math.PI * .68), 0, 1);
@@ -1148,6 +1162,22 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
     let x = dot.startX + (dot.endX - dot.startX) * t;
     let y = dot.startY + (dot.endY - dot.startY) * t;
     let shade = dot.shade;
+    if (burst) {
+      const cx = boardWidth / 2, cy = boardHeight / 2;
+      const dx = dot.startX - cx, dy = dot.startY - cy;
+      const length = Math.max(12, Math.hypot(dx, dy));
+      const speed = 90 + (index % 41) * 2.8;
+      const vx = dx / length, vy = dy / length;
+      const burstX = dot.startX + vx * speed * burst.streak;
+      const burstY = dot.startY + vy * speed * burst.streak;
+      x = burstX + (cx + (dot.endX - cx) * burst.expansion - burstX) * mix;
+      y = burstY + (cy + (dot.endY - cy) * burst.expansion - burstY) * mix;
+      if (trails && index % 3 === 0) {
+        const trail = speed * burst.streak * .46;
+        trails.moveTo(x - vx * trail, y - vy * trail);
+        trails.lineTo(x, y);
+      }
+    }
     if (flightPath) {
       const wing = (x - boardWidth / 2) / scene.shape.size;
       y += flightPath.y + Math.sin(flightPath.time * 3.1 - Math.abs(wing) * 3) * wing ** 2 * 17;
@@ -1179,12 +1209,18 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
     if (textHandoff && dot.sourceShade) addDot(sourceLayers, dot.sourceShade, x, y, radius);
     if (!dot.fades) addDot(layers, shade, x, y, radius);
   }
-  context.globalAlpha = 1 - t;
+  if (trails) {
+    context.globalAlpha = burst.streak * .58;
+    context.strokeStyle = '#bde5ff';
+    context.lineWidth = .8;
+    context.stroke(trails);
+  }
+  context.globalAlpha = 1 - mix;
   for (const [shade, layer] of sourceLayers) {
     context.fillStyle = shade;
     context.fill(layer);
   }
-  context.globalAlpha = textHandoff ? t : .18 + .82 * t;
+  context.globalAlpha = textHandoff ? mix : .18 + .82 * t;
   if (heart) {
     context.shadowColor = blend < .4 ? '#ff1649' : scene.shape.heartColors[Math.floor(angle / Math.PI) % 5];
     context.shadowBlur = 13;
