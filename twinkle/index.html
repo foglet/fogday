@@ -125,33 +125,6 @@ let nextAsteroid;
 let nextShower;
 let starWidth = 0, starHeight = 0, starScale = 0;
 
-function paintLightSpeed(progress) {
-  const {streak} = heartBurst(progress);
-  if (streak < .02) return;
-  const cx = starWidth / 2, cy = starHeight / 2;
-  const trails = [new Path2D(), new Path2D()];
-  const distance = progress * 1.1 + progress ** 2 * 11;
-  const total = Math.max(440, stars.length * 3);
-  for (let index = 0; index < total; index++) {
-    const phase = (index * .61803398875 + distance * (1 + index % 7 * .033)) % 1;
-    const theta = index * 2.3999632297;
-    const dx = Math.cos(theta), dy = Math.sin(theta);
-    const edge = Math.min(cx / Math.max(.001, Math.abs(dx)), cy / Math.max(.001, Math.abs(dy)));
-    const head = (.04 + phase ** 2.35 * 1.72) * edge;
-    const tail = Math.max(0, head - edge * (.11 + phase ** 1.4 * .95) * streak);
-    const trail = trails[index % 2];
-    trail.moveTo(cx + dx * tail, cy + dy * tail);
-    trail.lineTo(cx + dx * head, cy + dy * head);
-  }
-  for (let layer = 0; layer < trails.length; layer++) {
-    starContext.globalAlpha = streak * (layer ? .79 : .48);
-    starContext.strokeStyle = layer ? '#e9f5ff' : '#7bbaff';
-    starContext.lineWidth = layer ? 1.35 : .85;
-    starContext.stroke(trails[layer]);
-  }
-  starContext.globalAlpha = 1;
-}
-
 function spaceCourse(speed) {
   const heading = random(0, tau);
   return {x: random(.13, .87), y: random(.12, .88),
@@ -235,7 +208,7 @@ function paintMeteorShower(seconds, width, height) {
   starContext.globalAlpha = 1;
 }
 
-function paintStarfield(seconds, interaction, warp = 0) {
+function paintStarfield(seconds, interaction) {
   const width = starfield.clientWidth, height = starfield.clientHeight;
   if (!width || !height) return;
   const scale = Math.min(2, window.devicePixelRatio || 1);
@@ -285,10 +258,10 @@ function paintStarfield(seconds, interaction, warp = 0) {
     }
     starContext.fillStyle = star.color;
     if (star.glint) {
-      starContext.globalAlpha = star.brightness * .20 * twinkle ** 4 * (1 - .86 * warp);
+      starContext.globalAlpha = star.brightness * .20 * twinkle ** 4;
       starContext.fill(star.glint);
     }
-    starContext.globalAlpha = star.brightness * (.16 + .84 * twinkle ** 2) * (1 - .86 * warp);
+    starContext.globalAlpha = star.brightness * (.16 + .84 * twinkle ** 2);
     starContext.fill(star.path);
     if (interaction) starContext.restore();
   }
@@ -1246,15 +1219,9 @@ function heartGradient(blend, cream) {
   });
 }
 
-function heartBurst(progress) {
-  const phase = clamp(progress / .58, 0, 1);
-  const capture = clamp((progress - .24) / .62, 0, 1);
+function heartExpansion(progress) {
   const pop = clamp((progress - .70) / .30, 0, 1);
-  return {
-    streak: Math.sin(Math.PI * phase),
-    expansion: 1 + .14 * Math.sin(Math.PI * pop),
-    gather: capture ** 2 * (3 - 2 * capture)
-  };
+  return 1 + .14 * Math.sin(Math.PI * pop);
 }
 
 function paintArtwork(context, progress, seconds = 0, interaction, tears = [], clear = true) {
@@ -1268,9 +1235,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   const sourceLayers = new Map();
   const flock = scene.shape?.species === 'starlings';
   const heart = scene.shape?.species === 'heart';
-  const burst = heart && textHandoff ? heartBurst(progress) : null;
-  const mix = burst ? burst.gather : t;
-  const trails = burst?.streak > .02 ? new Path2D() : null;
+  const expansion = heart && textHandoff ? heartExpansion(progress) : 1;
   const angle = heart ? heartAngle(seconds) : 0;
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const blend = clamp(angle / (Math.PI * .68), 0, 1);
@@ -1292,21 +1257,9 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
     let x = dot.startX + (dot.endX - dot.startX) * t;
     let y = dot.startY + (dot.endY - dot.startY) * t;
     let shade = dot.shade;
-    if (burst) {
-      const cx = boardWidth / 2, cy = boardHeight / 2;
-      const dx = dot.startX - cx, dy = dot.startY - cy;
-      const length = Math.max(12, Math.hypot(dx, dy));
-      const speed = 90 + (index % 41) * 2.8;
-      const vx = dx / length, vy = dy / length;
-      const burstX = dot.startX + vx * speed * burst.streak;
-      const burstY = dot.startY + vy * speed * burst.streak;
-      x = burstX + (cx + (dot.endX - cx) * burst.expansion - burstX) * mix;
-      y = burstY + (cy + (dot.endY - cy) * burst.expansion - burstY) * mix;
-      if (trails && index % 3 === 0) {
-        const trail = speed * burst.streak * .46;
-        trails.moveTo(x - vx * trail, y - vy * trail);
-        trails.lineTo(x, y);
-      }
+    if (expansion !== 1 && !dot.fades) {
+      x += (dot.endX - boardWidth / 2) * (expansion - 1) * t;
+      y += (dot.endY - boardHeight / 2) * (expansion - 1) * t;
     }
     if (heart && !dot.fades && angle) {
       const center = boardWidth / 2, localX = x - center;
@@ -1334,18 +1287,12 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
     if (textHandoff && dot.sourceShade) addDot(sourceLayers, dot.sourceShade, x, y, radius);
     if (!dot.fades && !(heart && angle >= tau && dot.loveLetter)) addDot(layers, shade, x, y, radius);
   }
-  if (trails) {
-    context.globalAlpha = burst.streak * .58;
-    context.strokeStyle = '#bde5ff';
-    context.lineWidth = .8;
-    context.stroke(trails);
-  }
-  context.globalAlpha = 1 - mix;
+  context.globalAlpha = 1 - t;
   for (const [shade, layer] of sourceLayers) {
     context.fillStyle = shade;
     context.fill(layer);
   }
-  context.globalAlpha = textHandoff ? mix : .18 + .82 * t;
+  context.globalAlpha = textHandoff ? t : .18 + .82 * t;
   if (heart) {
     context.shadowColor = blend < .4 ? '#ff1649' : scene.shape.heartColors[Math.floor(angle / Math.PI) % 5];
     context.shadowBlur = 13;
@@ -1405,9 +1352,7 @@ function drawMorph(now) {
     if (strokes.length || presses.length) fieldMotion = 64;
     const interaction = fieldMotion > 0
       ? {dt, damping: .83 ** dt, strokes: strokes.splice(0), presses} : undefined;
-    const jump = textHandoff && progress < 1 ? heartBurst(progress).streak : 0;
-    paintStarfield(seconds, skyInteraction(interaction), jump);
-    if (jump > .02) paintLightSpeed(progress);
+    paintStarfield(seconds, skyInteraction(interaction));
     if (textHandoff && progress < 1) {
       paintHandoff(progress, seconds, interaction);
     } else {
