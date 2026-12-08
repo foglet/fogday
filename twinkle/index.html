@@ -88,7 +88,7 @@ let generationTimer;
 let textDissolveTimer;
 let textHandoff = false;
 let heartPausedAt;
-const heartTurnSeconds = 8;
+const heartTurnSeconds = 15;
 let composing = false;
 let frame;
 let morphStart;
@@ -815,9 +815,11 @@ function buildDots(mesh) {
         const shade = species === 'heart'
           ? pick(localX + localY < -.35 ? ['#ff5c72', '#ff304e'] : ['#ff304e', '#ff153a', '#ff4360'])
           : mesh(endX, endY, accept);
+        const filling = species === 'heart' && Math.random() < .28;
         const depth = species === 'heart'
-          ? random(-.31, .31) * size * clamp(1 - Math.max(0, localY) * .65, .22, 1) : 0;
-        targets.push({endX, endY, shade, depth, endRadius: random(.56, .9) * Math.sqrt(coverage) * light});
+          ? (filling ? random(-.084, .084) : random(.084, .31) * pick([-1, 1]))
+            * size * clamp(1 - Math.max(0, localY) * .65, .22, 1) : 0;
+        targets.push({endX, endY, shade, depth, filling, endRadius: random(.56, .9) * Math.sqrt(coverage) * light});
       }
     }
   }
@@ -1076,6 +1078,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   const angle = heart ? heartAngle(seconds) : 0;
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const blend = clamp(angle / (Math.PI * .68), 0, 1);
+  const fillingReveal = clamp((Math.abs(sin) - .68) / .28, 0, 1);
   const lift = seconds && flock ? murmurationLift(seconds) : 0;
   const addDot = (group, shade, x, y, radius) => {
     if (!group.has(shade)) group.set(shade, new Path2D());
@@ -1095,9 +1098,11 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
       const z = dot.depth * cos - localX * sin;
       const gradient = Math.round(12 * clamp(.5 + (x - center) / 280 + (y - boardHeight / 2) / 510, 0, 1)) / 12;
       const light = Math.round(clamp(.83 + z / 940, .61, 1) * 5) / 5;
-      const green = Math.round((28 + blend * gradient * 102) / 8) * 8;
-      const blue = Math.round((57 + blend * gradient * 132) / 8) * 8;
-      shade = 'rgb(' + Math.round(255 * light) + ',' + green + ',' + blue + ')';
+      const cream = dot.filling ? fillingReveal : 0;
+      const red = Math.round(255 * light * (1 - cream) + 255 * cream);
+      const green = Math.round(((28 + blend * gradient * 102) * (1 - cream) + 239 * cream) / 8) * 8;
+      const blue = Math.round(((57 + blend * gradient * 132) * (1 - cream) + 213 * cream) / 8) * 8;
+      shade = 'rgb(' + red + ',' + green + ',' + blue + ')';
     }
     if (seconds && !heart) {
       if (flock && !dot.fades) {
