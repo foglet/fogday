@@ -1,0 +1,48 @@
+name: Make zhxx audio
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/zhxx-audio.yml']
+permissions:
+  contents: write
+concurrency:
+  group: zhxx-audio
+  cancel-in-progress: false
+jobs:
+  audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pypinyin
+      - name: Scan and generate missing Azure recordings
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+          TTS_MINUTES: '20'
+        run: |
+          test -n "$AZURE_SPEECH_KEY" && test -n "$AZURE_SPEECH_REGION" || exit 1
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from pypinyin import lazy_pinyin, Style
+          words = "对啊 是吗 真的 好吧 没事 行 当然 不一定 怎么了 然后呢 为什么 你觉得呢 什么意思 原来如此 还有呢 怎么说呢 你在干嘛 吃了吗 等一下 马上来 随便 都可以 走吧 回头见 我觉得 算了 太好了 不好说 有道理 看情况 再说一次 慢一点 这个中文怎么说 我听懂了 你呢 我不信".split()
+          Path("zhcy/tone/_build/zhxx-test.json").write_text(json.dumps([{"w":w,"p":"".join(lazy_pinyin(w,style=Style.TONE))} for w in words],ensure_ascii=False),encoding="utf-8")
+          PY
+          python zhcy/tone/_build/tts.py zhxx-test xx1 Xiaoxiao,Yunxi
+      - name: Commit audio
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          if [ -d assets/echo/xx1 ]; then git add assets/echo/xx1; fi
+          git diff --cached --quiet && exit 0
+          git commit -m "zhxx: two-voice Azure test recordings"
+          git pull --rebase origin main
+          git push origin HEAD:main
