@@ -110,6 +110,7 @@ let suppressTap = false;
 const pointers = new Map();
 const strokes = [];
 const morphDuration = 1350;
+const heartMorphDuration = 2550;
 const breathPeriod = 4;
 const pressDelay = 100;
 const dentHold = 2000;
@@ -470,7 +471,6 @@ function stirField(from, to, flick = false) {
 function bindFieldGestures(surface) {
   surface.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
-    pauseHeart(event.timeStamp);
     if (!pointers.size) suppressTap = false;
     const point = fieldPoint(event);
     const press = surface === artEntry ? spherePress(point) : undefined;
@@ -526,7 +526,7 @@ function bindFieldGestures(surface) {
 bindFieldGestures(artEntry);
 bindFieldGestures(skyTouch);
 function openTextOnTap(event) {
-  if (event.detail && suppressTap) return;
+  if (suppressTap && (event.detail || event.pointerType)) return;
   pauseHeart(event.timeStamp);
   openTextEntry();
 }
@@ -1231,7 +1231,7 @@ function pauseHeart(now) {
 function heartAngle(seconds) {
   if (!seconds || morphStart === undefined) return 0;
   const now = Math.min(seconds * 1000, heartPausedAt ?? Infinity);
-  const elapsed = Math.max(0, now - morphStart - morphDuration) / 1000;
+  const elapsed = Math.max(0, now - morphStart - heartMorphDuration) / 1000;
   const {period, wave, variation, phase} = scene.shape.turn;
   const drift = (Math.cos(phase) - Math.cos(elapsed * wave + phase)) * variation / wave;
   return (elapsed + drift) * tau / period;
@@ -1398,8 +1398,9 @@ function drawMorph(now) {
   frame = undefined;
   if (morphStart === undefined) morphStart = now;
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const duration = scene.shape?.species === 'heart' ? heartMorphDuration : morphDuration;
   const progress = reduced || scene.shape?.species === 'sphere'
-    ? 1 : clamp((now - morphStart) / morphDuration, 0, 1);
+    ? 1 : clamp((now - morphStart) / duration, 0, 1);
   const tears = sphereTears(now);
   if (now - lastDraw >= 32 || (reduced && !fieldMotion && !tears.length)) {
     const dt = Number.isFinite(lastDraw) ? clamp((now - lastDraw) / 33, .5, 2) : 1;
