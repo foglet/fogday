@@ -85,6 +85,7 @@ body:has(.stage.drop) .dropper b{animation-duration:2s}
 @media (prefers-reduced-motion:reduce){.dropper b,.dropper .tgt{animation:none}}
 #cv{display:block;border-radius:12px;background:var(--stagebg);box-shadow:0 1px 0 rgba(37,37,37,.04),0 8px 28px rgba(29,38,34,.12);touch-action:manipulation}
 #cv.drag{touch-action:none;cursor:move}
+.privacy-entry{padding:12px 20px 0}
 #privacyToggle[aria-expanded="true"]{background:var(--well)}
 .privacy-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;padding:4px 8px}
 .privacy-tools[hidden]{display:none}
@@ -537,9 +538,6 @@ body[data-look="half"] #p-fx>.acc,body[data-look="half"] #p-fx>.looks{display:no
     <span class="sep" aria-hidden="true"></span>
     <button type="button" class="icob" id="compare" aria-label="Hold to see the original photo" title="Hold to see the original">{{icon:circle-half}}</button>
     <button type="button" class="icob" id="play" aria-label="Play the reveal" title="Play the reveal">{{icon:play}}</button>
-    <button type="button" class="icob" id="privacyToggle" aria-controls="privacyTools" aria-expanded="false" aria-label="Pixel privacy" title="Pixel privacy">
-      <svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M3 3h5v5H3zm7 0h5v5h-5zm7 0h4v5h-4zM3 10h5v5H3zm7 0h5v5h-5zm7 0h4v5h-4zM3 17h5v4H3zm7 0h5v4h-5zm7 0h4v4h-4z"/></svg>
-    </button>
     <button type="button" class="icob" id="resetAll" aria-label="Reset all settings" title="Reset all settings">{{icon:arrow-counter-clockwise}}</button>
     <span class="sep" aria-hidden="true"></span>
     <button type="button" class="tbtn" id="saveOpen" aria-label="Export" title="Export">{{icon:download-simple}}</button>
@@ -635,6 +633,12 @@ body[data-look="half"] #p-fx>.acc,body[data-look="half"] #p-fx>.looks{display:no
     <!-- Text -->
     <!-- Effects: applied on top of the look -->
     <div class="tabp" role="tabpanel" id="p-fx" aria-labelledby="t-fx" hidden>
+      <div class="privacy-entry">
+        <button type="button" class="btn" id="privacyToggle" aria-controls="privacyTools" aria-expanded="false">
+          <svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M3 3h5v5H3zm7 0h5v5h-5zm7 0h4v5h-4zM3 10h5v5H3zm7 0h5v5h-5zm7 0h4v5h-4zM3 17h5v4H3zm7 0h5v4h-5zm7 0h4v4h-4z"/></svg>
+          Pixel privacy
+        </button>
+      </div>
       <div class="looks" role="group" aria-label="Effect starting points" data-looks="fx"></div>
       <div class="htblock" id="htBlock">
         <div class="hthead"><h3>{{icon:drop-half}}<span>Halftone</span></h3>
@@ -2005,6 +2009,7 @@ function saveAll() {
 
 /* ---------- tabs (the pill slider) ---------- */
 function setTab(t) {
+  if (t !== "fx" && privacyEditing()) setPrivacyEditing(false);
   tab = t; document.body.dataset.tab = t; if (miniCheck) miniCheck();
 
   var tabs = document.querySelectorAll(".pill [role=tab]");
@@ -2174,8 +2179,10 @@ function setPrivacyEditing(on) {
   $("#privacyToggle").setAttribute("aria-expanded", String(on));
   cv.classList.toggle("drawing", on);
   lastTap = 0;
-  if (!on) selectPrivacy(null);
+  if (!on) { selectPrivacy(null); say(""); }
   else say("Drag on the photo to pixelate an area. Select a region to move or resize it.", true);
+  if (miniCheck) miniCheck();
+  pinTabs();
 }
 function drawPrivacySelection(W, H) {
   var dpr = W / cv.getBoundingClientRect().width;
@@ -2272,7 +2279,7 @@ function removePrivacy() {
   selectPrivacy(null);
 }
 $("#privacyToggle").addEventListener("click", function () { setPrivacyEditing(!privacyEditing()); });
-$("#privacyDone").addEventListener("click", function () { setPrivacyEditing(false); $("#privacyToggle").focus(); });
+$("#privacyDone").addEventListener("click", function () { setPrivacyEditing(false); $("#privacyToggle").focus({ preventScroll: true }); });
 $("#privacyRemove").addEventListener("click", removePrivacy);
 $("#privacyDensity").addEventListener("change", function () {
   if (privacySelected) { privacySelected.density = +this.value; schedule(); }
@@ -2828,7 +2835,7 @@ window.addEventListener("resize", function () { fit(); });
 (function () {
   var sc = $(".stagecol"), ctl = $(".ctlcol"), st = $("#status"), on = false, tidy = 0;
   function check() {
-    var ok = window.innerWidth < 900 && !big && getComputedStyle(sc).position === "sticky";
+    var ok = window.innerWidth < 900 && !big && !privacyEditing() && getComputedStyle(sc).position === "sticky";
     var y = window.scrollY, want = ok && (on ? y > 24 : y > 80);   /* two thresholds so it does not flip back and forth */
     if (want === on) return;
     var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
