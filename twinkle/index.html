@@ -121,6 +121,8 @@ let heldTears = [];
 const sphereGlowIntensity = seconds => .72 + .28 * Math.sin(tau * seconds / breathPeriod);
 let stars = [];
 let meteors = [];
+let asteroids = [];
+let nextAsteroid;
 let nextShower;
 let starWidth = 0, starHeight = 0, starScale = 0;
 
@@ -147,35 +149,79 @@ function paintLightSpeed(progress) {
   starContext.globalAlpha = 1;
 }
 
+function spaceCourse(speed) {
+  const heading = random(0, tau);
+  return {x: random(.13, .87), y: random(.12, .88),
+    vx: Math.cos(heading) * speed, vy: Math.sin(heading) * speed,
+    bend: random(-.55, .55), turn: random(1.2, 3.4)};
+}
+
+function spacePosition(body, age, width, height) {
+  const unit = Math.hypot(width, height);
+  const curve = body.bend * (1 - Math.cos(age * body.turn)) / body.turn;
+  return {
+    x: body.x * width + (body.vx * age - body.vy * curve) * unit,
+    y: body.y * height + (body.vy * age + body.vx * curve) * unit
+  };
+}
+
+function paintAsteroids(seconds, width, height) {
+  if (!seconds) return;
+  if (nextAsteroid === undefined) nextAsteroid = seconds + random(8, 24);
+  if (seconds >= nextAsteroid) {
+    asteroids.push({...spaceCourse(random(.026, .061)), start: seconds, life: random(5, 11),
+      radius: random(3.4, 8.8), spin: random(-1.2, 1.2),
+      edges: Array.from({length: 8}, () => random(.68, 1.15))});
+    nextAsteroid = seconds + random(9, 29);
+  }
+  asteroids = asteroids.filter(rock => seconds - rock.start < rock.life);
+  for (const rock of asteroids) {
+    const age = seconds - rock.start;
+    const point = spacePosition(rock, age, width, height);
+    const outline = new Path2D();
+    rock.edges.forEach((edge, index) => {
+      const angle = age * rock.spin + index * tau / rock.edges.length;
+      const radius = rock.radius * edge;
+      const x = point.x + Math.cos(angle) * radius, y = point.y + Math.sin(angle) * radius;
+      if (index === 0) outline.moveTo(x, y);
+      else outline.lineTo(x, y);
+    });
+    outline.closePath();
+    starContext.globalAlpha = Math.sin(Math.PI * age / rock.life) * .72;
+    starContext.fillStyle = '#273c65';
+    starContext.strokeStyle = '#9db7e8';
+    starContext.lineWidth = 1;
+    starContext.fill(outline);
+    starContext.stroke(outline);
+  }
+  starContext.globalAlpha = 1;
+}
+
 function paintMeteorShower(seconds, width, height) {
   if (!seconds) return;
   if (nextShower === undefined) nextShower = seconds + random(12, 25);
   if (seconds >= nextShower) {
-    const direction = Math.random() < .5 ? -1 : 1;
     const count = Math.floor(random(4, 8));
-    meteors = Array.from({length: count}, (_, index) => {
-      const x = random(.08, .74), speed = random(.33, .56);
-      return {x: direction > 0 ? x : 1 - x, y: random(-.08, .34),
-        start: seconds + index * random(.14, .25), life: random(.53, .97),
-        vx: direction * speed, vy: speed * random(.42, .57), tail: random(.075, .15)};
-    });
+    meteors = Array.from({length: count}, (_, index) => ({
+      ...spaceCourse(random(.28, .57)),
+      start: seconds + index * random(.14, .25), life: random(.53, .97),
+      tail: random(.085, .18)
+    }));
     nextShower = seconds + random(30, 58);
   }
   meteors = meteors.filter(meteor => seconds - meteor.start < meteor.life);
-  const unit = Math.hypot(width, height);
   for (const meteor of meteors) {
     const age = seconds - meteor.start;
     if (age <= 0) continue;
     const progress = age / meteor.life;
     const alpha = Math.sin(progress * Math.PI) ** .65;
-    const x = meteor.x * width + meteor.vx * age * unit;
-    const y = meteor.y * height + meteor.vy * age * unit;
-    const tailX = meteor.vx * meteor.tail * unit;
-    const tailY = meteor.vy * meteor.tail * unit;
     for (const [length, brightness, thickness] of [[1.8, .14, 1.8], [1.12, .46, 1.2], [.38, .95, 1]]) {
       const trail = new Path2D();
-      trail.moveTo(x - tailX * length, y - tailY * length);
-      trail.lineTo(x, y);
+      for (let step = 0; step <= 5; step++) {
+        const point = spacePosition(meteor, age - meteor.tail * length * (1 - step / 5), width, height);
+        if (step === 0) trail.moveTo(point.x, point.y);
+        else trail.lineTo(point.x, point.y);
+      }
       starContext.globalAlpha = alpha * brightness;
       starContext.strokeStyle = '#d2e9ff';
       starContext.lineWidth = thickness;
@@ -243,6 +289,7 @@ function paintStarfield(seconds, interaction) {
     if (interaction) starContext.restore();
   }
   starContext.globalAlpha = 1;
+  paintAsteroids(seconds, width, height);
   paintMeteorShower(seconds, width, height);
 }
 
