@@ -46,6 +46,14 @@ BOWL = ("M224,112H32a8,8,0,0,0-8,8,104.35,104.35,0,0,0,56,92.28V216a16,16,0,0,0,
 _BOBA_SVG = (ROOT / "assets" / "svg" / "boba.svg").read_text(encoding="utf-8")
 BOBA_VB = re.search(r'viewBox="([^"]+)"', _BOBA_SVG).group(1)
 BOBA = " ".join(m.group(1) for m in re.finditer(r'<path d="([^"]+)" class="cls-2"\s*/>', _BOBA_SVG))
+# The cities deck's mark: the Temple of Heaven, assets/svg/templeHeaven.svg. Its black (cls-2) path is the outline with the
+# white areas cut out; drawn alone in the button's colour, with a 4-unit stroke so the thin lines hold up at 24px.
+_TEMPLE_SVG = (ROOT / "assets" / "svg" / "templeHeaven.svg").read_text(encoding="utf-8")
+_tvb = [float(x) for x in re.search(r'viewBox="([^"]+)"', _TEMPLE_SVG).group(1).split()]
+TEMPLE_VB = f"{_tvb[0] - 4:g} {_tvb[1] - 4:g} {_tvb[2] + 8:g} {_tvb[3] + 8:g}"   # room for the stroke
+TEMPLE = " ".join(re.findall(r'<path d="([^"]+)" class="cls-2"', _TEMPLE_SVG))
+if not TEMPLE:
+    raise SystemExit("assets/svg/templeHeaven.svg: no cls-2 path found")
 _TW_SVG = (ROOT / "assets" / "svg" / "twBear.svg").read_text(encoding="utf-8")
 TW_VB = re.search(r'viewBox="([^"]+)"', _TW_SVG).group(1)   # the Taiwan deck's mark: the sitting Formosan black bear, assets/svg/twBear.svg
 TW_BEAR = " ".join(re.findall(r' d="([^"]+)"', _TW_SVG))   # all its (black) paths as one, in the button's colour
@@ -128,7 +136,7 @@ def zhcy_parts():
 
     # Footer row: the 36 slot holds 20, the Yoyo 20 deck switch (Yoyo Chinese chart words); 發財 is the current page.
     # Footer row: the 36 slot holds the deck button. Taps cycle 中 (every word, the default) → Yoyo 20 → 點心 (bowl) → 海鲜 (shrimp) → cities
-    # (skyline) → 中; it shows the current deck's mark.
+    # (Temple of Heaven) → 中; it shows the current deck's mark.
     # (2026-12-02) Layout: language · 拼注音 · 單 · deck · 聲 in the bottom row; the robot sits in the top row, left of speed.
     DECK_BTN = ('<button class="n36 nfc yoyo" id="yoyo" type="button" aria-pressed="false" aria-label="Yoyo 20">'
                   '<span class="dk-yoyo">20</span><span class="dk-fifty">50</span><svg class="ph dk-lotus" viewBox="0 0 256 256" aria-hidden="true"><path d="' + LOTUS + '"/></svg><svg class="ph dk-colloq" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SPARKLE + '"/></svg><svg class="ph dk-glossary" viewBox="0 0 256 256" aria-hidden="true"><path d="' + NOTEBOOK + '"/></svg>'
@@ -139,7 +147,7 @@ def zhcy_parts():
                   '<svg class="ph dk-boba" viewBox="' + BOBA_VB + '" aria-hidden="true"><path d="' + BOBA + '"/></svg>'
                   '<svg class="ph dk-tw" viewBox="' + TW_VB + '" aria-hidden="true"><path d="' + TW_BEAR + '"/></svg>'
                   '<svg class="ph dk-flip" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SWAP + '"/></svg>'
-                  '<svg class="city-ic dk-cities" viewBox="0 0 256 256" aria-hidden="true"><path d="' + CITY + '"/></svg></button>')
+                  '<svg class="ph dk-cities" viewBox="' + TEMPLE_VB + '" aria-hidden="true"><path fill-rule="evenodd" style="stroke:currentColor;stroke-width:4;stroke-linejoin:round" d="' + TEMPLE + '"/></svg></button>')
     # The 36 slot (second) holds the reading toggle: 拼 (pinyin) over 注音 (zhuyin).
     actions = sub(actions, '<button class="n36" id="b36" type="button" aria-label="Thirty-Six Stratagems" data-ta="b36">36</button>',
         '<button class="n36 rd" id="rd" type="button" aria-label="Pinyin and zhuyin">'
@@ -214,8 +222,6 @@ def zhcy_parts():
     return style, header, actions
 
 
-CITY = ("M24 216H232M48 216V112H104V216M104 216V48H168V216M168 216V144H208V216"
-        "M128 88H144M128 120H144M128 152H144M72 144H80M72 176H80M184 176H192")
 
 
 def clips():
