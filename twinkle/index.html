@@ -200,11 +200,11 @@ function randomize(species = 'starlings', textOrigins) {
     spacing: random(2, 6), meshWarp: random(.18, .32),
     scaleX: random(.93, 1.07), scaleY: random(.96, 1.08),
     shape: species ? {
-      species, rotation: species === 'sphere' || species === 'heart' ? 0 : random(-.48, .48),
+      species, rotation: ['sphere', 'heart', 'manta'].includes(species) ? 0 : random(-.48, .48),
       size: species === 'sphere' ? 178 : random(144, 184), mirror: Math.random() < .5 ? -1 : 1,
       variation: random(.69, 1.28), bend: random(.18, .39), drift: random(0, tau),
       pace: random(.77, 1.28), spread: random(.83, 1.20),
-      screenShare: species === 'heart' ? 92 : random(40, 100), flightCycle: random(8, 14)
+      screenShare: species === 'heart' ? 92 : species === 'manta' ? 62 : random(40, 100), flightCycle: random(8, 14)
     } : null
   };
   if (species === 'heart') {
@@ -214,7 +214,7 @@ function randomize(species = 'starlings', textOrigins) {
   const sphere = species === 'sphere';
   const stage = get('stage');
   stage.classList.toggle('sphere-mode', sphere);
-  stage.classList.toggle('murmur-mode', species === 'starlings' || species === 'heart');
+  stage.classList.toggle('murmur-mode', ['starlings', 'heart', 'manta'].includes(species));
   if (sphere) {
     const diameter = scene.shape.size * .90 * 2;
     stage.style.setProperty('--sphere-frame-size', 80 * boardWidth / diameter + 'svmin');
@@ -237,7 +237,11 @@ function randomize(species = 'starlings', textOrigins) {
     rebuildMask();
   }
   buildDots(mesh);
-  if (species === 'starlings' || species === 'heart') fitMurmur(stage);
+  if (['starlings', 'heart', 'manta'].includes(species)) fitMurmur(stage);
+  if (species === 'manta') {
+    ctx.clearRect(0, 0, boardWidth, boardHeight);
+    handoffArt.hidden = false;
+  }
   if (textOrigins?.length && dots.length) setTextHandoff(textOrigins);
   fieldOffsets = new Float32Array(dots.length * 4);
   restingSphereLayers = undefined;
@@ -429,9 +433,12 @@ textInput.addEventListener('compositionend', () => {
   composing = false;
   queueGeneration();
 });
+function randomSubject(chance = Math.random()) {
+  return scene.shape?.species !== 'manta' && chance < .3 ? 'manta' : 'starlings';
+}
 get('random').addEventListener('click', () => {
   closeTextEntry();
-  randomize();
+  randomize(randomSubject());
 });
 
 function makeMeshSampler(forward = false) {
@@ -618,6 +625,15 @@ function maskContains(x, y) {
 
 function shapeContains(shape, x, y) {
   if (shape.species === 'sphere') return x * x + y * y <= .90 ** 2;
+  if (shape.species === 'manta') {
+    if (y > .19 && y < 1.35 && Math.abs(x - .11 * Math.sin((y - .19) * 3.7)) < .038 * (1.45 - y)) return true;
+    const wing = Math.abs(x);
+    if (wing > 1.11) return false;
+    const leading = -.43 + wing * .29 + wing ** 2 * .31;
+    const trailing = .39 - wing * .46 + wing ** 2 * .28;
+    const horn = y < -.32 && y > -.62 && Math.abs(wing - .16) < .075;
+    return horn || (y >= leading && y <= trailing);
+  }
   if (shape.species === 'heart') {
     const u = x / .85, v = -y / .85;
     return (u * u + v * v - 1) ** 3 <= u * u * v ** 3;
@@ -820,7 +836,7 @@ function buildDots(mesh) {
         const endY = seedY + (warpedY - seedY) * .08;
         const shade = species === 'heart'
           ? pick(localX + localY < -.35 ? ['#ff5c72', '#ff304e'] : ['#ff304e', '#ff153a', '#ff4360'])
-          : mesh(endX, endY, accept);
+          : species === 'manta' ? pick(['#70e7ff', '#54c9ff', '#b0fcff']) : mesh(endX, endY, accept);
         const filling = species === 'heart' && Math.random() < .28;
         const depth = species === 'heart'
           ? (filling ? random(-.084, .084) : random(.084, .31) * pick([-1, 1]))
@@ -1086,6 +1102,18 @@ function heartGradient(blend, cream) {
   });
 }
 
+function mantaFlight(seconds) {
+  const bounds = art.getBoundingClientRect();
+  if (!seconds || !bounds.width || morphStart === undefined) return {time: 0, x: 0, y: 0};
+  const scale = bounds.width / boardWidth;
+  const width = starfield.clientWidth / scale;
+  const margin = scene.shape.size * 1.45;
+  const time = Math.max(0, seconds - (morphStart + morphDuration) / 1000);
+  const track = width + margin * 2;
+  const x = ((width / 2 + margin + time * track / 19) % track) - margin - width / 2;
+  return {time, x, y: Math.sin(time * .48) * 38};
+}
+
 function paintArtwork(context, progress, seconds = 0, interaction, tears = [], clear = true) {
   const t = progress ** 2 * (3 - 2 * progress);
   if (clear) context.clearRect(0, 0, boardWidth, boardHeight);
@@ -1097,6 +1125,8 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   const sourceLayers = new Map();
   const flock = scene.shape?.species === 'starlings';
   const heart = scene.shape?.species === 'heart';
+  const manta = scene.shape?.species === 'manta';
+  const flightPath = manta ? mantaFlight(seconds) : null;
   const angle = heart ? heartAngle(seconds) : 0;
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const blend = clamp(angle / (Math.PI * .68), 0, 1);
@@ -1118,6 +1148,11 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
     let x = dot.startX + (dot.endX - dot.startX) * t;
     let y = dot.startY + (dot.endY - dot.startY) * t;
     let shade = dot.shade;
+    if (flightPath) {
+      const wing = (x - boardWidth / 2) / scene.shape.size;
+      y += flightPath.y + Math.sin(flightPath.time * 3.1 - Math.abs(wing) * 3) * wing ** 2 * 17;
+      x += flightPath.x;
+    }
     if (heart && !dot.fades && angle) {
       const center = boardWidth / 2, localX = x - center;
       x = center + localX * cos + dot.depth * sin;
@@ -1153,12 +1188,15 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   if (heart) {
     context.shadowColor = blend < .4 ? '#ff1649' : scene.shape.heartColors[Math.floor(angle / Math.PI) % 5];
     context.shadowBlur = 13;
+  } else if (manta) {
+    context.shadowColor = '#43ceff';
+    context.shadowBlur = 14;
   }
   for (const [shade, layer] of layers) {
     context.fillStyle = shade;
     context.fill(layer);
   }
-  if (heart) context.shadowBlur = 0;
+  if (heart || manta) context.shadowBlur = 0;
   context.globalAlpha = 1;
 }
 
@@ -1209,7 +1247,7 @@ function drawMorph(now) {
     const interaction = fieldMotion > 0
       ? {dt, damping: .83 ** dt, strokes: strokes.splice(0), presses} : undefined;
     paintStarfield(seconds, skyInteraction(interaction));
-    if (textHandoff && progress < 1) {
+    if (scene.shape?.species === 'manta' || (textHandoff && progress < 1)) {
       paintHandoff(progress, seconds, interaction);
     } else {
       if (textHandoff) {
@@ -1224,7 +1262,8 @@ function drawMorph(now) {
       skyOffsets?.fill(0);
       if (reduced) {
         paintStarfield(0);
-        paintArtwork(ctx, progress, 0, undefined, tears);
+        if (scene.shape?.species === 'manta') paintHandoff(progress, 0);
+        else paintArtwork(ctx, progress, 0, undefined, tears);
       }
     }
     lastDraw = now;
