@@ -908,7 +908,43 @@ function projectSphere() {
   return points;
 }
 
+function makeHeartLetterMask() {
+  const source = document.createElement('canvas');
+  source.width = 600; source.height = 200;
+  const pen = source.getContext('2d', {willReadFrequently: true});
+  pen.font = '900 100px Arial, sans-serif';
+  pen.textAlign = 'center';
+  pen.textBaseline = 'middle';
+  pen.fillStyle = '#fff';
+  pen.fillText('SHOW MORE', 300, 50, 590);
+  pen.save();
+  pen.translate(300, 150);
+  pen.scale(1.65, 1);
+  pen.fillText('LOVE', 0, 0, 350);
+  pen.restore();
+  const pixels = pen.getImageData(0, 0, 600, 200).data;
+  const columns = Array.from({length: 600}, (_, i) => {
+    const x = (i / 599 - .5) * 1.56;
+    let top = Infinity, bottom = -Infinity;
+    for (let y = -1.15; y <= .9; y += .004) {
+      if (shapeContains({species:'heart'}, x, y)) {
+        top = Math.min(top, y); bottom = Math.max(bottom, y);
+      }
+    }
+    return {top, bottom};
+  });
+  return (x, y) => {
+    const i = Math.floor((x / 1.56 + .5) * 599);
+    if (i < 0 || i >= 600) return false;
+    const {top, bottom} = columns[i];
+    const v = (y - top - .045) / (bottom - top - .09);
+    const row = Math.floor(v * 200);
+    return row >= 0 && row < 200 && pixels[(row * 600 + i) * 4 + 3] > 100;
+  };
+}
+
 function buildDots(mesh) {
+  const heartLetters = scene.shape?.species === 'heart' ? makeHeartLetterMask() : null;
   const warp = makeMeshSampler(true);
   const targets = [];
   const accept = () => true;
@@ -950,7 +986,7 @@ function buildDots(mesh) {
         const depth = species === 'heart'
           ? (filling ? random(-.084, .084) : random(.084, .31) * pick([-1, 1]))
             * size * clamp(1 - Math.max(0, localY) * .65, .22, 1) : 0;
-        targets.push({endX, endY, shade, depth, filling});
+        targets.push({endX, endY, shade, depth, filling, loveLetter: heartLetters ? heartLetters(dx, dy) : false});
       }
     }
   }
@@ -1303,7 +1339,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
       y += fieldOffsets[index * 4 + 1];
     }
     if (textHandoff && dot.sourceShade) addDot(sourceLayers, dot.sourceShade, x, y, radius);
-    if (!dot.fades) addDot(layers, shade, x, y, radius);
+    if (!dot.fades && !(heart && angle >= tau && dot.loveLetter)) addDot(layers, shade, x, y, radius);
   }
   if (trails) {
     context.globalAlpha = burst.streak * .58;
