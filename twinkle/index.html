@@ -915,9 +915,6 @@ function makeHeartLetterMask() {
 
 function buildDots(mesh) {
   const heartLetters = scene.shape?.species === 'heart' ? makeHeartLetterMask() : null;
-  if (heartLetters) {
-    scene.shape.letterDots = [];
-  }
   const warp = makeMeshSampler(true);
   const targets = [];
   const accept = () => true;
@@ -959,8 +956,7 @@ function buildDots(mesh) {
         const depth = species === 'heart'
           ? (filling ? random(-.084, .084) : random(.084, .31) * pick([-1, 1]))
             * size * clamp(1 - Math.max(0, localY) * .65, .22, 1) : 0;
-        targets.push({endX, endY, shade, depth, filling});
-        if (heartLetters?.(dx, dy)) scene.shape.letterDots.push({x: endX, y: endY});
+        targets.push({endX, endY, shade, depth, filling, loveLetter: heartLetters?.(dx, dy) ?? false});
       }
     }
   }
@@ -1212,25 +1208,6 @@ function heartTurnX(x, depth, cos, sin) {
   return center + (x - center) * cos + depth * sin;
 }
 
-function paintLoveLetters(context, angle, cos, sin, radius) {
-  if (angle < tau || cos <= 0) return;
-  const size = scene.shape.size;
-  const letters = new Path2D();
-  for (const dot of scene.shape.letterDots) {
-    const taper = clamp(1 - Math.max(0, (dot.y - boardHeight / 2) / size) * .65, .22, 1);
-    const x = heartTurnX(dot.x, size * .315 * taper, cos, sin);
-    letters.moveTo(x + radius, dot.y);
-    letters.arc(x, dot.y, radius, 0, tau);
-  }
-  context.globalAlpha = clamp((angle - tau) * 2.8, 0, 1) * clamp(cos * 2.5, 0, 1);
-  context.strokeStyle = '#180b32';
-  context.lineWidth = .85;
-  context.stroke(letters);
-  context.fillStyle = '#fff1df';
-  context.fill(letters);
-  context.globalAlpha = 1;
-}
-
 function heartGradient(blend, cream) {
   const stops = scene.shape.heartStops;
   return Array.from({length: 17}, (_, index) => {
@@ -1313,7 +1290,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
       y += fieldOffsets[index * 4 + 1];
     }
     if (textHandoff && dot.sourceShade) addDot(sourceLayers, dot.sourceShade, x, y, radius);
-    if (!dot.fades) addDot(layers, shade, x, y, radius);
+    if (!dot.fades && !(heart && angle >= tau && dot.loveLetter)) addDot(layers, shade, x, y, radius);
   }
   context.globalAlpha = 1 - t;
   for (const [shade, layer] of sourceLayers) {
@@ -1329,10 +1306,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
     context.fillStyle = shade;
     context.fill(layer);
   }
-  if (heart) {
-    context.shadowBlur = 0;
-    paintLoveLetters(context, angle, cos, sin, radius);
-  }
+  if (heart) context.shadowBlur = 0;
   context.globalAlpha = 1;
 }
 
