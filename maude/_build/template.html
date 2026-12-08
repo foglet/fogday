@@ -85,6 +85,10 @@ body:has(.stage.drop) .dropper b{animation-duration:2s}
 @media (prefers-reduced-motion:reduce){.dropper b,.dropper .tgt{animation:none}}
 #cv{display:block;border-radius:12px;background:var(--stagebg);box-shadow:0 1px 0 rgba(37,37,37,.04),0 8px 28px rgba(29,38,34,.12);touch-action:manipulation}
 #cv.drag{touch-action:none;cursor:move}
+#privacyToggle[aria-expanded="true"]{background:var(--well)}
+.privacy-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;padding:4px 8px}
+.privacy-tools[hidden]{display:none}
+.privacy-tools select{width:auto}
 #cv.picking,#cv.drawing{cursor:crosshair;touch-action:none}
 .tools{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:6px auto 0;max-width:100%}
 .tg{display:flex;gap:4px;flex:0 0 auto}
@@ -533,6 +537,9 @@ body[data-look="half"] #p-fx>.acc,body[data-look="half"] #p-fx>.looks{display:no
     <span class="sep" aria-hidden="true"></span>
     <button type="button" class="icob" id="compare" aria-label="Hold to see the original photo" title="Hold to see the original">{{icon:circle-half}}</button>
     <button type="button" class="icob" id="play" aria-label="Play the reveal" title="Play the reveal">{{icon:play}}</button>
+    <button type="button" class="icob" id="privacyToggle" aria-controls="privacyTools" aria-expanded="false" aria-label="Pixel privacy" title="Pixel privacy">
+      <svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M3 3h5v5H3zm7 0h5v5h-5zm7 0h4v5h-4zM3 10h5v5H3zm7 0h5v5h-5zm7 0h4v5h-4zM3 17h5v4H3zm7 0h5v4h-5zm7 0h4v4h-4z"/></svg>
+    </button>
     <button type="button" class="icob" id="resetAll" aria-label="Reset all settings" title="Reset all settings">{{icon:arrow-counter-clockwise}}</button>
     <span class="sep" aria-hidden="true"></span>
     <button type="button" class="tbtn" id="saveOpen" aria-label="Export" title="Export">{{icon:download-simple}}</button>
@@ -548,6 +555,14 @@ body[data-look="half"] #p-fx>.acc,body[data-look="half"] #p-fx>.looks{display:no
 <main class="wrap">
   <section class="stagecol" aria-label="Preview">
     <div class="stage" id="stage"><canvas id="cv" role="img" aria-label="Preview of the image look"></canvas></div>
+    <div class="privacy-tools" id="privacyTools" hidden>
+      <label for="privacyDensity">Pixel size</label>
+      <select id="privacyDensity">
+        <option value="3">Fine</option><option value="6" selected>Medium</option><option value="9">Coarse</option>
+      </select>
+      <button type="button" class="btn" id="privacyRemove" disabled>Remove region</button>
+      <button type="button" class="btn" id="privacyDone">Done</button>
+    </div>
     <p class="status" id="status" role="status" aria-live="polite"></p>
   </section>
 
@@ -1492,17 +1507,56 @@ function glowSource(ctx, W, H) {
 }
 
 /* ---------- render ---------- */
+var privacyRegions = [], privacySelected = null, privacyDrag = null;
+var privacyCrop = { x: 0, y: 0, w: 1, h: 1 };
+var privacySample = mk(1, 1), privacyCtx = privacySample.getContext("2d");
+function privacyBounds(region, W, H) {
+  var c = privacyCrop;
+  var left = clamp((region.x - c.x) / c.w, 0, 1);
+  var top = clamp((region.y - c.y) / c.h, 0, 1);
+  var right = clamp((region.x + region.w - c.x) / c.w, 0, 1);
+  var bottom = clamp((region.y + region.h - c.y) / c.h, 0, 1);
+  return [left * W, top * H, right * W, bottom * H];
+}
+function drawPrivacy(ctx, W, H) {
+  if (!privacyRegions.length) return;
+  var c = privacyCrop;
+  var fullEdge = Math.max(fullW, fullH);
+  var outputScale = Math.max(W / c.w, H / c.h) / fullEdge;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  privacyRegions.forEach(function (region) {
+    var r = privacyBounds(region, W, H);
+    if (r[0] >= r[2] || r[1] >= r[3]) return;
+    var x = Math.floor(r[0]), y = Math.floor(r[1]);
+    var w = Math.ceil(r[2]) - x, h = Math.ceil(r[3]) - y;
+    var block = Math.max(1, Math.round(Math.max(6, fullEdge * region.density / 400) * outputScale));
+    privacySample.width = Math.ceil(w / block);
+    privacySample.height = Math.ceil(h / block);
+    privacyCtx.imageSmoothingQuality = "high";
+    privacyCtx.drawImage(src, x * src.width / W, y * src.height / H,
+      w * src.width / W, h * src.height / H, 0, 0, privacySample.width, privacySample.height);
+    ctx.drawImage(privacySample, 0, 0, privacySample.width, privacySample.height, x, y, w, h);
+  });
+  ctx.restore();
+}
 function render(ctx, W, H, prog) {
-  if (S.look === "plain") { ctx.imageSmoothingQuality = "high"; ctx.drawImage(src, 0, 0, W, H); if (ctx.getImageData) effects(ctx, W, H); return; }   /* Original: the photo itself, with only the effects you add */
-  if (S.look === "half") renderHalf(ctx, W, H); else renderDot(ctx, W, H, prog);
+  if (S.look === "plain") { ctx.imageSmoothingQuality = "high"; ctx.drawImage(src, 0, 0, W, H); }
+  else if (S.look === "half") renderHalf(ctx, W, H);
+  else renderDot(ctx, W, H, prog);
   if (ctx.getImageData) effects(ctx, W, H);
+  drawPrivacy(ctx, W, H);
 }
 var raf = 0;
 function schedule() { if (!raf) raf = requestAnimationFrame(function () { raf = 0; draw(); }); }
 function draw(prog) {
   if (!src.width) return;
   var W = cv.width, H = cv.height;
-  render(pctx, W, H, prog == null ? S.reveal / 100 : prog);
+  if (showing) {
+    pctx.drawImage(src, 0, 0, W, H);
+    drawPrivacy(pctx, W, H);
+  } else render(pctx, W, H, prog == null ? S.reveal / 100 : prog);
+  if (privacyEditing()) drawPrivacySelection(W, H);
   cv.setAttribute("aria-label", tr(S.look === "half" ? "Halftone preview" : S.look === "plain" ? "Original" : "Dot matrix preview"));
 }
 /* phones: window.innerHeight grows as the browser bars slide away on scroll and bounces on pull-to-refresh, so sizing the
@@ -1551,6 +1605,9 @@ function setImage(img, w, h, isDemo) {
   var first = document.body.classList.contains("nophoto");
   document.body.classList.toggle("nophoto", !!isDemo); if (typeof themeSync === "function" && $("#themeBtn")) themeSync();
   if (!isDemo && first) setTab("plain");   /* first photo: the app appears, on the Original tab */
+  setPrivacyEditing(false);
+  privacyRegions = [];
+  $("#privacyDensity").value = "6";
   full = img; fullW = w; fullH = h;
   drawOrig(false);
   applyCrop();
@@ -1581,6 +1638,7 @@ function applyCrop() {
     var a = 1080 / +S.igSize;
     if (w / h > a) { sx += (w - h * a) / 2; w = h * a; } else { sy += (h - w / a) / 2; h = w / a; }
   }
+  privacyCrop = { x: sx / orig.width, y: sy / orig.height, w: w / orig.width, h: h / orig.height };
   src.width = Math.max(1, Math.round(w)); src.height = Math.max(1, Math.round(h));
   sctx.imageSmoothingQuality = "high";
   sctx.drawImage(orig, sx, sy, w, h, 0, 0, src.width, src.height);
@@ -2103,9 +2161,130 @@ document.querySelectorAll(".acc").forEach(function (acc) {
 /* ---------- canvas gestures: a tap picks a color (when asked), a double tap toggles full width ---------- */
 var lastTap = 0;
 function fr(e) { var r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
+function privacyEditing() { return !$("#privacyTools").hidden; }
+function selectPrivacy(region) {
+  privacySelected = region;
+  $("#privacyRemove").disabled = !region;
+  if (region) $("#privacyDensity").value = String(region.density);
+  schedule();
+}
+function setPrivacyEditing(on) {
+  if (privacyDrag) endPrivacyDrag({ pointerId: privacyDrag.id }, true);
+  $("#privacyTools").hidden = !on;
+  $("#privacyToggle").setAttribute("aria-expanded", String(on));
+  cv.classList.toggle("drawing", on);
+  lastTap = 0;
+  if (!on) selectPrivacy(null);
+  else say("Drag on the photo to pixelate an area. Select a region to move or resize it.", true);
+}
+function drawPrivacySelection(W, H) {
+  var dpr = W / cv.getBoundingClientRect().width;
+  pctx.save();
+  privacyRegions.forEach(function (region) {
+    var r = privacyBounds(region, W, H);
+    if (r[0] >= r[2] || r[1] >= r[3]) return;
+    pctx.setLineDash(region === privacySelected ? [] : [4 * dpr, 3 * dpr]);
+    pctx.lineWidth = 3 * dpr;
+    pctx.strokeStyle = "#161616";
+    pctx.strokeRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+    pctx.lineWidth = dpr;
+    pctx.strokeStyle = "#fff";
+    pctx.strokeRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+    if (region !== privacySelected) return;
+    var c = privacyCrop;
+    pctx.fillStyle = "#fff";
+    [[region.x, region.y], [region.x + region.w, region.y],
+      [region.x, region.y + region.h], [region.x + region.w, region.y + region.h]].forEach(function (p) {
+      var x = (p[0] - c.x) / c.w * W, y = (p[1] - c.y) / c.h * H;
+      if (x < 0 || x > W || y < 0 || y > H) return;
+      pctx.fillRect(x - 4 * dpr, y - 4 * dpr, 8 * dpr, 8 * dpr);
+      pctx.strokeStyle = "#161616";
+      pctx.strokeRect(x - 4 * dpr, y - 4 * dpr, 8 * dpr, 8 * dpr);
+    });
+  });
+  pctx.restore();
+}
+function privacyPoint(e) {
+  var p = fr(e), c = privacyCrop;
+  return { x: c.x + clamp(p[0], 0, 1) * c.w, y: c.y + clamp(p[1], 0, 1) * c.h };
+}
+function startPrivacyDrag(e) {
+  if (e.button !== 0 || privacyDrag) return;
+  var p = privacyPoint(e), c = privacyCrop, rect = cv.getBoundingClientRect();
+  var tx = c.w * 12 / rect.width, ty = c.h * 12 / rect.height;
+  var region = privacySelected, anchor = null;
+  if (region) {
+    var corners = [[region.x, region.y, region.x + region.w, region.y + region.h],
+      [region.x + region.w, region.y, region.x, region.y + region.h],
+      [region.x, region.y + region.h, region.x + region.w, region.y],
+      [region.x + region.w, region.y + region.h, region.x, region.y]];
+    var corner = corners.find(function (q) { return Math.abs(q[0] - p.x) <= tx && Math.abs(q[1] - p.y) <= ty; });
+    if (corner) anchor = { x: corner[2], y: corner[3] };
+  }
+  if (!anchor) region = privacyRegions.slice().reverse().find(function (r) {
+    return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+  });
+  var creating = !region;
+  if (creating) {
+    region = { x: p.x, y: p.y, w: 0, h: 0, density: +$("#privacyDensity").value };
+    privacyRegions.push(region);
+    anchor = p;
+  }
+  selectPrivacy(region);
+  privacyDrag = { id: e.pointerId, region: region, start: p, anchor: anchor,
+    creating: creating, before: Object.assign({}, region), moved: false };
+  cv.setPointerCapture(e.pointerId);
+}
+function movePrivacyDrag(e) {
+  var d = privacyDrag;
+  if (!d || d.id !== e.pointerId) return;
+  var p = privacyPoint(e), r = d.region, c = privacyCrop, rect = cv.getBoundingClientRect();
+  var dx = p.x - d.start.x, dy = p.y - d.start.y;
+  if (!d.moved && Math.hypot(dx / c.w * rect.width, dy / c.h * rect.height) < 4) return;
+  d.moved = true;
+  if (d.anchor) {
+    r.x = Math.min(p.x, d.anchor.x); r.y = Math.min(p.y, d.anchor.y);
+    r.w = Math.abs(p.x - d.anchor.x); r.h = Math.abs(p.y - d.anchor.y);
+  } else {
+    r.x = clamp(d.before.x + dx, 0, 1 - r.w);
+    r.y = clamp(d.before.y + dy, 0, 1 - r.h);
+  }
+  schedule();
+}
+function endPrivacyDrag(e, cancel) {
+  var d = privacyDrag;
+  if (!d || d.id !== e.pointerId) return;
+  if (!cancel) movePrivacyDrag(e);
+  privacyDrag = null;
+  var r = d.region, rect = cv.getBoundingClientRect(), c = privacyCrop;
+  if (cancel || r.w / c.w * rect.width < 4 || r.h / c.h * rect.height < 4) {
+    if (d.creating) {
+      privacyRegions.splice(privacyRegions.indexOf(r), 1);
+      selectPrivacy(null);
+    } else Object.assign(r, d.before);
+  }
+  if (cv.hasPointerCapture(e.pointerId)) cv.releasePointerCapture(e.pointerId);
+  schedule();
+}
+function removePrivacy() {
+  if (!privacySelected || privacyDrag) return;
+  privacyRegions.splice(privacyRegions.indexOf(privacySelected), 1);
+  selectPrivacy(null);
+}
+$("#privacyToggle").addEventListener("click", function () { setPrivacyEditing(!privacyEditing()); });
+$("#privacyDone").addEventListener("click", function () { setPrivacyEditing(false); $("#privacyToggle").focus(); });
+$("#privacyRemove").addEventListener("click", removePrivacy);
+$("#privacyDensity").addEventListener("change", function () {
+  if (privacySelected) { privacySelected.density = +this.value; schedule(); }
+});
+cv.addEventListener("pointermove", movePrivacyDrag);
+["pointercancel", "lostpointercapture"].forEach(function (name) {
+  cv.addEventListener(name, function (e) { endPrivacyDrag(e, true); });
+});
 var navCheck = null;   /* set by the top bar code below */
 function toggleBig() { big = !big; fit(true); if (navCheck) navCheck(true); if (miniCheck) miniCheck(); }
 cv.addEventListener("pointerdown", function (e) {
+  if (privacyEditing()) { startPrivacyDrag(e); return; }
   if (!pickKey) return;
   var p = fr(e);
   var px = clamp(Math.floor(p[0] * src.width), 0, src.width - 1), py = clamp(Math.floor(p[1] * src.height), 0, src.height - 1);
@@ -2116,7 +2295,8 @@ cv.addEventListener("pointerdown", function (e) {
   setColor(box, toHex(c[0], c[1], c[2])); draw(); say("Color picked.");
   lastTap = -1;
 });
-cv.addEventListener("pointerup", function () {
+cv.addEventListener("pointerup", function (e) {
+  if (privacyEditing()) { endPrivacyDrag(e, false); return; }
   if (lastTap < 0) { lastTap = 0; return; }
   var now = performance.now();
   if (now - lastTap < 350) { lastTap = 0; toggleBig(); } else lastTap = now;
@@ -2385,7 +2565,7 @@ var showing = false;
 function showOrig(on) {
   if (on === showing || !src.width) return;
   showing = on; $("#compare").classList.toggle("on", on);
-  if (on) { stopPlay(); pctx.drawImage(src, 0, 0, cv.width, cv.height); say("Original photo.", true); }
+  if (on) { stopPlay(); draw(); say("Original photo.", true); }
   else { say(""); draw(); }
 }
 var cmp = $("#compare");
