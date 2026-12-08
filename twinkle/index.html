@@ -124,6 +124,29 @@ let meteors = [];
 let nextShower;
 let starWidth = 0, starHeight = 0, starScale = 0;
 
+function paintLightSpeed(progress) {
+  const {streak} = heartBurst(progress);
+  if (streak < .02) return;
+  const cx = starWidth / 2, cy = starHeight / 2;
+  const trails = [new Path2D(), new Path2D()];
+  for (let index = 0; index < stars.length; index++) {
+    const star = stars[index];
+    const dx = star.x - cx, dy = star.y - cy;
+    const run = .72 + ((progress * 3.8 + index * .618) % 1) * .60;
+    const length = (.38 + star.brightness * .38) * streak;
+    const trail = trails[index % 2];
+    trail.moveTo(cx + dx * Math.max(.04, run - length), cy + dy * Math.max(.04, run - length));
+    trail.lineTo(cx + dx * run, cy + dy * run);
+  }
+  for (let layer = 0; layer < trails.length; layer++) {
+    starContext.globalAlpha = streak * (layer ? .79 : .48);
+    starContext.strokeStyle = layer ? '#e9f5ff' : '#7bbaff';
+    starContext.lineWidth = layer ? 1.35 : .85;
+    starContext.stroke(trails[layer]);
+  }
+  starContext.globalAlpha = 1;
+}
+
 function paintMeteorShower(seconds, width, height) {
   if (!seconds) return;
   if (nextShower === undefined) nextShower = seconds + random(12, 25);
@@ -1324,6 +1347,7 @@ function drawMorph(now) {
     const interaction = fieldMotion > 0
       ? {dt, damping: .83 ** dt, strokes: strokes.splice(0), presses} : undefined;
     paintStarfield(seconds, skyInteraction(interaction));
+    if (textHandoff && progress < 1) paintLightSpeed(progress);
     if (scene.shape?.species === 'manta' || (textHandoff && progress < 1)) {
       paintHandoff(progress, seconds, interaction);
     } else {
