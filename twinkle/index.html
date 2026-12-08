@@ -204,6 +204,10 @@ function randomize(species = 'starlings', textOrigins) {
       screenShare: species === 'heart' ? 92 : random(40, 100), flightCycle: random(8, 14)
     } : null
   };
+  if (species === 'heart') {
+    scene.shape.heartColors = colors;
+    scene.shape.heartStops = colors.map(color => [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
+  }
   const sphere = species === 'sphere';
   const stage = get('stage');
   stage.classList.toggle('sphere-mode', sphere);
@@ -1064,6 +1068,22 @@ function heartAngle(seconds) {
   return Math.max(0, now - morphStart - morphDuration) / (heartTurnSeconds * 1000) * tau;
 }
 
+function heartGradient(blend, cream) {
+  const stops = scene.shape.heartStops;
+  return Array.from({length: 17}, (_, index) => {
+    const segment = index / 4;
+    const low = Math.min(3, Math.floor(segment)), mix = segment - low;
+    const color = stops[low].map((value, channel) => {
+      const red = [255, 28, 57][channel];
+      const gradient = value + (stops[low + 1][channel] - value) * mix;
+      return red + (gradient - red) * blend;
+    });
+    const layer = amount => 'rgb(' + color.map((value, channel) =>
+      Math.round(value + ([255, 239, 213][channel] - value) * amount)).join(',') + ')';
+    return [layer(0), layer(cream)];
+  });
+}
+
 function paintArtwork(context, progress, seconds = 0, interaction, tears = [], clear = true) {
   const t = progress ** 2 * (3 - 2 * progress);
   if (clear) context.clearRect(0, 0, boardWidth, boardHeight);
@@ -1079,6 +1099,9 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const blend = clamp(angle / (Math.PI * .68), 0, 1);
   const fillingReveal = clamp((Math.abs(sin) - .68) / .28, 0, 1);
+  const colors = heart && angle ? heartGradient(blend, fillingReveal) : null;
+  const gradientTilt = Math.sin(angle * .65);
+  const gradientShift = Math.sin(angle * .4) * .13;
   const lift = seconds && flock ? murmurationLift(seconds) : 0;
   const addDot = (group, shade, x, y, radius) => {
     if (!group.has(shade)) group.set(shade, new Path2D());
@@ -1095,14 +1118,9 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
     if (heart && !dot.fades && angle) {
       const center = boardWidth / 2, localX = x - center;
       x = center + localX * cos + dot.depth * sin;
-      const z = dot.depth * cos - localX * sin;
-      const gradient = Math.round(12 * clamp(.5 + (x - center) / 280 + (y - boardHeight / 2) / 510, 0, 1)) / 12;
-      const light = Math.round(clamp(.83 + z / 940, .61, 1) * 5) / 5;
-      const cream = dot.filling ? fillingReveal : 0;
-      const red = Math.round(255 * light * (1 - cream) + 255 * cream);
-      const green = Math.round(((28 + blend * gradient * 102) * (1 - cream) + 239 * cream) / 8) * 8;
-      const blue = Math.round(((57 + blend * gradient * 132) * (1 - cream) + 213 * cream) / 8) * 8;
-      shade = 'rgb(' + red + ',' + green + ',' + blue + ')';
+      const gradient = clamp(.5 + (y - boardHeight / 2) / 300
+        + (x - center) * gradientTilt / 320 + gradientShift, 0, 1);
+      shade = colors[Math.round(gradient * 16)][Number(dot.filling)];
     }
     if (seconds && !heart) {
       if (flock && !dot.fades) {
@@ -1131,7 +1149,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   }
   context.globalAlpha = textHandoff ? t : .18 + .82 * t;
   if (heart) {
-    context.shadowColor = '#ff1649';
+    context.shadowColor = blend < .4 ? '#ff1649' : scene.shape.heartColors[Math.floor(angle / Math.PI) % 5];
     context.shadowBlur = 13;
   }
   for (const [shade, layer] of layers) {
