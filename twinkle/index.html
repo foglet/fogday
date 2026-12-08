@@ -87,6 +87,9 @@ let text = '';
 let generationTimer;
 let textDissolveTimer;
 let textHandoff = false;
+const artworkDotRadius = .68;
+const sphereDotRadius = .24;
+let handoffDotRadius = artworkDotRadius;
 let heartPausedAt;
 const heartTurnSeconds = 15;
 let composing = false;
@@ -298,7 +301,7 @@ function dissolveText() {
   const origins = dots.map((dot, index) => ({
     x: bounds.left + (dot.endX + fieldOffsets[index * 4]) * scaleX,
     y: bounds.top + (dot.endY + fieldOffsets[index * 4 + 1]) * scaleY,
-    radius: dot.endRadius * scaleX,
+    radius: artworkDotRadius * scaleX,
     shade: dot.shade
   }));
   randomize('heart', origins);
@@ -307,6 +310,7 @@ function dissolveText() {
 function setTextHandoff(origins) {
   const bounds = art.getBoundingClientRect();
   const scaleX = bounds.width / boardWidth, scaleY = bounds.height / boardHeight;
+  handoffDotRadius = origins[0].radius / scaleX;
   const targets = dots;
   const count = Math.max(origins.length, targets.length);
   dots = Array.from({length: count}, (_, index) => {
@@ -315,8 +319,8 @@ function setTextHandoff(origins) {
     const reachesFlock = index === 0 || targetIndex !== Math.floor((index - 1) * targets.length / count);
     const startX = (source.x - bounds.left) / scaleX, startY = (source.y - bounds.top) / scaleY;
     const target = reachesFlock ? targets[targetIndex] : {endX: startX + random(-34, 34),
-      endY: startY + random(-32, 32), endRadius: 0, shade: source.shade};
-    return {...target, startX, startY, radius: source.radius / scaleX,
+      endY: startY + random(-32, 32), shade: source.shade};
+    return {...target, startX, startY,
       sourceShade: source.shade, fades: !reachesFlock};
   });
   textHandoff = true;
@@ -789,7 +793,7 @@ function buildDots(mesh) {
       for (let x = 1 + row % 2 * .86; x < boardWidth; x += 1.72) {
         const endX = x + random(-.18, .18), endY = y + random(-.18, .18);
         const shade = mesh(endX, endY, inType);
-        if (shade) targets.push({endX, endY, shade, endRadius: random(.68, .87)});
+        if (shade) targets.push({endX, endY, shade});
       }
     }
   }
@@ -814,8 +818,6 @@ function buildDots(mesh) {
         const [warpedX, warpedY] = warp(seedX, seedY);
         const endX = seedX + (warpedX - seedX) * .08;
         const endY = seedY + (warpedY - seedY) * .08;
-        const light = sphere
-          ? .78 + .42 * Math.sqrt(Math.max(0, 1 - (localX ** 2 + localY ** 2) / .90 ** 2)) : 1;
         const shade = species === 'heart'
           ? pick(localX + localY < -.35 ? ['#ff5c72', '#ff304e'] : ['#ff304e', '#ff153a', '#ff4360'])
           : mesh(endX, endY, accept);
@@ -823,7 +825,7 @@ function buildDots(mesh) {
         const depth = species === 'heart'
           ? (filling ? random(-.084, .084) : random(.084, .31) * pick([-1, 1]))
             * size * clamp(1 - Math.max(0, localY) * .65, .22, 1) : 0;
-        targets.push({endX, endY, shade, depth, filling, endRadius: random(.56, .9) * Math.sqrt(coverage) * light});
+        targets.push({endX, endY, shade, depth, filling});
       }
     }
   }
@@ -831,13 +833,13 @@ function buildDots(mesh) {
   dots = targets.map(target => {
     if (!sphere) {
       return {...target, startX: target.endX + random(-12, 12),
-        startY: target.endY + random(-12, 12), radius: target.endRadius * .76};
+        startY: target.endY + random(-12, 12)};
     }
     const radius = scene.shape.size * .90;
     const x = target.endX - boardWidth / 2, y = target.endY - boardHeight / 2;
     const scale = Math.min(1, radius / Math.max(1, Math.hypot(x, y)));
     const z = Math.sqrt(Math.max(0, radius ** 2 - (x ** 2 + y ** 2) * scale ** 2)) * random(-1, 1);
-    return {...target, radius: target.endRadius, position: {x: x * scale, y: y * scale, z}};
+    return {...target, position: {x: x * scale, y: y * scale, z}};
   });
 }
 
@@ -1036,7 +1038,7 @@ function paintSphereArtwork(context, seconds, interaction, tears) {
         y += fieldOffsets[index * 4 + 1];
       }
       if (tears.length) y += sphereTearShift(restX, restY, tears);
-      const radius = dot.endRadius * .30;
+      const radius = sphereDotRadius;
       const side = layers[Number(points[index * 3 + 2] >= 0)];
       if (!side.has(dot.shade)) side.set(dot.shade, new Path2D());
       const layer = side.get(dot.shade);
@@ -1102,6 +1104,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   const colors = heart && angle ? heartGradient(blend, fillingReveal) : null;
   const gradientTilt = Math.sin(angle * .65);
   const gradientShift = Math.sin(angle * .4) * .13;
+  const radius = textHandoff ? handoffDotRadius + (artworkDotRadius - handoffDotRadius) * t : artworkDotRadius;
   const lift = seconds && flock ? murmurationLift(seconds) : 0;
   const addDot = (group, shade, x, y, radius) => {
     if (!group.has(shade)) group.set(shade, new Path2D());
@@ -1138,7 +1141,6 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
       x += fieldOffsets[index * 4];
       y += fieldOffsets[index * 4 + 1];
     }
-    const radius = (dot.radius + (dot.endRadius - dot.radius) * t) * .90;
     if (textHandoff && dot.sourceShade) addDot(sourceLayers, dot.sourceShade, x, y, radius);
     if (!dot.fades) addDot(layers, shade, x, y, radius);
   }
