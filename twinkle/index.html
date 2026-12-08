@@ -169,14 +169,15 @@ function paintAsteroids(seconds, width, height) {
   if (nextAsteroid === undefined) nextAsteroid = seconds + random(8, 24);
   if (seconds >= nextAsteroid) {
     asteroids.push({...spaceCourse(random(.026, .061)), start: seconds, life: random(5, 11),
-      radius: random(3.4, 8.8), spin: random(-1.2, 1.2),
+      radius: random(3.4, 8.8), spin: random(-1.2, 1.2), acceleration: random(-.65, .85),
       edges: Array.from({length: 8}, () => random(.68, 1.15))});
     nextAsteroid = seconds + random(9, 29);
   }
   asteroids = asteroids.filter(rock => seconds - rock.start < rock.life);
   for (const rock of asteroids) {
     const age = seconds - rock.start;
-    const point = spacePosition(rock, age, width, height);
+    const travel = age * (1 + rock.acceleration * age / (2 * rock.life));
+    const point = spacePosition(rock, travel, width, height);
     const outline = new Path2D();
     rock.edges.forEach((edge, index) => {
       const angle = age * rock.spin + index * tau / rock.edges.length;
@@ -327,6 +328,7 @@ function randomize(species = 'starlings', textOrigins) {
   stage.classList.toggle('sphere-mode', sphere);
   stage.classList.toggle('murmur-mode', ['starlings', 'heart'].includes(species));
   if (sphere) {
+    scene.shape.tempo = {speed: random(.65, 1.48), wave: random(.21, .48), phase: random(0, tau)};
     const diameter = scene.shape.size * .90 * 2;
     stage.style.setProperty('--sphere-frame-size', 80 * boardWidth / diameter + 'svmin');
   }
@@ -876,10 +878,12 @@ function steerSphere(pointer, point) {
 function animateSphereSpin(seconds, elapsed) {
   const damping = Math.exp(-1.7 * elapsed);
   sphereSpin = sphereSpin.map(value => value * damping);
+  const {speed, wave, phase} = scene.shape.tempo;
+  const pace = speed * (1 + .36 * Math.sin(seconds * wave + phase));
   turnSphere(
-    (.145 + .115 * Math.sin(seconds * .13) + sphereSpin[0]) * elapsed,
-    (.20 + .128 * Math.cos(seconds * .17) + sphereSpin[1]) * elapsed,
-    (.075 * Math.sin(seconds * .22) + sphereSpin[2]) * elapsed
+    ((.145 + .115 * Math.sin(seconds * .13)) * pace + sphereSpin[0]) * elapsed,
+    ((.20 + .128 * Math.cos(seconds * .17)) * pace + sphereSpin[1]) * elapsed,
+    (.075 * Math.sin(seconds * .22) * pace + sphereSpin[2]) * elapsed
   );
 }
 
