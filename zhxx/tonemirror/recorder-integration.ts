@@ -19,6 +19,8 @@ interface RecordingSession {
   samples: number;
   sampleRate: number;
   onLimit: (() => void) | undefined;
+  audioSession: { type: string } | null;
+  previousAudioSessionType: string | null;
 }
 
 export class MicRecorder {
@@ -29,6 +31,7 @@ export class MicRecorder {
     const session: RecordingSession = {
       ready: Promise.resolve(), context: null, stream: null, source: null,
       node: null, chunks: [], recording: false, samples: 0, sampleRate: 48000, onLimit,
+      audioSession: null, previousAudioSessionType: null,
     };
     this.session = session;
     session.ready = this.initialize(session);
@@ -41,6 +44,14 @@ export class MicRecorder {
 
   private async initialize(session: RecordingSession): Promise<void> {
     try {
+      // iOS Safari rejects microphone capture if an existing audio-session
+      // override is playback-only. Switch before asking for the microphone.
+      const audioSession = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (audioSession) {
+        session.audioSession = audioSession;
+        session.previousAudioSessionType = audioSession.type;
+        audioSession.type = "play-and-record";
+      }
       // Safari requires audio activation directly within the Record tap, before
       // awaiting the microphone permission dialog.
       const context = new AudioContext();
@@ -107,6 +118,10 @@ export class MicRecorder {
     }
     const context = session.context;
     session.context = null;
+    if (session.audioSession && session.previousAudioSessionType !== null) {
+      try { session.audioSession.type = session.previousAudioSessionType; } catch { /* Capture has already stopped. */ }
+      session.audioSession = null;
+    }
     if (context && context.state !== "closed") {
       try { await context.close(); } catch { /* Capture has already stopped. */ }
     }
