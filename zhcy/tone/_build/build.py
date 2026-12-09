@@ -528,6 +528,11 @@ def main():
     # The 50 deck: 50 chengyu from a Mandarin Corner video, in its order. cf: related words, shown as [Cf. …] under
     # the meaning. Each must be a card on this page (taps go there) or a chengyu / stratagem on the chengyu page (links there).
     fifty = json.loads((HERE / "fifty.json").read_text(encoding="utf-8"))
+    # 成语 shows only chengyu that are not among the 1,015 on /zhcy: those stay in fifty.json (All, Search, voices) and
+    # the page drops them from the 成语 deck (IN1015 in template.html). The 1,015 themselves are never changed here.
+    z = (ROOT / "zhcy" / "index.html").read_text(encoding="utf-8")
+    cy1015 = {r["e"] for r in json.loads(re.search(r"\nconst D = (.*?);\n", z).group(1))}
+    in1015 = [w["w"] for w in fifty if w["w"] in cy1015]
     health = json.loads((HERE / "health.json").read_text(encoding="utf-8"))   # health (waves): 保养, acupressure points
     lotus = lotus_scan()   # welcoming words (Daoist, Buddhist, Confucian): whatever is recorded in assets/echo/zh8/
     colloq = colloq_scan()   # everyday spoken phrases (sparkle): colloquial.json + new uploads in assets/echo/q/
@@ -660,6 +665,7 @@ def main():
                .replace("/*COLLOQ*/[]", json.dumps(G(colloq), ensure_ascii=False, separators=(",", ":")))
                .replace("/*HEALTH*/[]", json.dumps(G(health), ensure_ascii=False, separators=(",", ":")))
                .replace("/*FIFTY*/[]", json.dumps(G(fifty), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*IN1015*/[]", json.dumps(in1015, ensure_ascii=False, separators=(",", ":")))
                .replace("/*GLOSSARY*/[]", json.dumps(G(glossary), ensure_ascii=False, separators=(",", ":")))
                .replace("/*NEW*/[]", json.dumps(newest, ensure_ascii=False, separators=(",", ":")))
                .replace("/*YOYO*/[]", json.dumps(yoyo, ensure_ascii=False, separators=(",", ":")))
