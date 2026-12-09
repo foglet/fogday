@@ -36,7 +36,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
 OUT = HERE.parent / "chars.json"
 SRC = Path("/tmp/zhcy-chars-src")
-DECK_FILES = ["words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "fifty", "health"]
+DECK_FILES = ["words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "fifty", "health", "double"]
 URLS = {
     "dictionary.txt": "https://raw.githubusercontent.com/skishore/makemeahanzi/master/dictionary.txt",
     "ids.txt": "https://raw.githubusercontent.com/cjkvi/cjkvi-ids/master/ids.txt",
