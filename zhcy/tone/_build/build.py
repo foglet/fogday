@@ -218,7 +218,8 @@ def zhcy_parts():
     btn["fchev"] = re.sub(r'<svg.*?</svg>', '<span lang="zh-Hant">字</span>', btn["fchev"], flags=re.S)
     strip = ('<div class="strip" id="strip"><div class="row10" id="row10">\n          '
              + "\n          ".join(btn[k] for k in order) + '\n      </div></div>')
-    actions = sub(actions, '<hr class="rule">', '<hr class="rule">\n      ' + strip)
+    actions = sub(actions, '<hr class="rule">',
+                  '<div class="rule audio-rule" role="separator"><canvas id="audioWave" aria-hidden="true" hidden></canvas></div>\n      ' + strip)
     return style, header, actions
 
 
