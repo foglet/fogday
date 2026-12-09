@@ -685,7 +685,14 @@ body[data-vert="1"] .tp-plw{display:none}
    (and two rows tall), the characters a little smaller so four fit across the screen. */
 .tp-grid>li[data-long]{grid-column:span 2}
 .tp-grid>li[data-long].big{grid-column:1 / -1}
-.tp-grid>li[data-corner]{grid-row:auto}   /* 20, another set: the 1-2-3-4 phrase sits in a corner (inline grid-area), one row tall */
+/* 20: the sideways strip, 3 columns x 7 rows on screen, scrolling right with column snap (height set by fitStrip). */
+.tp-grid.strip{flex:none;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:repeat(7,minmax(0,1fr));
+  grid-auto-columns:calc((100% - 2 * var(--s1)) / 3);align-content:stretch;overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x pan-y}
+.tp-grid.strip::-webkit-scrollbar{display:none}
+.tp-grid.strip>li{grid-column:auto!important;grid-row:auto!important;scroll-snap-align:start}
+.tp-grid.strip>li[data-long] .tp-tile .hz{font-size:min(clamp(1.2rem,7.2vw,2.1rem),calc((100vw - 3rem) / 3 / var(--n) * .95))}
+#list.strip,#vBooks:has(#list.strip){touch-action:pan-x pan-y}   /* beats the pinch rule's pan-y (ids) */
 .tp-grid:not(.wall)>li[data-wide]{grid-column:1 / -1}   /* 7+ characters (我要一杯珍珠奶茶) overflow two columns: a row of their own */
 /* 口语's stone wall (see render): rows of mixed widths, each stretched to the full width; the chosen phrase takes a row. */
 .tp-grid.wall{display:flex;flex-wrap:wrap;column-gap:0}
@@ -2314,50 +2321,6 @@ function move(delta){
 /* ---------- views: home, word list (books), info ---------- */
 /* Word grid (game controller): all the deck's words, 4 wide, in random order. Tap plays; tap again for the next voice. */
 let lit = null;
-/* ---------- 20: swipe the grid for another set ----------
-   On the 20 grid, a swipe to the right deals a new set: one word for each of the 20 tone pairs, at random from every
-   deck (two characters, recorded, Mandarin), around a new lotus word in the centre (any lotus word that can welcome;
-   the word of the day itself, tone:welcome, is left as it is and comes back with the Yoyo 20 set). About half the sets add a 1-2-3-4
-   four-character phrase in a random corner, two tiles wide, plus two more words, so the grid is always full: 6 rows of
-   4 (welcome 2 x 2 + 20) or 7 rows (welcome + 22 + the phrase). A swipe to the left goes back through the sets already
-   dealt, to the Yoyo 20 chart words. Swipe right as often as you like. */
-const CORNERS = ['1 / 1 / span 1 / span 2', '1 / 3 / span 1 / span 2', '7 / 1 / span 1 / span 2', '7 / 3 / span 1 / span 2'];
-const PAIRS20 = TONES.slice(0, 20);
-let SET = {words: DECKS.yoyo.slice(1), four: null, corner: 0, welcome: null}, SETS = [SET], SET_AT = 0;
-function dealSet(){
-  const lotus = DECKS.lotus.filter(w => canWelcome(w) && (CLIPS[w.w] || []).length && w !== DECKS.yoyo[0]);
-  const welcome = lotus.length ? lotus[Math.floor(Math.random() * lotus.length)] : DECKS.yoyo[0];
-  const used = new Set([welcome && welcome.w]), rnd = a => a.splice(Math.floor(Math.random() * a.length), 1)[0];
-  const pool = {};
-  DECKS.all.forEach(w => { if(!w || w.last || isNan(w) || [...w.w].length !== 2 || used.has(w.w) || !(CLIPS[w.w] || []).length) return;
-    const t = toneRaw(w); if(PAIRS20.includes(t)) (pool[t] = pool[t] || []).push(w); });
-  const take = t => { const a = pool[t] || []; while(a.length){ const w = rnd(a); if(!used.has(w.w)){ used.add(w.w); return w; } } return null; };
-  const any = () => { const ts = PAIRS20.filter(t => (pool[t] || []).length); return ts.length ? take(ts[Math.floor(Math.random() * ts.length)]) : null; };
-  const words = PAIRS20.map(take).filter(Boolean);
-  const fours = DECKS.all.filter(w => w && !w.last && [...w.w].length === 4 && toneRaw(w) === '1-2-3-4' && (CLIPS[w.w] || []).length);
-  const four = fours.length && Math.random() < .5 ? fours[Math.floor(Math.random() * fours.length)] : null;
-  const want = four ? 22 : 20;
-  while(words.length < want){ const w = any(); if(!w) break; words.push(w); }   // a pair with no word left: fill from the rest
-  return {words, four, corner: Math.floor(Math.random() * 4), welcome};
-}
-function showSet(s){
-  /* The Yoyo 20 set (no welcome of its own) brings back the word of the day. */
-  const day = DECKS.lotus.find(x => x.w === store.get('tone:welcome', null) && canWelcome(x)) || DECKS.yoyo[0];
-  SET = s; DECKS.yoyo = [s.welcome || day, ...s.words, ...(s.four ? [s.four] : [])];
-  if(DECK !== 'yoyo') return;
-  robotStop(); stopAll(); W = DECKS.yoyo; cur = 0; store.set(CK(), 0); cornerOn = null;
-  list(); prefetchAll();
-}
-{ let x0 = null, y0 = 0;
-  const g = document.getElementById('vBooks');
-  g.addEventListener('touchstart', e => { if(e.touches.length !== 1){ x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, {passive: true});
-  g.addEventListener('touchend', e => {
-    if(x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
-    if(DECK !== 'yoyo' || VIEW !== 'books' || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    if(dx > 0){ SETS.splice(SET_AT + 1); SETS.push(dealSet()); SET_AT = SETS.length - 1; showSet(SETS[SET_AT]); }
-    else if(SET_AT > 0) showSet(SETS[--SET_AT]);
-  }, {passive: true});
-}
 /* The selected word is always on screen: whenever a tile is picked (a tap, the robot, a pinch, the arrow keys), if
    any of it is under the sticky header or footer or off screen, the page scrolls it to the middle. center: always centre. */
 function keepInView(li, center){
@@ -2371,14 +2334,13 @@ function keepInView(li, center){
 const COLS = () => 4;   /* the grid is always 4 wide */
 /* Select a tile: it grows into a 2 x 2 block (ease in, a little overshoot, a small bounce) while the
    other tiles slide quietly to their new places (FLIP: measure, change the layout, animate from the old spot). */
-/* 20, another set: the 1-2-3-4 phrase holds its corner (two tiles wide) and never grows to 2 x 2, so the grid stays
-   full. Picking it turns it red; the 2 x 2 word stays where it is. */
-let cornerOn = null;
 function pick(li, animate){
-  if(cornerOn && cornerOn !== li){ cornerOn.firstChild.setAttribute('aria-pressed', 'false'); cornerOn = null; }
-  if(li.dataset.corner){
-    if(lit) lit.firstChild.setAttribute('aria-pressed', 'false');
-    li.firstChild.setAttribute('aria-pressed', 'true'); cornerOn = li; keepInView(li); return;
+  if(li.parentNode && li.parentNode.classList.contains('strip')){
+    if(lit && lit !== li) lit.firstChild.setAttribute('aria-pressed', 'false');
+    lit = li; li.firstChild.setAttribute('aria-pressed', 'true');
+    const g = li.parentNode, r = li.getBoundingClientRect(), gr = g.getBoundingClientRect();
+    if(r.left < gr.left - 1 || r.right > gr.right + 1) g.scrollBy({left: r.left - gr.left - (gr.width - r.width) / 2, behavior: animate && !calm() ? 'smooth' : 'auto'});
+    keepInView(li); return;
   }
   const grid = $('#list'), items = [...grid.children];
   const reduce = !animate || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2428,9 +2390,75 @@ function pick(li, animate){
     run.onfinish = run.oncancel = () => { e.style.zIndex = ''; };
   });
 }
+function tileFor(i){ const w = W[i];
+    const li = document.createElement('li'), b = document.createElement('button'); if(w.last) li.dataset.last = '1'; if([...w.w].length > 2){ li.dataset.long = '1'; li.style.setProperty('--n', [...w.w].length); } if([...w.w].length > 6) li.dataset.wide = '1';
+    li.style.setProperty('--u', Math.max(1, [...w.w].length / 2));
+    b.type = 'button'; b.className = 'tp-tile' + (allHeard(w) ? ' heard' : ''); b.dataset.w = w.w; b.setAttribute('aria-pressed', 'false');
+    b.setAttribute('aria-label', form(w) + ', ' + w.p + ', play');
+    const t = document.createElement('span'); t.className = 'tn'; if(toneOf(w).split('-').length === 4) t.classList.add('tn-four'); paintToneMarks(t,w); if(!hasTones(w)) t.style.visibility = 'hidden'; t.setAttribute('aria-hidden', 'true');
+    const h = document.createElement('span'); h.className = 'hz'; h.lang = LT(); h.textContent = form(w); fontFor(h, form(w));
+    const p = document.createElement('span'); p.className = 'py'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.g || w.p;   // pinyin as textbooks write it: words joined, words spaced; a tone pair always joined (build.py, pinyin_words.txt)
+    b.append(t, h, p); if(TONE) li.dataset.m = inSel(w) ? '1' : '0';
+    b.addEventListener('click', () => {
+      /* With a tone pair chosen, a third word in a row from outside it drops the filter (back to all, in place). */
+      if(TONE){ if(inSel(w)) offTaps = 0; else if(++offTaps > 2){ setTone(''); $('#list').querySelectorAll('li[data-m]').forEach(x => { delete x.dataset.m; }); } }
+      if(lit !== li) pick(li, true);
+      cur = i; store.set(CK(), cur); play(i);
+    });
+    if(DECK === 'yoyo' && i === 0) li.dataset.welcome = '1';
+    li.append(b); return li;
+}
+/* ---------- 20: a strip you scroll sideways ----------
+   On 20 the grid is 3 wide and 7 tall, so 21 words fill the screen, and it scrolls right (like scrolling down) with no
+   end, snapping to columns; you can scroll just one or two columns over. The first 21 are the lotus word of the day
+   and the Yoyo 20 chart words; after that, every 21 (three columns) is one word for each of the 20 tone pairs plus a
+   lotus word, from every deck (two characters, recorded, Mandarin). Every other 21, a 1-2-3-4 four-character phrase
+   takes one word's place. All tiles are the same size; a word turns red only when you tap it (or the robot plays it). */
+const PAIRS20 = TONES.slice(0, 20);
+let yoyoBlocks = 0;
+function moreYoyo(){
+  const recent = new Set(W.slice(-21).map(w => w && w.w));
+  const ok = w => w && !w.last && !isNan(w) && (CLIPS[w.w] || []).length && !recent.has(w.w);
+  const one = a => a && a.length ? a[Math.floor(Math.random() * a.length)] : null;
+  const pool = {};
+  DECKS.all.forEach(w => { if(!ok(w) || [...w.w].length !== 2) return; const t = toneRaw(w); if(PAIRS20.includes(t)) (pool[t] = pool[t] || []).push(w); });
+  const block = PAIRS20.map(t => one(pool[t])).filter(Boolean);
+  const lotus = one(DECKS.lotus.filter(w => ok(w) && canWelcome(w) && !block.includes(w)));
+  if(lotus) block.push(lotus);
+  const fours = DECKS.all.filter(w => ok(w) && [...w.w].length === 4 && toneRaw(w) === '1-2-3-4');
+  if(fours.length && ++yoyoBlocks % 2 === 0) block.splice(Math.floor(Math.random() * Math.min(20, block.length)), 1, one(fours));
+  const rest = DECKS.all.filter(w => ok(w) && [...w.w].length === 2 && !block.includes(w));
+  while(block.length < 21 && rest.length) block.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]);   // always a full 21 (3 columns)
+  for(let k = block.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [block[k], block[j]] = [block[j], block[k]]; }
+  return block;
+}
+function appendYoyo(){
+  const g = $('#list'), from = W.length;
+  W.push(...moreYoyo());   // W is DECKS.yoyo
+  const tiles = [];
+  for(let i = from; i < W.length; i++){ tiles.push(tileFor(i)); navOrder.push(i); }
+  g.append(...tiles);
+  if(tileIO && !calm()) tiles.forEach(li => { li.firstChild.style.opacity = '0'; tileIO.observe(li.firstChild); });   // they twinkle in as they scroll into view
+}
+/* The strip fills the height between the header and the footer exactly (7 rows, no page scrolling). */
+function fitStrip(){
+  const g = $('#list');
+  if(!g.classList.contains('strip')){ g.style.height = ''; return; }
+  const ft = document.querySelector('.actions'), top = g.getBoundingClientRect().top + scrollY;
+  let h = Math.max(280, innerHeight - (ft ? ft.offsetHeight : 0) - top - 6);
+  g.style.height = h + 'px';
+  const extra = document.scrollingElement.scrollHeight - innerHeight;   // padding below the grid: take it off too
+  if(extra > 0) g.style.height = Math.max(280, h - extra) + 'px';
+}
+addEventListener('resize', fitStrip);
+document.getElementById('list').addEventListener('scroll', () => {
+  const g = $('#list'); if(!g.classList.contains('strip')) return;
+  if(g.scrollLeft + g.clientWidth * 2 >= g.scrollWidth) appendYoyo();   // keep a screen ahead: no end
+}, {passive: true});
 function list(){
   /* No set order: all the words, 4 wide, shuffled each time the grid opens (自摸 stays last). The word in focus is red, bold and 2 x 2. */
-  const END = i => W[i].end && DECK !== 'all' && DECK !== 'new';   // end: true (the long boba phrases) ends its deck's grid, shortest to longest
+  const STRIP = DECK === 'yoyo';
+  const END = i => W[i].end && DECK !== 'all' && DECK !== 'new' && !STRIP;   // end: true (the long boba phrases) ends its deck's grid, shortest to longest
   const order = W.map((_, i) => i).filter(i => !W[i].last && !END(i));
   if(DECK === 'all'){
     /* 中 (every word, opened from the tone menu): alphabetical by pinyin, not shuffled. Letters first (tone marks off,
@@ -2439,6 +2467,10 @@ function list(){
     const tn = w => (w.s || [w.p || '']).map(x => { const m = x.normalize('NFD').match(/[\u0304\u0301\u030C\u0300]/);
       return m ? {'\u0304': 1, '\u0301': 2, '\u030C': 3, '\u0300': 4}[m[0]] : 5; }).join('');
     order.sort((a, b) => key(W[a]).localeCompare(key(W[b])) || tn(W[a]).localeCompare(tn(W[b])) || W[a].w.localeCompare(W[b].w, 'zh'));
+  } else if(STRIP){   // 20: the first 21 shuffled each time; the rest stay in the order they were dealt
+    const head = order.splice(0, Math.min(21, order.length));
+    for(let k = head.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [head[k], head[j]] = [head[j], head[k]]; }
+    order.unshift(...head);
   } else if(DECK !== 'new') for(let k = order.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
   /* 口语 (phrases of every length): a stone wall. Each phrase is about half a column per character (1 for one or two
      characters, 1.5 for three, 2 for four, 3 for six); rows are packed to the four-column width from the shuffled
@@ -2455,34 +2487,19 @@ function list(){
     const mix = a => { for(let k = a.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
     mix(rows).forEach(r => order.push(...mix(r.items)));
   }
-  $('#list').classList.toggle('wall', WALL);
+  $('#list').classList.toggle('wall', WALL); $('#list').classList.toggle('strip', STRIP);
   order.push(...W.map((_, i) => i).filter(i => END(i)).sort((a, b) => [...W[a].w].length - [...W[b].w].length));   // longest last
   W.forEach((w, i) => { if(w.last) order.push(i); });   // 自摸 always ends the grid
-  if(DECK === 'yoyo'){ order.splice(order.indexOf(0), 1); order.splice(9, 0, 0); }   // the lotus welcome (card 0) starts row 3, centred
   lit = null;
   let start = null; navOrder = order.slice();   // the arrow keys step through this order (picks move tiles around)
-  $('#list').replaceChildren(...order.map(i => { const w = W[i];
-    const li = document.createElement('li'), b = document.createElement('button'); if(w.last) li.dataset.last = '1'; if([...w.w].length > 2){ li.dataset.long = '1'; li.style.setProperty('--n', [...w.w].length); } if([...w.w].length > 6) li.dataset.wide = '1';
-    li.style.setProperty('--u', Math.max(1, [...w.w].length / 2));
-    b.type = 'button'; b.className = 'tp-tile' + (allHeard(w) ? ' heard' : ''); b.dataset.w = w.w; b.setAttribute('aria-pressed', 'false');
-    b.setAttribute('aria-label', form(w) + ', ' + w.p + ', play');
-    const t = document.createElement('span'); t.className = 'tn'; if(toneOf(w).split('-').length === 4) t.classList.add('tn-four'); paintToneMarks(t,w); if(!hasTones(w)) t.style.visibility = 'hidden'; t.setAttribute('aria-hidden', 'true');
-    const h = document.createElement('span'); h.className = 'hz'; h.lang = LT(); h.textContent = form(w); fontFor(h, form(w));
-    const p = document.createElement('span'); p.className = 'py'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.g || w.p;   // pinyin as textbooks write it: words joined, words spaced; a tone pair always joined (build.py, pinyin_words.txt)
-    b.append(t, h, p); if(TONE) li.dataset.m = inSel(w) ? '1' : '0';
-    b.addEventListener('click', () => {
-      /* With a tone pair chosen, a third word in a row from outside it drops the filter (back to all, in place). */
-      if(TONE){ if(inSel(w)) offTaps = 0; else if(++offTaps > 2){ setTone(''); $('#list').querySelectorAll('li[data-m]').forEach(x => { delete x.dataset.m; }); } }
-      if(lit !== li) pick(li, true);
-      cur = i; store.set(CK(), cur); play(i);
-    });
-    if(DECK === 'yoyo' && i === 0) li.dataset.welcome = '1';
-    if(DECK === 'yoyo' && SET.four === w){ li.dataset.corner = '1'; li.style.gridArea = CORNERS[SET.corner]; }
-    li.append(b); if(i === cur) start = li; return li;
-  }));
+  $('#list').replaceChildren(...order.map(i => { const li = tileFor(i); if(i === cur) start = li; return li; }));
   if(TONE === '1-2-3-4') $('#list').querySelectorAll('li[data-last]').forEach(x => x.remove());
   if(TONE && (!start || start.dataset.m !== '1')) start = $('#list').querySelector('li[data-m="1"]') || start;   // a word of the chosen pair is the big one
-  if(start) pick(start, false);
+  if(STRIP){   // nothing is red until tapped; open where the current word is
+    fitStrip(); if(W.length < 42) appendYoyo();
+    const g = $('#list'); g.scrollLeft = 0;
+    if(start && cur){ const r = start.getBoundingClientRect(), gr = g.getBoundingClientRect(); g.scrollLeft = r.left - gr.left; }
+  } else if(start) pick(start, false);
   enterTiles();
 }
 /* Staggered entry: each tile (background, characters and pinyin together) rises and fades in with an ease-in-out
