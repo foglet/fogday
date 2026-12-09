@@ -777,6 +777,19 @@ function fold(s){
   return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ü|v/g, 'u').replace(/[^a-z㐀-鿿]/g, '');
 }
 const IDX = D.map(r => ({c: plain(r.e), ct: plain((r.t && r.t.e) || r.e), p: fold(r.p), en: ' ' + (r.en + ' ' + (r.en2 || '')).toLowerCase() + ' '}));
+/* Search index (same matching as Tone Pairs search): pf = pinyin folded (ü as v), b = where each syllable starts in it,
+   t = its tone (1-5); m = the meaning, mw = its words, mj = it with spaces and hyphens taken out. Chengyu and the 36. */
+const pfold = s => s.normalize('NFD').replace(/ü/gi, 'v').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const flat = s => ' ' + s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '') + ' ';
+const TONE_MARK = {'\u0304': 1, '\u0301': 2, '\u030c': 3, '\u0300': 4};
+function sIdx(c, ct, p, en){
+  const syl = p.replace(/[(),，]/g, ' ').trim().split(/\s+/).filter(Boolean), b = [], t = []; let n = 0;
+  syl.forEach(y => { b.push(n); t.push([...y.normalize('NFD')].map(ch => TONE_MARK[ch]).find(Boolean) || 5); n += pfold(y).length; });
+  const m = flat(en);
+  return {c: [...new Set([c, ct])], pf: pfold(p), b: b.length ? b : null, t, m, mw: m.split(/[^a-z0-9\u00df-\u024f]+/).filter(Boolean), mj: m.replace(/[\s\-'’]+/g, '')};
+}
+const SX = [...D.map((r, i) => Object.assign(sIdx(plain(r.e), plain((r.t && r.t.e) || r.e), r.p, r.en + ' ; ' + (r.en2 || '')), {i})),
+  ...S.map((r, i) => Object.assign(sIdx(plain(r.e), plain(r.t.e), r.p, r.en || ''), {i, s36: true}))];
 
 /* ---------- font ---------- */
 // Caoshu is the default. The font panel offers: caoshu, xingshu, Ma Shan Zheng, Ouyang Xun kaishu, Kaiti, Songti, modern sans, GenSen Rounded, Maoken, ZCOOL KuaiLe, Fusion Pixel.
@@ -1352,22 +1365,99 @@ function pick(i, s36, row){
   const g = canSwoop() && row ? glyphs(row.querySelector('b')) : [];
   $('#q').blur(); setView('home', false, true); if(onScreen(g)) heroSrc = g; if(s36) setMode('s36', i); else if(MODE !== 'cy') setMode('cy', i); else show(i, 0, true); $('#when').focus({preventScroll:true}); }
 
-/* search */
-function search(q){
-  const f = fold(q), lq = q.trim().toLowerCase(), cjk = /[㐀-鿿]/.test(q);
-  if(!f && !lq) return [];
-  const hits = [];
-  for(let i = 0; i < N; i++){
-    const x = IDX[i]; let s = 0;
-    if(cjk){ const c = q.replace(/[^㐀-鿿]/g, ''); if(x.c === c || x.ct === c) s = 100; else if(x.c.startsWith(c) || x.ct.startsWith(c)) s = 80; else if(x.c.includes(c) || x.ct.includes(c)) s = 60; }
-    else {
-      if(f && x.p === f) s = 95; else if(f && x.p.startsWith(f)) s = 75; else if(f.length > 1 && x.p.includes(f)) s = 45;
-      const w = lq.replace(/[^a-z' -]/g, '').trim();
-      if(w.length > 1){ if(x.en.includes(' ' + w + ' ') || x.en.includes(' ' + w + ',') || x.en.includes(' ' + w + ';')) s = Math.max(s, 70); else if(x.en.includes(' ' + w)) s = Math.max(s, 50); else if(w.length > 3 && x.en.includes(w)) s = Math.max(s, 30); }
-    }
-    if(s) hits.push([s, i]);
+/* search: the Tone Pairs search, for the chengyu and the 36. Characters (simplified or traditional); pinyin with tone
+   marks optional, matching at syllable starts only, typed spaces between syllables (xi an), tone numbers filtering
+   (hua4she2), u also finding ü; initials (hstz 画蛇添足; z, c, s also find zh, ch, sh); English meaning (whole words, every
+   word in any order, joined words), and typos only when nothing else matched. A stratagem comes first on a tie. */
+function pyQuery(q){
+  const parts = [];
+  q.normalize('NFD').replace(/ü/gi, 'v').split(/[\s\-'’]+/).forEach(chunk => {
+    const re = /([a-z̀-ͯ:]+)([1-5])?/gi; let m;
+    while((m = re.exec(chunk))){ const f = pfold(m[1]); if(f) parts.push({f, t: m[2] ? +m[2] : 0}); }
+  });
+  return parts;
+}
+function pyScore(x, qp){
+  if(!qp.length) return 0;
+  const f = qp.map(p => p.f).join(''), P = [x.pf, x.pf.replace(/v/g, 'u')];
+  const starts = x.b || [...x.pf].map((_, i) => i), ends = x.b ? new Set([...x.b.slice(1), x.pf.length]) : null;
+  let best = 0;
+  for(const pos of starts){
+    if(!P.some(p => p.startsWith(f, pos))) continue;
+    let ok = true, at = pos;
+    qp.forEach((part, k) => {
+      if(!ok) return;
+      const end = at + part.f.length, last = k === qp.length - 1;
+      if(ends && (!last || part.t) && !ends.has(end) && end !== x.pf.length) ok = false;   // a typed break or a tone ends a syllable
+      if(ok && part.t && x.b){ const si = x.b.lastIndexOf(x.b.filter(v => v < end).pop()); if(x.t[si] !== part.t && !(part.t === 5 && x.t[si] === 5)) ok = false; }
+      at = end;
+    });
+    if(!ok) continue;
+    const s = pos === 0 ? (f.length === x.pf.length ? 95 : 75) : f.length > 1 ? 45 : 0;
+    best = Math.max(best, s);
   }
-  return hits.sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(h => h[1]);
+  if(!best && qp.length === 1 && !qp[0].t) best = pyInitials(x, f);
+  return best;
+}
+/* Initials: the first letter of each syllable from the start (hstz 画蛇添足); z, c, s also find zh, ch, sh. Below any
+   full-pinyin or meaning match: 44 for every syllable, 38 for the first ones. */
+function pyInitials(x, f){
+  if(!x.b || f.length < 2 || f.length > x.b.length * 2) return 0;
+  const syl = x.b.map((v, j) => x.pf.slice(v, x.b[j + 1] ?? x.pf.length));
+  const go = (j, k) => {
+    if(k === f.length) return j;
+    if(j === syl.length) return -1;
+    const y = syl[j], a = /^[zcs]h/.test(y) && f.startsWith(y.slice(0, 2), k) ? go(j + 1, k + 2) : -1;
+    return Math.max(a, y[0] === f[k] ? go(j + 1, k + 1) : -1);
+  };
+  const n = go(0, 0);
+  return n < 0 ? 0 : n === syl.length ? 44 : 38;
+}
+/* Typo distance: edits (with swaps) between a and b or the start of b; Infinity past 1 edit for 4-6 letters, 2 for longer. */
+function near(a, b){
+  const k = a.length >= 7 ? 2 : 1;
+  if(b.length < a.length - k) return Infinity;
+  const B = b.slice(0, a.length + k);
+  const d = []; for(let i = 0; i <= a.length; i++){ d.push([i]); }
+  for(let j = 1; j <= B.length; j++) d[0][j] = j;
+  for(let i = 1; i <= a.length; i++) for(let j = 1; j <= B.length; j++){
+    const c = a[i - 1] === B[j - 1] ? 0 : 1;
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+    if(i > 1 && j > 1 && a[i - 1] === B[j - 2] && a[i - 2] === B[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  let m = Infinity; for(let j = Math.max(0, a.length - k); j <= B.length; j++) m = Math.min(m, d[a.length][j]);
+  return m <= k ? m : Infinity;
+}
+function search(q){
+  const cjk = q.replace(/[^㐀-鿿]/g, ''), f = pfold(q), lq = flat(q.trim()).trimEnd();
+  if(!cjk && !f) return [];
+  const qp = pyQuery(q), qw = lq.trim().split(/[^a-z0-9ß-ɏ]+/).filter(Boolean), qj = lq.trim().replace(/[\s\-'’]+/g, '');
+  const hits = [];
+  SX.forEach((x, k) => {
+    let s = 0;
+    if(cjk){ if(x.c.includes(cjk)) s = 100; else if(x.c.some(c => c.startsWith(cjk))) s = 80; else if(x.c.some(c => c.includes(cjk))) s = 60; }
+    else {
+      s = pyScore(x, qp);
+      const w = lq.trim();
+      if(w.length > 1){
+        if(new RegExp('[\\s;,(/]' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s;,.)!?/]').test(x.m)) s = Math.max(s, 70);
+        else if(w.length > 2 && x.m.includes(lq)) s = Math.max(s, 50); else if(w.length > 3 && x.m.includes(w)) s = Math.max(s, 30);
+        if(s < 40 && qw.length > 1 && qw.every(t => x.mw.some(v => v.startsWith(t)))) s = 40;   // every word, any order
+        if(s < 40 && qj.length > 3 && x.mj.includes(qj)) s = 40;   // joined words
+      }
+    }
+    if(s) hits.push([s, x.s36 ? 0 : 1, k]);
+  });
+  if(!hits.length && !cjk && qw.some(t => t.length >= 4)) SX.forEach((x, k) => {   // typos, only when nothing matched
+    let cost = 0;
+    for(const t of qw){
+      if(t.length < 4){ if(!x.mw.some(v => v.startsWith(t))) return; continue; }
+      let d = Infinity; x.mw.forEach(v => { const e = near(t, v); if(e < d) d = e + (v[0] === t[0] ? 0 : .5); });
+      if(d === Infinity) return; cost += d;
+    }
+    hits.push([20 - cost, x.s36 ? 0 : 1, k]);
+  });
+  return hits.sort((a, b) => b[0] - a[0] || a[1] - b[1] || a[2] - b[2]).map(h => SX[h[2]]);
 }
 function rowHtml(i, s36){
   const r = s36 ? S[i] : D[i];
@@ -1377,7 +1467,9 @@ function rowHtml(i, s36){
 }
 let qTimer = 0;
 function runSearch(){
-  const q = $('#q').value, hits = search(q), MAX = 60;
+  // A stratagem that is also a chengyu shows once: as the stratagem in the 36, as the chengyu elsewhere.
+  const q = $('#q').value, MAX = 60, s36 = MODE === 's36';
+  const hits = search(q).filter(x => x.s36 ? s36 || !byExpr.has(S[x.i].e) : !s36 || !byStrat.has(D[x.i].e));
   if(!q.trim()){
     // No query yet: show the starred list.
     // Favorites: chengyu, and stratagems that are not also in the chengyu list.
@@ -1388,7 +1480,7 @@ function runSearch(){
     $('#qCount').classList.toggle('fav', list.length > 0);
     return;
   }
-  $('#qList').innerHTML = hits.slice(0, MAX).map(i => rowHtml(i)).join('');
+  $('#qList').innerHTML = hits.slice(0, MAX).map(x => rowHtml(x.i, x.s36)).join('');
   $('#qCount').classList.remove('fav');
   $('#qCount').textContent = hits.length ? t('matches', hits.length, MAX) : t('none');
 }
