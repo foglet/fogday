@@ -12,7 +12,7 @@ concurrency:
 jobs:
   audio:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,12 +20,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install pypinyin
+      - run: pip install pypinyin opencc
       - name: Scan and generate missing Azure recordings
         env:
           AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
           AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
-          TTS_MINUTES: '20'
+          TTS_MINUTES: '90'
         run: |
           test -n "$AZURE_SPEECH_KEY" && test -n "$AZURE_SPEECH_REGION" || exit 1
           python - <<'PY'
@@ -35,7 +35,7 @@ jobs:
           words = "对啊 是吗 真的 好吧 没事 行 当然 不一定 怎么了 然后呢 为什么 你觉得呢 什么意思 原来如此 还有呢 怎么说呢 你在干嘛 吃了吗 等一下 马上来 随便 都可以 走吧 回头见 我觉得 算了 太好了 不好说 有道理 看情况 再说一次 慢一点 这个中文怎么说 我听懂了 你呢 我不信 并 并且 并不 并没有 并不是 我会说中文，并会说英文 这个地方很漂亮，并且很安静 这个问题并不难 他并没有告诉我 我并不是不想去，而是没有时间 风调雨顺 千锤百炼 身强体壮 中流砥柱 英雄好汉 山河美丽 花红柳绿 光明磊落 山明水秀 心明眼亮 优柔寡断 千奇百怪 深谋远虑 心直口快 花团锦簇 张弛有度 胸怀远志 安贫守道 知足守分 心存感念 山长水阔 胸无点墨 低眉敛目 诸如此类".split()
           Path("zhcy/tone/_build/zhxx-test.json").write_text(json.dumps([{"w":w,"p":"".join(lazy_pinyin(w.replace("，",""),style=Style.TONE))} for w in words],ensure_ascii=False),encoding="utf-8")
           PY
-          python zhcy/tone/_build/tts.py zhxx-test xx1 Xiaoxiao,Yunxi
+          python zhcy/tone/_build/tts.py zhxx-test xx1 Xiaoxiao,Xiaoyi,Xiaozhen,Xiaomeng,Xiaohan,Xiaoqiu,Xiaorui,Xiaoyou,Xiaochen,Yunxi,Yunjian,Yunyang,Yunze,Yunfeng,Yunhao,Yunye,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW,Xiaoyan "风调雨顺,千锤百炼,身强体壮,中流砥柱,英雄好汉,山河美丽,花红柳绿,光明磊落,山明水秀,心明眼亮,优柔寡断,千奇百怪,深谋远虑,心直口快,花团锦簇,张弛有度,胸怀远志,安贫守道,知足守分,心存感念,山长水阔,胸无点墨,低眉敛目,诸如此类"
       - name: Index existing recordings and connect player
         run: |
           python - <<'PY'
@@ -47,9 +47,9 @@ jobs:
               name=unicodedata.normalize("NFC",p.stem)
               word=re.split(r"[._]",name)[0].rstrip("？！?!")
               voice=re.split(r"[._]",name)[-1]
-              if word in index and voice in ("Xiaoxiao","Yunxi"):
+              if word in index and voice in ["Xiaoxiao","Xiaoyi","Xiaozhen","Xiaomeng","Xiaohan","Xiaoqiu","Xiaorui","Xiaoyou","Xiaochen","Yunxi","Yunjian","Yunyang","Yunze","Yunfeng","Yunhao","Yunye","HsiaoChen-TW","HsiaoYu-TW","YunJhe-TW","Xiaoyan"]:
                   index[word].setdefault(voice,"/"+p.as_posix())
-          missing=[(w,v) for w,vs in index.items() for v in ("Xiaoxiao","Yunxi") if v not in vs]
+          missing=[(w,v) for w,vs in index.items() for v in ["Xiaoxiao","Xiaoyi","Xiaozhen","Xiaomeng","Xiaohan","Xiaoqiu","Xiaorui","Xiaoyou","Xiaochen","Yunxi","Yunjian","Yunyang","Yunze","Yunfeng","Yunhao","Yunye","HsiaoChen-TW","HsiaoYu-TW","YunJhe-TW","Xiaoyan"] if v not in vs]
           print("Missing:",missing)
           Path("zhxx/audio.json").write_text(json.dumps(index,ensure_ascii=False,indent=2))
           PY
@@ -61,6 +61,6 @@ jobs:
           if [ -d assets/echo/xx1 ]; then git add assets/echo/xx1; fi
           git add zhxx/audio.json
           git diff --cached --quiet && exit 0
-          git commit -m "zhxx: two-voice Azure test recordings"
+          git commit -m "zhxx: four-tone Azure recordings"
           git pull --rebase origin main
           git push origin HEAD:main
