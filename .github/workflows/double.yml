@@ -45,9 +45,10 @@ jobs:
         run: |
           # 19 voices a card: zh20 takes the first 45 non-slang cards (855 files), zh21 the rest. The slang cards are also
           # in 口语, whose workflow voices them (zh19); tts.py skips voices a card has in any folder.
+          set -o pipefail
           FIRST=$(python3 -c "import json; d=json.load(open('zhcy/tone/_build/double.json')); print(','.join([w['w'] for w in d if 'slang' not in w.get('tags', [])][:45]))")
-          python3 zhcy/tone/_build/tts.py double zh20 "Xiaoxiao,Xiaoyi,Xiaozhen,Xiaomeng,Xiaohan,Xiaoqiu,Xiaorui,Xiaoyou,Xiaochen,Yunxi,Yunjian,Yunyang,Yunze,Yunfeng,Yunhao,Yunye,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW" "$FIRST"
-          python3 zhcy/tone/_build/tts.py double zh21 "Xiaoxiao,Xiaoyi,Xiaozhen,Xiaomeng,Xiaohan,Xiaoqiu,Xiaorui,Xiaoyou,Xiaochen,Yunxi,Yunjian,Yunyang,Yunze,Yunfeng,Yunhao,Yunye,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW" ""
+          python3 zhcy/tone/_build/tts.py double zh20 "Xiaoxiao,Xiaoyi,Xiaozhen,Xiaomeng,Xiaohan,Xiaoqiu,Xiaorui,Xiaoyou,Xiaochen,Yunxi,Yunjian,Yunyang,Yunze,Yunfeng,Yunhao,Yunye,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW" "$FIRST" 2>&1 | tee /tmp/tts.log
+          python3 zhcy/tone/_build/tts.py double zh21 "Xiaoxiao,Xiaoyi,Xiaozhen,Xiaomeng,Xiaohan,Xiaoqiu,Xiaorui,Xiaoyou,Xiaochen,Yunxi,Yunjian,Yunyang,Yunze,Yunfeng,Yunhao,Yunye,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW" "" 2>&1 | tee -a /tmp/tts.log
 
       - name: Rebuild and push
         if: ${{ !cancelled() }}
@@ -56,6 +57,11 @@ jobs:
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           mkdir -p assets/echo/zh20 assets/echo/zh21; git add assets/echo/zh20 assets/echo/zh21
           git diff --cached --quiet || git commit -m "叠词: Azure voices"
+          # A failed voice run leaves its last lines here (Actions logs need sign-in).
+          if grep -qiE "failed|error|Traceback|cap " /tmp/tts.log 2>/dev/null; then
+            tail -n 40 /tmp/tts.log > zhcy/tone/_build/double_tts_log.txt
+            git add zhcy/tone/_build/double_tts_log.txt && git commit -m "叠词: voice log (failed run)"
+          fi
           git reset -q --hard HEAD
           for i in 1 2 3 4 5; do
             git pull --rebase origin main
