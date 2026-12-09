@@ -229,6 +229,10 @@ export function mountApp(root: HTMLElement): void {
     class: "tm-btn", disabled: true,
     onclick: () => { selectFocus("reference"); void togglePlayback(); },
   }, ["Play reference"]);
+  const attemptPlayBtn = el("button", {
+    class: "tm-btn", disabled: true,
+    onclick: () => { selectFocus("attempt"); void togglePlayback(); },
+  }, ["▶ Play your voice"]);
 
   const sourcePanel = el("section", { class: "tm-panel" }, [
     el("div", { class: "tm-panel-header" }, [el("h2", {}, ["1. Get some audio"]), el("span", { class: "tm-hint" }, ["Recording and file loading use the tab selected when you start."])]),
@@ -500,6 +504,7 @@ export function mountApp(root: HTMLElement): void {
         statusLine,
         simpleLegend,
         el("div", { class: "tm-stage-wrap simple-chart" }, [stageCanvas, stageEmpty]),
+        attemptPlayBtn,
         pairedPlayBtn,
         comparisonNote,
       ]),
@@ -669,6 +674,8 @@ export function mountApp(root: HTMLElement): void {
     const busy = !!loads[focus];
     recordedPlayBtn.disabled = !clips.reference || !!loads.reference;
     recordedPlayBtn.textContent = focus === "reference" && (players.reference?.isPlaying || playbackPreparation) ? "Pause" : (requestedClip ? "▶ Listen" : "Play reference");
+    attemptPlayBtn.disabled = !clips.attempt || !!loads.attempt;
+    attemptPlayBtn.textContent = focus === "attempt" && (players.attempt?.isPlaying || playbackPreparation) ? "Pause" : "▶ Play your voice";
     regionStart.disabled = regionEnd.disabled = !clip || busy;
     loopRegionBtn.disabled = !bounds || busy;
     keepRegionBtn.disabled = !bounds || busy || (bounds.start === 0 && bounds.end === clip?.pcm.length);

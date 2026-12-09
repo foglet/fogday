@@ -41,13 +41,16 @@ export class MicRecorder {
 
   private async initialize(session: RecordingSession): Promise<void> {
     try {
+      // Safari requires audio activation directly within the Record tap, before
+      // awaiting the microphone permission dialog.
+      const context = new AudioContext();
+      session.sampleRate = context.sampleRate;
+      session.context = context;
+      const resume = context.resume().then(() => null, error => error);
       session.stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
       });
       this.assertCurrent(session);
-      const context = new AudioContext();
-      session.sampleRate = context.sampleRate;
-      session.context = context;
       validateAudio(1, context.sampleRate);
       // Each context registers its own processor. Bundle the small, typechecked
       // JavaScript source so the first recording needs no post-load fetch.
@@ -58,7 +61,8 @@ export class MicRecorder {
         URL.revokeObjectURL(workletUrl);
       }
       this.assertCurrent(session);
-      await context.resume();
+      const resumeError = await resume;
+      if (resumeError) throw resumeError;
       this.assertCurrent(session);
       session.source = context.createMediaStreamSource(session.stream);
       // Keep the processor in an actively rendered graph. Some browsers do not
