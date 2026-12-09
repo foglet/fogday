@@ -1210,7 +1210,7 @@ let W = DECKS[DECK];
 const toneOf = w => DECK === 'yoyo' && YOYO20.includes(w) ? TONES[YOYO20.indexOf(w)] : toneRaw(w);
 /* A tone pair is a two-character word; 口语's longer (or one-character) phrases show no tone marker. */
 const isNan = w => !!(w && w.tags && w.tags.includes('nan'));   // Taiwanese (Hokkien): Tâi-lô reading, no Mandarin tone pair
-const isPair = w => ([...w.w].length === 2 || ((DECK === 'fifty' || TONE === '1-2-3-4') && [...w.w].length === 4)) && !isNan(w);
+const isPair = w => ([...w.w].length === 2 || ([...w.w].length === 4)) && !isNan(w);
 const toneRaw = w => isNan(w) ? '' : w.s.map(x => { const d = x.normalize('NFD'); return d.includes('\u0304') ? 1 : d.includes('\u0301') ? 2 : d.includes('\u030C') ? 3 : d.includes('\u0300') ? 4 : 0; }).join('-');
 const TONES = [...[1, 2, 3, 4].flatMap(a => [1, 2, 3, 4, 0].map(b => a + '-' + b)), '1-2-3-4'];
 let TONE = '', offTaps = 0;   // TONE '' = all; '台' = the terms common in Taiwan (tag tw), lit like a pair;
@@ -2272,7 +2272,7 @@ function pick(li, animate){
 function list(){
   /* No set order: all the words, 4 wide, shuffled each time the grid opens (自摸 stays last). The word in focus is red, bold and 2 x 2. */
   const END = i => W[i].end && DECK !== 'all' && DECK !== 'new';   // end: true (the long boba phrases) ends its deck's grid, shortest to longest
-  const order = W.map((_, i) => i).filter(i => !W[i].last && !END(i) && (!TONE || (DECK !== 'fifty' && TONE !== '1-2-3-4') || inSel(W[i])));
+  const order = W.map((_, i) => i).filter(i => !W[i].last && !END(i) && (!TONE || inSel(W[i])));
   if(DECK === 'all'){
     /* 中 (every word, opened from the tone menu): alphabetical by pinyin, not shuffled. Letters first (tone marks off,
        ü after u), then the tones in order (mā má mǎ mà ma), then the characters. */
@@ -2297,8 +2297,8 @@ function list(){
     mix(rows).forEach(r => order.push(...mix(r.items)));
   }
   $('#list').classList.toggle('wall', WALL);
-  order.push(...W.map((_, i) => i).filter(i => END(i) && TONE !== '1-2-3-4' && (DECK !== 'fifty' || !TONE || inSel(W[i]))).sort((a, b) => [...W[a].w].length - [...W[b].w].length));   // longest last
-  W.forEach((w, i) => { if(w.last && (DECK !== 'fifty' || !TONE || inSel(w))) order.push(i); });   // 自摸 always ends the grid
+  order.push(...W.map((_, i) => i).filter(i => END(i) && (!TONE || inSel(W[i]))).sort((a, b) => [...W[a].w].length - [...W[b].w].length));   // longest last
+  W.forEach((w, i) => { if(w.last && (!TONE || inSel(w))) order.push(i); });   // 自摸 always ends the grid
   if(DECK === 'yoyo'){ order.splice(order.indexOf(0), 1); order.splice(9, 0, 0); }   // the lotus welcome (card 0) starts row 3, centred
   lit = null;
   let start = null; navOrder = order.slice();   // the arrow keys step through this order (picks move tiles around)
@@ -2814,7 +2814,7 @@ let tpOpen = false;
 /* Phosphor arrow-clockwise (regular): the reset to all tone pairs, at the bottom of the tone menu. */
 const ARROW_CW = '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z"/></svg>';
 function paintTones(){
-  const have = new Set(TONES.filter(t => (DECK === 'fifty' ? DECKS.fifty : DECKS.all).some(w => matchesTone(toneRaw(w), t))));   // the menu works on every word on the site
+  const have = new Set(TONES.filter(t => DECKS.all.some(w => matchesTone(toneRaw(w), t))));   // the menu works on every word on the site
   $('#tgrid').replaceChildren(...TONES.map(t => { const b = document.createElement('button'); b.type = 'button'; b.dataset.t = t; b.textContent = t;
     b.disabled = !have.has(t); b.setAttribute('aria-pressed', String(t === TONE)); return b; }),
     Object.assign(document.createElement('button'), {type: 'button', className: 'ttw', lang: 'zh-Hant', textContent: '台', title: 'Common in Taiwan',
@@ -2856,7 +2856,7 @@ $('#vrt').addEventListener('click', () => {
 $('#tgrid').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if(!b || b.disabled) return;
   /* A tone pair opens the grid of every word on the site (Tone Pairs, 點心, 海鲜, cities), then lights its words. */
-  if(DECK !== 'all' && DECK !== 'fifty') setDeck('all');
+  if(DECK !== 'all') setDeck('all');
   setTone(b.dataset.t); tonePanel(false);
   if(VIEW === 'books'){ list(); } else view('books');
   if(b.dataset.t) requestAnimationFrame(showPair);
