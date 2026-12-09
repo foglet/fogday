@@ -290,7 +290,6 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-grid[data-c].wall>li.big{flex-basis:100%}
 .tp-grid:is([data-c="5"],[data-c="6"]){align-content:center;row-gap:var(--s3)}   /* a compact block, not spread over the screen */
 .tp-grid:is([data-c="5"],[data-c="6"]) :is(.py,.tn,.bp-z){display:none!important}
-.tp-grid[data-c="2"]>li.big[data-welcome]{grid-column:1 / span 2}
 @media (min-width:600px) and (min-height:600px){.tp-grid[data-c="4"]{grid-template-columns:repeat(auto-fill,minmax(7rem,1fr))}}   /* tablets: the default width still fits as many as the screen holds */
 .tp-grid>li[data-long].big .hz{font-size:min(clamp(2.2rem,13vw,4rem),calc((100vw - 3rem) / (var(--n) * 1.5)))}
 .tp-tile{width:100%;min-height:var(--tap);padding:var(--s1) 2px;border:0;border-radius:var(--r-md);background:none;color:var(--ink);
@@ -925,13 +924,14 @@ function prefetchAll(){   // a few at a time
     live++; fetchClip(srcOf(w, nextIdx(w))).finally(() => { live--; pump(); }); } };
   pump();
 }
-/* Audio waveform: chronological amplitude, revealed left to right without changing layout. */
+/* Audio waveform: mirrored from the centre. The clip's amplitude runs in time order from the middle bar outward on both
+   sides, revealed from the centre as it plays, so the shape is always centred (no layout change). */
 const waveCanvas = document.getElementById('audioWave');
 let waveRAF=0,waveMix=0,waveActive=false,waveLevels=null,waveClock=null,waveVersion=0,waveStartMix=0,waveElapsed=0,waveLast=null;
 function waveBuffer(buf,clock){
   if(!buf || waveCanvas.hidden) return;
   const a=buf.getChannelData(0), levels=[];
-  for(let i=0;i<31;i++){let peak=0;const start=Math.floor(i*a.length/31),end=Math.floor((i+1)*a.length/31);for(let j=start;j<end;j++)peak=Math.max(peak,Math.abs(a[j]));levels.push(peak);}
+  for(let i=0;i<16;i++){let peak=0;const start=Math.floor(i*a.length/16),end=Math.floor((i+1)*a.length/16);for(let j=start;j<end;j++)peak=Math.max(peak,Math.abs(a[j]));levels.push(peak);}
   waveLevels=levels;waveClock=clock;
 }
 function waveDraw(now){
@@ -945,7 +945,7 @@ function waveDraw(now){
   const g=waveCanvas.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);g.fillStyle=getComputedStyle(waveCanvas).color;
   const progress=waveClock?Math.max(0,Math.min(1,waveClock())):0;
   const gap=Math.min(4,w/62),bw=Math.min(5,(w-gap*30)/31),left=(w-31*bw-30*gap)/2;
-  for(let i=0;i<31;i++){const reveal=waveLevels&&i/31<=progress?waveMix:0;const height=.5+(waveLevels?reveal*waveLevels[i]*43:0);g.beginPath();if(g.roundRect)g.roundRect(left+i*(bw+gap),(h-height)/2,bw,height,Math.min(bw,height)/2);else g.rect(left+i*(bw+gap),(h-height)/2,bw,height);g.fill();}
+  for(let i=0;i<31;i++){const k=Math.abs(i-15),reveal=waveLevels&&k/16<=progress?waveMix:0;const height=.5+(waveLevels?reveal*waveLevels[k]*43:0);g.beginPath();if(g.roundRect)g.roundRect(left+i*(bw+gap),(h-height)/2,bw,height,Math.min(bw,height)/2);else g.rect(left+i*(bw+gap),(h-height)/2,bw,height);g.fill();}
   }
   waveCanvas.style.opacity=String(waveMix);if(waveActive||waveMix>0)waveRAF=requestAnimationFrame(waveDraw);
 }
@@ -1766,9 +1766,19 @@ function move(delta){
 /* ---------- views: home, word list (books), info ---------- */
 /* Word grid (game controller): all the deck's words, 4 wide, in random order. Tap plays; tap again for the next voice. */
 let lit = null;
+/* The selected word is always on screen: whenever a tile is picked (a tap, the robot, a pinch, the arrow keys), if
+   any of it is under the sticky header or footer or off screen, the page scrolls it to the middle. center: always centre. */
+function keepInView(li, center){
+  if(!li || !li.isConnected || document.getElementById('vBooks').hidden) return;
+  const r = li.getBoundingClientRect(), hd = document.querySelector('.top'), ft = document.querySelector('.actions');
+  const top = Math.max(0, hd ? hd.getBoundingClientRect().bottom : 0) + 8, bot = (ft ? ft.getBoundingClientRect().top : innerHeight) - 8;
+  if(!center && r.top >= top && r.bottom <= bot) return;
+  const dy = (r.top + r.height / 2) - (top + bot) / 2;
+  if(Math.abs(dy) > 1) scrollBy({top: dy, behavior: center || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+}
 function paintCols(){ const g = document.getElementById('list'); g.dataset.c = GC; g.style.setProperty('--gc', GC); }
-/* Grid width: 2 to 6 words across, set by pinching the grid (4 by default); kept between visits. */
-let GC = 4; try{ GC = Math.min(6, Math.max(2, +localStorage.getItem('tone:cols') || 4)); }catch(e){}
+/* Grid width: 4 to 6 words across, set by pinching the grid (4 by default); kept between visits. */
+let GC = 4; try{ GC = Math.min(6, Math.max(4, +localStorage.getItem('tone:cols') || 4)); }catch(e){}
 const COLS = () => GC;
 /* Select a tile: it grows into a 2 x 2 block (ease in, a little overshoot, a small bounce) while the
    other tiles slide quietly to their new places (FLIP: measure, change the layout, animate from the old spot). */
@@ -1801,6 +1811,7 @@ function pick(li, animate){
     }
   }
   lit = li; li.classList.add('big'); li.firstChild.setAttribute('aria-pressed', 'true'); paintTile(li);
+  keepInView(li);
   if(reduce) return;
   items.forEach(e => {
     const a = first.get(e), b = e.getBoundingClientRect();
@@ -2457,11 +2468,11 @@ function rdEnter(was, now){
     const r = e.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < H; });
   sprinkle(els, Math.min(900, 250 + els.length * 40));   // like stars coming out
 }
-/* Pinch. The grid is 2 to 6 words across (4 by default) and the single card sits beyond 2.
+/* Pinch. The grid is 4 to 6 words across (4 by default) and the single card sits beyond 4.
    Grid: squeeze and it steps to more words across, spread and it steps to fewer, one step for each quarter the fingers
    move (several steps in one pinch). At each step the characters shrink or grow and the tiles do a little dance into
    their new places (slide, overshoot, settle), then stop. The current word stays the red 2 x 2 tile, centred in view.
-   Spread past 2 across and the word under the fingers opens as the single card.
+   At 4 across a quick spread over a word grows it with the fingers and opens it as the single card.
    Single card: squeeze below 0.8x and it goes back to the grid, at the width last used, centred on that word.
    Between steps the grid follows the fingers a little (rubber band) and springs back on release. */
 (() => {
@@ -2492,12 +2503,12 @@ function rdEnter(was, now){
   /* The little dance: measure every tile, change the width, put the big word back in place and centre it, then each
      tile slides from where it was to where it is now: ease in, a small overshoot past its spot, back, settle. */
   function setCols(n){
-    n = Math.min(6, Math.max(2, n)); if(n === GC) return;
+    n = Math.min(6, Math.max(4, n)); if(n === GC) return;
     const g = $('#list'), items = [...g.children];
     const first = calm() ? null : new Map(items.map(e => [e, e.getBoundingClientRect()]));
     GC = n; try{ localStorage.setItem('tone:cols', String(n)); }catch(e){}
     paintCols();
-    if(lit){ pick(lit, false); lit.scrollIntoView({block: 'center'}); }
+    if(lit){ pick(lit, false); keepInView(lit, true); }
     if(calm()) return;
     items.forEach(e => {
       const a = first.get(e), b = e.getBoundingClientRect();
@@ -2520,7 +2531,8 @@ function rdEnter(was, now){
       const hit = document.elementFromPoint(mx, my), b = hit && hit.closest('#list .tp-tile') || (lit && lit.firstChild);
       const i = b ? W.findIndex(w => w.w === b.dataset.w) : -1;
       const g = $('#list');
-      p = {d0: dist(e.touches), el: g, i, c0: GC, k: 0, r: 1, card: false};
+      p = {d0: dist(e.touches), el: g, tile: b, i, c0: GC, k: 0, r: 1, card: false};
+      if(b){ b.style.transition = 'none'; b.style.willChange = 'transform'; b.closest('li').style.zIndex = 3; }
       g.style.transition = 'none'; g.style.willChange = 'transform';
       const gr = g.getBoundingClientRect(); g.style.transformOrigin = (mx - gr.left) + 'px ' + (my - gr.top) + 'px';
     } else {
@@ -2534,19 +2546,21 @@ function rdEnter(was, now){
     e.preventDefault();   // no page zoom, no scroll while pinching
     p.r = dist(e.touches) / p.d0;
     if(VIEW !== 'books'){ p.el.style.transform = `scale(${band(p.r, .5, 1.05)})`; return; }
-    /* Steps: spreading (r > 1) takes columns away, squeezing adds them. One step beyond 2 across = the single card. */
+    /* Steps: spreading (r > 1) takes columns away, squeezing adds them. One step beyond 4 across = the single card. */
     const steps = Math.trunc(Math.log(p.r) / STEP), want = p.c0 - steps;
-    p.card = want < 2 && p.i >= 0;
-    if(Math.min(6, Math.max(2, want)) !== GC){ setCols(want); p.k = steps; }
-    /* Between steps the grid follows the fingers a little; past the ends (6 across, or the card) it rubber-bands. */
-    const rest = Math.exp(Math.log(p.r) - p.k * STEP);
-    p.el.style.transform = `scale(${GC === 6 && p.r < 1 ? band(rest, .85, 1.1) : band(rest, .9, 1.15)})`;
+    p.card = want < 4 && p.i >= 0;
+    if(Math.min(6, Math.max(4, want)) !== GC){ setCols(want); p.k = steps; }
+    /* Between steps the grid follows the fingers a little; at 4 across a spread grows the word under them instead. */
+    const rest = Math.exp(Math.log(p.r) - p.k * STEP), grow = GC === 4 && rest > 1 && p.tile;
+    p.el.style.transform = grow ? '' : `scale(${GC === 6 && p.r < 1 ? band(rest, .85, 1.1) : band(rest, .9, 1.15)})`;
+    if(p.tile) p.tile.style.transform = grow ? `scale(${band(rest, .9, 2.4)})` : '';
   }, {passive: false});
   function end(e){
     if(!p || e.touches.length >= 2) return;
     const q = p; p = null; eatClick = Date.now();
+    const unTile = () => { if(q.tile){ clear(q.tile); q.tile.closest('li').style.zIndex = ''; } };
     if(VIEW === 'books' && q.card){
-      clear(q.el);
+      clear(q.el); unTile();
       robotStop(); cur = q.i; store.set(CK(), cur); view('home'); if(autoPlay) play(); prefetchAround();
       if(!calm()){ const k = spring(.6, .07); k[0].opacity = .3; k[1].opacity = 1; $('#tp').animate(k, {duration: 620}); }
       return;
@@ -2566,7 +2580,8 @@ function rdEnter(was, now){
       return;
     }
     settle(q.el);
-    if(VIEW === 'books' && lit) lit.scrollIntoView({block: 'center', behavior: calm() ? 'auto' : 'smooth'});
+    if(q.tile){ settle(q.tile); setTimeout(unTile, 500); }
+    if(VIEW === 'books') keepInView(lit);
   }
   document.addEventListener('touchend', end, {passive: true});
   document.addEventListener('touchcancel', end, {passive: true});
