@@ -1721,7 +1721,23 @@ function pyScore(x, qp){
     const s = pos === 0 ? (f.length === x.p.length ? 95 : 75) : f.length > 1 ? 45 : 0;
     best = Math.max(best, s);
   }
+  if(!best && qp.length === 1 && !qp[0].t) best = pyInitials(x, f);
   return best;
+}
+/* Initials (like pinyin-search.el / vim-PinyinSearch): the first letter of each syllable from the start of the word,
+   zw = 中文, hstz = 画蛇添足. z, c, s also find zh, ch, sh (zz = 珍珠), and zh, ch, sh typed find only those. Ranks below
+   any full-pinyin or meaning match: 44 for every syllable, 38 for the first ones (two letters or more). */
+function pyInitials(x, f){
+  if(!x.b || f.length < 2 || f.length > x.b.length * 2) return 0;
+  const syl = x.b.map((v, j) => x.p.slice(v, x.b[j + 1] ?? x.p.length));
+  const go = (j, k) => {
+    if(k === f.length) return j;
+    if(j === syl.length) return -1;
+    const y = syl[j], a = /^[zcs]h/.test(y) && f.startsWith(y.slice(0, 2), k) ? go(j + 1, k + 2) : -1;
+    return Math.max(a, y[0] === f[k] ? go(j + 1, k + 1) : -1);
+  };
+  const n = go(0, 0);
+  return n < 0 ? 0 : n === syl.length ? 44 : 38;
 }
 /* Typo distance: edits (with swaps) between a and b or the start of b (tapio… in tapioca); Infinity past 1 edit for
    4-6 letters, 2 for longer. */
