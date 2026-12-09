@@ -685,6 +685,7 @@ body[data-vert="1"] .tp-plw{display:none}
    (and two rows tall), the characters a little smaller so four fit across the screen. */
 .tp-grid>li[data-long]{grid-column:span 2}
 .tp-grid>li[data-long].big{grid-column:1 / -1}
+.tp-grid>li[data-corner]{grid-row:auto}   /* 20, another set: the 1-2-3-4 phrase sits in a corner (inline grid-area), one row tall */
 .tp-grid:not(.wall)>li[data-wide]{grid-column:1 / -1}   /* 7+ characters (我要一杯珍珠奶茶) overflow two columns: a row of their own */
 /* 口语's stone wall (see render): rows of mixed widths, each stretched to the full width; the chosen phrase takes a row. */
 .tp-grid.wall{display:flex;flex-wrap:wrap;column-gap:0}
@@ -2313,6 +2314,45 @@ function move(delta){
 /* ---------- views: home, word list (books), info ---------- */
 /* Word grid (game controller): all the deck's words, 4 wide, in random order. Tap plays; tap again for the next voice. */
 let lit = null;
+/* ---------- 20: swipe the grid for another set ----------
+   On the 20 grid, a swipe to the right deals a new set: one word for each of the 20 tone pairs, at random from every
+   deck (two characters, recorded, Mandarin), around the same lotus welcome word. About half the sets add a 1-2-3-4
+   four-character phrase in a random corner, two tiles wide, plus two more words, so the grid is always full: 6 rows of
+   4 (welcome 2 x 2 + 20) or 7 rows (welcome + 22 + the phrase). A swipe to the left goes back through the sets already
+   dealt, to the Yoyo 20 chart words. Swipe right as often as you like. */
+const CORNERS = ['1 / 1 / span 1 / span 2', '1 / 3 / span 1 / span 2', '7 / 1 / span 1 / span 2', '7 / 3 / span 1 / span 2'];
+const PAIRS20 = TONES.slice(0, 20);
+let SET = {words: DECKS.yoyo.slice(1), four: null, corner: 0}, SETS = [SET], SET_AT = 0;
+function dealSet(){
+  const used = new Set([DECKS.yoyo[0] && DECKS.yoyo[0].w]), rnd = a => a.splice(Math.floor(Math.random() * a.length), 1)[0];
+  const pool = {};
+  DECKS.all.forEach(w => { if(!w || w.last || isNan(w) || [...w.w].length !== 2 || used.has(w.w) || !(CLIPS[w.w] || []).length) return;
+    const t = toneRaw(w); if(PAIRS20.includes(t)) (pool[t] = pool[t] || []).push(w); });
+  const take = t => { const a = pool[t] || []; while(a.length){ const w = rnd(a); if(!used.has(w.w)){ used.add(w.w); return w; } } return null; };
+  const any = () => { const ts = PAIRS20.filter(t => (pool[t] || []).length); return ts.length ? take(ts[Math.floor(Math.random() * ts.length)]) : null; };
+  const words = PAIRS20.map(take).filter(Boolean);
+  const fours = DECKS.all.filter(w => w && !w.last && [...w.w].length === 4 && toneRaw(w) === '1-2-3-4' && (CLIPS[w.w] || []).length);
+  const four = fours.length && Math.random() < .5 ? fours[Math.floor(Math.random() * fours.length)] : null;
+  const want = four ? 22 : 20;
+  while(words.length < want){ const w = any(); if(!w) break; words.push(w); }   // a pair with no word left: fill from the rest
+  return {words, four, corner: Math.floor(Math.random() * 4)};
+}
+function showSet(s){
+  SET = s; DECKS.yoyo = [DECKS.yoyo[0], ...s.words, ...(s.four ? [s.four] : [])];
+  if(DECK !== 'yoyo') return;
+  robotStop(); stopAll(); W = DECKS.yoyo; cur = 0; store.set(CK(), 0); cornerOn = null;
+  list(); prefetchAll();
+}
+{ let x0 = null, y0 = 0;
+  const g = document.getElementById('vBooks');
+  g.addEventListener('touchstart', e => { if(e.touches.length !== 1){ x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, {passive: true});
+  g.addEventListener('touchend', e => {
+    if(x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if(DECK !== 'yoyo' || VIEW !== 'books' || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if(dx > 0){ SETS.splice(SET_AT + 1); SETS.push(dealSet()); SET_AT = SETS.length - 1; showSet(SETS[SET_AT]); }
+    else if(SET_AT > 0) showSet(SETS[--SET_AT]);
+  }, {passive: true});
+}
 /* The selected word is always on screen: whenever a tile is picked (a tap, the robot, a pinch, the arrow keys), if
    any of it is under the sticky header or footer or off screen, the page scrolls it to the middle. center: always centre. */
 function keepInView(li, center){
@@ -2326,7 +2366,15 @@ function keepInView(li, center){
 const COLS = () => 4;   /* the grid is always 4 wide */
 /* Select a tile: it grows into a 2 x 2 block (ease in, a little overshoot, a small bounce) while the
    other tiles slide quietly to their new places (FLIP: measure, change the layout, animate from the old spot). */
+/* 20, another set: the 1-2-3-4 phrase holds its corner (two tiles wide) and never grows to 2 x 2, so the grid stays
+   full. Picking it turns it red; the 2 x 2 word stays where it is. */
+let cornerOn = null;
 function pick(li, animate){
+  if(cornerOn && cornerOn !== li){ cornerOn.firstChild.setAttribute('aria-pressed', 'false'); cornerOn = null; }
+  if(li.dataset.corner){
+    if(lit) lit.firstChild.setAttribute('aria-pressed', 'false');
+    li.firstChild.setAttribute('aria-pressed', 'true'); cornerOn = li; keepInView(li); return;
+  }
   const grid = $('#list'), items = [...grid.children];
   const reduce = !animate || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const first = reduce ? null : new Map(items.map(e => [e, e.getBoundingClientRect()]));
@@ -2424,6 +2472,7 @@ function list(){
       cur = i; store.set(CK(), cur); play(i);
     });
     if(DECK === 'yoyo' && i === 0) li.dataset.welcome = '1';
+    if(DECK === 'yoyo' && SET.four === w){ li.dataset.corner = '1'; li.style.gridArea = CORNERS[SET.corner]; }
     li.append(b); if(i === cur) start = li; return li;
   }));
   if(TONE === '1-2-3-4') $('#list').querySelectorAll('li[data-last]').forEach(x => x.remove());
