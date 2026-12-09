@@ -131,7 +131,7 @@ export function mountApp(root: HTMLElement): void {
 
   // ---------------------------------------------------------------- source panel
   const statusLine = el("span", { class: "tm-status", role: "status", "aria-live": "polite" }, ["No audio loaded yet."]);
-  const recordBtn = el("button", { class: "tm-btn tm-btn-record", onclick: () => void handleRecordClick() }, ["● Record"]);
+  const recordBtn = el("button", { class: "tm-btn tm-btn-record", onclick: () => { if (new URLSearchParams(window.location.search).has("clip") && !recordingRequest) selectFocus("attempt"); void handleRecordClick(); } }, ["● Record"]);
   const fileInput = el("input", {
     type: "file",
     accept: "audio/*",
@@ -479,7 +479,35 @@ export function mountApp(root: HTMLElement): void {
     el("a", { href: `${import.meta.env.BASE_URL}audio-licenses.txt`, target: "_blank", rel: "noreferrer" }, ["Audio licenses"]),
   ]);
 
-  root.append(
+  const requestedClip = new URLSearchParams(window.location.search).get("clip");
+  if (requestedClip) {
+    const phrase = decodeURIComponent(requestedClip.split("/").pop() || "").split(".")[0] || "Pitch practice";
+    const simpleLegend = el("p", { class: "simple-legend" }, [
+      el("span", { class: "simple-ref" }, ["● Reference"]),
+      el("span", { class: "simple-attempt" }, ["● Your voice"]),
+    ]);
+    stageEmpty.textContent = "Record your voice to compare the pitch.";
+    root.append(el("main", { class: "simple-practice" }, [
+      el("header", { class: "simple-header" }, [
+        el("a", { href: "/zhxx/", "aria-label": "Back to phrases" }, ["←"]),
+        el("span", {}, ["PITCH PRACTICE"]),
+      ]),
+      el("div", { class: "simple-body" }, [
+        el("h1", { lang: "zh-Hans" }, [phrase]),
+        el("p", { class: "simple-hint" }, ["Listen, then say it in your own voice."]),
+        el("div", { class: "simple-buttons" }, [recordedPlayBtn, recordBtn]),
+        statusLine,
+        simpleLegend,
+        el("div", { class: "tm-stage-wrap simple-chart" }, [stageCanvas, stageEmpty]),
+        pairedPlayBtn,
+        comparisonNote,
+      ]),
+      el("footer", { class: "simple-footer" }, [
+        "Your recording stays on this device. ",
+        el("a", { href: "https://github.com/anthonymerx/tonemirror", target: "_blank", rel: "noreferrer" }, ["Powered by ToneMirror"]),
+      ]),
+    ]));
+  } else root.append(
     header,
     el("main", { class: "tm-main" }, [
       hero,
@@ -492,7 +520,6 @@ export function mountApp(root: HTMLElement): void {
   );
 
   void refreshLibrary();
-  const requestedClip = new URLSearchParams(window.location.search).get("clip");
   if (requestedClip) void (async () => {
     const request = beginLoad("reference");
     try {
@@ -504,7 +531,7 @@ export function mountApp(root: HTMLElement): void {
       const file = new File([await response.blob()], decodeURIComponent(url.pathname.split("/").pop() || "phrase.mp3"), { type: "audio/mpeg" });
       const { pcm, sampleRate, synthetic, credit } = await loadAudioFile(file, request.controller.signal);
       if (isCurrent(request)) await loadClip("reference", { pcm, sampleRate, label: file.name, synthetic, credit }, request);
-      if (isCurrent(request)) selectFocus("attempt");
+      if (isCurrent(request)) { selectFocus("attempt"); statusLine.textContent = "Reference ready"; }
     } catch (error) {
       report(request, `Could not load the phrase: ${(error as Error).message}`);
     } finally { finishLoad(request); }
@@ -638,7 +665,7 @@ export function mountApp(root: HTMLElement): void {
     const bounds = readRegion();
     const busy = !!loads[focus];
     recordedPlayBtn.disabled = !clips.reference || !!loads.reference;
-    recordedPlayBtn.textContent = focus === "reference" && (players.reference?.isPlaying || playbackPreparation) ? "Pause reference" : "Play reference";
+    recordedPlayBtn.textContent = focus === "reference" && (players.reference?.isPlaying || playbackPreparation) ? "Pause" : (requestedClip ? "▶ Listen" : "Play reference");
     regionStart.disabled = regionEnd.disabled = !clip || busy;
     loopRegionBtn.disabled = !bounds || busy;
     keepRegionBtn.disabled = !bounds || busy || (bounds.start === 0 && bounds.end === clip?.pcm.length);
