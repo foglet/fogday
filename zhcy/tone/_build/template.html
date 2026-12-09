@@ -439,7 +439,7 @@ html:not([data-start]) .tp-start{display:none}
   font:600 16px/1 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;letter-spacing:.08em;text-indent:.08em;color:var(--ink)}
 @keyframes stBreathe{0%,100%{transform:scale(.88);opacity:.55}50%{transform:scale(1.08);opacity:1}}
 @media (prefers-reduced-motion:reduce){.tp-start .st-go::before{animation:none}.tp-start{transition:none}}
-.audio-rule{position:relative;overflow:visible}.audio-rule canvas{position:absolute;left:0;top:-24px;width:100%;height:48px;pointer-events:none;color:var(--line);opacity:0}
+.audio-rule{position:relative;overflow:visible}.audio-rule canvas{position:absolute;left:0;bottom:0;width:100%;height:48px;pointer-events:none;color:var(--line);opacity:0}
 </style>
 <script>/* Start screen: decided before the first paint, so the page never flashes under it (same rule as startShow). */
 try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 0) >= 36e5) document.documentElement.dataset.start = '1'; }catch(e){ document.documentElement.dataset.start = '1'; }</script>
@@ -880,7 +880,7 @@ function prefetchAll(){   // a few at a time
 }
 /* Audio waveform: chronological amplitude, revealed left to right without changing layout. */
 const waveCanvas = document.getElementById('audioWave');
-let waveRAF=0,waveMix=0,waveActive=false,waveLevels=null,waveClock=null,waveVersion=0,waveLast=0;
+let waveRAF=0,waveMix=0,waveActive=false,waveLevels=null,waveClock=null,waveVersion=0,waveStartMix=0,waveElapsed=0,waveLast=null;
 function waveBuffer(buf,clock){
   if(!buf || waveCanvas.hidden) return;
   const a=buf.getChannelData(0), levels=[];
@@ -888,24 +888,31 @@ function waveBuffer(buf,clock){
   waveLevels=levels;waveClock=clock;
 }
 function waveDraw(now){
-  waveRAF=0;const dt=waveLast?Math.min(50,now-waveLast):16;waveLast=now;
-  waveMix=Math.max(0,Math.min(1,waveMix+(waveActive?1:-1)*dt/300));
+  waveRAF = 0;
+  if(waveLast !== null) waveElapsed += now - waveLast;
+  waveLast = now;
+  const ease = Math.min(1, waveElapsed / 300) ** 2;
+  waveMix = waveStartMix + (Number(waveActive) - waveStartMix) * ease;
   const w=waveCanvas.clientWidth,h=48,d=window.devicePixelRatio||1;
   if(w>0){if(waveCanvas.width!==Math.round(w*d)||waveCanvas.height!==Math.round(h*d)){waveCanvas.width=Math.round(w*d);waveCanvas.height=Math.round(h*d);}
   const g=waveCanvas.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);g.fillStyle=getComputedStyle(waveCanvas).color;
   const progress=waveClock?Math.max(0,Math.min(1,waveClock())):0;
   const gap=Math.min(4,w/62),bw=Math.min(5,(w-gap*30)/31),left=(w-31*bw-30*gap)/2;
   for(let i=0;i<31;i++){const reveal=waveLevels&&i/31<=progress?waveMix:0;const height=.5+(waveLevels?reveal*waveLevels[i]*43:0);g.beginPath();if(g.roundRect)g.roundRect(left+i*(bw+gap),(h-height)/2,bw,height,Math.min(bw,height)/2);else g.rect(left+i*(bw+gap),(h-height)/2,bw,height);g.fill();}
-  g.globalAlpha=1-waveMix;g.fillRect(0,h/2-.25,w,.5);g.globalAlpha=1;
   }
   waveCanvas.style.opacity=String(waveMix);if(waveActive||waveMix>0)waveRAF=requestAnimationFrame(waveDraw);
 }
 function playing(active){
   if(waveCanvas.hidden) return;
-  waveActive = active;
   if(!active) waveVersion++;
+  if(waveActive !== active){
+    waveStartMix = waveMix;
+    waveElapsed = 0;
+    waveLast = null;
+    waveActive = active;
+  }
   if(!waveRAF && (waveActive || waveMix > 0)){
-    waveLast = 0;
+    waveLast = null;
     waveRAF = requestAnimationFrame(waveDraw);
   }
 }
