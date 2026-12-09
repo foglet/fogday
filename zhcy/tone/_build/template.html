@@ -439,6 +439,7 @@ html:not([data-start]) .tp-start{display:none}
   font:600 16px/1 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;letter-spacing:.08em;text-indent:.08em;color:var(--ink)}
 @keyframes stBreathe{0%,100%{transform:scale(.88);opacity:.55}50%{transform:scale(1.08);opacity:1}}
 @media (prefers-reduced-motion:reduce){.tp-start .st-go::before{animation:none}.tp-start{transition:none}}
+.audio-rule{position:relative;overflow:visible}.audio-rule canvas{position:absolute;left:0;top:-24px;width:100%;height:48px;pointer-events:none;color:var(--line);opacity:0}
 </style>
 <script>/* Start screen: decided before the first paint, so the page never flashes under it (same rule as startShow). */
 try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 0) >= 36e5) document.documentElement.dataset.start = '1'; }catch(e){ document.documentElement.dataset.start = '1'; }</script>
@@ -453,7 +454,7 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
 
 <main id="main">
   <div class="wrap">
-  <hr class="rule">
+  <div class="rule audio-rule"><canvas id="audioWave" aria-hidden="true"></canvas></div>
   <div class="view" id="vHome">
     <h1 class="vh">Tone Pairs</h1>
     <section class="tp" id="tp" aria-label="Tone pair practice">
@@ -830,6 +831,7 @@ function unlock(){
    back/forward cache) starts clean, and the next tap makes a fresh one. A context kept across pages
    can come back stuck on iPhone. Fetched bytes stay; only decoded audio is dropped. */
 function resetAudio(){
+  playing(false);
   token++; try{ if(node) node.stop(); }catch(e){} node = null;
   if(el){ try{ el.pause(); }catch(e){} }
   if(ctx){ try{ ctx.close(); }catch(e){} ctx = null; }
@@ -877,7 +879,30 @@ function prefetchAll(){   // a few at a time
   pump();
 }
 /* No play button on Tone Pairs (tap the word to play); nothing to mark while a clip plays. */
-const playing = () => {};
+/* Audio waveform: chronological amplitude, revealed left to right without changing layout. */
+const waveCanvas = document.getElementById('audioWave');
+let waveRAF=0,waveMix=0,waveActive=false,waveLevels=null,waveClock=null,waveVersion=0,waveLast=0;
+function waveBuffer(buf,clock){
+  if(!buf)return;
+  const a=buf.getChannelData(0), levels=[];
+  for(let i=0;i<31;i++){let peak=0;const start=Math.floor(i*a.length/31),end=Math.floor((i+1)*a.length/31);for(let j=start;j<end;j++)peak=Math.max(peak,Math.abs(a[j]));levels.push(peak);}
+  waveLevels=levels;waveClock=clock;
+}
+function waveDraw(now){
+  waveRAF=0;const dt=waveLast?Math.min(50,now-waveLast):16;waveLast=now;
+  waveMix=Math.max(0,Math.min(1,waveMix+(waveActive?1:-1)*dt/300));
+  const w=waveCanvas.clientWidth,h=48,d=window.devicePixelRatio||1;
+  if(w>0){if(waveCanvas.width!==Math.round(w*d)||waveCanvas.height!==Math.round(h*d)){waveCanvas.width=Math.round(w*d);waveCanvas.height=Math.round(h*d);}
+  const g=waveCanvas.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);g.fillStyle=getComputedStyle(waveCanvas).color;
+  const progress=waveClock?Math.max(0,Math.min(1,waveClock())):0;
+  const gap=Math.min(4,w/62),bw=Math.min(5,(w-gap*30)/31),left=(w-31*bw-30*gap)/2;
+  for(let i=0;i<31;i++){const reveal=waveLevels&&i/31<=progress?waveMix:0;const height=.5+(waveLevels?reveal*waveLevels[i]*43:0);g.beginPath();if(g.roundRect)g.roundRect(left+i*(bw+gap),(h-height)/2,bw,height,Math.min(bw,height)/2);else g.rect(left+i*(bw+gap),(h-height)/2,bw,height);g.fill();}
+  g.globalAlpha=1-waveMix;g.fillRect(0,h/2-.25,w,.5);g.globalAlpha=1;
+  }
+  waveCanvas.style.opacity=String(waveMix);if(waveActive||waveMix>0)waveRAF=requestAnimationFrame(waveDraw);
+}
+const playing = active => {waveActive=active;if(!active)waveVersion++;if(!waveRAF){waveLast=0;waveRAF=requestAnimationFrame(waveDraw);}};
+
 let el = null, node = null, token = 0, elDone = null;
 /* Not while the silent priming clip is starting: pausing it there cancels the priming (the tap on the word does both). */
 function stopAll(){ elDone = null; try{ if(node) node.stop(); }catch(e){} node = null; if(el && !priming) el.pause(); playing(false); }
@@ -888,7 +913,7 @@ function makeEl(){
 }
 function playEl(src, done, bad){   // fallback: the <audio> player (primed in the first tap, so it also plays from a swipe)
   if(!el) el = makeEl();
-  elDone = done || null; el.src = src; el.preservesPitch = true; el.defaultPlaybackRate = el.playbackRate = RATE; const p = el.play(); playing(true); DBG('  <audio> ' + decodeURIComponent(src.split('/').pop()).slice(0, 30));
+  elDone = done || null; el.src = src; el.preservesPitch = true; el.defaultPlaybackRate = el.playbackRate = RATE; const p = el.play(); waveLevels=null; waveClock=null; const version=++waveVersion; if(ctx) decoded(src).then(buf=>{if(version===waveVersion)waveBuffer(buf,()=>el.currentTime/(el.duration||buf.duration));}); playing(true); DBG('  <audio> ' + decodeURIComponent(src.split('/').pop()).slice(0, 30));
   if(p && p.then) p.then(() => { primed = true; DBG('  <audio> playing'); }, e => {
     DBG('  <audio> FAIL ' + (e && e.name));
     playing(false);
@@ -938,7 +963,7 @@ function play(k, o){
     if(c.state !== 'running'){ try{ c.resume(); }catch(e){} }
     if(c.state !== 'running' && primed){ playEl(src, done, bad); return; }
     DBG('  webaudio ' + buf.duration.toFixed(2) + 's ctx=' + c.state);
-    const n = c.createBufferSource(); n.buffer = buf; n.connect(c.destination); n.start(0); node = n; playing(true);
+    const n = c.createBufferSource(); n.buffer = buf; n.connect(c.destination); const waveStart=c.currentTime; waveBuffer(buf,()=> (c.currentTime-waveStart)/buf.duration); n.start(0); node = n; playing(true);
     n.onended = () => { if(node === n){ node = null; playing(false); done(); } };
     /* Safety net: if the context still is not running shortly after, it would be silent; use the <audio> player. */
     setTimeout(() => { if(t === token && node === n && c.state !== 'running'){ try{ n.stop(); }catch(e){} node = null; playEl(src, done, bad); } }, 300);
