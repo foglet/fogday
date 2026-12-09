@@ -154,7 +154,7 @@ def zhcy_parts():
     # The 36 slot (second) holds the reading toggle: 拼 (pinyin) over 注音 (zhuyin).
     actions = sub(actions, '<button class="n36" id="b36" type="button" aria-label="Thirty-Six Stratagems" data-ta="b36">36</button>',
         '<button class="n36 rd" id="rd" type="button" aria-label="Pinyin and zhuyin">'
-        '<span class="rd-py" lang="zh-Hant">拼</span><span class="rd-zy" lang="zh-Hant">注音</span></button>')
+        '<span class="rd-tn">3-1</span><span class="rd-py" lang="zh-Hant">拼</span><span class="rd-zy" lang="zh-Hant">注音</span></button>')
     # The language button (Phosphor translate, far left) stays as on /zhcy; Tone Pairs cycles EN, FR, ES, 简, 繁.
     if not re.search(r'<button class="ibtn lang" id="lang".*?</button>', actions, re.S):
         raise SystemExit("zhcy template changed, cannot find the language button")

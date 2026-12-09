@@ -589,7 +589,14 @@ html,body{overscroll-behavior-y:auto}
 .tp-word{display:flex;justify-content:center;gap:.04em;border:0;background:transparent;color:var(--ink);padding:var(--s3);cursor:pointer;
   font-family:var(--cy);font-weight:var(--cyw);
   font-size:clamp(5rem,23vw,8rem);line-height:1.2;border-radius:var(--r-md);-webkit-tap-highlight-color:transparent}
-.tp-col{display:flex;flex-direction:column;align-items:center;min-width:1em}
+.tp-col{display:flex;flex-direction:column;align-items:center;min-width:1em;position:relative}
+/* Four characters (2026-12-09): 3-1 4-2 over the characters, each pair centred on the gap between its two characters, on the
+   line #tn would use. The wrapper is the gap's width in the word's size; the label is set like #tn. */
+.tp-plw{position:absolute;bottom:100%;left:100%;width:.04em;display:flex;justify-content:center;pointer-events:none}
+.tp-word.tp-bp .tp-plw{width:var(--bp-gap)}
+.tp-pl{font:600 13px/1 var(--hei);font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--ink-2);white-space:nowrap}
+body:not([data-vert="1"]) .tp.tp-four .tp-tn{visibility:hidden!important}
+body[data-vert="1"] .tp-plw{display:none}
 /* Tone pair (e.g. 1-1) above the word on the single card, set like its zhuyin (same face and size), in the card's grey (as the definition). */
 /* The tone marker (e.g. 2-3) matches the definition below it exactly: it sets no type of its own, so both inherit the card's. */
 .tp-tn{margin:0 0 calc(-1 * var(--s3));color:var(--ink-2)}
@@ -730,14 +737,19 @@ html,body{overscroll-behavior-y:auto}
 .yoyo>.dk-sandhi svg{display:block;width:24px;height:24px}.yoyo>svg.ph{width:24px;height:24px;fill:currentColor}
 .dk-fifty svg{display:block;width:24px;height:24px;margin:auto}.yoyo>.dk-yoyo,.yoyo>.dk-fifty{font-weight:400}   /* 20 in regular type: the numerals read heavy in semibold */
 
-/* Reading toggle (far left): 拼 = pinyin, 注音 = zhuyin, each red when on. Taps: both → none → pinyin → zhuyin → both. */
+/* Reading toggle: 3-1 = tone marks, 拼 = pinyin, 注音 = zhuyin, each dark when on. Taps: all → none → 3-1 拼 → 3-1 注音 → 3-1 only → all. */
 .rd{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.05}
 .rd>span{color:color-mix(in srgb,var(--ink-2) 55%,var(--paper));transition:color 300ms var(--ease)}
 .rd>span{font-size:11px;line-height:1}   /* stacked pair kept to the row's ~18px height */   /* 拼 and 注音 the same size (2026-12-02) */
-body[data-rd="both"] .rd>span,body[data-rd="py"] .rd>.rd-py,body[data-rd="zy"] .rd>.rd-zy{color:var(--ink-2)}
+body[data-rd="both"] .rd>span,body[data-rd="py"] .rd>.rd-py,body[data-rd="zy"] .rd>.rd-zy,body:not([data-rd="none"]) .rd>.rd-tn{color:var(--ink-2)}
+.rd>.rd-tn{font:600 9px/1 var(--hei);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 /* Pinyin off: hidden but still taking its place, so the card and tiles do not jump. Zhuyin off: plain characters in the
    chosen font (no Zihi Kai), set in script. */
-body[data-rd="none"] .tp-py,body[data-rd="none"] .tp-tile .py,body[data-rd="zy"] .tp-py,body[data-rd="zy"] .tp-tile .py{visibility:hidden}
+body[data-rd="none"] .tp-py,body[data-rd="none"] .tp-tile .py,body[data-rd="zy"] .tp-py,body[data-rd="zy"] .tp-tile .py,
+body[data-rd="tn"] .tp-py,body[data-rd="tn"] .tp-tile .py{visibility:hidden}
+/* Tone marks (3-1) follow the toggle too: off only with everything off; 聲 alone shows just the marks. */
+body[data-rd="none"] :is(.tp-tn,.tp-pl,.tp-tile .tn){visibility:hidden!important}
+body[data-rd="tn"] .tp-tile .tn{display:block}   /* 3-1 only: every tile shows its marks, in place of its pinyin */
 .tp-word .tp-zy{display:none}
 /* Deck switches (bowl-steam, 20, Temple of Heaven): accent red while their deck is showing. */
 .deck[aria-pressed="true"],.deck[aria-pressed="true"]:hover,.deck[aria-pressed="true"]:active{color:var(--ink-2)}
@@ -1065,7 +1077,7 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
           <button class="ibtn fchev" id="fchev" type="button" aria-expanded="false" aria-controls="fpanel" aria-label="Font styles" data-ta="fonts">
           <span lang="zh-Hant">字</span></button>
           <button class="ibtn acc" id="acc" type="button" aria-pressed="false" aria-label="Regional accents"><span lang="zh-Hant">方</span></button>
-          <button class="n36 rd" id="rd" type="button" aria-label="Pinyin and zhuyin"><span class="rd-py" lang="zh-Hant">拼</span><span class="rd-zy" lang="zh-Hant">注音</span></button>
+          <button class="n36 rd" id="rd" type="button" aria-label="Pinyin and zhuyin"><span class="rd-tn">3-1</span><span class="rd-py" lang="zh-Hant">拼</span><span class="rd-zy" lang="zh-Hant">注音</span></button>
           <button class="ibtn vrt" id="vrt" type="button" aria-pressed="false" aria-label="Vertical characters"><span lang="zh-Hant">直</span></button>
           <button class="ibtn spd" id="spd" type="button" aria-label="Speed 1x, tap to change" data-ta="spd"><span>1x</span></button>
       </div></div>
@@ -1226,7 +1238,20 @@ const TONES = [...[1, 2, 3, 4].flatMap(a => [1, 2, 3, 4, 0].map(b => a + '-' + b
 let TONE = '', offTaps = 0;   // TONE '' = all; '台' = the terms common in Taiwan (tag tw), lit like a pair;
 /* Is a word in the tone menu's choice: its tone pair, or (台) tagged tw. */
 const matchesTone = (raw, t) => { if(raw === t) return true; const a = raw.split('-'); if(t.split('-').length !== 2) return false; if(a.length === 4) return a.slice(0,2).join('-') === t || a.slice(2,4).join('-') === t; return ('-' + raw + '-').includes('-' + t + '-'); };
-function paintToneMarks(el,w){ const raw = toneOf(w), a = raw.split('-'); el.textContent = raw; if(a.length !== 4) return; el.replaceChildren(); for(let j=0;j<4;j+=2){ if(j) el.append(' '); const pair = a.slice(j,j+2).join('-'), mark = document.createElement('span'); mark.textContent = pair; if(TONE && TONE.split('-').length === 2){ mark.style.color = pair === TONE ? '#c41e3a' : 'var(--ink-2)'; mark.style.fontWeight = pair === TONE ? '700' : '400'; } el.append(mark); } }
+/* Tone marks: a pair (1-1) as one label; a four-character word as two pairs (3-1 4-2); any other word (3 or 5+ characters)
+   as its whole chain (4-3-1). With a pair chosen in 聲, the matching pair (or run in a chain) is red bold, the rest grey. */
+function paintToneMarks(el,w){
+  const raw = toneOf(w), a = raw ? raw.split('-') : [], sel = TONE && TONE.split('-').length === 2 ? TONE : '';
+  el.replaceChildren(); if(!raw) return;
+  const mk = (txt, on) => { const m = document.createElement('span'); m.textContent = txt;
+    if(sel){ m.style.color = on ? '#c41e3a' : 'var(--ink-2)'; m.style.fontWeight = on ? '700' : '400'; } return m; };
+  if(a.length === 4){ for(let j = 0; j < 4; j += 2){ if(j) el.append(' '); const pair = a.slice(j, j + 2).join('-'); el.append(mk(pair, pair === sel)); } return; }
+  if(a.length <= 2 || !sel){ el.textContent = raw; return; }
+  const link = a.map((d, i) => i + 1 < a.length && d + '-' + a[i + 1] === sel), on = a.map((_, i) => link[i] || (i > 0 && link[i - 1]));
+  a.forEach((d, i) => { if(i) el.append(mk('-', link[i - 1])); el.append(mk(d, on[i])); });
+}
+/* Any Mandarin word of two or more characters shows its tone marks (one character, or a Hokkien card, shows none). */
+const hasTones = w => [...w.w].length >= 2 && !isNan(w);
 const inSel = w => TONE === '台' ? !!(w && w.tags && w.tags.includes('tw')) : matchesTone(toneOf(w), TONE);
 // offTaps: words played in a row from outside the chosen pair
 const CK = () => DECK === 'tone' ? 'tone:cur' : 'tone:cur:' + DECK;
@@ -1288,7 +1313,7 @@ const GAPS = {"cao": "亂來個們側傘傳優兒兩凍別則剉剛劑務勢厭�
 /* Zihi Kai with zhuyin is always on for the word card and the selected 2 x 2 grid tile (not a font choice); every other tile
    uses the chosen font. Each character gets its zhuyin (w.z) as a small column at its right. */
 /* Reading toggle: 'both' (default), 'none', 'py' (pinyin only), 'zy' (zhuyin only). Zhuyin (and Zihi Kai) shows with 'both' and 'zy'. */
-const RD = ['both', 'none', 'py', 'zy'];
+const RD = ['both', 'none', 'py', 'zy', 'tn'];   // tone marks are on in every state but 'none'; 'tn' is tone marks only
 let rd = RD.includes(store.get('tone:rd', 'both')) ? store.get('tone:rd', 'both') : 'both';
 document.body.dataset.rd = rd;
 let bpmf = rd === 'both' || rd === 'zy';
@@ -1579,7 +1604,12 @@ function render(dir){
     col.append(g, z, p); return col;
   });
   b.replaceChildren(...cols);
-  paintToneMarks($('#tn'),w); $('#tn').style.visibility = isPair(w) ? '' : 'hidden';   // only a tone pair shows its tones
+  paintToneMarks($('#tn'),w); $('#tn').style.visibility = hasTones(w) ? '' : 'hidden';   // every word of 2+ characters shows its tones
+  /* Four characters: each pair's marks sit over its own two characters (3-1 over the first two, 4-2 over the last two);
+     #tn keeps its line (hidden by CSS), and still shows the pairs side by side when the characters are vertical (直). */
+  const four = toneOf(w).split('-').length === 4 && hasTones(w) && cols.length === 4; $('#tp').classList.toggle('tp-four', four);
+  if(four){ const marks = [...$('#tn').children]; [0, 2].forEach((k, j) => { const lw = sp('tp-plw'), lab = sp('tp-pl'); lab.setAttribute('aria-hidden', 'true');
+    lab.append(marks[j].cloneNode(true)); lw.append(lab); cols[k].append(lw); }); }
   const d = $('#def'); d.replaceChildren(...linked(w)); d.lang = !isZh() && w[LANG] ? LANG : 'en';
   if(w.cl && w.cl.length){   // measure words (量词) under the meaning: CL 段 (duàn)
     const c = document.createElement('span'); c.className = 'tp-cl';
@@ -2368,7 +2398,7 @@ function list(){
     li.style.setProperty('--u', Math.max(1, [...w.w].length / 2));
     b.type = 'button'; b.className = 'tp-tile' + (allHeard(w) ? ' heard' : ''); b.dataset.w = w.w; b.setAttribute('aria-pressed', 'false');
     b.setAttribute('aria-label', form(w) + ', ' + w.p + ', play');
-    const t = document.createElement('span'); t.className = 'tn'; if(toneOf(w).split('-').length === 4) t.classList.add('tn-four'); paintToneMarks(t,w); if(!isPair(w)) t.style.visibility = 'hidden'; t.setAttribute('aria-hidden', 'true');
+    const t = document.createElement('span'); t.className = 'tn'; if(toneOf(w).split('-').length === 4) t.classList.add('tn-four'); paintToneMarks(t,w); if(!hasTones(w)) t.style.visibility = 'hidden'; t.setAttribute('aria-hidden', 'true');
     const h = document.createElement('span'); h.className = 'hz'; h.lang = LT(); h.textContent = form(w); fontFor(h, form(w));
     const p = document.createElement('span'); p.className = 'py'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.g || w.p;   // pinyin as textbooks write it: words joined, words spaced; a tone pair always joined (build.py, pinyin_words.txt)
     b.append(t, h, p); if(TONE) li.dataset.m = inSel(w) ? '1' : '0';
@@ -2947,7 +2977,7 @@ document.addEventListener('click', ev => { if(tpOpen && !ev.target.closest('#tpa
 /* Reading toggle: both → none → pinyin only → zhuyin only → both. Re-render the card and the selected grid tile. */
 function paintRd(){
   document.body.dataset.rd = rd; bpmf = rd === 'both' || rd === 'zy';
-  $('#rd').setAttribute('aria-label', {both: 'Pinyin and zhuyin on', none: 'Pinyin and zhuyin off', py: 'Pinyin only', zy: 'Zhuyin only'}[rd]);
+  $('#rd').setAttribute('aria-label', {both: 'Tone marks, pinyin and zhuyin on', none: 'Tone marks, pinyin and zhuyin off', py: 'Tone marks and pinyin', zy: 'Tone marks and zhuyin', tn: 'Tone marks only'}[rd]);
 }
 $('#rd').addEventListener('click', () => {
   const was = rd;
@@ -2959,8 +2989,8 @@ $('#rd').addEventListener('click', () => {
    spread is capped so a full grid settles in about a second. Readings that go off just disappear. */
 function rdEnter(was, now){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const py = r => r === 'both' || r === 'py', zy = r => r === 'both' || r === 'zy';
-  const sel = [py(now) && !py(was) && '.tp-py, .tp-tile .py', zy(now) && !zy(was) && '.bp-z'].filter(Boolean).join(', ');
+  const py = r => r === 'both' || r === 'py', zy = r => r === 'both' || r === 'zy', tn = r => r !== 'none';
+  const sel = [py(now) && !py(was) && '.tp-py, .tp-tile .py', zy(now) && !zy(was) && '.bp-z', tn(now) && !tn(was) && '.tp-tn, .tp-pl, .tp-tile .tn'].filter(Boolean).join(', ');
   if(!sel) return;
   const H = innerHeight, els = [...document.querySelectorAll(sel)].filter(e => {
     if(!e.offsetParent && getComputedStyle(e).position !== 'fixed') return false;
