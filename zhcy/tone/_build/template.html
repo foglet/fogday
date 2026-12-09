@@ -279,11 +279,20 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-grid.wall{display:flex;flex-wrap:wrap;column-gap:0}
 .tp-grid.wall>li{flex:var(--u) 1 calc(var(--u) * 25% - 1px)}
 .tp-grid.wall>li.big{flex-basis:100%}
+/* Six wide (squeeze the grid): characters only, no pinyin, tone marks or zhuyin; the big tile stays 2 x 2. */
+.tp-grid.six{grid-template-columns:repeat(6,minmax(0,1fr));align-content:center;row-gap:var(--s3)}   /* a compact block, not spread over the screen */
+.tp-grid.six.wall>li{flex-basis:calc(var(--u) * 16.666% - 1px)}
+.tp-grid.six.wall>li.big{flex-basis:100%}
+.tp-grid.six .py,.tp-grid.six .tn,.tp-grid.six .bp-z{display:none!important}
+.tp-grid.six .tp-tile .hz{font-size:clamp(.95rem,4.8vw,1.5rem)}
+.tp-grid.six>li.big .hz,.tp-grid.six>li.big .hz.tp-bp,.tp-grid.six>li[data-long].big .hz,.tp-grid.six>li[data-long].big .hz.tp-bp{font-size:clamp(1.8rem,10vw,3rem)}
 .tp-grid>li[data-long].big .hz{font-size:min(clamp(2.2rem,13vw,4rem),calc((100vw - 3rem) / (var(--n) * 1.5)))}
 .tp-tile{width:100%;min-height:var(--tap);padding:var(--s1) 2px;border:0;border-radius:var(--r-md);background:none;color:var(--ink);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;-webkit-tap-highlight-color:transparent;
   transition:transform 80ms var(--ease)}
 .tp-tile:active{transform:scale(.97)}
+/* Pinch (grid ⇄ single card): the page never zooms here; the word follows the fingers instead. Vertical scroll stays. */
+#list,#vBooks,#vHome{touch-action:pan-y}
 /* The word in focus turns red (characters and pinyin) with bold characters; the others sit 20% lighter. No borders. */
 .tp-tile[aria-pressed="true"] .hz,.tp-tile[aria-pressed="true"] .py{color:#c41e3a}   /* the seal red, as in the logo at top left */
 .tp-tile[aria-pressed="true"] .hz{font-weight:700}
@@ -1751,6 +1760,9 @@ function move(delta){
 /* ---------- views: home, word list (books), info ---------- */
 /* Word grid (game controller): all the deck's words, 4 wide, in random order. Tap plays; tap again for the next voice. */
 let lit = null;
+/* Grid density: 4 wide (characters and pinyin) or 6 wide (characters only), set by pinching the grid; kept between visits. */
+let SIX = false; try{ SIX = localStorage.getItem('tone:six') === '1'; }catch(e){}
+const COLS = () => SIX ? 6 : 4;
 /* Select a tile: it grows into a 2 x 2 block (ease in, a little overshoot, a small bounce) while the
    other tiles slide quietly to their new places (FLIP: measure, change the layout, animate from the old spot). */
 function pick(li, animate){
@@ -1762,9 +1774,9 @@ function pick(li, animate){
   /* 自摸 sits last; while it is selected it moves up to the middle of the grid, centred (columns 2 and 3). */
   if(lit && lit !== li && lit.dataset.last){ lit.style.gridArea = ''; grid.append(lit); }
   if(li.dataset.last){
-    const rows = Math.ceil((items.length + 3) / 4), row = Math.floor((rows - 2) / 2) + 1;
-    li.style.gridArea = row + ' / 2 / span 2 / span 2';
-    grid.insertBefore(li, grid.children[(row - 1) * 4] || null);
+    const C = COLS(), rows = Math.ceil((items.length + 3) / C), row = Math.floor((rows - 2) / 2) + 1;
+    li.style.gridArea = row + ' / ' + (C / 2) + ' / span 2 / span 2';
+    grid.insertBefore(li, grid.children[(row - 1) * C] || null);
   }
   else if(grid.classList.contains('wall')){
     /* Stone wall: the chosen phrase takes a row of its own just below its row, so its row-mates stay together. */
@@ -1774,9 +1786,9 @@ function pick(li, animate){
   else {
     /* The 2 x 2 tile never touches the bottom row: it starts at least three rows from the end (two rows up from the
        bottom row), moving earlier one place at a time, so a full row of small tiles always sits below it. */
-    const rows = Math.ceil((items.length + 3) / 4);
+    const C = COLS(), rows = Math.ceil((items.length + 3) / C);
     for(let guard = 0; guard < 16; guard++){
-      const i = [...grid.children].indexOf(li), r = Math.floor(i / 4) + (i % 4 === 3 ? 1 : 0);
+      const i = [...grid.children].indexOf(li), r = Math.floor(i / C) + (i % C === C - 1 ? 1 : 0);
       if(r <= rows - 3 || i === 0) break;
       grid.insertBefore(li, grid.children[i - 1]);
     }
@@ -1822,13 +1834,13 @@ function list(){
        the rows and the stones within each row are shuffled, so the wall differs every time. */
     const u = i => Math.max(1, [...W[i].w].length / 2), rows = [];
     order.splice(0).sort((a, b) => u(b) - u(a)).forEach(i => {
-      const r = rows.find(r => r.sum + u(i) <= 4);
+      const r = rows.find(r => r.sum + u(i) <= COLS());
       if(r){ r.items.push(i); r.sum += u(i); } else rows.push({items: [i], sum: u(i)});
     });
     const mix = a => { for(let k = a.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
     mix(rows).forEach(r => order.push(...mix(r.items)));
   }
-  $('#list').classList.toggle('wall', WALL);
+  $('#list').classList.toggle('wall', WALL); $('#list').classList.toggle('six', SIX);
   order.push(...W.map((_, i) => i).filter(i => END(i)).sort((a, b) => [...W[a].w].length - [...W[b].w].length));   // longest last
   W.forEach((w, i) => { if(w.last) order.push(i); });   // 自摸 always ends the grid
   if(DECK === 'yoyo'){ order.splice(order.indexOf(0), 1); order.splice(9, 0, 0); }   // the lotus welcome (card 0) starts row 3, centred
@@ -2438,6 +2450,110 @@ function rdEnter(was, now){
     const r = e.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < H; });
   sprinkle(els, Math.min(900, 250 + els.length * 40));   // like stars coming out
 }
+/* Pinch, three levels: 6-wide grid (characters only) ⇄ 4-wide grid ⇄ single card.
+   4-wide grid: spread over a word and it grows with the fingers; past 1.3x it opens as the single card. Squeeze and
+   the grid shrinks with them; below 0.8x it becomes 6 wide. 6-wide grid: spread past 1.25x and it is 4 wide again.
+   Single card: squeeze below 0.8x and it goes back to the grid (at the density last used), the same word as the big
+   tile, scrolled into view. Short of a threshold everything springs back. */
+(() => {
+  let p = null, eatClick = 0;
+  const live = () => VIEW === 'home' || VIEW === 'books';
+  /* Rubber band: past a limit the word keeps following, but slower and slower (never a hard stop). */
+  const band = (r, lo, hi) => r > hi ? hi + (1 - 1 / (1 + (r - hi) * 2)) * .15 : r < lo ? lo - (1 - 1 / (1 + (lo - r) * 4)) * .08 : r;
+  /* Spring: ease in, overshoot the rest point, bounce back a little, settle (ease out). k is the size of the overshoot. */
+  const spring = (from, k) => [
+    {transform: `scale(${from})`, easing: 'cubic-bezier(.45,0,.55,1)'},
+    {offset: .6, transform: `scale(${1 + k})`, easing: 'ease-in-out'},
+    {offset: .82, transform: `scale(${1 - k * .35})`, easing: 'ease-out'},
+    {transform: 'none'}];
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+  const mid = t => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
+  /* iOS Safari: stop the page's own pinch zoom on these two views. */
+  ['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => { if(live()) e.preventDefault(); }, {passive: false}));
+  function clear(el){ el.style.transform = ''; el.style.transition = ''; el.style.transformOrigin = ''; el.style.willChange = '';
+    const li = el.closest('li'); if(li) li.style.zIndex = ''; }
+  document.addEventListener('touchstart', e => {
+    if(e.touches.length !== 2 || !live()) return;
+    let el, i = cur, ox = '50%', oy = '50%';
+    const [mx, my] = mid(e.touches);
+    let g = null;
+    if(VIEW === 'books'){
+      const hit = document.elementFromPoint(mx, my), b = hit && hit.closest('#list .tp-tile') || (lit && lit.firstChild);
+      if(!b) return;
+      el = b; i = W.findIndex(w => w.w === b.dataset.w); if(i < 0) return;
+      el.closest('li').style.zIndex = 3;
+      g = $('#list'); const gr = g.getBoundingClientRect();
+      g.style.transition = 'none'; g.style.willChange = 'transform'; g.style.transformOrigin = (mx - gr.left) + 'px ' + (my - gr.top) + 'px';
+    } else {
+      el = $('#tp'); const r = el.getBoundingClientRect();
+      ox = (mx - r.left) + 'px'; oy = (my - r.top) + 'px';
+    }
+    p = {d0: dist(e.touches), el, g, i, r: 1};
+    el.style.transition = 'none'; el.style.willChange = 'transform'; el.style.transformOrigin = ox + ' ' + oy;
+  }, {passive: true});
+  document.addEventListener('touchmove', e => {
+    if(!p || e.touches.length < 2) return;
+    e.preventDefault();   // no page zoom, no scroll while pinching
+    p.r = dist(e.touches) / p.d0;
+    if(VIEW !== 'books'){ p.el.style.transform = `scale(${band(p.r, .5, 1.05)})`; return; }
+    /* 4 wide: spreading grows the word (toward its card), squeezing shrinks the whole grid (toward 6 wide).
+       6 wide: the whole grid follows, spreading toward 4 wide. */
+    const tile = !SIX && p.r > 1;
+    p.el.style.transform = tile ? `scale(${band(p.r, .9, 2.4)})` : '';
+    p.g.style.transform = tile ? '' : `scale(${SIX ? band(p.r, .92, 1.4) : band(p.r, .7, 1.02)})`;
+  }, {passive: false});
+  function end(e){
+    if(!p || e.touches.length >= 2) return;
+    const {el, g, i, r} = p; p = null; eatClick = Date.now();
+    if(VIEW === 'books' && (SIX ? r >= 1.25 : r <= .8)){ clear(el); clear(g); setSix(!SIX); return; }
+    if(VIEW === 'books' && !SIX && r >= 1.3){
+      clear(el); clear(g);
+      robotStop(); cur = i; store.set(CK(), cur); view('home'); if(autoPlay) play(); prefetchAround();
+      if(!calm()){ const k = spring(.6, .07); k[0].opacity = .3; k[1].opacity = 1;
+        $('#tp').animate(k, {duration: 620}); }
+      return;
+    }
+    if(VIEW === 'home' && r <= .8){
+      clear(el);
+      robotStop(); store.set(CK(), cur); view('books');
+      if(lit){
+        lit.scrollIntoView({block: 'center'});
+        if(!calm()){
+          const g = $('#list'), a = lit.getBoundingClientRect(), b = g.getBoundingClientRect();
+          const o = `${a.left + a.width / 2 - b.left}px ${a.top + a.height / 2 - b.top}px`, k = spring(1.5, -.05);
+          k.forEach(f => { f.transformOrigin = o; }); k[0].opacity = .4; k[1].opacity = 1;
+          g.animate(k, {duration: 620});
+        }
+      }
+      return;
+    }
+    /* Not far enough: spring back. */
+    [el, g].forEach(x => {
+      if(!x) return;
+      const now = parseFloat((x.style.transform.match(/scale\(([^)]+)\)/) || [0, 1])[1]) || 1;
+      x.style.transform = '';
+      if(calm() || Math.abs(now - 1) < .01){ clear(x); return; }
+      const run = x.animate(spring(now, (1 - now) * .25), {duration: 480});   // overshoot past rest, opposite the pinch
+      run.onfinish = run.oncancel = () => clear(x);
+    });
+  }
+  /* 4 ⇄ 6 wide: the big word keeps its place in the grid and stays in view; the grid springs in from the old scale. */
+  function setSix(v){
+    SIX = v; try{ localStorage.setItem('tone:six', v ? '1' : '0'); }catch(e){}
+    const g = $('#list'); g.classList.toggle('six', v);
+    if(!lit) return;
+    pick(lit, false); lit.scrollIntoView({block: 'center'});
+    if(calm()) return;
+    const a = lit.getBoundingClientRect(), b = g.getBoundingClientRect();
+    const o = `${a.left + a.width / 2 - b.left}px ${a.top + a.height / 2 - b.top}px`, k = spring(v ? 1.35 : .75, v ? -.04 : .04);
+    k.forEach(f => { f.transformOrigin = o; });
+    g.animate(k, {duration: 600});
+  }
+  document.addEventListener('touchend', end, {passive: true});
+  document.addEventListener('touchcancel', end, {passive: true});
+  /* Lifting the fingers is not a tap on a tile. */
+  document.addEventListener('click', e => { if(eatClick && Date.now() - eatClick < 400 && e.target.closest('#list,#tp')){ e.preventDefault(); e.stopPropagation(); } }, true);
+})();
 paintRd();
 applyLang();
 /* Tone Pairs opens on the word grid; 單 switches to the single word. A refresh (or the title) keeps the single word
