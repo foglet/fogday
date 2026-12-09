@@ -1909,7 +1909,7 @@ function renderFind(qa, list){
     : !q.trim() ? tot : all.length ? '' : 'No match. Try fewer letters, pinyin without tones, or English.';
   $('#fCount').hidden = FTAG || /^\s*#/.test(q) ? !!out.length : FDK ? !!all.length : FTW ? !!all.length : !!(q.trim() && all.length);
 }
-$('#fq').addEventListener('input', runFind);
+$('#fq').addEventListener('input', () => { runFind(); $('#tnb').disabled = VIEW === 'find' && !!$('#fq').value.trim(); if(VIEW === 'find' && $('#fq').value.trim()) tonePanel(false); });
 function paintFilters(){
   $('#ftw').setAttribute('aria-pressed', String(FTW)); $('#ftwS').hidden = !FTW;
   document.querySelectorAll('#fqk button[data-d]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.d === FDK)));
@@ -2371,6 +2371,7 @@ let VIEW = 'home';
 const GAME_SVG = '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M176,112H152a8,8,0,0,1,0-16h24a8,8,0,0,1,0,16ZM104,96H96V88a8,8,0,0,0-16,0v8H72a8,8,0,0,0,0,16h8v8a8,8,0,0,0,16,0v-8h8a8,8,0,0,0,0-16ZM241.48,200.65a36,36,0,0,1-54.94,4.81c-.12-.12-.24-.24-.35-.37L146.48,160h-37L69.81,205.09l-.35.37A36.08,36.08,0,0,1,44,216,36,36,0,0,1,8.56,173.75a.68.68,0,0,1,0-.14L24.93,89.52A59.88,59.88,0,0,1,83.89,40H172a60.08,60.08,0,0,1,59,49.25c0,.06,0,.12,0,.18l16.37,84.17a.68.68,0,0,1,0,.14A35.74,35.74,0,0,1,241.48,200.65ZM172,144a44,44,0,0,0,0-88H83.89A43.9,43.9,0,0,0,40.68,92.37l0,.13L24.3,176.59A20,20,0,0,0,58,194.3l41.92-47.59a8,8,0,0,1,6-2.71Zm59.7,32.59-8.74-45A60,60,0,0,1,172,160h-4.2L198,194.31a20.09,20.09,0,0,0,17.46,5.39,20,20,0,0,0,16.23-23.11Z"/></svg>';
 function view(v){
   VIEW = v;
+  $('#tnb').disabled = v === 'find' && !!$('#fq').value.trim();
   if(v !== 'info' && v !== 'find'){ try{ sessionStorage.setItem('tone:view', v); }catch(e){} }   // a refresh comes back to this view
   $('#vHome').hidden = v !== 'home'; $('#vBooks').hidden = v !== 'books'; $('#vInfo').hidden = v !== 'info'; $('#vFind').hidden = v !== 'find';
   const el = $({home: '#vHome', books: '#vBooks', info: '#vInfo', find: '#vFind'}[v]);
@@ -2815,7 +2816,8 @@ let tpOpen = false;
 /* Phosphor arrow-clockwise (regular): the reset to all tone pairs, at the bottom of the tone menu. */
 const ARROW_CW = '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z"/></svg>';
 function paintTones(){
-  const have = new Set(TONES.filter(t => W.some(w => matchesTone(toneRaw(w), t))));   // the menu works on every word on the site
+  const scope = VIEW === 'find' ? DECKS.all : W;
+  const have = new Set(TONES.filter(t => scope.some(w => matchesTone(toneRaw(w), t))));   // the menu works on every word on the site
   $('#tgrid').replaceChildren(...TONES.map(t => { const b = document.createElement('button'); b.type = 'button'; b.dataset.t = t; b.textContent = t;
     b.disabled = !have.has(t); b.setAttribute('aria-pressed', String(t === TONE)); return b; }),
     Object.assign(document.createElement('button'), {type: 'button', className: 'ttw', lang: 'zh-Hant', textContent: '台', title: 'Common in Taiwan',
@@ -2834,7 +2836,7 @@ function setTone(t){
   b.setAttribute('aria-label', t === '台' ? 'Showing terms common in Taiwan' : t ? 'Tone pairs: ' + t : 'Tone pairs: all');
   b.lang = t === '台' ? 'zh-Hant' : '';
 }
-$('#tnb').addEventListener('click', () => tonePanel(!tpOpen));
+$('#tnb').addEventListener('click', () => { if(VIEW === 'find' && $('#fq').value.trim()) return; tonePanel(!tpOpen); });
 $('#fchev').addEventListener('click', () => tonePanel(false));
 paintRate(); $('#spd').addEventListener('click', () => { nextRate(); play(cur); });   // each tap replays at the new speed
 { const a = $('#acc'); a.hidden = false; a.setAttribute('aria-pressed', String(ACCENT));
@@ -2856,7 +2858,8 @@ $('#vrt').addEventListener('click', () => {
 });
 $('#tgrid').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if(!b || b.disabled) return;
-  /* Highlight matching tones within the active deck. */
+  /* Empty search uses the full collection. */
+  if(VIEW === 'find'){ if($('#fq').value.trim()) return; if(DECK !== 'all') setDeck('all'); }
   setTone(b.dataset.t); tonePanel(false);
   if(VIEW === 'books'){ list(); } else view('books');
   if(b.dataset.t) requestAnimationFrame(showPair);
