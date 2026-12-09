@@ -2316,15 +2316,18 @@ function move(delta){
 let lit = null;
 /* ---------- 20: swipe the grid for another set ----------
    On the 20 grid, a swipe to the right deals a new set: one word for each of the 20 tone pairs, at random from every
-   deck (two characters, recorded, Mandarin), around the same lotus welcome word. About half the sets add a 1-2-3-4
+   deck (two characters, recorded, Mandarin), around a new lotus word in the centre (any lotus word that can welcome;
+   the word of the day itself, tone:welcome, is left as it is and comes back with the Yoyo 20 set). About half the sets add a 1-2-3-4
    four-character phrase in a random corner, two tiles wide, plus two more words, so the grid is always full: 6 rows of
    4 (welcome 2 x 2 + 20) or 7 rows (welcome + 22 + the phrase). A swipe to the left goes back through the sets already
    dealt, to the Yoyo 20 chart words. Swipe right as often as you like. */
 const CORNERS = ['1 / 1 / span 1 / span 2', '1 / 3 / span 1 / span 2', '7 / 1 / span 1 / span 2', '7 / 3 / span 1 / span 2'];
 const PAIRS20 = TONES.slice(0, 20);
-let SET = {words: DECKS.yoyo.slice(1), four: null, corner: 0}, SETS = [SET], SET_AT = 0;
+let SET = {words: DECKS.yoyo.slice(1), four: null, corner: 0, welcome: null}, SETS = [SET], SET_AT = 0;
 function dealSet(){
-  const used = new Set([DECKS.yoyo[0] && DECKS.yoyo[0].w]), rnd = a => a.splice(Math.floor(Math.random() * a.length), 1)[0];
+  const lotus = DECKS.lotus.filter(w => canWelcome(w) && (CLIPS[w.w] || []).length && w !== DECKS.yoyo[0]);
+  const welcome = lotus.length ? lotus[Math.floor(Math.random() * lotus.length)] : DECKS.yoyo[0];
+  const used = new Set([welcome && welcome.w]), rnd = a => a.splice(Math.floor(Math.random() * a.length), 1)[0];
   const pool = {};
   DECKS.all.forEach(w => { if(!w || w.last || isNan(w) || [...w.w].length !== 2 || used.has(w.w) || !(CLIPS[w.w] || []).length) return;
     const t = toneRaw(w); if(PAIRS20.includes(t)) (pool[t] = pool[t] || []).push(w); });
@@ -2335,10 +2338,12 @@ function dealSet(){
   const four = fours.length && Math.random() < .5 ? fours[Math.floor(Math.random() * fours.length)] : null;
   const want = four ? 22 : 20;
   while(words.length < want){ const w = any(); if(!w) break; words.push(w); }   // a pair with no word left: fill from the rest
-  return {words, four, corner: Math.floor(Math.random() * 4)};
+  return {words, four, corner: Math.floor(Math.random() * 4), welcome};
 }
 function showSet(s){
-  SET = s; DECKS.yoyo = [DECKS.yoyo[0], ...s.words, ...(s.four ? [s.four] : [])];
+  /* The Yoyo 20 set (no welcome of its own) brings back the word of the day. */
+  const day = DECKS.lotus.find(x => x.w === store.get('tone:welcome', null) && canWelcome(x)) || DECKS.yoyo[0];
+  SET = s; DECKS.yoyo = [s.welcome || day, ...s.words, ...(s.four ? [s.four] : [])];
   if(DECK !== 'yoyo') return;
   robotStop(); stopAll(); W = DECKS.yoyo; cur = 0; store.set(CK(), 0); cornerOn = null;
   list(); prefetchAll();
