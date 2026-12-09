@@ -82,6 +82,7 @@ export function mountApp(root: HTMLElement): void {
   let comparisonPair: [PitchContour, PitchContour] | null = null;
   let statusId = 0;
   let recordingRequest: AudioRequest | null = null;
+  let practiceTimer: ReturnType<typeof setTimeout> | null = null;
   let halfSpeed = false;
   let alignment: AlignmentResult | null = null;
   let library: ReferenceSummary[] = [];
@@ -494,7 +495,7 @@ export function mountApp(root: HTMLElement): void {
       ]),
       el("div", { class: "simple-body" }, [
         el("h1", { lang: "zh-Hans" }, [phrase]),
-        el("p", { class: "simple-hint" }, ["Listen, then say it in your own voice."]),
+        el("p", { class: "simple-hint" }, ["Listen, then record your voice. Your line appears when recording stops."]),
         el("div", { class: "simple-buttons" }, [recordedPlayBtn, recordBtn]),
         statusLine,
         simpleLegend,
@@ -579,6 +580,8 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function cancelRecording(): void {
+    if (practiceTimer !== null) clearTimeout(practiceTimer);
+    practiceTimer = null;
     recordingRequest = null;
     void micRecorder.cancel();
     recordBtn.classList.remove("is-recording");
@@ -737,7 +740,11 @@ export function mountApp(root: HTMLElement): void {
       if (recordingRequest !== request) return;
       recordBtn.classList.add("is-recording");
       recordBtn.textContent = "■ Stop";
-      report(request, `Recording ${request.role === "attempt" ? "your attempt" : "reference"}…`);
+      report(request, requestedClip ? "Recording… tap Stop when finished." : `Recording ${request.role === "attempt" ? "your attempt" : "reference"}…`);
+      if (requestedClip) practiceTimer = setTimeout(() => {
+        practiceTimer = null;
+        if (recordingRequest === request) void finishRecording(request);
+      }, 6000);
     } catch (err) {
       if (recordingRequest !== request) return;
       recordingRequest = null;
@@ -749,6 +756,8 @@ export function mountApp(root: HTMLElement): void {
   }
 
   async function finishRecording(request: AudioRequest, limited = false): Promise<void> {
+    if (practiceTimer !== null) clearTimeout(practiceTimer);
+    practiceTimer = null;
     recordingRequest = null;
     recordBtn.classList.remove("is-recording");
     recordBtn.textContent = "● Record";
@@ -756,7 +765,11 @@ export function mountApp(root: HTMLElement): void {
     try {
       const { pcm, sampleRate } = await micRecorder.stop();
       const name = limited ? `Recording (stopped at ${MAX_AUDIO_SECONDS}s limit)` : `Recording (${new Date().toLocaleTimeString()})`;
-      await loadClip(request.role, { pcm, sampleRate, label: name, synthetic: false }, request);
+      const loaded = await loadClip(request.role, { pcm, sampleRate, label: name, synthetic: false }, request);
+      if (requestedClip && loaded && isCurrent(request)) {
+        const voiced = clips.attempt?.contour?.points.some(point => point.voiced);
+        statusLine.textContent = voiced ? "Your voice is shown in teal." : "No clear pitch detected. Try again in a quieter place.";
+      }
     } catch (error) {
       report(request, describeMicError(error));
     } finally {
