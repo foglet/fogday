@@ -764,6 +764,10 @@ export function mountApp(root: HTMLElement): void {
     recordBtn.disabled = true;
     try {
       const { pcm, sampleRate } = await micRecorder.stop();
+      if (requestedClip && (!pcm.length || pcm.every(sample => Math.abs(sample) < 0.001))) {
+        report(request, "No sound was captured. Check that the correct microphone is selected and try again.");
+        return;
+      }
       const name = limited ? `Recording (stopped at ${MAX_AUDIO_SECONDS}s limit)` : `Recording (${new Date().toLocaleTimeString()})`;
       const loaded = await loadClip(request.role, { pcm, sampleRate, label: name, synthetic: false }, request);
       if (requestedClip && loaded && isCurrent(request)) {
