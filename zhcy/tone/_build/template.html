@@ -187,6 +187,7 @@ html,body{overscroll-behavior-y:auto}
    line #tn would use. The wrapper is the gap's width in the word's size; the label is set like #tn. */
 .tp-plw{position:absolute;bottom:100%;left:100%;width:.04em;display:flex;justify-content:center;pointer-events:none}
 .tp-word.tp-bp .tp-plw{width:var(--bp-gap)}
+.tp-plw.tp-plw1,.tp-word.tp-bp .tp-plw.tp-plw1{left:0;width:100%}   /* a single syllable's mark: centred on its own character */
 .tp-pl{font:600 13px/1 var(--hei);font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--ink-2);white-space:nowrap}
 body:not([data-vert="1"]) .tp.tp-four .tp-tn{visibility:hidden!important}
 body[data-vert="1"] .tp-plw{display:none}
@@ -376,6 +377,8 @@ body[data-rd="none"] :is(.tp-tn,.tp-pl,.tp-tile .tn){visibility:hidden!important
 /* Last tap (2026-12-09): characters only. Every hint goes: tone marks, pinyin, zhuyin, meaning, sandhi, related row,
    flip row, CL, 台 — on the single card and the grid. Hidden in place, so the characters do not move. */
 body[data-rd="ch"] :is(.tp-tn,.tp-pl,.tp-py,.tp-def,.tp-sandhi,.tp-rel,.tp-flip,.tp-tile .tn,.tp-tile .py,.bp-z){visibility:hidden!important}
+/* A phrase's tone marks as its tone pairs (2 2-0 4-3 0): single syllables lighter, so the pairs stand out. */
+.tp-u1{opacity:.45}.tp-units{word-spacing:.3em}
 body[data-rd="tn"] .tp-tile .tn{display:block}   /* 3-1 only: every tile shows its marks, in place of its pinyin */
 body[data-rd="tn"] .tp-tile .tn{color:var(--ink-2)}   /* 3-1: every tile's marks in the card's grey, never red (a tone-pair filter still colours its own pair) */
 .tp-word .tp-zy{display:none}
@@ -717,7 +720,10 @@ const toneRaw = w => isNan(w) ? '' : w.s.map(x => { const d = x.normalize('NFD')
 const TONES = [...[1, 2, 3, 4].flatMap(a => [1, 2, 3, 4, 0].map(b => a + '-' + b)), '1-2-3-4'];
 let TONE = '', offTaps = 0;   // TONE '' = all; '台' = the terms common in Taiwan (tag tw), lit like a pair;
 /* Is a word in the tone menu's choice: its tone pair, or (台) tagged tw. */
-const matchesTone = (raw, t) => { if(raw === t) return true; const a = raw.split('-'); if(t.split('-').length !== 2) return false; if(a.length === 4) return a.slice(0,2).join('-') === t || a.slice(2,4).join('-') === t; return ('-' + raw + '-').includes('-' + t + '-'); };
+/* Tone units of a 3- or 5+-character phrase (w.tp from the build: its words cut into pairs and singles, e.g. 能 便宜 一点 吗
+   = [1,2,2,1]): the tone strings of each unit ('2', '2-0', '4-3', '0'). */
+const unitsOf = (w, raw) => { if(!w || !w.tp) return null; const a = raw.split('-'); let i = 0; return w.tp.map(n => { const u = a.slice(i, i + n).join('-'); i += n; return u; }); };
+const matchesTone = (raw, t, w) => { if(raw === t) return true; const u = unitsOf(w, raw); if(u) return u.includes(t); const a = raw.split('-'); if(t.split('-').length !== 2) return false; if(a.length === 4) return a.slice(0,2).join('-') === t || a.slice(2,4).join('-') === t; return ('-' + raw + '-').includes('-' + t + '-'); };
 /* Tone marks: a pair (1-1) as one label; a four-character word as two pairs (3-1 4-2); any other word (3 or 5+ characters)
    as its whole chain (4-3-1). With a pair chosen in 聲, the matching pair (or run in a chain) is red bold, the rest grey. */
 function paintToneMarks(el,w){
@@ -725,6 +731,11 @@ function paintToneMarks(el,w){
   el.replaceChildren(); if(!raw) return;
   const mk = (txt, on) => { const m = document.createElement('span'); m.textContent = txt;
     if(sel){ m.style.color = on ? '#c41e3a' : 'var(--ink-2)'; m.style.fontWeight = on ? '700' : '400'; } return m; };
+  const u = unitsOf(w, raw);
+  if(u){   /* a phrase as its tone pairs: 2 2-0 4-3 0. Pairs in full ink, single syllables lighter. */
+    el.classList.add('tp-units');
+    u.forEach((x, j) => { if(j) el.append(' '); const m = mk(x, x === sel); if(!x.includes('-')) m.className = 'tp-u1'; el.append(m); }); return; }
+  el.classList.remove('tp-units');
   if(a.length === 4){ for(let j = 0; j < 4; j += 2){ if(j) el.append(' '); const pair = a.slice(j, j + 2).join('-'); el.append(mk(pair, pair === sel)); } return; }
   if(a.length <= 2 || !sel){ el.textContent = raw; return; }
   const link = a.map((d, i) => i + 1 < a.length && d + '-' + a[i + 1] === sel), on = a.map((_, i) => link[i] || (i > 0 && link[i - 1]));
@@ -732,7 +743,7 @@ function paintToneMarks(el,w){
 }
 /* Any Mandarin word of two or more characters shows its tone marks (one character, or a Hokkien card, shows none). */
 const hasTones = w => [...w.w].length >= 2 && !isNan(w);
-const inSel = w => TONE === '台' ? !!(w && w.tags && w.tags.includes('tw')) : matchesTone(toneOf(w), TONE);
+const inSel = w => TONE === '台' ? !!(w && w.tags && w.tags.includes('tw')) : matchesTone(toneOf(w), TONE, w);
 // offTaps: words played in a row from outside the chosen pair
 const CK = () => DECK === 'tone' ? 'tone:cur' : 'tone:cur:' + DECK;
 const loadCur = () => Math.min(Math.max(+store.get(CK(), 0) || 0, 0), W.length - 1);
@@ -1088,8 +1099,15 @@ function render(dir){
   paintToneMarks($('#tn'),w); $('#tn').style.visibility = hasTones(w) ? '' : 'hidden';   // every word of 2+ characters shows its tones
   /* Four characters: each pair's marks sit over its own two characters (3-1 over the first two, 4-2 over the last two);
      #tn keeps its line (hidden by CSS), and still shows the pairs side by side when the characters are vertical (直). */
-  const four = toneOf(w).split('-').length === 4 && hasTones(w) && cols.length === 4; $('#tp').classList.toggle('tp-four', four);
-  if(four){ const marks = [...$('#tn').children]; [0, 2].forEach((k, j) => { const lw = sp('tp-plw'), lab = sp('tp-pl'); lab.setAttribute('aria-hidden', 'true');
+  const units = hasTones(w) && unitsOf(w, toneOf(w));
+  const four = hasTones(w) && (units ? w.tp.reduce((x, y) => x + y, 0) === cols.length : toneOf(w).split('-').length === 4 && cols.length === 4);
+  $('#tp').classList.toggle('tp-four', four);
+  /* A phrase (3 or 5+ characters): each tone pair over its own two characters, like four-character words; a single
+     syllable's mark over its character (lighter), a three-syllable chain over its middle character. */
+  if(four && units){ const marks = [...$('#tn').children]; let k = 0;
+    w.tp.forEach((n, j) => { const lw = sp('tp-plw' + (n === 2 ? '' : ' tp-plw1')), lab = sp('tp-pl'); lab.setAttribute('aria-hidden', 'true');
+      lab.append(marks[j].cloneNode(true)); lw.append(lab); cols[n === 2 ? k : k + (n - 1 >> 1)].append(lw); k += n; }); }
+  else if(four){ const marks = [...$('#tn').children]; [0, 2].forEach((k, j) => { const lw = sp('tp-plw'), lab = sp('tp-pl'); lab.setAttribute('aria-hidden', 'true');
     lab.append(marks[j].cloneNode(true)); lw.append(lab); cols[k].append(lw); }); }
   const d = $('#def'); d.replaceChildren(...linked(w)); d.lang = !isZh() && w[LANG] ? LANG : 'en';
   if(w.cl && w.cl.length){   // measure words (量词) under the meaning: CL 段 (duàn)
@@ -2760,7 +2778,7 @@ let tpOpen = false;
 const ARROW_CW = '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z"/></svg>';
 function paintTones(){
   const scope = VIEW === 'find' ? DECKS.all : W;
-  const have = new Set(TONES.filter(t => scope.some(w => matchesTone(toneRaw(w), t))));   // the menu works on every word on the site
+  const have = new Set(TONES.filter(t => scope.some(w => matchesTone(toneRaw(w), t, w))));   // the menu works on every word on the site
   $('#tgrid').replaceChildren(...TONES.map(t => { const b = document.createElement('button'); b.type = 'button'; b.dataset.t = t; b.textContent = t;
     b.disabled = !have.has(t); b.setAttribute('aria-pressed', String(t === TONE)); return b; }),
     Object.assign(document.createElement('button'), {type: 'button', className: 'ttw', lang: 'zh-Hant', textContent: '台', title: 'Common in Taiwan',

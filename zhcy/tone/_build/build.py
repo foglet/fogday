@@ -479,6 +479,36 @@ def pinyin_words():
                 out["".join("".join(x) for x in parts)] = [len(x) for x in parts]
     return out
 
+_JB = None
+def tone_units(hz, split):
+    """Tone-pair units of a 3- or 5+-character phrase (2026-12-09): its words (pinyin_words.txt, else jieba), each word
+    of 3+ characters cut into a pair and a single (or 2+2), 一 plus a one-character measure word joined (一杯).
+    The page shows each pair as 3-1 and each single as its tone, so a phrase reads as its tone pairs."""
+    global _JB
+    if _JB is None:
+        import jieba; jieba.setLogLevel(60); jieba.initialize(); _JB = jieba
+    t = "".join(hz)
+    def fine(c):
+        n, x = len(c), "".join(c)
+        if n <= 2: return [n]
+        if n == 4: return [2, 2]
+        if n == 3:
+            if x[0] == x[1]: return [2, 1]
+            if x[1] == x[2]: return [1, 2]
+            F = _JB.dt.FREQ; a, b = F.get(x[:2], 0), F.get(x[1:], 0)
+            return ([2, 1] if a >= b else [1, 2]) if (a or b) else [3]
+        out = []
+        for w in _JB.cut(x, HMM=False): out += fine(list(w)) if len(w) > 2 else [len(w)]
+        return out
+    groups = split[t] if t in split and sum(split[t]) == len(hz) else [len(w) for w in _JB.cut(t, HMM=False)]
+    out, i = [], 0
+    for g in groups: out += fine(hz[i:i + g]); i += g
+    res, i, k = [], 0, 0
+    while k < len(out):
+        if out[k] == 1 and hz[i] == "一" and k + 1 < len(out) and out[k + 1] == 1: res.append(2); i += 2; k += 2
+        else: res.append(out[k]); i += out[k]; k += 1
+    return res
+
 def grouped(deck, split, ungrouped):
     """Copies of the deck's entries with g: the pinyin written as textbooks write it.
     Two characters = a tone pair, always joined. Longer phrases follow pinyin_words.txt."""
@@ -497,6 +527,8 @@ def grouped(deck, split, ungrouped):
                 w["g"] = " ".join(words)
             else:
                 w["g"] = " ".join(s); ungrouped.add(w["w"])
+            if len(hz) == 3 or len(hz) >= 5:
+                w["tp"] = tone_units(hz, split)
         res.append(w)
     return res
 
