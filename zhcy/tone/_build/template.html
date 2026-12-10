@@ -293,6 +293,14 @@ body[data-vert="1"] .tp-plw{display:none}
   .tp-grid.strip .tp-tile .py{font-size:min(calc(var(--rh) * .14),1.25rem)}
   .tp-grid.strip>li[data-long] .tp-tile .hz{font-size:min(calc(var(--rh) * .45),calc(var(--cw) / var(--n) * .85))}
   .tp-grid.strip>li[data-long][data-span] .tp-tile .hz{font-size:min(calc(var(--rh) * .45),calc((var(--cw) * var(--sp) + var(--s3) * (var(--sp) - 1)) / var(--n) * .85))}}
+/* The feature: on every screen one word, picked at random, fills a 2 x 2 block; the three words it covers step aside
+   until it moves (it changes each time the field comes to rest on a new screen). Not red unless tapped. */
+.tp-grid.strip>li{transition:opacity 220ms var(--ease)}
+.tp-grid.strip>li.under{opacity:0;pointer-events:none}
+.tp-grid.strip>li.feat .hz{font-size:min(calc(var(--fw,66vw) * .36),calc(var(--fh,130px) * .42))}
+.tp-grid.strip>li.feat .py{font-size:min(calc(var(--rh,60px) * .24),1.125rem)}
+.tp-grid.strip>li.feat .tn{display:block}
+.tp-grid.strip>li.feat .tp-tile[aria-pressed="false"] .tn{color:var(--ink-2)}
 #list.strip{touch-action:none}   /* the field's own scrolling (one direction at a time); taps still click */
 .tp-grid:not(.wall)>li[data-wide]{grid-column:1 / -1}   /* 7+ characters (我要一杯珍珠奶茶) overflow two columns: a row of their own */
 /* 口语's stone wall (see render): rows of mixed widths, each stretched to the full width; the chosen phrase takes a row. */
@@ -806,7 +814,7 @@ const bpSpans = w => Array.from(w.ht).map((c, i) => bpChar(w, i, c));
 function paintTile(li){
   if(!li) return;
   const h = li.querySelector('.hz'), w = W.find(x => x.w === li.firstChild.dataset.w); if(!w) return;
-  const on = bpmf && li.classList.contains('big');
+  const on = bpmf && (li.classList.contains('big') || li.classList.contains('feat'));
   h.classList.toggle('tp-bp', on); h.lang = on ? 'zh-Hant' : LT();
   if(on) h.replaceChildren(...bpSpans(w)); else h.textContent = form(w);
 }
@@ -1792,6 +1800,7 @@ function pick(li, animate){
   if(li.parentNode && li.parentNode.classList.contains('strip')){
     if(lit && lit !== li) lit.firstChild.setAttribute('aria-pressed', 'false');
     lit = li; li.firstChild.setAttribute('aria-pressed', 'true');
+    if(li.classList.contains('under')) feature(true);   // a word under the feature: the feature moves off it
     fieldShow(li, animate); keepInView(li); return;
   }
   const grid = $('#list'), items = [...grid.children];
@@ -1938,6 +1947,7 @@ function fitStrip(){
   const gap = parseFloat(getComputedStyle(g).rowGap) || 0;
   FIELD.gap = gap; FIELD.cw = (g.clientWidth - 2 * gap) / 3; FIELD.rh = (h - 6 * gap) / 7;
   g.style.setProperty('--cw', FIELD.cw + 'px'); g.style.setProperty('--rh', FIELD.rh + 'px');
+  g.style.setProperty('--fw', 2 * FIELD.cw + gap + 'px'); g.style.setProperty('--fh', 2 * FIELD.rh + gap + 'px');
 }
 addEventListener('resize', () => { fitStrip(); fieldGrow(); });
 /* Horizontal stops never cut a wide phrase: from column L0, the nearest column (0, +1, -1, +2, -2 …) at which no
@@ -1961,6 +1971,59 @@ function fieldShow(li, smooth){
   g.scrollTo({left, top, behavior: smooth && !calm() ? 'smooth' : 'auto'});
   setTimeout(fieldGrow, 400);
 }
+/* The feature (2 x 2): a random one-wide word on the screen in view, its block of four all one-wide words, none of
+   them the red (tapped) word except the feature itself. A new one each time the field rests on a new screen. */
+let featLi = null, featKey = '';
+function featOff(){
+  const back = [...$('#list').querySelectorAll('li.under')];
+  back.forEach(x => { x.classList.remove('under'); x.inert = false; });
+  if(featLi){ const f = featLi; featLi = null; f.classList.remove('feat'); place(f, +f.dataset.r, +f.dataset.c, 1); paintTile(f); }
+  return back;
+}
+function feature(force, quiet){
+  const g = $('#list'); if(!g.classList.contains('strip') || $('#vBooks').hidden) return;
+  const sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap; if(!(sx > 0 && sy > 0)) return;
+  const L = Math.round(g.scrollLeft / sx), T = Math.round(g.scrollTop / sy), key = L + ',' + T;
+  if(!force && key === featKey && featLi && featLi.isConnected) return;
+  featKey = key;
+  /* Each cell: a one-wide word, a wide phrase (never covered), or empty (an empty cell is happily covered). */
+  const at = new Map(), wide = new Set();
+  g.querySelectorAll(':scope>li').forEach(li => {
+    if(li.dataset.span || li.dataset.last){ for(let k = 0; k < (+li.dataset.span || 1); k++) wide.add(li.dataset.r + ',' + (+li.dataset.c + k)); }
+    else at.set(li.dataset.r + ',' + li.dataset.c, li);
+  });
+  const R = Math.max(FIELD.rows, 7), Cn = Math.max(FIELD.cols, 3), was = featLi, ok = [];
+  for(let r = T; r < Math.min(T + 6, R - 1); r++) for(let c = L; c < Math.min(L + 2, Cn - 1); c++){
+    const ks = [r + ',' + c, r + ',' + (c + 1), (r + 1) + ',' + c, (r + 1) + ',' + (c + 1)], q = ks.map(k => at.get(k));
+    if(!q[0] || q[0] === was || q[0].dataset.m === '0' || ks.some(k => wide.has(k)) || q.slice(1).includes(lit)) continue;
+    /* Fewer words hidden, more likely: a block over empty cells (a short deck's last row) is the likeliest. */
+    const hid = q.slice(1).filter(Boolean).length; for(let n = 4 - hid; n > 0; n--) ok.push(q);
+  }
+  const back = featOff();
+  const q = ok.length ? ok[Math.floor(Math.random() * ok.length)] : null;
+  if(q){
+    const li = q[0]; featLi = li; li.classList.add('feat');
+    li.style.gridRow = (+li.dataset.r + 1) + ' / span 2'; li.style.gridColumn = (+li.dataset.c + 1) + ' / span 2';
+    q.slice(1).forEach(x => { if(x){ x.classList.add('under'); x.inert = true; } });
+    paintTile(li);
+    if(!quiet && !calm()){
+      /* It grows from its own cell to the 2 x 2 (ease in, a little past, settles), the characters twinkling in. */
+      li.firstChild.style.transformOrigin = 'top left';
+      li.firstChild.animate([{transform: `scale(${FIELD.cw / (2 * FIELD.cw + FIELD.gap)},${FIELD.rh / (2 * FIELD.rh + FIELD.gap)})`},
+        {transform: 'scale(1.04)', offset: .7}, {transform: 'none'}], {duration: 560, easing: 'cubic-bezier(.42,0,.58,1)'});
+      sprinkle(li.querySelectorAll('.tn,.hz,.py'), 200);
+    }
+  }
+  if(!quiet && !calm()) back.filter(x => !x.classList.contains('under') && x !== featLi).forEach(x => sprinkle(x.querySelectorAll('.tn,.hz,.py'), 250));
+}
+(() => {   // a new feature once the field is at rest (not while a finger is down)
+  const g = document.getElementById('list'); let ft = 0, hold = false;
+  const later = () => { clearTimeout(ft); if(!hold) ft = setTimeout(() => feature(false), 200); };
+  g.addEventListener('scroll', later, {passive: true});
+  g.addEventListener('touchstart', () => { hold = true; clearTimeout(ft); }, {passive: true});
+  const up = () => { hold = false; later(); };
+  g.addEventListener('touchend', up, {passive: true}); g.addEventListener('touchcancel', up, {passive: true});
+})();
 /* Scrolling: one direction per swipe. The first 8px decide (right/left or down/up); the field then moves only that
    way, glides on after a flick (ease-out) and stops on a whole column or row. A mouse wheel or trackpad does the same. */
 (() => {
@@ -2071,6 +2134,7 @@ function list(){
     fitStrip(); const g = $('#list'); g.scrollLeft = 0; g.scrollTop = 0;
     if(ENDLESS) fieldGrow();
     if(start && cur) fieldShow(start, false);
+    featLi = null; featKey = ''; feature(true, true);   // the first screen has its 2 x 2 from the start (it twinkles in with the rest)
   } else if(start) pick(start, false);
   enterTiles();
 }
