@@ -16,7 +16,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
 ZHCY = ROOT / "zhcy" / "_build" / "template.html"
 # Audio folders under assets/echo/. GitHub caps a folder at 1000 files, so recordings are split across folders.
-AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh5", "zh6", "zh8", "zh9", "zh10", "zh11", "zh12", "zh13", "zh14", "zh15", "zh16", "zh17", "zh18", "zh19", "zh20", "zh21", "xx1", "q", "glossary", "nan"]   # zh20, zh21: the 叠词 deck (double.json)   # zh19: 口语 voices once zh18 filled (558)   # zh18: 口语 voices once zh13 filled (969)   # zh17: boba voices once zh15 filled (931)   # zh15: boba voices once zh14 filled (589)   # zh14: Azure voices for the boba deck   # zh13: 口语 voices once zh9 filled (959)   # zh12: Azure voices for the 50 deck   # zh10: the flip deck (⇄)   # zh9: Azure voices for the 口语 deck   # q: the 口语 deck's own uploads   # nan: Taiwanese (Hokkien) recordings, from the MOE Taigi dictionary (taigi_audio.py)   # zh11: Azure voices for the 词汇 glossary deck   # glossary: its own uploads
+# zh22, zh23, zh24: the 反义 Opposites deck (opposites.json); its example sentences are in assets/echo/ox (not a word folder)
+AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh5", "zh6", "zh8", "zh9", "zh10", "zh11", "zh12", "zh13", "zh14", "zh15", "zh16", "zh17", "zh18", "zh19", "zh20", "zh21", "zh22", "zh23", "zh24", "xx1", "q", "glossary", "nan"]   # zh20, zh21: the 叠词 deck (double.json)   # zh19: 口语 voices once zh18 filled (558)   # zh18: 口语 voices once zh13 filled (969)   # zh17: boba voices once zh15 filled (931)   # zh15: boba voices once zh14 filled (589)   # zh14: Azure voices for the boba deck   # zh13: 口语 voices once zh9 filled (959)   # zh12: Azure voices for the 50 deck   # zh10: the flip deck (⇄)   # zh9: Azure voices for the 口语 deck   # q: the 口语 deck's own uploads   # nan: Taiwanese (Hokkien) recordings, from the MOE Taigi dictionary (taigi_audio.py)   # zh11: Azure voices for the 词汇 glossary deck   # glossary: its own uploads
 AUDIO = ROOT / "assets" / "echo"
 OUT = HERE.parent / "index.html"
 
@@ -82,6 +83,8 @@ NOTEBOOK = "M184,112a8,8,0,0,1-8,8H112a8,8,0,0,1,0-16h64A8,8,0,0,1,184,112Zm-8,2
 METEOR = "M96,120a40,40,0,1,0,40,40A40,40,0,0,0,96,120Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,96,184Zm125.66-61.66a8,8,0,0,1,0,11.32l-48,48a8,8,0,0,1-11.32-11.32l48-48A8,8,0,0,1,221.66,122.34ZM160,136a8,8,0,0,1-5.66-13.66l24-24a8,8,0,0,1,11.32,11.32l-24,24A8,8,0,0,1,160,136Zm69.66-66.34-16,16a8,8,0,0,1-11.32-11.32l16-16a8,8,0,0,1,11.32,11.32ZM122.34,90.34l72-72a8,8,0,1,1,11.32,11.32l-72,72a8,8,0,0,1-11.32-11.32ZM146.91,199.6a8,8,0,0,1,0,11.31A72,72,0,1,1,45.09,109.09l82.74-82.75a8,8,0,1,1,11.32,11.32L56.4,120.4a56,56,0,0,0,79.2,79.2A8,8,0,0,1,146.91,199.6Z"
 # Phosphor waves (regular): the health deck (health.json), 保养 and acupressure points.
 WAVES = "M222.16,177.25a8,8,0,0,1-1,11.25c-17.36,14.39-32.86,19.5-47,19.5-18.58,0-34.82-8.82-49.93-17-25.35-13.76-47.24-25.64-79.07.74a8,8,0,1,1-10.22-12.31c40.17-33.28,70.32-16.92,96.93-2.48,25.35,13.75,47.24,25.63,79.07-.74A8,8,0,0,1,222.16,177.25Zm-11.27-57c-31.83,26.38-53.72,14.5-79.07.74-26.61-14.43-56.76-30.79-96.93,2.49a8,8,0,0,0,10.22,12.31c31.83-26.38,53.72-14.5,79.07-.74,15.11,8.19,31.35,17,49.93,17,14.14,0,29.64-5.11,47-19.5a8,8,0,1,0-10.22-12.31ZM45.11,79.8c31.83-26.37,53.72-14.49,79.07-.74,15.11,8.2,31.35,17,49.93,17,14.14,0,29.64-5.12,47-19.5a8,8,0,1,0-10.22-12.31c-31.83,26.38-53.72,14.5-79.07.74C105.21,50.58,75.06,34.22,34.89,67.5A8,8,0,1,0,45.11,79.8Z"
+# Phosphor yin-yang (regular): the 反义 Opposites deck (opposites.json), pairs of opposite words.
+YINYANG = "M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM40,128a88.1,88.1,0,0,1,88-88,40,40,0,0,1,0,80A56,56,0,0,0,77.39,200,88,88,0,0,1,40,128Zm88,88a40,40,0,0,1,0-80,56,56,0,0,0,50.61-79.95A88,88,0,0,1,128,216Zm12-40a12,12,0,1,1-12-12A12,12,0,0,1,140,176ZM116,80a12,12,0,1,1,12,12A12,12,0,0,1,116,80Z"
 # Phosphor smiley-x-eyes (regular): the 叠词 deck (double.json), doubled and echo words (AA, AAB, AABB, 乒乓).
 SMILEY_X = "M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm61.66-93.66a8,8,0,0,1-11.32,11.32L168,123.31l-10.34,10.35a8,8,0,0,1-11.32-11.32L156.69,112l-10.35-10.34a8,8,0,0,1,11.32-11.32L168,100.69l10.34-10.35a8,8,0,0,1,11.32,11.32L179.31,112Zm-80-20.68L99.31,112l10.35,10.34a8,8,0,0,1-11.32,11.32L88,123.31,77.66,133.66a8,8,0,0,1-11.32-11.32L76.69,112,66.34,101.66A8,8,0,0,1,77.66,90.34L88,100.69,98.34,90.34a8,8,0,0,1,11.32,11.32ZM140,180a12,12,0,1,1-12-12A12,12,0,0,1,140,180Z"
 SPARKLE = "M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z"
@@ -146,6 +149,7 @@ def zhcy_parts():
                   '<svg class="ph dk-new" viewBox="0 0 256 256" aria-hidden="true"><path d="' + METEOR + '"/></svg>'
                   '<svg class="ph dk-health" viewBox="0 0 256 256" aria-hidden="true"><path d="' + WAVES + '"/></svg>'
                   '<svg class="ph dk-double" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SMILEY_X + '"/></svg>'
+                  '<svg class="ph dk-opposites" viewBox="0 0 256 256" aria-hidden="true"><path d="' + YINYANG + '"/></svg>'
                   '<svg class="ph dk-seafood" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SHRIMP + '"/></svg>'
                   '<svg class="ph dk-boba" viewBox="' + BOBA_VB + '" aria-hidden="true"><path d="' + BOBA + '"/></svg>'
                   '<svg class="ph dk-tw" viewBox="' + TW_VB + '" aria-hidden="true"><path d="' + TW_BEAR + '"/></svg>'
@@ -570,6 +574,9 @@ def main():
     in1015 = [w["w"] for w in fifty if w["w"] in cy1015]
     health = json.loads((HERE / "health.json").read_text(encoding="utf-8"))   # health (waves): 保养, acupressure points
     double = json.loads((HERE / "double.json").read_text(encoding="utf-8"))   # 叠词 (copy): doubled words, AA / AAB / AABB
+    # 反义 Opposites (yin-yang): pairs of opposite words, in pair order; each card's cf names its opposite (≠). The example
+    # sentences, a plain one and a poetic one per pair, are in opposites_ex.json (OEX below), voiced in assets/echo/ox.
+    opposites = json.loads((HERE / "opposites.json").read_text(encoding="utf-8"))
     lotus = lotus_scan()   # welcoming words (Daoist, Buddhist, Confucian): whatever is recorded in assets/echo/zh8/
     colloq = colloq_scan()   # everyday spoken phrases (sparkle): colloquial.json + new uploads in assets/echo/q/
     glossary = colloq_scan("glossary", "glossary", "词汇")   # glossary (notebook): glossary.json + uploads in assets/echo/glossary/
@@ -577,18 +584,18 @@ def main():
     # A word may sit in more than one deck (北京 is in Tone Pairs and cities); heard marks and voice turns key on the
     # word, so they are shared. Its entries must then agree, and Yoyo 20 words must come from Tone Pairs.
     # A 口语 phrase that is already a word in another deck (真的 is in Tone Pairs) uses that deck's entry, so the two agree.
-    known = {w["w"]: w for d in (words, snacks, seafood, boba, flip, cities, lotus, fifty, health, double) for w in d}
+    known = {w["w"]: w for d in (words, snacks, seafood, boba, flip, cities, lotus, fifty, health, double, opposites) for w in d}
     # (A #tw tag on a list line is kept: tags belong to the word wherever it is.)
     tagged = {w["w"]: w["tags"] for w in colloq + glossary if w.get("tags")}
     colloq = [{k: v for k, v in known[w["w"]].items() if k != "last"} if w["w"] in known else w for w in colloq]
     known.update({w["w"]: w for w in colloq})
     glossary = [{k: v for k, v in known[w["w"]].items() if k != "last"} if w["w"] in known else w for w in glossary]
-    for d in (words, snacks, seafood, boba, flip, cities, lotus, fifty, health, double, colloq, glossary):
+    for d in (words, snacks, seafood, boba, flip, cities, lotus, fifty, health, double, opposites, colloq, glossary):
         for w in d:
             if w["w"] in tagged:
                 w["tags"] = sorted(set(w.get("tags", [])) | set(tagged[w["w"]]))
     seen, entry = {}, {}
-    for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("boba", boba), ("flip", flip), ("cities", cities), ("lotus", lotus), ("colloq", colloq), ("glossary", glossary), ("fifty", fifty), ("health", health), ("double", double)):
+    for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("boba", boba), ("flip", flip), ("cities", cities), ("lotus", lotus), ("colloq", colloq), ("glossary", glossary), ("fifty", fifty), ("health", health), ("double", double), ("opposites", opposites)):
         for w in deck:
             k = w["w"]
             # last and cat (the boba search section) are per-deck fields, not part of the word
@@ -612,9 +619,9 @@ def main():
     if lost:
         raise SystemExit("yoyo.json words must be words.json words: " + " ".join(lost))
     s2t, t2s = opencc.OpenCC("s2tw"), opencc.OpenCC("tw2s")
-    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + double:
-        w["hs"], w["ht"] = t2s.convert(w["w"]), s2t.convert(w["w"])
-        w["zht"] = s2t.convert(w["zh"])
+    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + double + opposites:
+        w["hs"], w["ht"] = t2s.convert(w["w"]), w.get("trad") or s2t.convert(w["w"])
+        w["zht"] = w.get("trad") or s2t.convert(w["zh"])   # trad: where the usual conversion is wrong (干 dry is 乾, not 幹)
         if w.get("cl"):   # measure words (量词): [[simplified, pinyin], …] in the deck file → [simplified, traditional, pinyin]
             w["cl"] = [[c[0], s2t.convert(c[0]), c[-1]] for c in w["cl"]]
     # Related terms, a row under the card's meaning: the site-wide graph (zhcy/_build/related.py), both ways, so a
@@ -627,7 +634,7 @@ def main():
     z = (ROOT / "zhcy" / "index.html").read_text(encoding="utf-8")
     cyw = {re.sub(r"[^\u3400-\u9fff]", "", r["e"]) for r in json.loads(re.search(r"\nconst D = (.*?);\n", z).group(1))}
     s36n = {x[0]: i + 1 for i, x in enumerate(json.loads(re.search(r"\nconst S36 = (.*?);\n", z).group(1))["items"])}
-    here = {w["w"] for d in (words, snacks, seafood, boba, flip, cities, lotus, colloq, glossary, fifty, health, double) for w in d}
+    here = {w["w"] for d in (words, snacks, seafood, boba, flip, cities, lotus, colloq, glossary, fifty, health, double, opposites) for w in d}
     HZ = lambda x: re.sub(r"[^\u3400-\u9fff]", "", x)
     CYDS = {HZ(r["e"]): r for r in json.loads((ROOT / "zhcy" / "_build" / "data" / "chengyu.json").read_text(encoding="utf-8"))}
     S36EN = {x[0]: x[2] for x in json.loads((ROOT / "zhcy" / "_build" / "data" / "stratagems.json").read_text(encoding="utf-8"))["items"]}
@@ -639,7 +646,7 @@ def main():
         if k in s36n: return f"../#36-{s36n[k]}"
         if k in cyw: return "../#" + k
         raise SystemExit(f"related: {k} (with {on}) is not a card, a chengyu or a stratagem on the site")
-    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + double:
+    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + double + opposites:
         # Each: [simplified, traditional, link, kind, note, gloss]. note: the hand-written note on this card's cf
         # ("more decisive"), else "". gloss: for a term that isn't a card here, its English meaning (chengyu dataset
         # or stratagem), else "" -- a card's own meaning is looked up on the page, in the page's language.
@@ -655,7 +662,7 @@ def main():
     cl, skipped = clips()
     # A card also gets recordings filed under its other script (学校 files on the 學校 card),
     # unless that other form is a card of its own (银行 and 銀行 stay separate).
-    cards = {w["w"] for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + double}
+    cards = {w["w"] for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + double + opposites}
     # 50-deck words also play their chengyu-page voices (assets/echo/cy*, and s36 for 借刀杀人).
     fw = {w["w"] for w in fifty}
     for d in sorted(p.name for p in AUDIO.glob("cy*")) + ["s36"]:
@@ -664,7 +671,7 @@ def main():
             if m and m.group("word").strip() in fw and f.stat().st_size >= 512:
                 cl.setdefault(m.group("word").strip(), []).append(f"{d}/{f.name}")
     clip, dupes = {}, 0
-    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + double:
+    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + double + opposites:
         k = w["w"]
         v = list(cl.get(k, []))
         for o in {w["hs"], w["ht"]} - {k}:
@@ -682,6 +689,20 @@ def main():
             uniq.sort(key=lambda f: not re.search(r"tw", f.rsplit("/", 1)[-1], re.I))
         clip[k] = uniq
     missing = [w for w, v in clip.items() if not v]
+    # Opposites example sentences: word -> [[simplified, traditional, pinyin, English, [clips in ox/]], …], two lines a pair
+    # (plain, then poetic). Clips are keyed by the sentence's characters; a line with none falls back to device speech.
+    exclip = {}
+    for f in sorted((AUDIO / "ox").glob("*.mp3")):
+        n = unicodedata.normalize("NFC", f.name)
+        if f.stat().st_size >= 512:
+            exclip.setdefault(n.split(".")[0], []).append(n)
+    oex, nox = {}, []
+    for x in json.loads((HERE / "opposites_ex.json").read_text(encoding="utf-8")):
+        for zh, py, en in x["ex"]:
+            k = HZ(zh)
+            if k not in exclip: nox.append(k)
+            for wd in (x["a"], x["b"]):
+                oex.setdefault(wd, []).append([zh, s2t.convert(zh), py, en, exclip.get(k, [])])
 
     tpl = (HERE / "template.html").read_text(encoding="utf-8")
     split, ungrouped = pinyin_words(), set()
@@ -701,6 +722,8 @@ def main():
                .replace("/*COLLOQ*/[]", json.dumps(G(colloq), ensure_ascii=False, separators=(",", ":")))
                .replace("/*HEALTH*/[]", json.dumps(G(health), ensure_ascii=False, separators=(",", ":")))
                .replace("/*DOUBLE*/[]", json.dumps(G(double), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*OPPOSITES*/[]", json.dumps(G(opposites), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*OEX*/{}", json.dumps(oex, ensure_ascii=False, separators=(",", ":")))
                .replace("/*FIFTY*/[]", json.dumps(G(fifty), ensure_ascii=False, separators=(",", ":")))
                .replace("/*IN1015*/[]", json.dumps(in1015, ensure_ascii=False, separators=(",", ":")))
                .replace("/*GLOSSARY*/[]", json.dumps(G(glossary), ensure_ascii=False, separators=(",", ":")))
@@ -713,11 +736,13 @@ def main():
     cy_index()
     import chars   # chars.json (Search modes 部 旁 频 ⿰ 笔 ㄅ): refreshed only when a character or card is new
     chars.update()
-    print(f"{len(words)} words + {len(snacks)} snacks + {len(seafood)} seafood + {len(boba)} boba + {len(flip)} flip + {len(cities)} cities + {len(lotus)} lotus + {len(colloq)} colloquial + {len(glossary)} glossary + {len(fifty)} fifty + {len(health)} health + {len(double)} double (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
+    print(f"{len(words)} words + {len(snacks)} snacks + {len(seafood)} seafood + {len(boba)} boba + {len(flip)} flip + {len(cities)} cities + {len(lotus)} lotus + {len(colloq)} colloquial + {len(glossary)} glossary + {len(fifty)} fifty + {len(health)} health + {len(double)} double + {len(opposites)} opposites (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
     if ungrouped:
         print("pinyin not grouped into words (add a line to pinyin_words.txt):", " ".join(sorted(ungrouped)))
     if missing:
         print("no recording (falls back to speech):", " ".join(missing))
+    if nox:
+        print(f"opposites: {len(nox)} example sentences have no recording yet (fall back to speech)")
     if skipped:
         print("skipped (name not recognised):", *skipped, sep="\n  ")
 

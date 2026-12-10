@@ -1,0 +1,87 @@
+# The 反义 Opposites deck (fogday.com/zhcy/tone/#opposites, yin-yang icon): pairs of opposite words; list in
+# zhcy/tone/_build/opposites.json, example sentences (plain + poetic per pair) in opposites_ex.json.
+# Saving either file makes the standard Azure voices any card lacks (all 19, into assets/echo/zh22, zh23, zh24; voices a card
+# already has in any folder are skipped) and six voices for each example sentence (assets/echo/ox), gives the fonts the new
+# characters, and rebuilds and pushes the page. Pages redeploys after it. Safe to rerun: a run that runs out of time
+# leaves the rest for the next run (edit this file to start one).
+name: Rebuild 反义
+
+on:
+  push:
+    branches: [main]
+    paths: ["zhcy/tone/_build/opposites.json", "zhcy/tone/_build/opposites_ex.json", ".github/workflows/opposites.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: opposites
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          pip install opencc pypinyin fonttools brotli jieba
+          mkdir -p /tmp/fnt && cd /tmp/fnt && npm i -s lxgw-wenkai-webfont @fontsource/liu-jian-mao-cao@5.3.0 @fontsource/zhi-mang-xing@5.3.0 \
+            @fontsource/ma-shan-zheng@5.3.1 @fontsource/zcool-kuaile@5.3.0 @fontsource/bpmf-zihi-kai-std
+
+      - name: Voices
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+          TTS_MINUTES: "35"
+        run: |
+          # Characters: 19 voices a card, 45 cards a folder (855 files): zh22, zh23, then zh24. Three cards already have
+          # voices elsewhere (喜欢, 容易, 常常). One-character cards with two readings carry "ph" (还: huan 2) so the
+          # zh-CN voices say the right one. Example sentences: six voices each, into ox.
+          set -o pipefail
+          V="Xiaoxiao,Xiaoyi,Xiaozhen,Xiaomeng,Xiaohan,Xiaoqiu,Xiaorui,Xiaoyou,Xiaochen,Yunxi,Yunjian,Yunyang,Yunze,Yunfeng,Yunhao,Yunye,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW"
+          for i in 0 1 2; do
+            ONLY=$(python3 -c "import json; d=json.load(open('zhcy/tone/_build/opposites.json')); print(','.join([w['w'] for w in d][45*$i:45*($i+1)]))")
+            python3 zhcy/tone/_build/tts.py opposites zh$((22+i)) "$V" "$ONLY" 2>&1 | tee -a /tmp/tts.log
+          done
+          python3 zhcy/tone/_build/tts.py sentences ox "Xiaoxiao,Xiaorui,Xiaochen,Yunxi,Yunze,HsiaoChen-TW" 2>&1 | tee -a /tmp/tts.log
+
+      - name: Rebuild and push
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          mkdir -p assets/echo/zh22 assets/echo/zh23 assets/echo/zh24 assets/echo/ox; git add assets/echo/zh22 assets/echo/zh23 assets/echo/zh24 assets/echo/ox
+          git diff --cached --quiet || git commit -m "反义: Azure voices"
+          # A failed voice run leaves its last lines here (Actions logs need sign-in).
+          if grep -qiE "failed|error|Traceback|cap " /tmp/tts.log 2>/dev/null; then
+            tail -n 40 /tmp/tts.log > zhcy/tone/_build/opposites_tts_log.txt
+            git add zhcy/tone/_build/opposites_tts_log.txt && git commit -m "反义: voice log (failed run)"
+          fi
+          git reset -q --hard HEAD
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main
+            # The webfont pieces lack 蟶 and 鱒: the current tone font (which has them) stands in for the full .ttf.
+            cp zhcy/tone/fonts/lxgw-wenkai-tone.woff2 /tmp/old-tone.woff2
+            python3 zhcy/tone/_build/fonts.py /tmp/fnt/node_modules /tmp/old-tone.woff2
+            python3 zhcy/tone/_build/bpmf_font.py /tmp/fnt/node_modules/@fontsource/bpmf-zihi-kai-std/files/bpmf-zihi-kai-std-chinese-traditional-400-normal.woff2
+            python3 zhcy/_build/build.py   # chengyu page: related terms link back
+            python3 zhcy/tone/_build/build.py
+            git checkout -- zhcy/tone/_build/lotus.json
+            git add zhcy/index.html zhcy/tone
+            rebuilt=0
+            if ! git diff --cached --quiet; then git commit -m "反义: rebuild"; rebuilt=1; fi
+            git push origin HEAD:main && exit 0
+            [ "$rebuilt" = 1 ] && git reset --hard HEAD~1
+            sleep $((i * 5))
+          done
+          exit 1

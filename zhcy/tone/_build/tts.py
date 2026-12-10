@@ -49,16 +49,21 @@ def voice_id(label):
     return f"zh-CN-{label}Neural"
 
 
-def azure_say(text, label, path, key, region):
+def azure_say(text, label, path, key, region, ph=None, trad=None):
+    """ph: a reading for a one-character card that has two ("huan 2" for 还, not hái), as Azure's sapi pinyin;
+    zh-CN voices only. trad: the traditional form when the usual conversion is wrong (干 dry is 乾, not 幹)."""
     if label.endswith("-TW"):   # Taiwan voices read traditional characters more naturally
         try:
             import opencc
-            text = opencc.OpenCC("s2t").convert(text)
+            text = trad or opencc.OpenCC("s2t").convert(text)
         except ImportError:
             pass
     vid = voice_id(label)
+    say = escape(text)
+    if ph and not label.endswith("-TW"):
+        say = f"<phoneme alphabet='sapi' ph='{escape(ph)}'>{say}</phoneme>"
     ssml = (f"<speak version='1.0' xml:lang='{vid[:5]}'><voice name='{vid}'>"
-            f"<prosody rate='{RATE}' pitch='{PITCH}'>{escape(text)}</prosody></voice></speak>")
+            f"<prosody rate='{RATE}' pitch='{PITCH}'>{say}</prosody></voice></speak>")
     req = urllib.request.Request(
         f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1", data=ssml.encode("utf-8"),
         headers={"Ocp-Apim-Subscription-Key": key, "Content-Type": "application/ssml+xml",
@@ -118,9 +123,18 @@ async def main(deck, folder, labels, only=()):
         # Two have a bracketed second half, "鹬蚌相争 (渔翁得利)": file it under the characters only, say it with a pause.
         words = [{"w": re.sub(r"[^\u3400-\u9fff]", "", x["e"]), "p": re.sub(r"[\s,，()（）]", "", x["p"]),
                   "say": re.sub(r"\s*[(（]\s*", "，", x["e"]).rstrip(")） ")} for x in items]
+    elif deck == "sentences":
+        # The 反义 Opposites deck's example sentences (opposites_ex.json): files are keyed by the sentence's characters
+        # (no punctuation) and spoken with it; build.py plays them under the card. "ex" stands in for the long pinyin.
+        words, seen = [], set()
+        for x in json.loads((ROOT / "zhcy/tone/_build/opposites_ex.json").read_text(encoding="utf-8")):
+            for zh in (e[0] for e in x["ex"]):
+                k = re.sub(r"[^\u3400-\u9fff]", "", zh)
+                if k not in seen:
+                    seen.add(k); words.append({"w": k, "p": "ex", "say": zh})
     elif deck == "tonepairs":   # every Tone Pairs deck at once (use with "only" to top up words across decks)
         words, seen = [], set()
-        for d in ("words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "fifty", "health", "double"):
+        for d in ("words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "fifty", "health", "double", "opposites"):
             for x in json.loads((ROOT / "zhcy/tone/_build" / f"{d}.json").read_text(encoding="utf-8")):
                 if isinstance(x, dict) and x["w"] not in seen:
                     seen.add(x["w"]); words.append(x)
@@ -166,7 +180,7 @@ async def main(deck, folder, labels, only=()):
         f = out / (f"{w['w']}.{w['p']}.{l}.mp3" if deck in ("stratagems", "chengyu")
                    else f"{w['w']}.{w['p']}_{time.strftime('%Y%m%d-%H%M%S')}_{l}.mp3")
         if key and region:
-            azure_say(w.get("say", w["w"]), l, f, key, region)
+            azure_say(w.get("say", w["w"]), l, f, key, region, w.get("ph"), w.get("trad"))
             time.sleep(1)  # be gentle with the free tier
         else:
             await edge_say(w.get("say", w["w"]), l, f)
