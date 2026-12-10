@@ -809,19 +809,21 @@ body[data-bare="1"] :is(.tp-tn,.tp-pl,.tp-py,.tp-def,.tp-sandhi,.tp-rel,.tp-flip
 /* Tone marks on, pinyin off: every tile shows its marks in place of its pinyin, in the card's grey (a tone-pair filter
    still colours its own pair). */
 body[data-tn="1"][data-py="0"] .tp-tile .tn{display:block;color:var(--ink-2)}
-/* The menu (compact, 2026-12-10): one short row just above the bar, so the big character stays clear:
-   3-1 · 拼 · 注音 · 義 · 全部. Like the 台 toggle: off is grey text in a thin outline, on is red text in a red outline
-   (no fill). Tap a chip to turn it on or off; the row stays open until a tap outside it. */
-.rlist{display:flex;align-items:center;gap:6px;padding:6px 8px;box-sizing:border-box}
-.rlist>button{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:32px;min-width:38px;padding:0 9px;outline:none;border-radius:var(--r-sm);
+/* The menu (compact, 2026-12-10): a tight 2 x 2 of chips just above the bar, 全部 across the bottom, so the big
+   character stays clear. Each chip: its mark (3-1, 拼, 注音, 義) and its name in the page language. Like the 台 toggle:
+   off is grey text in a thin outline, on is red text in a red outline (no fill). The row stays open until a tap outside. */
+.rlist{display:grid;grid-template-columns:repeat(2,auto);gap:4px;padding:4px 6px;box-sizing:border-box}
+.rlist>button{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 8px;outline:none;border-radius:var(--r-sm);
   border:1px solid color-mix(in srgb,var(--ink-2) 30%,var(--paper));background:var(--paper);color:color-mix(in srgb,var(--ink-2) 60%,var(--paper));
-  font:400 15px/1 var(--font);cursor:pointer;touch-action:manipulation;white-space:nowrap}
-.rlist>button.rm-tn{font:600 13px/1 var(--hei);font-variant-numeric:tabular-nums}
+  font:400 14px/1 var(--font);cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.rlist>button>.rm{font-size:15px;line-height:1}
+.rlist>button>.rm.rm-tn{font:600 12px/1 var(--hei);font-variant-numeric:tabular-nums}
+.rlist>button>.rn{line-height:1}
 .rlist>button[aria-checked="true"]{border-color:#c41e3a;color:#c41e3a}
 @media (hover:hover){.rlist>button:hover{background:var(--surface-2)}}
 .rlist>button:focus-visible{background:var(--surface-2)}   /* no ring: the tint marks focus */
-.rlist>.rall{border-color:transparent;color:var(--ink);padding:0 4px}
-.rlist>.rall svg{width:20px;height:20px;fill:currentColor}
+.rlist>.rall{grid-column:1/-1;justify-self:center;height:24px;border-color:transparent;color:var(--ink);padding:0 4px}
+.rlist>.rall svg{width:18px;height:18px;fill:currentColor}
 .tp-word .tp-zy{display:none}
 /* Deck switches (bowl-steam, 20, Temple of Heaven): accent red while their deck is showing. */
 .deck[aria-pressed="true"],.deck[aria-pressed="true"]:hover,.deck[aria-pressed="true"]:active{color:var(--ink-2)}
@@ -3440,17 +3442,24 @@ document.addEventListener('click', ev => { if(tpOpen && !ev.target.closest('#tpa
 /* Reading menu: 拼注音 opens it; each chip turns its hint on or off (any mix); 全部 turns them all on. It closes on a
    tap outside it or on the button. Re-render the card and the selected grid tile after each change. */
 const RD_ROWS = [['tn', '3-1', 'Tone marks'], ['py', '拼', 'Pinyin'], ['zy', '注音', 'Zhuyin'], ['df', '義', 'Meaning']];
+const RD_NAME = {en: {tn: 'Tone marks', py: 'Pinyin', zy: 'Zhuyin', df: 'Meaning'}, fr: {tn: 'Tons', py: 'Pinyin', zy: 'Zhuyin', df: 'Sens'},
+  es: {tn: 'Tonos', py: 'Pinyin', zy: 'Zhuyin', df: 'Significado'}, de: {tn: 'Töne', py: 'Pinyin', zy: 'Zhuyin', df: 'Bedeutung'},
+  zh: {tn: '声调', py: '拼音', zy: '注音', df: '释义'}, zht: {tn: '聲調', py: '拼音', zy: '注音', df: '釋義'}};
 function paintRd(){
   rdBody(); bpmf = !!rdf.zy;
   const on = RD_ROWS.filter(([k]) => rdf[k]).map(r => r[2].toLowerCase());
   $('#rd').setAttribute('aria-label', 'Readings: ' + (on.length ? on.join(', ') : 'characters only'));
-  $('#rlist').querySelectorAll('button[data-k]').forEach(b => b.setAttribute('aria-checked', String(!!rdf[b.dataset.k])));
+  /* Each chip: its mark, then its name in the page language. In Chinese the name alone (拼音, 注音 already say it), but 3-1 stays. */
+  const zh = LANG === 'zh' || LANG === 'zht';
+  $('#rlist').querySelectorAll('button[data-k]').forEach(b => { const k = b.dataset.k, [, m, en] = RD_ROWS.find(r => r[0] === k), n = (RD_NAME[LANG] || RD_NAME.en)[k];
+    b.replaceChildren(); if(!zh || k === 'tn'){ const x = sp('rm' + (k === 'tn' ? ' rm-tn' : ''), m); if(k !== 'tn') x.lang = 'zh-Hant'; b.append(x); }
+    const y = sp('rn', n); if(zh) y.lang = LT(); b.append(y); b.setAttribute('aria-label', en);
+    b.setAttribute('aria-checked', String(!!rdf[k])); });
 }
 (() => {
-  $('#rlist').replaceChildren(...RD_ROWS.map(([k, m, n]) => {
-    const b = Object.assign(document.createElement('button'), {type: 'button', textContent: m, className: k === 'tn' ? 'rm-tn' : ''});
-    if(k !== 'tn') b.lang = 'zh-Hant';
-    b.dataset.k = k; b.setAttribute('role', 'menuitemcheckbox'); b.setAttribute('aria-label', n); return b;
+  $('#rlist').replaceChildren(...RD_ROWS.map(([k, m]) => {
+    const b = Object.assign(document.createElement('button'), {type: 'button'});
+    b.dataset.k = k; b.setAttribute('role', 'menuitemcheckbox'); return b;
   }), Object.assign(document.createElement('button'), {type: 'button', className: 'rall', innerHTML: '<span lang="zh-Hant">全部</span>' + ARROW_CW}));
   $('#rlist').lastChild.setAttribute('role', 'menuitem'); $('#rlist').lastChild.setAttribute('aria-label', 'All on');
 })();
@@ -3475,6 +3484,7 @@ $('#rd').addEventListener('click', () => {
   else readPanel(!rpOpen);
 });
 document.addEventListener('pointerdown', ev => { if(rpOpen && !ev.target.closest('#rpanel,#rd')) readPanel(false); }, true);
+$('#lang').addEventListener('click', () => paintRd());   // chip names follow the language
 paintRd();
 /* Readings that come on (pinyin, zhuyin or both) twinkle in, in random order. Only what is on screen animates; the
    spread is capped so a full grid settles in about a second. Readings that go off just disappear. */
