@@ -19,12 +19,17 @@ Normally run by .github/workflows/fonts.yml, which downloads the sources. Then r
 import json, re, sys, time
 from pathlib import Path
 import opencc
+import unicodedata
 from fontTools.ttLib import TTFont, TTCollection
 from fontTools import subset
 
 ROOT = Path(__file__).resolve().parents[2]
 FONTS = ROOT / "zhcy" / "fonts"
 CJK = re.compile(r"[㐀-鿿豈-﫿]")
+# Range ends like 鿿 (U+9FFF) and U+FAFF also turn up literally in page code (regexes such as HANC in the Tone Pairs
+# template); an unassigned code point is in no font and is never shown, so it is not a wanted character (2026-12-10).
+def _assigned(c):
+    return unicodedata.category(c) != "Cn"
 REPORT = []
 
 # subset file -> how to recognise its source: (family name pattern, name pattern to avoid)
@@ -69,7 +74,7 @@ def wanted():
     for t in texts:
         for v in [t] + [c.convert(t) for c in conv]:
             out |= set(CJK.findall(v))
-    return out
+    return {c for c in out if _assigned(c)}
 
 
 def candidates(src):

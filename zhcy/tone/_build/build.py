@@ -151,10 +151,9 @@ def zhcy_parts():
                   '<svg class="ph dk-tw" viewBox="' + TW_VB + '" aria-hidden="true"><path d="' + TW_BEAR + '"/></svg>'
                   '<svg class="ph dk-flip" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SWAP + '"/></svg>'
                   '<svg class="ph dk-cities" viewBox="' + TEMPLE_VB + '" aria-hidden="true"><path fill-rule="evenodd" style="stroke:currentColor;stroke-width:4;stroke-linejoin:round" d="' + TEMPLE + '"/></svg></button>')
-    # The 36 slot (second) holds the reading toggle: 拼 (pinyin) over 注音 (zhuyin).
+    # The 36 slot holds the readings menu button (2026-12-10): 調 alone; it opens #rpanel (調 拼 注音 義, any mix).
     actions = sub(actions, '<button class="n36" id="b36" type="button" aria-label="Thirty-Six Stratagems" data-ta="b36">36</button>',
-        '<button class="n36 rd" id="rd" type="button" aria-label="Pinyin and zhuyin">'
-        '<span class="rd-tn">3-1</span><span class="rd-py" lang="zh-Hant">拼</span><span class="rd-zy" lang="zh-Hant">注音</span></button>')
+        '<button class="n36 rd" id="rd" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="rpanel" aria-label="Readings" lang="zh-Hant">調</button>')
     # The language button (Phosphor translate, far left) stays as on /zhcy; Tone Pairs cycles EN, FR, ES, 简, 繁.
     if not re.search(r'<button class="ibtn lang" id="lang".*?</button>', actions, re.S):
         raise SystemExit("zhcy template changed, cannot find the language button")
@@ -176,6 +175,7 @@ def zhcy_parts():
     actions = sub(actions, '<div class="fpanel" id="fpanel" inert>',
                   '<div class="fpanel tpanel" id="tpanel" inert><div class="fpin"><div class="tgrid" id="tgrid" role="group" aria-label="Tone pair"></div></div></div>\n'
                   '        <div class="fpanel dpanel" id="dpanel" inert><div class="fpin"><div class="dlist" id="dlist" role="group" aria-label="Decks"></div></div></div>\n'
+                  '        <div class="fpanel rpanel" id="rpanel" inert><div class="fpin"><div class="rlist" id="rlist" role="menu" aria-label="Readings"></div></div></div>\n'
                   '        <div class="fpanel" id="fpanel" inert>')
     # 直 (vertical characters) sits in the top row, over 拼注音, next to 方 (accents).
     m = re.search(r'<button class="ibtn acc" id="acc".*?</button>', actions, re.S)

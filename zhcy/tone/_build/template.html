@@ -344,6 +344,23 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-tile .tn{display:none;font:600 13px/1.1 var(--hei);color:#c41e3a;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .tp-tn{font:600 13px/1 var(--hei);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .tp-grid>li.big .tn,.tp-grid>li[data-m="1"] .tn{display:block}
+/* 2026-12-10: a fixed-height row (~63px on a phone) with the label above squeezed the pinyin to nothing. The pinyin never
+   shrinks; a small tile showing its label drops its padding and sets the label and characters tighter, so all three fit. */
+.tp-tile .py{flex-shrink:0}
+/* 2026-12-10: on grid tiles the tone numbers (4-3) are set exactly like the pinyin: same font, weight and size. */
+.tp-tile .tn{font-family:inherit;font-weight:400;font-size:clamp(.625rem,2.9vw,.8125rem);letter-spacing:normal;font-variant-numeric:normal}
+.tp-grid>li.big .tn{font-size:clamp(.8125rem,3.8vw,1.0625rem)}
+.tp-grid.strip>li.feat .tn{font-size:min(calc(var(--rh,60px) * .24),1.125rem)}
+@media (min-width:600px) and (min-height:600px){.tp-grid.strip>li:not(.feat) .tp-tile .tn{font-size:min(calc(var(--rh) * .14),1.25rem)}}
+.tp-grid>li[data-m="1"]:not(.big):not(.feat) .tp-tile,body[data-tn="1"][data-py="0"] .tp-grid>li:not(.big):not(.feat) .tp-tile{padding-block:0;gap:1px}
+.tp-grid>li[data-m="1"]:not(.big):not(.feat) .tn,body[data-tn="1"][data-py="0"] .tp-grid>li:not(.big):not(.feat) .tn{line-height:1}
+.tp-grid>li[data-m="1"]:not(.big):not(.feat) .hz,body[data-tn="1"][data-py="0"] .tp-grid>li:not(.big):not(.feat) .hz{line-height:1.05;padding-bottom:1px}
+/* 2026-12-10: grid tone numbers (4-3) set exactly like the grid pinyin: same font, weight, size and line height, on
+   small, big and featured tiles. Colour still follows the tile's state. (The single card's marker is unchanged.) */
+.tp-grid .tp-tile .tn{font-family:var(--font);font-weight:400;font-size:clamp(.625rem,2.9vw,.8125rem);line-height:1.2;letter-spacing:normal}
+.tp-grid>li.big .tp-tile .tn{font-size:clamp(.8125rem,3.8vw,1.0625rem)}
+.tp-grid.strip>li.feat .tp-tile .tn{font-size:min(calc(var(--rh,60px) * .24),1.125rem)}
+@media (min-width:600px) and (min-height:600px){.tp-grid.strip>li:not(.feat) .tp-tile .tn{font-size:min(calc(var(--rh) * .14),1.25rem)}}
 /* The chosen pair's tiles in green (the Bay Area Mahjong title green); only the played word (the big tile) stays red. */
 .tp-grid>li[data-m="1"] .tp-tile[aria-pressed="false"] .hz,.tp-grid>li[data-m="1"] .tp-tile[aria-pressed="false"] .py,
 .tp-grid>li[data-m="1"] .tp-tile[aria-pressed="false"] .tn{color:#315c4b}
@@ -357,30 +374,57 @@ body[data-vert="1"] .tp-plw{display:none}
 .yoyo>.dk-sandhi svg{display:block;width:24px;height:24px}.yoyo>svg.ph{width:24px;height:24px;fill:currentColor}
 .dk-fifty svg{display:block;width:24px;height:24px;margin:auto}.yoyo>.dk-yoyo,.yoyo>.dk-fifty{font-weight:400}   /* 20 in regular type: the numerals read heavy in semibold */
 
-/* Reading toggle: 3-1 = tone marks, 拼 = pinyin, 注音 = zhuyin, each dark when on. Taps: all → none → 3-1 拼 → 3-1 注音 → 3-1 only → characters only → all. */
-.rd{position:relative;touch-action:manipulation;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.05}
-.rd>span{color:color-mix(in srgb,var(--ink-2) 55%,var(--paper));transition:color 300ms var(--ease)}
-.rd>span{font-size:11px;line-height:1}   /* stacked pair kept to the row's ~18px height */   /* 拼 and 注音 the same size (2026-12-02) */
-body[data-rd="both"] .rd>span,body[data-rd="py"] .rd>.rd-py,body[data-rd="zy"] .rd>.rd-zy,body:not([data-rd="none"]):not([data-rd="ch"]) .rd>.rd-tn{color:var(--ink-2)}
+/* Reading menu (2026-12-10): 拼注音 opens a menu of hints, any mix on at once: 3-1 tone marks, 拼 pinyin, 注音 zhuyin,
+   義 meaning (with sandhi, the related row, the flip row, CL and 台). Each is a body flag (data-tn/py/zy/df, 1 or 0).
+   The button shows 調 alone (2026-12-10); it is faint when every hint is off. Double tap: characters only (every hint off), or from there back to all. */
+.rd{position:relative;touch-action:manipulation}   /* one character, 調, like 方 and 直 beside it */
 /* Two dots under the button: double tap is the shortcut to characters only (and back to all). */
 .rd::after{content:"";position:absolute;left:50%;bottom:-7px;width:9px;height:3px;transform:translateX(-50%);
   background:radial-gradient(circle,currentColor 1.1px,transparent 1.4px) 0 0/4.5px 3px repeat-x;opacity:.45;pointer-events:none}
-body[data-rd="ch"] .rd::after{opacity:.9}
-body[data-rd="ch"] .rd>span{color:color-mix(in srgb,var(--ink-2) 22%,var(--paper))}   /* characters only: fainter than "none" */
-.rd>.rd-tn{font:600 9px/1 var(--hei);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-/* Pinyin off: hidden but still taking its place, so the card and tiles do not jump. Zhuyin off: plain characters in the
+body[data-bare="1"] .rd::after{opacity:.9}
+body[data-bare="1"] .rd{color:color-mix(in srgb,var(--ink-2) 35%,var(--paper))}   /* characters only: faint */
+/* Each hint that is off is hidden in place, so the card and tiles do not jump. Zhuyin off: plain characters in the
    chosen font (no Zihi Kai), set in script. */
-body[data-rd="none"] .tp-py,body[data-rd="none"] .tp-tile .py,body[data-rd="zy"] .tp-py,body[data-rd="zy"] .tp-tile .py,
-body[data-rd="tn"] .tp-py,body[data-rd="tn"] .tp-tile .py{visibility:hidden}
-/* Tone marks (3-1) follow the toggle too: off only with everything off; 聲 alone shows just the marks. */
-body[data-rd="none"] :is(.tp-tn,.tp-pl,.tp-tile .tn){visibility:hidden!important}
-/* Last tap (2026-12-09): characters only. Every hint goes: tone marks, pinyin, zhuyin, meaning, sandhi, related row,
-   flip row, CL, 台 — on the single card and the grid. Hidden in place, so the characters do not move. */
-body[data-rd="ch"] :is(.tp-tn,.tp-pl,.tp-py,.tp-def,.tp-sandhi,.tp-rel,.tp-flip,.tp-tile .tn,.tp-tile .py,.bp-z){visibility:hidden!important}
+body[data-py="0"] :is(.tp-py,.tp-tile .py){visibility:hidden}
+body[data-tn="0"] :is(.tp-tn,.tp-pl,.tp-tile .tn){visibility:hidden!important}
+body[data-df="0"] :is(.tp-def,.tp-sandhi,.tp-rel,.tp-flip){visibility:hidden!important}
+body[data-bare="1"] :is(.tp-tn,.tp-pl,.tp-py,.tp-def,.tp-sandhi,.tp-rel,.tp-flip,.tp-tile .tn,.tp-tile .py,.bp-z){visibility:hidden!important}
 /* A phrase's tone marks as its tone pairs (2 2-0 4-3 0): single syllables lighter, so the pairs stand out. */
 .tp-u1{opacity:.45}.tp-units{word-spacing:.3em}
-body[data-rd="tn"] .tp-tile .tn{display:block}   /* 3-1 only: every tile shows its marks, in place of its pinyin */
-body[data-rd="tn"] .tp-tile .tn{color:var(--ink-2)}   /* 3-1: every tile's marks in the card's grey, never red (a tone-pair filter still colours its own pair) */
+/* Tone marks on, pinyin off: every tile shows its marks in place of its pinyin, in the card's grey (a tone-pair filter
+   still colours its own pair). */
+body[data-tn="1"][data-py="0"] .tp-tile .tn{display:block;color:var(--ink-2)}
+/* The menu (2026-12-10): the first version (a list: mark, name, check), set tight so the big character stays clear.
+   Names follow the page language; 調 marks the tone-marks row (no 3-1; 聲 stays the tone-pair sort button). In Chinese the name alone
+   (拼音, 注音 already say it), no mark column. Tap a row to turn it on or off; it stays open until a tap outside. */
+.rlist{display:grid;grid-template-columns:auto 1fr auto;padding:4px 4px;box-sizing:border-box}
+.rlist>button{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;column-gap:8px;height:30px;padding:0 8px;border:0;outline:none;border-radius:var(--r-sm);
+  background:var(--paper);color:color-mix(in srgb,var(--ink-2) 60%,var(--paper));font:400 14px/1 var(--font);text-align:left;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.rlist>button>.rm{grid-column:1;text-align:right;font-size:15px;line-height:1}   /* marks right-aligned against the names */
+.rlist>button>.rn{grid-column:2;line-height:1}
+.rlist>button>.rn>.rm-tn{margin-left:6px;font:600 12px/1 var(--hei);font-variant-numeric:tabular-nums}
+.rlist>button>.ck{grid-column:3;width:16px;height:16px;fill:#c41e3a;visibility:hidden}
+.rlist>button[aria-checked="true"]{color:var(--ink)}
+.rlist>button[aria-checked="true"]>.ck{visibility:visible}
+@media (hover:hover){.rlist>button:hover{background:var(--surface-2)}}
+.rlist>button:focus-visible{background:var(--surface-2)}   /* no ring: the tint marks focus */
+.rlist.zh>button>.rn{grid-column:1/3}   /* Chinese: no mark column */
+/* Reset (全部, arrow-clockwise): a row like the others, 全部 right-aligned in the mark column, the arrow in the name
+   column. It turns every hint off (characters only), or, when all are off, every hint on; an action, never highlighted. */
+.rlist>.rall{color:var(--ink)}
+.rlist>.rall>span{grid-column:1;justify-self:end}
+/* Tone colours (彩 on / 黑 off, 2026-12-10): Pleco's default hues on the big card's characters and pinyin: red 1st tone,
+   green 2nd, blue 3rd, purple 4th, grey neutral. Shades darkened a little to read on the paper background. Not part of
+   reset or double tap (those are the hints). */
+:root{--tc1:#d7191c;--tc2:#1a9a2a;--tc3:#1f4fd6;--tc4:#8e2bb8;--tc5:#8a8f8c}
+body[data-tc="1"] .tp-word .tp-col[data-t="1"]>:is(.tp-g,.tp-py){color:var(--tc1)}
+body[data-tc="1"] .tp-word .tp-col[data-t="2"]>:is(.tp-g,.tp-py){color:var(--tc2)}
+body[data-tc="1"] .tp-word .tp-col[data-t="3"]>:is(.tp-g,.tp-py){color:var(--tc3)}
+body[data-tc="1"] .tp-word .tp-col[data-t="4"]>:is(.tp-g,.tp-py){color:var(--tc4)}
+body[data-tc="1"] .tp-word .tp-col[data-t="5"]>:is(.tp-g,.tp-py){color:var(--tc5)}
+.rlist>button[data-k="tc"]>.rm{font-size:15px}
+body[data-tc="1"] .rlist>button[data-k="tc"] .rm{background:linear-gradient(90deg,var(--tc1),var(--tc2),var(--tc3),var(--tc4));-webkit-background-clip:text;background-clip:text;color:transparent}
+.rlist>.rall>svg{grid-column:2;width:18px;height:18px;fill:currentColor}
 .tp-word .tp-zy{display:none}
 /* Deck switches (bowl-steam, 20, Temple of Heaven): accent red while their deck is showing. */
 .deck[aria-pressed="true"],.deck[aria-pressed="true"]:hover,.deck[aria-pressed="true"]:active{color:var(--ink-2)}
@@ -391,7 +435,7 @@ body[data-rd="tn"] .tp-tile .tn{color:var(--ink-2)}   /* 3-1: every tile's marks
 .robot.go svg{animation:var(--ra) both}
 /* Bottom nav: no standing red. A tapped icon flashes red, then fades back to grey (.hot, set by script for a moment);
    the tap still moves to the next state as before. Pinyin/zhuyin keeps its on/off as dark/light grey. */
-.actions .n36,.actions .ibtn,.rd>span{transition:color 900ms ease}
+.actions .n36,.actions .ibtn{transition:color 900ms ease}
 .robot stop{transition:stop-color 900ms ease}
 .actions .hot,.actions .hot>span{color:var(--accent)!important;transition:none}
 .robot.hot stop{stop-color:var(--accent);transition:none}
@@ -410,7 +454,7 @@ html,body{overscroll-behavior-x:none}   /* a swipe right at the row's start is o
 .strip.mid{-webkit-mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
 .strip.end{-webkit-mask-image:linear-gradient(90deg,transparent,#000 5%);mask-image:linear-gradient(90deg,transparent,#000 5%)}
 /* One optical size for the whole row (2026-12-02): every glyph draws about 18px of ink, icons and characters alike. */
-.row10 .dan,.row10 .tnb,.row10 .dk-all,.row10 .acc span,.row10 .vrt span,.row10 .fchev span{font:400 20px/1 var(--hei)}
+.row10 .dan,.row10 .tnb,.row10 .dk-all,.row10 .acc span,.row10 .vrt span,.row10 .fchev span,.row10 .rd{font:400 20px/1 var(--hei)}
 .row10 .yoyo>.dk-yoyo{font:400 16px/1 var(--hei);font-variant-numeric:tabular-nums}   /* 20 and 1x: 16px regular, lighter than the characters */
 .row10 .spd span{font:400 16px/1 var(--hei);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .row10 .robot svg{width:21px;height:21px}
@@ -803,11 +847,20 @@ const FONT_IDS = ['cao', 'xing', 'msz', 'ou', 'kai', 'song', 'hei', 'yuan', 'mao
 const GAPS = /*GAPS*/{};
 /* Zihi Kai with zhuyin is always on for the word card and the selected 2 x 2 grid tile (not a font choice); every other tile
    uses the chosen font. Each character gets its zhuyin (w.z) as a small column at its right. */
-/* Reading toggle: 'both' (default), 'none', 'py' (pinyin only), 'zy' (zhuyin only). Zhuyin (and Zihi Kai) shows with 'both' and 'zy'. */
-const RD = ['both', 'none', 'py', 'zy', 'tn', 'ch'];   // 'ch': characters only, every hint hidden   // tone marks are on in every state but 'none'; 'tn' is tone marks only
-let rd = RD.includes(store.get('tone:rd', 'both')) ? store.get('tone:rd', 'both') : 'both';
-document.body.dataset.rd = rd;
-let bpmf = rd === 'both' || rd === 'zy';
+/* Readings (2026-12-10): four hints, each on or off, any mix: tn tone marks (3-1), py pinyin, zy zhuyin, df meaning.
+   Zhuyin (and Zihi Kai) shows when zy is on. Kept as tone:rdf; the old one-state toggle (tone:rd) is carried over once. */
+const RDK = ['tn', 'py', 'zy', 'df'], RD_ALL = {tn: 1, py: 1, zy: 1, df: 1};
+const RD_OLD = {both: RD_ALL, none: {tn: 0, py: 0, zy: 0, df: 1}, py: {tn: 1, py: 1, zy: 0, df: 1}, zy: {tn: 1, py: 0, zy: 1, df: 1},
+  tn: {tn: 1, py: 0, zy: 0, df: 1}, ch: {tn: 0, py: 0, zy: 0, df: 0}};
+let rdf = (() => { const v = store.get('tone:rdf', null);
+  if(v && typeof v === 'object') return Object.fromEntries(RDK.map(k => [k, v[k] ? 1 : 0]));
+  return {...(RD_OLD[store.get('tone:rd', 'both')] || RD_ALL)}; })();
+const rdBare = f => RDK.every(k => !f[k]);
+function rdBody(){ RDK.forEach(k => document.body.dataset[k] = rdf[k] ? '1' : '0'); document.body.dataset.bare = rdBare(rdf) ? '1' : '0'; }
+let tcOn = store.get('tone:tc', 0) ? 1 : 0;   // tone colours (彩 on / 黑 off), off by default
+document.body.dataset.tc = String(tcOn);
+rdBody();
+let bpmf = !!rdf.zy, rpOpen = false;   // rpOpen: the reading menu is open
 const sp = (cls, txt) => { const s = document.createElement('span'); s.className = cls; if(txt) s.textContent = txt; return s; };
 function zyCol(z){
   const col = sp('bp-z'); col.lang = 'zh-Bopo'; col.setAttribute('aria-hidden', 'true');
@@ -1093,6 +1146,7 @@ function render(dir){
     const p = document.createElement('span'); p.className = 'tp-py'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.s[i] || '';
     if(dir && !matchMedia('(prefers-reduced-motion: reduce)').matches)
       g.style.animation = (dir > 0 ? 'tpNext' : 'tpPrev') + ' 520ms var(--spring) ' + (i * 75) + 'ms both';
+    const t = !isNan(w) && w.s[i] ? toneRaw({s: [w.s[i]]}) : null; if(t != null && t !== '') col.dataset.t = +t || 5;   // tone colours: 1-4, 5 neutral
     col.append(g, z, p); return col;
   });
   b.replaceChildren(...cols);
@@ -2372,7 +2426,7 @@ const STRIP = $('#strip'); let pgIdle = 0, swipeFrom = 0;
 const stripHome = () => { clearTimeout(pgIdle); STRIP.scrollTo({left: 0, behavior: calm() ? 'auto' : 'smooth'}); };
 /* ms: back to the start after ms (15s untouched, 5s after a setting); no timer at the start or with the font panel open. */
 function pgBump(ms = 15000){
-  clearTimeout(pgIdle); if(STRIP.scrollLeft < 2 || !ms || (typeof fpOpen !== 'undefined' && fpOpen)) return;
+  clearTimeout(pgIdle); if(STRIP.scrollLeft < 2 || !ms || (typeof fpOpen !== 'undefined' && fpOpen) || (typeof rpOpen !== 'undefined' && rpOpen)) return;
   pgIdle = setTimeout(stripHome, ms);
 }
 function stripEdge(){ const max = STRIP.scrollWidth - STRIP.clientWidth, x = STRIP.scrollLeft;
@@ -2382,7 +2436,7 @@ STRIP.addEventListener('scrollend', () => pgBump(), {passive: true});
 stripEdge();
 $('#row10').addEventListener('click', ev => { const b = ev.target.closest('button');
   if(b && b.id !== 'fchev' && [...$('#row10').children].indexOf(b) >= 5) pgBump(5000); });
-document.addEventListener('pointerdown', ev => { if(STRIP.scrollLeft > 2 && !ev.target.closest('#strip,#fpanel')) stripHome(); }, true);
+document.addEventListener('pointerdown', ev => { if(STRIP.scrollLeft > 2 && !ev.target.closest('#strip,#fpanel,#rpanel')) stripHome(); }, true);
 let tx0 = 0, ty0 = 0;
 STRIP.addEventListener('touchstart', ev => { swipeFrom = STRIP.scrollLeft; clearTimeout(pgIdle); tx0 = ev.touches[0].clientX; ty0 = ev.touches[0].clientY; }, {passive: true});
 /* At the row's start a swipe right is ours (the shared footer swipe goes back to the chengyu page), so the browser
@@ -2439,7 +2493,7 @@ function paintFonts(){
 }
 function fontPanel(open){
   if(open === fpOpen) return;
-  fpOpen = open; if(open){ if(dpOpen) deckPanel(false); paintFonts(); $('#fgrid').scrollTop = 0; }
+  fpOpen = open; if(open){ if(dpOpen) deckPanel(false); if(rpOpen) readPanel(false); paintFonts(); $('#fgrid').scrollTop = 0; }
   $('#fpanel').classList.toggle('open', open); $('#fpanel').inert = !open; $('#fchev').setAttribute('aria-expanded', String(open));
   clearTimeout(fpIdle); if(open) fpIdle = setTimeout(() => fontPanel(false), 3000);
   pgBump(open ? 0 : 5000);   // the row waits while the panel is open, then slides back
@@ -2743,7 +2797,7 @@ function paintDecks(){
 }
 function deckPanel(open){
   if(open === dpOpen) return; dpOpen = open;
-  if(open){ fontPanel(false); tonePanel(false); paintDecks(); }
+  if(open){ fontPanel(false); tonePanel(false); if(rpOpen) readPanel(false); paintDecks(); }
   $('#dpanel').classList.toggle('open', open); $('#dpanel').inert = !open; $('#yoyo').setAttribute('aria-expanded', String(open));
 }
 { const y = $('#yoyo'); y.setAttribute('aria-controls', 'dpanel'); y.setAttribute('aria-expanded', 'false');
@@ -2789,7 +2843,7 @@ function paintTones(){
   $('#tgrid').lastChild.dataset.t = ''; $('#tgrid').lastChild.setAttribute('aria-pressed', String(!TONE));
 }
 function tonePanel(open){
-  if(open === tpOpen) return; tpOpen = open; if(open){ fontPanel(false); if(dpOpen) deckPanel(false); paintTones(); }
+  if(open === tpOpen) return; tpOpen = open; if(open){ fontPanel(false); if(rpOpen) readPanel(false); if(dpOpen) deckPanel(false); paintTones(); }
   $('#tpanel').classList.toggle('open', open); $('#tpanel').inert = !open; $('#tnb').setAttribute('aria-expanded', String(open));
 }
 function setTone(t){
@@ -2840,26 +2894,70 @@ function showPair(){
 }
 document.addEventListener('click', ev => { if(tpOpen && !ev.target.closest('#tpanel,#tnb')) tonePanel(false); });
 
-/* Reading toggle: both → none → pinyin only → zhuyin only → both. Re-render the card and the selected grid tile. */
+/* Reading menu: 拼注音 opens it; each row turns its hint on or off (any mix); reset (全部) turns them all off, or all on when all are off. It closes on a
+   tap outside it or on the button. Re-render the card and the selected grid tile after each change. */
+const RD_ROWS = [['tn', '3-1', 'Tone marks'], ['py', '拼', 'Pinyin'], ['zy', '注音', 'Zhuyin'], ['df', '義', 'Meaning']];
+const RD_NAME = {en: {tn: 'Tone marks', py: 'Pinyin', zy: 'Zhuyin', df: 'Meaning'}, fr: {tn: 'Tons', py: 'Pinyin', zy: 'Zhuyin', df: 'Sens'},
+  es: {tn: 'Tonos', py: 'Pinyin', zy: 'Zhuyin', df: 'Significado'}, de: {tn: 'Töne', py: 'Pinyin', zy: 'Zhuyin', df: 'Bedeutung'},
+  zh: {tn: '声调', py: '拼音', zy: '注音', df: '释义'}, zht: {tn: '聲調', py: '拼音', zy: '注音', df: '釋義'}};
+const TC_NAME = {en: 'Tone colors', fr: 'Couleurs des tons', es: 'Colores de tono', de: 'Tonfarben', zh: '声调颜色', zht: '聲調顏色'};
 function paintRd(){
-  document.body.dataset.rd = rd; bpmf = rd === 'both' || rd === 'zy';
-  $('#rd').setAttribute('aria-label', {both: 'Tone marks, pinyin and zhuyin on', none: 'Tone marks, pinyin and zhuyin off', py: 'Tone marks and pinyin', zy: 'Tone marks and zhuyin', tn: 'Tone marks only', ch: 'Characters only, no hints'}[rd]);
+  rdBody(); bpmf = !!rdf.zy;
+  const on = RD_ROWS.filter(([k]) => rdf[k]).map(r => r[2].toLowerCase());
+  $('#rd').setAttribute('aria-label', 'Readings: ' + (on.length ? on.join(', ') : 'characters only'));
+  /* 調 is the tone-marks row's mark: not 聲, which is the tone-pair sort button (2026-12-10). */
+  /* Each row: its mark, its name in the page language, a check when on. Chinese: the name alone. */
+  const zh = LANG === 'zh' || LANG === 'zht';
+  $('#rlist').classList.toggle('zh', zh);
+  const CK = '<svg class="ph ck" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></svg>';
+  /* Tone colours row: its mark is 彩 when on, 黑 when off (both in Chinese too), then its name. */
+  { const b = $('#rlist').querySelector('button[data-k="tc"]'); b.replaceChildren();
+    const x = sp('rm', tcOn ? '彩' : '黑'); x.lang = 'zh-Hant'; const y = sp('rn', (TC_NAME[LANG] || TC_NAME.en)); if(zh) y.lang = LT();
+    if(zh) y.prepend(x, ' '); else b.append(x); b.append(y); b.insertAdjacentHTML('beforeend', CK);
+    b.setAttribute('aria-label', 'Tone colors'); b.setAttribute('aria-checked', String(!!tcOn)); }
+  $('#rlist').querySelectorAll('button[data-k]:not([data-k="tc"])').forEach(b => { const k = b.dataset.k, [, m, en] = RD_ROWS.find(r => r[0] === k), n = (RD_NAME[LANG] || RD_NAME.en)[k];
+    b.replaceChildren(); if(!zh){ const x = sp('rm', k === 'tn' ? '調' : m); x.lang = 'zh-Hant'; b.append(x); }
+    const y = sp('rn', n); if(zh) y.lang = LT(); b.append(y);
+    b.insertAdjacentHTML('beforeend', CK); b.setAttribute('aria-label', en);
+    b.setAttribute('aria-checked', String(!!rdf[k])); });
 }
-/* Double tap (two taps within 320 ms): shortcut to characters only, or from there back to all. The first tap's step is undone. */
-let rdLast = 0, rdPrev = rd;
+(() => {
+  $('#rlist').replaceChildren(...RD_ROWS.map(([k, m]) => {
+    const b = Object.assign(document.createElement('button'), {type: 'button'});
+    b.dataset.k = k; b.setAttribute('role', 'menuitemcheckbox'); return b;
+  }), Object.assign(document.createElement('button'), {type: 'button'}), Object.assign(document.createElement('button'), {type: 'button', className: 'rall', innerHTML: '<span lang="zh-Hant">全部</span>' + ARROW_CW}));
+  const tc = $('#rlist').children[RD_ROWS.length]; tc.dataset.k = 'tc'; tc.setAttribute('role', 'menuitemcheckbox');
+  $('#rlist').lastChild.setAttribute('role', 'menuitem'); $('#rlist').lastChild.setAttribute('aria-label', 'Reset: all off, or all on');
+})();
+function rdSet(next){
+  const was = rdf; rdf = next; store.set('tone:rdf', rdf); paintRd();
+  if(VIEW === 'home') render(0); paintTile(lit);
+  rdEnter(was, rdf);
+}
+function readPanel(open){
+  if(open === rpOpen) return; rpOpen = open;
+  if(open){ fontPanel(false); tonePanel(false); if(dpOpen) deckPanel(false); }
+  $('#rpanel').classList.toggle('open', open); $('#rpanel').inert = !open; $('#rd').setAttribute('aria-expanded', String(open));
+  pgBump(open ? 0 : 5000);   // the row waits while the menu is open, then slides back
+}
+$('#rlist').addEventListener('click', ev => { const b = ev.target.closest('button'); if(!b) return;
+  if(b.dataset.k === 'tc'){ tcOn = tcOn ? 0 : 1; store.set('tone:tc', tcOn); document.body.dataset.tc = String(tcOn); paintRd(); return; }
+  if(b.dataset.k) rdSet({...rdf, [b.dataset.k]: rdf[b.dataset.k] ? 0 : 1}); else rdSet(rdBare(rdf) ? {...RD_ALL} : {tn: 0, py: 0, zy: 0, df: 0}); });   // reset: all off; from all off, all on
+/* Double tap (two taps within 320 ms): shortcut to characters only, or from there back to all; the menu closes. */
+let rdLast = 0;
 $('#rd').addEventListener('click', () => {
   const now = Date.now(), dbl = now - rdLast < 320; rdLast = dbl ? 0 : now;
-  const was = rd;
-  if(dbl) rd = rdPrev === 'ch' ? 'both' : 'ch';
-  else { rdPrev = rd; rd = RD[(RD.indexOf(rd) + 1) % RD.length]; } store.set('tone:rd', rd); paintRd();
-  if(VIEW === 'home') render(0); paintTile(lit);
-  rdEnter(was, rd);
+  if(dbl){ readPanel(false); rdSet(rdBare(rdf) ? {...RD_ALL} : {tn: 0, py: 0, zy: 0, df: 0}); }
+  else readPanel(!rpOpen);
 });
+document.addEventListener('pointerdown', ev => { if(rpOpen && !ev.target.closest('#rpanel,#rd')) readPanel(false); }, true);
+$('#lang').addEventListener('click', () => paintRd());   // chip names follow the language
+paintRd();
 /* Readings that come on (pinyin, zhuyin or both) twinkle in, in random order. Only what is on screen animates; the
    spread is capped so a full grid settles in about a second. Readings that go off just disappear. */
 function rdEnter(was, now){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const py = r => r === 'both' || r === 'py', zy = r => r === 'both' || r === 'zy', tn = r => r !== 'none' && r !== 'ch';
+  const py = r => !!r.py, zy = r => !!r.zy, tn = r => !!r.tn;
   const sel = [py(now) && !py(was) && '.tp-py, .tp-tile .py', zy(now) && !zy(was) && '.bp-z', tn(now) && !tn(was) && '.tp-tn, .tp-pl, .tp-tile .tn'].filter(Boolean).join(', ');
   if(!sel) return;
   const H = innerHeight, els = [...document.querySelectorAll(sel)].filter(e => {
