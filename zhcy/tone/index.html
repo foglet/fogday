@@ -856,14 +856,19 @@ body[data-tc="1"] .rlist>button[data-k="tc"] .rm{background:linear-gradient(90de
    faded edge shows which side has more. The row slides back to the start 5s after a setting is tapped, after 15s
    untouched, or at once on a tap anywhere else; it waits while the font panel is open. */
 .actions>.strip{flex:0 0 100%!important;padding:0!important;background:none!important;overflow-x:auto;overflow-y:hidden;
-  scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:none;-webkit-overflow-scrolling:touch}
+  scrollbar-width:none;overscroll-behavior-x:none;-webkit-overflow-scrolling:touch}
 .strip::-webkit-scrollbar{display:none}
 html,body{overscroll-behavior-x:none}   /* a swipe right at the row's start is ours (back to the chengyu page), not the browser's history back */
 .row10{display:grid;grid-auto-flow:column;grid-auto-columns:20%;align-items:center;justify-items:center;min-height:var(--tap)}
-.row10>button{scroll-snap-align:start;margin:0;width:100%;min-width:0;box-sizing:border-box;padding:0 calc((100% - var(--tap)) / 2);background-clip:content-box}   /* each fills its column, so snaps land on whole icons; the glyph stays centred */
-.strip{-webkit-mask-image:linear-gradient(90deg,#000 95%,transparent);mask-image:linear-gradient(90deg,#000 95%,transparent)}
-.strip.mid{-webkit-mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
-.strip.end{-webkit-mask-image:linear-gradient(90deg,transparent,#000 5%);mask-image:linear-gradient(90deg,transparent,#000 5%)}
+.row10>button{margin:0;width:100%;min-width:0;box-sizing:border-box;padding:0 calc((100% - var(--tap)) / 2);background-clip:content-box}   /* each fills its column; the glyph stays centred. No snapping (2026-12-10): the row scrolls freely */
+/* More-content fade (2026-12-10): a soft, eased fade at whichever edge has more icons past it. Its width follows how
+   much is left that way (--fl, --fr: 0 at the edge, 1 once 28px or more is hidden; 28px stays clear of a resting glyph), so it grows and melts away as
+   you scroll instead of switching on and off. */
+.strip{--fl:0;--fr:1;--fw:28px;
+  --m:linear-gradient(90deg,
+    transparent 0,rgba(0,0,0,.25) calc(var(--fl) * var(--fw) * .3),rgba(0,0,0,.65) calc(var(--fl) * var(--fw) * .6),#000 calc(var(--fl) * var(--fw)),
+    #000 calc(100% - var(--fr) * var(--fw)),rgba(0,0,0,.65) calc(100% - var(--fr) * var(--fw) * .6),rgba(0,0,0,.25) calc(100% - var(--fr) * var(--fw) * .3),transparent 100%);
+  -webkit-mask-image:var(--m);mask-image:var(--m)}
 /* One optical size for the whole row (2026-12-02): every glyph draws about 18px of ink, icons and characters alike. */
 .row10 .dan,.row10 .tnb,.row10 .dk-all,.row10 .acc span,.row10 .vrt span,.row10 .fchev span,.row10 .rd{font:400 20px/1 var(--hei)}
 .row10 .yoyo>.dk-yoyo{font:400 16px/1 var(--hei);font-variant-numeric:tabular-nums}   /* 20 and 1x: 16px regular, lighter than the characters */
@@ -2933,7 +2938,7 @@ function applyLang(){
   if(typeof dpOpen !== 'undefined' && dpOpen) paintDecks();   // the open deck menu follows the language
   prefetchAround();
 }
-/* ---------- footer snap row: settings past 聲 ---------- */
+/* ---------- footer row: settings past 聲 (scrolls freely, no snap) ---------- */
 const STRIP = $('#strip'); let pgIdle = 0, swipeFrom = 0;
 const stripHome = () => { clearTimeout(pgIdle); STRIP.scrollTo({left: 0, behavior: calm() ? 'auto' : 'smooth'}); };
 /* ms: back to the start after ms (15s untouched, 5s after a setting); no timer at the start or with the font panel open. */
@@ -2941,11 +2946,11 @@ function pgBump(ms = 15000){
   clearTimeout(pgIdle); if(STRIP.scrollLeft < 2 || !ms || (typeof fpOpen !== 'undefined' && fpOpen) || (typeof rpOpen !== 'undefined' && rpOpen)) return;
   pgIdle = setTimeout(stripHome, ms);
 }
-function stripEdge(){ const max = STRIP.scrollWidth - STRIP.clientWidth, x = STRIP.scrollLeft;
-  STRIP.classList.toggle('mid', x > 2 && x < max - 2); STRIP.classList.toggle('end', x >= max - 2); }
+function stripEdge(){ const max = STRIP.scrollWidth - STRIP.clientWidth, x = STRIP.scrollLeft, k = v => Math.max(0, Math.min(1, v / 28)).toFixed(3);
+  STRIP.style.setProperty('--fl', k(x)); STRIP.style.setProperty('--fr', k(max - x)); }
 STRIP.addEventListener('scroll', () => { stripEdge(); if(!pgIdle || STRIP.scrollLeft < 2) pgBump(); }, {passive: true});
 STRIP.addEventListener('scrollend', () => pgBump(), {passive: true});
-stripEdge();
+stripEdge(); addEventListener('resize', stripEdge);
 $('#row10').addEventListener('click', ev => { const b = ev.target.closest('button');
   if(b && b.id !== 'fchev' && [...$('#row10').children].indexOf(b) >= 5) pgBump(5000); });
 document.addEventListener('pointerdown', ev => { if(STRIP.scrollLeft > 2 && !ev.target.closest('#strip,#fpanel,#rpanel')) stripHome(); }, true);
