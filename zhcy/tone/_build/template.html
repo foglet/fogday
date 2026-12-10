@@ -1801,7 +1801,7 @@ function pick(li, animate){
   if(li.parentNode && li.parentNode.classList.contains('strip')){
     if(lit && lit !== li) lit.firstChild.setAttribute('aria-pressed', 'false');
     lit = li; li.firstChild.setAttribute('aria-pressed', 'true');
-    if(li.classList.contains('under')) feature(true);   // a word under the feature: the feature moves off it
+    if(li.classList.contains('under')){ featOff(); featKey = ''; }   // a word under the 2 x 2: the 2 x 2 goes
     fieldShow(li, animate); keepInView(li); return;
   }
   const grid = $('#list'), items = [...grid.children];
@@ -1948,7 +1948,7 @@ function lay(band, hole, any){   // any: the 2 x 2 is a one-wide word picked at 
   return out;
 }
 /* A screen holds as many words as fit around its 2 x 2 (or all 7 rows of phrases when it has no one-wide word). */
-const BIG2 = false;   // the random 2 x 2 word on each screen: off (2026-12-09, it jumped in after every swipe)
+const BIG2 = false;   // other decks: no 2 x 2 space on each screen (2026-12-09). On 20 the 2 x 2 shows when the grid opens and goes at the first swipe; no new one after
 const fits = band => BIG2 && band.some(i => spanOf(W[i]) === 1) ? HOLES.some(h => lay(band, h)) : !!lay(band, null);
 function latBuild(order){
   const bands = []; let cur = [];
@@ -2046,16 +2046,16 @@ function fieldShow(li, smooth){
 }
 /* The feature (2 x 2): a random one-wide word on the screen in view, its block of four all one-wide words, none of
    them the red (tapped) word except the feature itself. A new one each time the field rests on a new screen. */
-let featLi = null, featKey = '';
+let featLi = null, featKey = '', bigShown = false;
 function featOff(){
   const back = [...$('#list').querySelectorAll('li.under')];
   back.forEach(x => { x.classList.remove('under'); x.inert = false; });
   if(featLi){ const f = featLi; featLi = null; f.classList.remove('feat'); place(f, +f.dataset.r, +f.dataset.c, 1); paintTile(f); }
   return back;
 }
-function feature(force, quiet){
-  const g = $('#list'); if(!BIG2 || !g.classList.contains('strip') || $('#vBooks').hidden) return;
-  if(DECK !== 'yoyo'){ growLat(quiet); return; }   // other decks: a 2 x 2 space is laid out on every screen
+function feature(force, quiet, first){   // first: the one 2 x 2 after the start screen; it may cover Yoyo 20 words until the first swipe
+  const g = $('#list'); if(!g.classList.contains('strip') || $('#vBooks').hidden) return;
+  if(DECK !== 'yoyo'){ if(BIG2) growLat(quiet); return; }   // other decks: a 2 x 2 space is laid out on every screen
   const sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap; if(!(sx > 0 && sy > 0)) return;
   const L = Math.round(g.scrollLeft / sx), T = Math.round(g.scrollTop / sy), key = L + ',' + T;
   if(!force && key === featKey && featLi && featLi.isConnected) return;
@@ -2070,7 +2070,7 @@ function feature(force, quiet){
   for(let r = T; r < Math.min(T + 5, R - 1); r++) for(let c = L; c < Math.min(L + 2, Cn - 1); c++){
     const ks = [r + ',' + c, r + ',' + (c + 1), (r + 1) + ',' + c, (r + 1) + ',' + (c + 1)], q = ks.map(k => at.get(k));
     if(!q[0] || q[0] === was || q[0].dataset.m === '0' || ks.some(k => wide.has(k)) || q.slice(1).includes(lit)) continue;
-    if(q.slice(1).some(x => x && x.dataset.k < 21)) continue;   // never hides the Yoyo 20 or the lotus word
+    if(!first && q.slice(1).some(x => x && x.dataset.k < 21)) continue;   // never hides the Yoyo 20 or the lotus word (except the first one)
     /* Fewer words hidden, more likely: a block over empty cells (a short deck's last row) is the likeliest. */
     const hid = q.slice(1).filter(Boolean).length; for(let n = 4 - hid; n > 0; n--) ok.push(q);
   }
@@ -2121,7 +2121,7 @@ function featShrink(){
   /* Only a real scroll changes the 2 x 2: a tap (finger down and up, no scroll) leaves it as it is, so the big word
      can be tapped again and again. */
   const g = document.getElementById('list'); let ft = 0, hold = false, moved = false;
-  const rest = () => { clearTimeout(ft); if(!hold) ft = setTimeout(() => { moved = false; feature(false); }, 200); };
+  const rest = () => { clearTimeout(ft); if(!hold) ft = setTimeout(() => { moved = false; }, 200); };   // no new 2 x 2 after a swipe
   g.addEventListener('scroll', () => { moved = true; latFill(); featShrink(); rest(); }, {passive: true});
   g.addEventListener('touchstart', () => { hold = true; if(moved) clearTimeout(ft); }, {passive: true});
   const up = () => { hold = false; if(moved) rest(); };
@@ -2248,7 +2248,10 @@ function list(){
       start = want != null && (cur || TONE) ? latFind(want) : null;
     }
     if(start && cur) fieldShow(start, false);
-    featLi = null; featKey = ''; feature(true, true);   // 20 (other decks have theirs laid out)   // the first screen has its 2 x 2 from the start (it twinkles in with the rest)
+    featOff(); featLi = null; featKey = '';
+    /* 20, first time the grid opens after the start screen: one word grows into a 2 x 2 once the field has settled.
+       It goes at the first swipe and no new one comes (see rest()); not again until the page is reloaded. */
+    if(DECK === 'yoyo' && !bigShown){ bigShown = true; setTimeout(() => { const g = $('#list'); if(!g.scrollTop && !g.scrollLeft) feature(true, false, true); }, 700); }
   } else if(start) pick(start, false);
   enterTiles();
 }
