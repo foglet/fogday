@@ -824,6 +824,17 @@ body[data-tn="1"][data-py="0"] .tp-tile .tn{display:block;color:var(--ink-2)}
    column. It turns every hint off (characters only), or, when all are off, every hint on; an action, never highlighted. */
 .rlist>.rall{color:var(--ink)}
 .rlist>.rall>span{grid-column:1;justify-self:end}
+/* Tone colours (彩 on / 黑 off, 2026-12-10): Pleco's default hues on the big card's characters and pinyin: red 1st tone,
+   green 2nd, blue 3rd, purple 4th, grey neutral. Shades darkened a little to read on the paper background. Not part of
+   reset or double tap (those are the hints). */
+:root{--tc1:#d7191c;--tc2:#1a9a2a;--tc3:#1f4fd6;--tc4:#8e2bb8;--tc5:#8a8f8c}
+body[data-tc="1"] .tp-word .tp-col[data-t="1"]>:is(.tp-g,.tp-py){color:var(--tc1)}
+body[data-tc="1"] .tp-word .tp-col[data-t="2"]>:is(.tp-g,.tp-py){color:var(--tc2)}
+body[data-tc="1"] .tp-word .tp-col[data-t="3"]>:is(.tp-g,.tp-py){color:var(--tc3)}
+body[data-tc="1"] .tp-word .tp-col[data-t="4"]>:is(.tp-g,.tp-py){color:var(--tc4)}
+body[data-tc="1"] .tp-word .tp-col[data-t="5"]>:is(.tp-g,.tp-py){color:var(--tc5)}
+.rlist>button[data-k="tc"]>.rm{font-size:15px}
+body[data-tc="1"] .rlist>button[data-k="tc"] .rm{background:linear-gradient(90deg,var(--tc1),var(--tc2),var(--tc3),var(--tc4));-webkit-background-clip:text;background-clip:text;color:transparent}
 .rlist>.rall>svg{grid-column:2;width:18px;height:18px;fill:currentColor}
 .tp-word .tp-zy{display:none}
 /* Deck switches (bowl-steam, 20, Temple of Heaven): accent red while their deck is showing. */
@@ -1406,6 +1417,8 @@ let rdf = (() => { const v = store.get('tone:rdf', null);
   return {...(RD_OLD[store.get('tone:rd', 'both')] || RD_ALL)}; })();
 const rdBare = f => RDK.every(k => !f[k]);
 function rdBody(){ RDK.forEach(k => document.body.dataset[k] = rdf[k] ? '1' : '0'); document.body.dataset.bare = rdBare(rdf) ? '1' : '0'; }
+let tcOn = store.get('tone:tc', 0) ? 1 : 0;   // tone colours (彩 on / 黑 off), off by default
+document.body.dataset.tc = String(tcOn);
 rdBody();
 let bpmf = !!rdf.zy, rpOpen = false;   // rpOpen: the reading menu is open
 const sp = (cls, txt) => { const s = document.createElement('span'); s.className = cls; if(txt) s.textContent = txt; return s; };
@@ -1693,6 +1706,7 @@ function render(dir){
     const p = document.createElement('span'); p.className = 'tp-py'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.s[i] || '';
     if(dir && !matchMedia('(prefers-reduced-motion: reduce)').matches)
       g.style.animation = (dir > 0 ? 'tpNext' : 'tpPrev') + ' 520ms var(--spring) ' + (i * 75) + 'ms both';
+    const t = !isNan(w) && w.s[i] ? toneRaw({s: [w.s[i]]}) : null; if(t != null && t !== '') col.dataset.t = +t || 5;   // tone colours: 1-4, 5 neutral
     col.append(g, z, p); return col;
   });
   b.replaceChildren(...cols);
@@ -3446,6 +3460,7 @@ const RD_ROWS = [['tn', '3-1', 'Tone marks'], ['py', '拼', 'Pinyin'], ['zy', '�
 const RD_NAME = {en: {tn: 'Tone marks', py: 'Pinyin', zy: 'Zhuyin', df: 'Meaning'}, fr: {tn: 'Tons', py: 'Pinyin', zy: 'Zhuyin', df: 'Sens'},
   es: {tn: 'Tonos', py: 'Pinyin', zy: 'Zhuyin', df: 'Significado'}, de: {tn: 'Töne', py: 'Pinyin', zy: 'Zhuyin', df: 'Bedeutung'},
   zh: {tn: '声调', py: '拼音', zy: '注音', df: '释义'}, zht: {tn: '聲調', py: '拼音', zy: '注音', df: '釋義'}};
+const TC_NAME = {en: 'Tone colors', fr: 'Couleurs des tons', es: 'Colores de tono', de: 'Tonfarben', zh: '声调颜色', zht: '聲調顏色'};
 function paintRd(){
   rdBody(); bpmf = !!rdf.zy;
   const on = RD_ROWS.filter(([k]) => rdf[k]).map(r => r[2].toLowerCase());
@@ -3455,7 +3470,12 @@ function paintRd(){
   const zh = LANG === 'zh' || LANG === 'zht';
   $('#rlist').classList.toggle('zh', zh);
   const CK = '<svg class="ph ck" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></svg>';
-  $('#rlist').querySelectorAll('button[data-k]').forEach(b => { const k = b.dataset.k, [, m, en] = RD_ROWS.find(r => r[0] === k), n = (RD_NAME[LANG] || RD_NAME.en)[k];
+  /* Tone colours row: its mark is 彩 when on, 黑 when off (both in Chinese too), then its name. */
+  { const b = $('#rlist').querySelector('button[data-k="tc"]'); b.replaceChildren();
+    const x = sp('rm', tcOn ? '彩' : '黑'); x.lang = 'zh-Hant'; const y = sp('rn', (TC_NAME[LANG] || TC_NAME.en)); if(zh) y.lang = LT();
+    if(zh) y.prepend(x, ' '); else b.append(x); b.append(y); b.insertAdjacentHTML('beforeend', CK);
+    b.setAttribute('aria-label', 'Tone colors'); b.setAttribute('aria-checked', String(!!tcOn)); }
+  $('#rlist').querySelectorAll('button[data-k]:not([data-k="tc"])').forEach(b => { const k = b.dataset.k, [, m, en] = RD_ROWS.find(r => r[0] === k), n = (RD_NAME[LANG] || RD_NAME.en)[k];
     b.replaceChildren(); if(!zh){ const x = sp('rm', k === 'tn' ? '調' : m); x.lang = 'zh-Hant'; b.append(x); }
     const y = sp('rn', n); if(zh) y.lang = LT(); b.append(y);
     b.insertAdjacentHTML('beforeend', CK); b.setAttribute('aria-label', en);
@@ -3465,7 +3485,8 @@ function paintRd(){
   $('#rlist').replaceChildren(...RD_ROWS.map(([k, m]) => {
     const b = Object.assign(document.createElement('button'), {type: 'button'});
     b.dataset.k = k; b.setAttribute('role', 'menuitemcheckbox'); return b;
-  }), Object.assign(document.createElement('button'), {type: 'button', className: 'rall', innerHTML: '<span lang="zh-Hant">全部</span>' + ARROW_CW}));
+  }), Object.assign(document.createElement('button'), {type: 'button'}), Object.assign(document.createElement('button'), {type: 'button', className: 'rall', innerHTML: '<span lang="zh-Hant">全部</span>' + ARROW_CW}));
+  const tc = $('#rlist').children[RD_ROWS.length]; tc.dataset.k = 'tc'; tc.setAttribute('role', 'menuitemcheckbox');
   $('#rlist').lastChild.setAttribute('role', 'menuitem'); $('#rlist').lastChild.setAttribute('aria-label', 'Reset: all off, or all on');
 })();
 function rdSet(next){
@@ -3480,6 +3501,7 @@ function readPanel(open){
   pgBump(open ? 0 : 5000);   // the row waits while the menu is open, then slides back
 }
 $('#rlist').addEventListener('click', ev => { const b = ev.target.closest('button'); if(!b) return;
+  if(b.dataset.k === 'tc'){ tcOn = tcOn ? 0 : 1; store.set('tone:tc', tcOn); document.body.dataset.tc = String(tcOn); paintRd(); return; }
   if(b.dataset.k) rdSet({...rdf, [b.dataset.k]: rdf[b.dataset.k] ? 0 : 1}); else rdSet(rdBare(rdf) ? {...RD_ALL} : {tn: 0, py: 0, zy: 0, df: 0}); });   // reset: all off; from all off, all on
 /* Double tap (two taps within 320 ms): shortcut to characters only, or from there back to all; the menu closes. */
 let rdLast = 0;
