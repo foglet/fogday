@@ -278,14 +278,13 @@ body[data-vert="1"] .tp-plw{display:none}
    (and two rows tall), the characters a little smaller so four fit across the screen. */
 .tp-grid>li[data-long]{grid-column:span 2}
 .tp-grid>li[data-long].big{grid-column:1 / -1}
-/* 20: the sideways strip, 3 columns x 7 rows on screen, scrolling right with column snap (height set by fitStrip). */
-.tp-grid.strip{flex:none;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:repeat(7,minmax(0,1fr));
-  grid-auto-columns:calc((100% - 2 * var(--s1)) / 3);align-content:stretch;overflow-x:auto;overflow-y:hidden;
-  scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x pan-y}
-.tp-grid.strip::-webkit-scrollbar{display:none}
-.tp-grid.strip>li{grid-column:auto!important;grid-row:auto!important;scroll-snap-align:start}
+/* The word field: 3 columns x 7 rows on screen; it scrolls right and down, one direction at a time (fieldScroll), and
+   stops on whole columns and rows. Tiles are placed by row and column (inline), sizes set by fitStrip (--cw, --rh). */
+.tp-grid.strip{flex:none;display:grid;grid-auto-flow:row;grid-template-columns:none;grid-template-rows:none;
+  grid-auto-columns:var(--cw,33%);grid-auto-rows:var(--rh,60px);align-content:start;justify-content:start;
+  overflow:hidden;padding:0}
 .tp-grid.strip>li[data-long] .tp-tile .hz{font-size:min(clamp(1.2rem,7.2vw,2.1rem),calc((100vw - 3rem) / 3 / var(--n) * .95))}
-#list.strip,#vBooks:has(#list.strip){touch-action:pan-x pan-y}   /* beats the pinch rule's pan-y (ids) */
+#list.strip{touch-action:none}   /* the field's own scrolling (one direction at a time); taps still click */
 .tp-grid:not(.wall)>li[data-wide]{grid-column:1 / -1}   /* 7+ characters (我要一杯珍珠奶茶) overflow two columns: a row of their own */
 /* 口语's stone wall (see render): rows of mixed widths, each stretched to the full width; the chosen phrase takes a row. */
 .tp-grid.wall{display:flex;flex-wrap:wrap;column-gap:0}
@@ -1783,9 +1782,7 @@ function pick(li, animate){
   if(li.parentNode && li.parentNode.classList.contains('strip')){
     if(lit && lit !== li) lit.firstChild.setAttribute('aria-pressed', 'false');
     lit = li; li.firstChild.setAttribute('aria-pressed', 'true');
-    const g = li.parentNode, r = li.getBoundingClientRect(), gr = g.getBoundingClientRect();
-    if(r.left < gr.left - 1 || r.right > gr.right + 1) g.scrollBy({left: r.left - gr.left - (gr.width - r.width) / 2, behavior: animate && !calm() ? 'smooth' : 'auto'});
-    keepInView(li); return;
+    fieldShow(li, animate); keepInView(li); return;
   }
   const grid = $('#list'), items = [...grid.children];
   const reduce = !animate || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1853,8 +1850,8 @@ function tileFor(i){ const w = W[i];
     if(DECK === 'yoyo' && i === 0) li.dataset.welcome = '1';
     li.append(b); return li;
 }
-/* ---------- 20: a strip you scroll sideways ----------
-   On 20 the grid is 3 wide and 7 tall, so 21 words fill the screen, and it scrolls right (like scrolling down) with no
+/* ---------- the word field (every deck): 3 x 7 on screen, scroll right and down ----------
+   On every deck the grid is 3 wide and 7 tall (20 is endless; see list()). On 20 the grid is 3 wide and 7 tall, so 21 words fill the screen, and it scrolls right (like scrolling down) with no
    end, snapping to columns; you can scroll just one or two columns over. The first 21 are the lotus word of the day
    and the Yoyo 20 chart words; after that, every 21 (three columns) is one word for each of the 20 tone pairs plus a
    lotus word, from every deck (two characters, recorded, Mandarin). Every other 21, a 1-2-3-4 four-character phrase
@@ -1862,7 +1859,7 @@ function tileFor(i){ const w = W[i];
 const PAIRS20 = TONES.slice(0, 20);
 let yoyoBlocks = 0;
 function moreYoyo(){
-  const recent = new Set(W.slice(-21).map(w => w && w.w));
+  const recent = new Set([...W.slice(-84), ...FIELD.queue].map(w => w && w.w));   // no repeats among the last few screens
   const ok = w => w && !w.last && !isNan(w) && (CLIPS[w.w] || []).length && !recent.has(w.w);
   const one = a => a && a.length ? a[Math.floor(Math.random() * a.length)] : null;
   const pool = {};
@@ -1877,15 +1874,27 @@ function moreYoyo(){
   for(let k = block.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [block[k], block[j]] = [block[j], block[k]]; }
   return block;
 }
-function appendYoyo(){
-  const g = $('#list'), from = W.length;
-  W.push(...moreYoyo());   // W is DECKS.yoyo
-  const tiles = [];
-  for(let i = from; i < W.length; i++){ tiles.push(tileFor(i)); navOrder.push(i); }
-  g.append(...tiles);
-  if(tileIO && !calm()) tiles.forEach(li => { li.firstChild.style.opacity = '0'; tileIO.observe(li.firstChild); });   // they twinkle in as they scroll into view
+/* Field layout: every tile sits at a row and column (FIELD.at). A deck's words fill rows of FIELD.C columns, wide
+   enough that the field is about as many screens across as down (3 columns for up to 21 words). 20 has no edge: a new
+   column (one word per row) appears as you near the right, a new row (one word per column) as you near the bottom,
+   each word dealt from the 20 stream (moreYoyo). */
+const FIELD = {C: 3, cols: 0, rows: 0, queue: []};
+function place(li, r, c){ li.style.gridRow = r + 1; li.style.gridColumn = c + 1; li.dataset.r = r; li.dataset.c = c; }
+function yoyoNext(){ if(!FIELD.queue.length) FIELD.queue.push(...moreYoyo()); const w = FIELD.queue.shift(); W.push(w); return W.length - 1; }
+function fieldAdd(i, r, c){ const li = tileFor(i); place(li, r, c); navOrder.push(i); return li; }
+function fieldGrow(){   // 20 only: keep a screen of words to the right and below
+  const g = $('#list'); if(!g.classList.contains('strip') || DECK !== 'yoyo') return;
+  const added = [], sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap;
+  if(!(sx > 0 && sy > 0)) return;
+  /* Columns and rows needed to keep a full screen beyond the view, from the field's own size (not the DOM's). */
+  const needC = Math.ceil((g.scrollLeft + g.clientWidth * 2) / sx), needR = Math.ceil((g.scrollTop + g.clientHeight * 2) / sy);
+  for(let k = 0; FIELD.cols < needC && k < 60; k++){ for(let r = 0; r < FIELD.rows; r++) added.push(fieldAdd(yoyoNext(), r, FIELD.cols)); FIELD.cols++; }
+  for(let k = 0; FIELD.rows < needR && k < 60; k++){ for(let c = 0; c < FIELD.cols; c++) added.push(fieldAdd(yoyoNext(), FIELD.rows, c)); FIELD.rows++; }
+  if(!added.length) return;
+  g.append(...added);
+  if(tileIO && !calm()) added.forEach(li => { li.firstChild.style.opacity = '0'; tileIO.observe(li.firstChild); });   // they twinkle in as they come into view
 }
-/* The strip fills the height between the header and the footer exactly (7 rows, no page scrolling). */
+/* The field fills the height between the header and the footer exactly (7 rows, no page scrolling); 3 columns across. */
 function fitStrip(){
   const g = $('#list');
   if(!g.classList.contains('strip')){ g.style.height = ''; return; }
@@ -1893,17 +1902,76 @@ function fitStrip(){
   let h = Math.max(280, innerHeight - (ft ? ft.offsetHeight : 0) - top - 6);
   g.style.height = h + 'px';
   const extra = document.scrollingElement.scrollHeight - innerHeight;   // padding below the grid: take it off too
-  if(extra > 0) g.style.height = Math.max(280, h - extra) + 'px';
+  if(extra > 0){ h = Math.max(280, h - extra); g.style.height = h + 'px'; }
+  const gap = parseFloat(getComputedStyle(g).rowGap) || 0;
+  FIELD.gap = gap; FIELD.cw = (g.clientWidth - 2 * gap) / 3; FIELD.rh = (h - 6 * gap) / 7;
+  g.style.setProperty('--cw', FIELD.cw + 'px'); g.style.setProperty('--rh', FIELD.rh + 'px');
 }
-addEventListener('resize', fitStrip);
-document.getElementById('list').addEventListener('scroll', () => {
-  const g = $('#list'); if(!g.classList.contains('strip')) return;
-  if(g.scrollLeft + g.clientWidth * 2 >= g.scrollWidth) appendYoyo();   // keep a screen ahead: no end
-}, {passive: true});
+addEventListener('resize', () => { fitStrip(); fieldGrow(); });
+/* Bring a tile into view (middle column, fourth row where the field allows), on whole columns and rows. */
+function fieldShow(li, smooth){
+  const g = $('#list'); if(!li || !g.classList.contains('strip')) return;
+  const sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap, r = +li.dataset.r, c = +li.dataset.c;
+  const inX = c * sx >= g.scrollLeft - 1 && (c + 1) * sx - FIELD.gap <= g.scrollLeft + g.clientWidth + 1;
+  const inY = r * sy >= g.scrollTop - 1 && (r + 1) * sy - FIELD.gap <= g.scrollTop + g.clientHeight + 1;
+  if(inX && inY) return;
+  const left = inX ? g.scrollLeft : Math.max(0, c - 1) * sx, top = inY ? g.scrollTop : Math.max(0, r - 3) * sy;
+  g.scrollTo({left, top, behavior: smooth && !calm() ? 'smooth' : 'auto'});
+  setTimeout(fieldGrow, 400);
+}
+/* Scrolling: one direction per swipe. The first 8px decide (right/left or down/up); the field then moves only that
+   way, glides on after a flick (ease-out) and stops on a whole column or row. A mouse wheel or trackpad does the same. */
+(() => {
+  const g = document.getElementById('list');
+  let t0 = null, axis = '', sl = 0, st = 0, hist = [], anim = 0, dragged = 0, wt = 0, wAxis = 'y';
+  const on = () => g.classList.contains('strip');
+  function glide(ax, v){
+    cancelAnimationFrame(anim);
+    const prop = ax === 'x' ? 'scrollLeft' : 'scrollTop', step = ax === 'x' ? FIELD.cw + FIELD.gap : FIELD.rh + FIELD.gap;
+    const from = g[prop]; let to = from + v * 300;
+    if(DECK === 'yoyo'){ const a = g[prop]; for(let k = 0; k < 6; k++){ g[prop] = Math.max(a, to); fieldGrow(); } g[prop] = a; }   // 20: make room first
+    const max = ax === 'x' ? g.scrollWidth - g.clientWidth : g.scrollHeight - g.clientHeight;
+    to = Math.max(0, Math.min(Math.floor(max / step) * step >= max - 2 ? max : Math.floor(max / step) * step, Math.round(to / step) * step));
+    if(Math.abs(to - max) < step / 2) to = max;
+    if(calm()){ g[prop] = to; fieldGrow(); return; }
+    const dur = Math.min(900, Math.max(240, Math.abs(to - from) * 1.1)), t1 = performance.now();
+    const tick = now => { const k = Math.min(1, (now - t1) / dur); g[prop] = from + (to - from) * (1 - Math.pow(1 - k, 3)); if(k < 1) anim = requestAnimationFrame(tick); else fieldGrow(); };
+    anim = requestAnimationFrame(tick);
+  }
+  g.addEventListener('touchstart', e => {
+    if(!on()) return; cancelAnimationFrame(anim);
+    if(e.touches.length !== 1){ t0 = null; return; }   // two fingers: the pinch
+    const t = e.touches[0]; t0 = {x: t.clientX, y: t.clientY}; axis = ''; sl = g.scrollLeft; st = g.scrollTop; hist = [[performance.now(), t.clientX, t.clientY]];
+  }, {passive: true});
+  g.addEventListener('touchmove', e => {
+    if(!t0) return; if(e.touches.length !== 1){ t0 = null; return; }
+    const t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
+    if(!axis){ if(Math.hypot(dx, dy) < 8) return; axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; }
+    e.preventDefault();
+    if(axis === 'x') g.scrollLeft = sl - dx; else g.scrollTop = st - dy;
+    hist.push([performance.now(), t.clientX, t.clientY]); if(hist.length > 5) hist.shift();
+    fieldGrow();
+  }, {passive: false});
+  const end = () => {
+    if(!t0) return; const ax = axis; t0 = null; if(!ax) return; dragged = Date.now();
+    const a = hist[0], b = hist[hist.length - 1], dt = Math.max(16, b[0] - a[0]);
+    glide(ax, ax === 'x' ? -(b[1] - a[1]) / dt : -(b[2] - a[2]) / dt);
+  };
+  g.addEventListener('touchend', end, {passive: true}); g.addEventListener('touchcancel', end, {passive: true});
+  g.addEventListener('click', e => { if(Date.now() - dragged < 350){ e.preventDefault(); e.stopPropagation(); } }, true);   // a swipe is not a tap
+  g.addEventListener('wheel', e => {
+    if(!on()) return; e.preventDefault(); cancelAnimationFrame(anim);
+    if(Math.abs(e.deltaX) > Math.abs(e.deltaY)){ g.scrollLeft += e.deltaX; wAxis = 'x'; } else { g.scrollTop += e.deltaY; wAxis = 'y'; }
+    fieldGrow(); clearTimeout(wt); wt = setTimeout(() => glide(wAxis, 0), 140);
+  }, {passive: false});
+})();
 function list(){
   /* No set order: all the words, 4 wide, shuffled each time the grid opens (自摸 stays last). The word in focus is red, bold and 2 x 2. */
-  const STRIP = DECK === 'yoyo';
-  const END = i => W[i].end && DECK !== 'all' && DECK !== 'new' && !STRIP;   // end: true (the long boba phrases) ends its deck's grid, shortest to longest
+  /* Every deck's grid is the sideways strip (3 x 7 on screen, scroll right and left). Only 20 is endless: other decks
+     show their own words once, shuffled as before, and the strip ends after the last. */
+  const STRIP = true, ENDLESS = DECK === 'yoyo';
+  if(ENDLESS && W.length > 21){ W.length = 21; if(cur > 20) cur = 0; }   // 20: a fresh field each time the grid opens
+  const END = i => W[i].end && DECK !== 'all' && DECK !== 'new' && !ENDLESS;   // end: true (the long boba phrases) ends its deck's grid, shortest to longest
   const order = W.map((_, i) => i).filter(i => !W[i].last && !END(i));
   if(DECK === 'all'){
     /* 中 (every word, opened from the tone menu): alphabetical by pinyin, not shuffled. Letters first (tone marks off,
@@ -1912,7 +1980,7 @@ function list(){
     const tn = w => (w.s || [w.p || '']).map(x => { const m = x.normalize('NFD').match(/[\u0304\u0301\u030C\u0300]/);
       return m ? {'\u0304': 1, '\u0301': 2, '\u030C': 3, '\u0300': 4}[m[0]] : 5; }).join('');
     order.sort((a, b) => key(W[a]).localeCompare(key(W[b])) || tn(W[a]).localeCompare(tn(W[b])) || W[a].w.localeCompare(W[b].w, 'zh'));
-  } else if(STRIP){   // 20: the first 21 shuffled each time; the rest stay in the order they were dealt
+  } else if(ENDLESS){   // 20: the first 21 shuffled each time; the rest stay in the order they were dealt
     const head = order.splice(0, Math.min(21, order.length));
     for(let k = head.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [head[k], head[j]] = [head[j], head[k]]; }
     order.unshift(...head);
@@ -1920,7 +1988,7 @@ function list(){
   /* 口语 (phrases of every length): a stone wall. Each phrase is about half a column per character (1 for one or two
      characters, 1.5 for three, 2 for four, 3 for six); rows are packed to the four-column width from the shuffled
      order, short and long mixed, and every row stretches to fill, so the joints never line up. */
-  const WALL = DECK === 'colloq' || DECK === 'glossary';   // 词汇 entries can be phrases too
+  const WALL = !STRIP && (DECK === 'colloq' || DECK === 'glossary');   // 词汇 entries can be phrases too (the wall is off on the strip)
   if(WALL){
     /* Biggest stones first, each into the first row with room (first-fit decreasing: rows come out nearly full), then
        the rows and the stones within each row are shuffled, so the wall differs every time. */
@@ -1937,13 +2005,20 @@ function list(){
   W.forEach((w, i) => { if(w.last) order.push(i); });   // 自摸 always ends the grid
   lit = null;
   let start = null; navOrder = order.slice();   // the arrow keys step through this order (picks move tiles around)
-  $('#list').replaceChildren(...order.map(i => { const li = tileFor(i); if(i === cur) start = li; return li; }));
+  if(STRIP){
+    /* The field: a finite deck in rows of C columns, C a multiple of 3 so it is about as many screens across as down.
+       20 starts as its 21 (3 x 7) and grows right and down as you go (fieldGrow). */
+    const n = order.length, k = Math.max(1, Math.ceil(Math.sqrt(n / 21)));
+    FIELD.C = ENDLESS ? 3 : 3 * k; FIELD.queue = [];
+    FIELD.cols = Math.min(FIELD.C, n); FIELD.rows = Math.ceil(n / FIELD.C);
+    $('#list').replaceChildren(...order.map((i, k2) => { const li = tileFor(i); place(li, Math.floor(k2 / FIELD.C), k2 % FIELD.C); if(i === cur) start = li; return li; }));
+  } else $('#list').replaceChildren(...order.map(i => { const li = tileFor(i); if(i === cur) start = li; return li; }));
   if(TONE === '1-2-3-4') $('#list').querySelectorAll('li[data-last]').forEach(x => x.remove());
   if(TONE && (!start || start.dataset.m !== '1')) start = $('#list').querySelector('li[data-m="1"]') || start;   // a word of the chosen pair is the big one
   if(STRIP){   // nothing is red until tapped; open where the current word is
-    fitStrip(); if(W.length < 42) appendYoyo();
-    const g = $('#list'); g.scrollLeft = 0;
-    if(start && cur){ const r = start.getBoundingClientRect(), gr = g.getBoundingClientRect(); g.scrollLeft = r.left - gr.left; }
+    fitStrip(); const g = $('#list'); g.scrollLeft = 0; g.scrollTop = 0;
+    if(ENDLESS) fieldGrow();
+    if(start && cur) fieldShow(start, false);
   } else if(start) pick(start, false);
   enterTiles();
 }
