@@ -712,7 +712,7 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-grid.strip>li.feat .py{font-size:min(calc(var(--rh,60px) * .24),1.125rem)}
 .tp-grid.strip>li.feat .tn{display:block}
 .tp-grid.strip>li.feat .tp-tile[aria-pressed="false"] .tn{color:var(--ink-2)}
-#list.strip{touch-action:none}
+#list.strip{touch-action:none;overflow-anchor:none}   /* tiles moving (the 2 x 2) must never shift the scroll */
 .tp-grid>.tp-end{visibility:hidden;pointer-events:none;width:1px;height:1px}   /* the field's own scrolling (one direction at a time); taps still click */
 .tp-grid:not(.wall)>li[data-wide]{grid-column:1 / -1}   /* 7+ characters (我要一杯珍珠奶茶) overflow two columns: a row of their own */
 /* 口语's stone wall (see render): rows of mixed widths, each stretched to the full width; the chosen phrase takes a row. */
@@ -2525,7 +2525,7 @@ function latScreen(j, k){
   if(!cells) cells = lay(band, null) || [];
   return cells.map(([i, r, c, sp]) => {
     const li = tileFor(i);
-    if(sp === 'F'){ place(li, j * 7 + r, k * 3 + c, 1); li.classList.add('feat'); li.style.gridRow = (j * 7 + r + 1) + ' / span 2'; li.style.gridColumn = (k * 3 + c + 1) + ' / span 2'; paintTile(li); }
+    if(sp === 'F'){ place(li, j * 7 + r, k * 3 + c, 1); li.dataset.hole = '1'; }   // grows into the 2 x 2 once the field is at rest (growLat)
     else place(li, j * 7 + r, k * 3 + c, sp);
     return li;
   });
@@ -2612,7 +2612,8 @@ function featOff(){
   return back;
 }
 function feature(force, quiet){
-  const g = $('#list'); if(!g.classList.contains('strip') || $('#vBooks').hidden || DECK !== 'yoyo') return;   // other decks: laid out with it (latScreen)
+  const g = $('#list'); if(!g.classList.contains('strip') || $('#vBooks').hidden) return;
+  if(DECK !== 'yoyo'){ growLat(quiet); return; }   // other decks: a 2 x 2 space is laid out on every screen
   const sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap; if(!(sx > 0 && sy > 0)) return;
   const L = Math.round(g.scrollLeft / sx), T = Math.round(g.scrollTop / sy), key = L + ',' + T;
   if(!force && key === featKey && featLi && featLi.isConnected) return;
@@ -2639,18 +2640,44 @@ function feature(force, quiet){
     q.slice(1).forEach(x => { if(x){ x.classList.add('under'); x.inert = true; } });
     paintTile(li);
     if(!quiet && !calm()){
-      /* It grows from its own cell to the 2 x 2 (ease in, a little past, settles), the characters twinkling in. */
-      li.firstChild.style.transformOrigin = 'top left';
-      li.firstChild.animate([{transform: `scale(${FIELD.cw / (2 * FIELD.cw + FIELD.gap)},${FIELD.rh / (2 * FIELD.rh + FIELD.gap)})`},
-        {transform: 'scale(1.04)', offset: .7}, {transform: 'none'}], {duration: 560, easing: 'cubic-bezier(.42,0,.58,1)'});
-      sprinkle(li.querySelectorAll('.tn,.hz,.py'), 200);
+      /* It grows (ease in) from its own cell to the 2 x 2. */
+      featGrow(li);
     }
   }
   if(!quiet && !calm()) back.filter(x => !x.classList.contains('under') && x !== featLi).forEach(x => sprinkle(x.querySelectorAll('.tn,.hz,.py'), 250));
 }
+/* Grow (ease in) from its own cell to the 2 x 2; shrink back the same way. */
+function featGrow(li){
+  if(calm()) return; const t = li.firstChild; t.style.transformOrigin = 'top left';
+  t.animate([{transform: `scale(${FIELD.cw / (2 * FIELD.cw + FIELD.gap)},${FIELD.rh / (2 * FIELD.rh + FIELD.gap)})`}, {transform: 'none'}],
+    {duration: 420, easing: 'cubic-bezier(.42,0,1,1)'});
+}
+/* Other decks at rest: on each screen whose 2 x 2 space is wholly in view, a word picked at random from that screen
+   (in view) moves into the space and grows. Never moves the red (selected) word out of its place. */
+function growLat(quiet){
+  const g = $('#list'), sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap; if(!(sx > 0 && sy > 0)) return;
+  const L = Math.round(g.scrollLeft / sx), T = Math.round(g.scrollTop / sy), lis = [...g.querySelectorAll(':scope>li')];
+  const inView = (r, c, h, w) => r >= T && r + h <= T + 7 && c >= L && c + w <= L + 3;
+  lis.filter(h => h.dataset.hole && !h.classList.contains('feat')).forEach(h => {
+    const r = +h.dataset.r, c = +h.dataset.c; if(!inView(r, c, 2, 2)) return;
+    const J = Math.floor(r / 7), K = Math.floor(c / 3);
+    const mates = lis.filter(x => !x.dataset.span && !x.dataset.last && x.dataset.m !== '0' && Math.floor(+x.dataset.r / 7) === J &&
+      Math.floor(+x.dataset.c / 3) === K && inView(+x.dataset.r, +x.dataset.c, 1, 1));
+    const x = h === lit || !mates.length ? h : mates[Math.floor(Math.random() * mates.length)];
+    if(x !== h){ const xr = +x.dataset.r, xc = +x.dataset.c; place(x, r, c, 1); place(h, xr, xc, 1); delete h.dataset.hole; x.dataset.hole = '1'; }
+    x.classList.add('feat'); x.style.gridRow = (r + 1) + ' / span 2'; x.style.gridColumn = (c + 1) + ' / span 2'; paintTile(x);
+    if(!quiet) featGrow(x);
+  });
+}
+/* The field starts to move: every 2 x 2 goes back to one cell (20: the words under it come back). */
+function featShrink(){
+  const g = $('#list'), fs = [...g.querySelectorAll(':scope>li.feat')]; if(!fs.length) return;
+  if(DECK === 'yoyo'){ featOff(); featKey = ''; return; }
+  fs.forEach(li => { li.classList.remove('feat'); place(li, +li.dataset.r, +li.dataset.c, 1); paintTile(li); });
+}
 (() => {   // a new feature once the field is at rest (not while a finger is down)
   const g = document.getElementById('list'); let ft = 0, hold = false;
-  const later = () => { latFill(); clearTimeout(ft); if(!hold) ft = setTimeout(() => feature(false), 200); };
+  const later = () => { latFill(); featShrink(); clearTimeout(ft); if(!hold) ft = setTimeout(() => feature(false), 200); };
   g.addEventListener('scroll', later, {passive: true});
   g.addEventListener('touchstart', () => { hold = true; clearTimeout(ft); }, {passive: true});
   const up = () => { hold = false; later(); };
