@@ -823,7 +823,12 @@ body[data-tn="1"][data-py="0"] .tp-tile .tn{display:block;color:var(--ink-2)}
 .rlist>button[aria-checked="true"]>.ck{visibility:visible}
 @media (hover:hover){.rlist>button:hover{background:var(--surface-2)}}
 .rlist>button:focus-visible{background:var(--surface-2)}   /* no ring: the tint marks focus */
-.rlist.zh>button>.rn{grid-column:1/3}   /* Chinese: no mark column */
+.rlist.zh>button>:is(.rm,.rn){grid-column:1/3;text-align:left}   /* Chinese: one column, mark or name */
+/* The name (translation) shows only when its row is checked; unchecked rows show just the mark (3-1, 拼, 注音, 義).
+   In Chinese the name replaces the mark when checked (拼 → 拼音, 義 → 釋義). */
+.rlist>button[aria-checked="false"] .rn-t{display:none}
+.rlist.zh>button[aria-checked="true"]>.rm,.rlist.zh>button[aria-checked="false"]>.rn:not(:has(.rm-tn)){display:none}
+.rlist>button[aria-checked="false"] .rm-tn{margin-left:0}
 .rlist>.rall{display:flex;justify-content:center;gap:6px;height:28px;color:var(--ink)}
 .rlist>.rall svg{width:18px;height:18px;fill:currentColor}
 .tp-word .tp-zy{display:none}
@@ -3451,13 +3456,13 @@ function paintRd(){
   rdBody(); bpmf = !!rdf.zy;
   const on = RD_ROWS.filter(([k]) => rdf[k]).map(r => r[2].toLowerCase());
   $('#rd').setAttribute('aria-label', 'Readings: ' + (on.length ? on.join(', ') : 'characters only'));
-  /* Each row: its mark, its name in the page language (3-1 after the name), a check when on. Chinese: the name alone. */
+  /* Each row: its mark, its name in the page language (3-1 after the name; the name only when checked), a check when on. */
   const zh = LANG === 'zh' || LANG === 'zht';
   $('#rlist').classList.toggle('zh', zh);
   const CK = '<svg class="ph ck" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></svg>';
   $('#rlist').querySelectorAll('button[data-k]').forEach(b => { const k = b.dataset.k, [, m, en] = RD_ROWS.find(r => r[0] === k), n = (RD_NAME[LANG] || RD_NAME.en)[k];
-    b.replaceChildren(); if(!zh){ const x = sp('rm', k === 'tn' ? '' : m); x.lang = 'zh-Hant'; b.append(x); }
-    const y = sp('rn', n); if(zh) y.lang = LT(); if(k === 'tn') y.append(sp('rm-tn', '3-1')); b.append(y);
+    b.replaceChildren(); if(k !== 'tn' || !zh){ const x = sp('rm', k === 'tn' ? '' : m); x.lang = 'zh-Hant'; b.append(x); }
+    const y = sp('rn'), t = sp('rn-t', n); if(zh) t.lang = LT(); y.append(t); if(k === 'tn') y.append(sp('rm-tn', '3-1')); b.append(y);
     b.insertAdjacentHTML('beforeend', CK); b.setAttribute('aria-label', en);
     b.setAttribute('aria-checked', String(!!rdf[k])); });
 }
