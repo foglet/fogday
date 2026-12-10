@@ -768,10 +768,14 @@ body[data-vert="1"] .tp-plw{display:none}
 .dk-fifty svg{display:block;width:24px;height:24px;margin:auto}.yoyo>.dk-yoyo,.yoyo>.dk-fifty{font-weight:400}   /* 20 in regular type: the numerals read heavy in semibold */
 
 /* Reading toggle: 3-1 = tone marks, 拼 = pinyin, 注音 = zhuyin, each dark when on. Taps: all → none → 3-1 拼 → 3-1 注音 → 3-1 only → characters only → all. */
-.rd{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.05}
+.rd{position:relative;touch-action:manipulation;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.05}
 .rd>span{color:color-mix(in srgb,var(--ink-2) 55%,var(--paper));transition:color 300ms var(--ease)}
 .rd>span{font-size:11px;line-height:1}   /* stacked pair kept to the row's ~18px height */   /* 拼 and 注音 the same size (2026-12-02) */
 body[data-rd="both"] .rd>span,body[data-rd="py"] .rd>.rd-py,body[data-rd="zy"] .rd>.rd-zy,body:not([data-rd="none"]):not([data-rd="ch"]) .rd>.rd-tn{color:var(--ink-2)}
+/* Two dots under the button: double tap is the shortcut to characters only (and back to all). */
+.rd::after{content:"";position:absolute;left:50%;bottom:-7px;width:9px;height:3px;transform:translateX(-50%);
+  background:radial-gradient(circle,currentColor 1.1px,transparent 1.4px) 0 0/4.5px 3px repeat-x;opacity:.45;pointer-events:none}
+body[data-rd="ch"] .rd::after{opacity:.9}
 body[data-rd="ch"] .rd>span{color:color-mix(in srgb,var(--ink-2) 22%,var(--paper))}   /* characters only: fainter than "none" */
 .rd>.rd-tn{font:600 9px/1 var(--hei);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 /* Pinyin off: hidden but still taking its place, so the card and tiles do not jump. Zhuyin off: plain characters in the
@@ -3382,9 +3386,13 @@ function paintRd(){
   document.body.dataset.rd = rd; bpmf = rd === 'both' || rd === 'zy';
   $('#rd').setAttribute('aria-label', {both: 'Tone marks, pinyin and zhuyin on', none: 'Tone marks, pinyin and zhuyin off', py: 'Tone marks and pinyin', zy: 'Tone marks and zhuyin', tn: 'Tone marks only', ch: 'Characters only, no hints'}[rd]);
 }
+/* Double tap (two taps within 320 ms): shortcut to characters only, or from there back to all. The first tap's step is undone. */
+let rdLast = 0, rdPrev = rd;
 $('#rd').addEventListener('click', () => {
+  const now = Date.now(), dbl = now - rdLast < 320; rdLast = dbl ? 0 : now;
   const was = rd;
-  rd = RD[(RD.indexOf(rd) + 1) % RD.length]; store.set('tone:rd', rd); paintRd();
+  if(dbl) rd = rdPrev === 'ch' ? 'both' : 'ch';
+  else { rdPrev = rd; rd = RD[(RD.indexOf(rd) + 1) % RD.length]; } store.set('tone:rd', rd); paintRd();
   if(VIEW === 'home') render(0); paintTile(lit);
   rdEnter(was, rd);
 });
