@@ -2676,11 +2676,13 @@ function featShrink(){
   fs.forEach(li => { li.classList.remove('feat'); place(li, +li.dataset.r, +li.dataset.c, 1); paintTile(li); });
 }
 (() => {   // a new feature once the field is at rest (not while a finger is down)
-  const g = document.getElementById('list'); let ft = 0, hold = false;
-  const later = () => { latFill(); featShrink(); clearTimeout(ft); if(!hold) ft = setTimeout(() => feature(false), 200); };
-  g.addEventListener('scroll', later, {passive: true});
-  g.addEventListener('touchstart', () => { hold = true; clearTimeout(ft); }, {passive: true});
-  const up = () => { hold = false; later(); };
+  /* Only a real scroll changes the 2 x 2: a tap (finger down and up, no scroll) leaves it as it is, so the big word
+     can be tapped again and again. */
+  const g = document.getElementById('list'); let ft = 0, hold = false, moved = false;
+  const rest = () => { clearTimeout(ft); if(!hold) ft = setTimeout(() => { moved = false; feature(false); }, 200); };
+  g.addEventListener('scroll', () => { moved = true; latFill(); featShrink(); rest(); }, {passive: true});
+  g.addEventListener('touchstart', () => { hold = true; if(moved) clearTimeout(ft); }, {passive: true});
+  const up = () => { hold = false; if(moved) rest(); };
   g.addEventListener('touchend', up, {passive: true}); g.addEventListener('touchcancel', up, {passive: true});
 })();
 /* Scrolling: one direction per swipe. The first 8px decide (right/left or down/up); the field then moves only that
