@@ -691,7 +691,7 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-grid>li[data-long]{grid-column:span 2}
 .tp-grid>li[data-long].big{grid-column:1 / -1}
 /* The word field: 3 columns x 7 rows on screen; it scrolls right and down, one direction at a time (fieldScroll), and
-   stops on whole columns and rows. Tiles are placed by row and column (inline), sizes set by fitStrip (--cw, --rh). */
+   stops wherever it comes to rest (no snapping, 2026-12-10). Tiles are placed by row and column (inline), sizes set by fitStrip (--cw, --rh). */
 .tp-grid.strip{flex:none;display:grid;grid-auto-flow:row;grid-template-columns:none;grid-template-rows:none;
   grid-auto-columns:var(--cw,33%);grid-auto-rows:var(--rh,60px);align-content:start;justify-content:start;
   overflow:hidden;padding:0}
@@ -714,6 +714,12 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-grid.strip>li.feat .tn{display:block}
 .tp-grid.strip>li.feat .tp-tile[aria-pressed="false"] .tn{color:var(--ink-2)}
 #list.strip{touch-action:none;overflow-anchor:none}   /* tiles moving (the 2 x 2) must never shift the scroll */
+/* More-content fade on the field (2026-12-10), as on the bottom row: a soft eased fade on each side that has more words
+   past it, its width following how much is hidden that way (--gl --gr --gt --gb, set by gridEdge). */
+#list.strip{--gl:0;--gr:0;--gt:0;--gb:0;--gfw:28px;
+  --gmx:linear-gradient(90deg,transparent 0,rgba(0,0,0,.25) calc(var(--gl) * var(--gfw) * .3),rgba(0,0,0,.65) calc(var(--gl) * var(--gfw) * .6),#000 calc(var(--gl) * var(--gfw)),#000 calc(100% - var(--gr) * var(--gfw)),rgba(0,0,0,.65) calc(100% - var(--gr) * var(--gfw) * .6),rgba(0,0,0,.25) calc(100% - var(--gr) * var(--gfw) * .3),transparent 100%);
+  --gmy:linear-gradient(180deg,transparent 0,rgba(0,0,0,.25) calc(var(--gt) * var(--gfw) * .3),rgba(0,0,0,.65) calc(var(--gt) * var(--gfw) * .6),#000 calc(var(--gt) * var(--gfw)),#000 calc(100% - var(--gb) * var(--gfw)),rgba(0,0,0,.65) calc(100% - var(--gb) * var(--gfw) * .6),rgba(0,0,0,.25) calc(100% - var(--gb) * var(--gfw) * .3),transparent 100%);
+  -webkit-mask-image:var(--gmx),var(--gmy);-webkit-mask-composite:source-in;mask-image:var(--gmx),var(--gmy);mask-composite:intersect}
 .tp-grid>.tp-end{visibility:hidden;pointer-events:none;width:1px;height:1px}   /* the field's own scrolling (one direction at a time); taps still click */
 .tp-grid:not(.wall)>li[data-wide]{grid-column:1 / -1}   /* 7+ characters (我要一杯珍珠奶茶) overflow two columns: a row of their own */
 /* 口语's stone wall (see render): rows of mixed widths, each stretched to the full width; the chosen phrase takes a row. */
@@ -864,11 +870,11 @@ html,body{overscroll-behavior-x:none}   /* a swipe right at the row's start is o
 /* More-content fade (2026-12-10): a soft, eased fade at whichever edge has more icons past it. Its width follows how
    much is left that way (--fl, --fr: 0 at the edge, 1 once 28px or more is hidden; 28px stays clear of a resting glyph), so it grows and melts away as
    you scroll instead of switching on and off. */
-.strip{--fl:0;--fr:1;--fw:28px;
-  --m:linear-gradient(90deg,
-    transparent 0,rgba(0,0,0,.25) calc(var(--fl) * var(--fw) * .3),rgba(0,0,0,.65) calc(var(--fl) * var(--fw) * .6),#000 calc(var(--fl) * var(--fw)),
-    #000 calc(100% - var(--fr) * var(--fw)),rgba(0,0,0,.65) calc(100% - var(--fr) * var(--fw) * .6),rgba(0,0,0,.25) calc(100% - var(--fr) * var(--fw) * .3),transparent 100%);
-  -webkit-mask-image:var(--m);mask-image:var(--m)}
+#strip{--fl:0;--fr:1;--nfw:28px;
+  --nm:linear-gradient(90deg,
+    transparent 0,rgba(0,0,0,.25) calc(var(--fl) * var(--nfw) * .3),rgba(0,0,0,.65) calc(var(--fl) * var(--nfw) * .6),#000 calc(var(--fl) * var(--nfw)),
+    #000 calc(100% - var(--fr) * var(--nfw)),rgba(0,0,0,.65) calc(100% - var(--fr) * var(--nfw) * .6),rgba(0,0,0,.25) calc(100% - var(--fr) * var(--nfw) * .3),transparent 100%);
+  -webkit-mask-image:var(--nm);mask-image:var(--nm)}
 /* One optical size for the whole row (2026-12-02): every glyph draws about 18px of ink, icons and characters alike. */
 .row10 .dan,.row10 .tnb,.row10 .dk-all,.row10 .acc span,.row10 .vrt span,.row10 .fchev span,.row10 .rd{font:400 20px/1 var(--hei)}
 .row10 .yoyo>.dk-yoyo{font:400 16px/1 var(--hei);font-variant-numeric:tabular-nums}   /* 20 and 1x: 16px regular, lighter than the characters */
@@ -2617,6 +2623,13 @@ function fitStrip(){
   FIELD.gap = gap; FIELD.cw = (g.clientWidth - 2 * gap) / 3; FIELD.rh = (h - 6 * gap) / 7;
   g.style.setProperty('--cw', FIELD.cw + 'px'); g.style.setProperty('--rh', FIELD.rh + 'px');
   g.style.setProperty('--fw', 2 * FIELD.cw + gap + 'px'); g.style.setProperty('--fh', 2 * FIELD.rh + gap + 'px');
+  requestAnimationFrame(gridEdge);
+}
+function gridEdge(){   // the field's more-content fade: 0 at an edge, 1 once 28px or more is hidden that way
+  const g = $('#list'); if(!g.classList.contains('strip')) return;
+  const k = v => Math.max(0, Math.min(1, v / 28)).toFixed(3);
+  g.style.setProperty('--gl', k(g.scrollLeft)); g.style.setProperty('--gr', k(g.scrollWidth - g.clientWidth - g.scrollLeft));
+  g.style.setProperty('--gt', k(g.scrollTop)); g.style.setProperty('--gb', k(g.scrollHeight - g.clientHeight - g.scrollTop));
 }
 addEventListener('resize', () => { fitStrip(); fieldGrow(); });
 /* Horizontal stops never cut a wide phrase: from column L0, the nearest column (0, +1, -1, +2, -2 …) at which no
@@ -2718,36 +2731,30 @@ function featShrink(){
      can be tapped again and again. */
   const g = document.getElementById('list'); let ft = 0, hold = false, moved = false;
   const rest = () => { clearTimeout(ft); if(!hold) ft = setTimeout(() => { moved = false; }, 200); };   // no new 2 x 2 after a swipe
-  g.addEventListener('scroll', () => { moved = true; latFill(); featShrink(); rest(); }, {passive: true});
+  g.addEventListener('scroll', () => { moved = true; gridEdge(); latFill(); featShrink(); rest(); }, {passive: true});
   g.addEventListener('touchstart', () => { hold = true; if(moved) clearTimeout(ft); }, {passive: true});
   const up = () => { hold = false; if(moved) rest(); };
   g.addEventListener('touchend', up, {passive: true}); g.addEventListener('touchcancel', up, {passive: true});
 })();
 /* Scrolling: one direction per swipe. The first 8px decide (right/left or down/up); the field then moves only that
-   way, glides on after a flick (ease-out) and stops on a whole column or row. A mouse wheel or trackpad does the same. */
+   way and glides on after a flick (ease-out), stopping wherever it comes to rest. A mouse wheel or trackpad scrolls it too. */
 (() => {
   const g = document.getElementById('list');
   let t0 = null, axis = '', sl = 0, st = 0, hist = [], anim = 0, dragged = 0, wt = 0, wAxis = 'y';
   const on = () => g.classList.contains('strip');
-  function glide(ax, v){
+  function glide(ax, v){   // momentum after a flick: eases out and stops where it stops (no snapping, 2026-12-10)
     cancelAnimationFrame(anim);
-    const prop = ax === 'x' ? 'scrollLeft' : 'scrollTop', step = ax === 'x' ? FIELD.cw + FIELD.gap : FIELD.rh + FIELD.gap;
-    const from = g[prop]; let to = from + v * 300;
+    const prop = ax === 'x' ? 'scrollLeft' : 'scrollTop', from = g[prop];
+    let to = from + v * 300;
     if(DECK === 'yoyo'){ const a = g[prop]; for(let k = 0; k < 6; k++){ g[prop] = Math.max(a, to); fieldGrow(); } g[prop] = a; }   // 20: make room first
     const max = ax === 'x' ? g.scrollWidth - g.clientWidth : g.scrollHeight - g.clientHeight;
-    to = Math.max(0, Math.min(Math.floor(max / step) * step >= max - 2 ? max : Math.floor(max / step) * step, Math.round(to / step) * step));
-    if(Math.abs(to - max) < step / 2) to = max;
-    if(ax === 'x') to = Math.min(max, cleanCol(Math.round(to / step), Math.round(g.scrollTop / (FIELD.rh + FIELD.gap))) * step);
-    if(calm()){ g[prop] = to; fieldGrow(); return; }
-    /* Ease in, overshoot the stopping column or row a little, bounce back, settle: the site's spring (as the pinch). */
-    const d = to - from, ov = Math.sign(d) * Math.min(14, Math.abs(d) * .06);
-    const dur = Math.min(1000, Math.max(420, Math.abs(d) * 1.2)), t1 = performance.now();
-    const io = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;   // ease-in-out
-    const seg = [[0, .6, from, to + ov], [.6, .82, to + ov, to - ov * .35], [.82, 1, to - ov * .35, to]];
+    to = Math.max(0, Math.min(max, to));
+    if(Math.abs(to - from) < 1 || calm()){ g[prop] = to; fieldGrow(); return; }
+    const dur = Math.min(900, Math.max(260, Math.abs(to - from) * 1.5)), t1 = performance.now();
+    const out = x => 1 - Math.pow(1 - x, 3);   // ease-out
     const tick = now => {
-      const k = Math.min(1, (now - t1) / dur), [a0, a1, p0, p1] = seg.find(x => k <= x[1]) || seg[2];
-      g[prop] = p0 + (p1 - p0) * io((k - a0) / (a1 - a0));
-      if(k < 1) anim = requestAnimationFrame(tick); else { g[prop] = to; fieldGrow(); }
+      const k = Math.min(1, (now - t1) / dur); g[prop] = from + (to - from) * out(k);
+      if(k < 1) anim = requestAnimationFrame(tick); else fieldGrow();
     };
     anim = requestAnimationFrame(tick);
   }
@@ -2775,7 +2782,7 @@ function featShrink(){
   g.addEventListener('wheel', e => {
     if(!on()) return; e.preventDefault(); cancelAnimationFrame(anim);
     if(Math.abs(e.deltaX) > Math.abs(e.deltaY)){ g.scrollLeft += e.deltaX; wAxis = 'x'; } else { g.scrollTop += e.deltaY; wAxis = 'y'; }
-    fieldGrow(); clearTimeout(wt); wt = setTimeout(() => glide(wAxis, 0), 140);
+    fieldGrow();
   }, {passive: false});
 })();
 function list(){
