@@ -222,7 +222,7 @@ def zhcy_parts():
     strip = ('<div class="strip" id="strip"><div class="row10" id="row10">\n          '
              + "\n          ".join(btn[k] for k in order) + '\n      </div></div>')
     actions = sub(actions, '<hr class="rule">',
-                  '<div class="rule audio-rule" role="separator"><canvas id="audioWave" aria-hidden="true" hidden></canvas></div>\n      ' + strip)
+                  '<div class="rule audio-rule" role="separator"></div>\n      ' + strip)
     return style, header, actions
 
 
