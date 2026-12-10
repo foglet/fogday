@@ -694,7 +694,16 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-grid.strip{flex:none;display:grid;grid-auto-flow:row;grid-template-columns:none;grid-template-rows:none;
   grid-auto-columns:var(--cw,33%);grid-auto-rows:var(--rh,60px);align-content:start;justify-content:start;
   overflow:hidden;padding:0}
-.tp-grid.strip>li[data-long] .tp-tile .hz{font-size:min(clamp(1.2rem,7.2vw,2.1rem),calc((100vw - 3rem) / 3 / var(--n) * .95))}
+.tp-grid.strip>li[data-long] .tp-tile .hz{font-size:min(clamp(1.2rem,7.2vw,2.1rem),calc(var(--cw,33vw) / var(--n) * .9))}
+.tp-grid.strip>li[data-long][data-span] .tp-tile .hz{font-size:min(clamp(1.2rem,7.2vw,2.1rem),calc((var(--cw,33vw) * var(--sp) + var(--s1) * (var(--sp) - 1)) / var(--n) * .9))}
+/* Tablets: the field is up to 88% of the screen wide with roomy gaps, and the characters grow with the cells. */
+@media (min-width:600px) and (min-height:600px){
+  #vBooks:has(#list.strip)>section{width:88vw;margin-inline:calc((100% - 88vw) / 2)}
+  .tp-grid.strip{column-gap:var(--s3);row-gap:var(--s3)}
+  .tp-grid.strip .tp-tile .hz{font-size:min(calc(var(--cw) / 2 * .6),calc(var(--rh) * .45))}
+  .tp-grid.strip .tp-tile .py{font-size:min(calc(var(--rh) * .14),1.25rem)}
+  .tp-grid.strip>li[data-long] .tp-tile .hz{font-size:min(calc(var(--rh) * .45),calc(var(--cw) / var(--n) * .85))}
+  .tp-grid.strip>li[data-long][data-span] .tp-tile .hz{font-size:min(calc(var(--rh) * .45),calc((var(--cw) * var(--sp) + var(--s3) * (var(--sp) - 1)) / var(--n) * .85))}}
 #list.strip{touch-action:none}   /* the field's own scrolling (one direction at a time); taps still click */
 .tp-grid:not(.wall)>li[data-wide]{grid-column:1 / -1}   /* 7+ characters (我要一杯珍珠奶茶) overflow two columns: a row of their own */
 /* 口语's stone wall (see render): rows of mixed widths, each stretched to the full width; the chosen phrase takes a row. */
@@ -2438,17 +2447,39 @@ function moreYoyo(){
    column (one word per row) appears as you near the right, a new row (one word per column) as you near the bottom,
    each word dealt from the 20 stream (moreYoyo). */
 const FIELD = {C: 3, cols: 0, rows: 0, queue: []};
-function place(li, r, c){ li.style.gridRow = r + 1; li.style.gridColumn = c + 1; li.dataset.r = r; li.dataset.c = c; }
+/* A word of four or more characters is two tiles wide (so a screen can show fewer than 21); others are one. */
+const spanOf = w => w && [...w.w].length >= 4 ? 2 : 1;
+function place(li, r, c, sp){ sp = sp || 1; li.style.gridRow = r + 1; li.style.gridColumn = (c + 1) + ' / span ' + sp; li.dataset.r = r; li.dataset.c = c; li.style.setProperty('--sp', sp); if(sp > 1) li.dataset.span = sp; else delete li.dataset.span; }
+/* Lay out indices row by row in C columns: a two-wide word that won't fit (end of a row, or across a screen edge) pulls
+   the next one-wide word forward to fill the gap, else leaves the cell empty. Returns [i, r, c, span]. */
+function packField(order, C, r0){
+  const q = order.slice(), out = []; let r = r0 || 0, c = 0;
+  while(q.length){
+    let k = 0, sp = Math.min(C, spanOf(W[q[0]]));
+    /* A two-wide word never crosses a screen edge (every 3 columns), so a whole screen never cuts one. */
+    if(sp === 2 && (c + 2 > C || c % 3 === 2)){ k = q.findIndex(i => spanOf(W[i]) === 1);
+      if(k < 0){ c++; if(c >= C){ r++; c = 0; } continue; } sp = 1; }
+    /* No one-wide word left to share its screen row: the phrase takes the whole row of that screen (3 wide). */
+    else if(sp === 2 && c % 3 === 0 && c + 3 <= C && !q.some((i, j) => j && spanOf(W[i]) === 1)) sp = 3;
+    out.push([q.splice(k, 1)[0], r, c, sp]); c += sp; if(c >= C){ r++; c = 0; }
+  }
+  return {cells: out, rows: c ? r + 1 : r};
+}
 function yoyoNext(){ if(!FIELD.queue.length) FIELD.queue.push(...moreYoyo()); const w = FIELD.queue.shift(); W.push(w); return W.length - 1; }
-function fieldAdd(i, r, c){ const li = tileFor(i); place(li, r, c); navOrder.push(i); return li; }
+function fieldAdd(i, r, c, sp){ const li = tileFor(i); place(li, r, c, sp); navOrder.push(i); return li; }
+/* 20, a new column (one tile per row): only one-wide words; a four-character phrase waits for the next new row. */
+function yoyoNarrow(){ for(let k = 0; k < 40; k++){ const i = yoyoNext(); if(spanOf(W[i]) === 1) return i; FIELD.queue.push(W.pop()); } return yoyoNext(); }
 function fieldGrow(){   // 20 only: keep a screen of words to the right and below
   const g = $('#list'); if(!g.classList.contains('strip') || DECK !== 'yoyo') return;
   const added = [], sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap;
   if(!(sx > 0 && sy > 0)) return;
   /* Columns and rows needed to keep a full screen beyond the view, from the field's own size (not the DOM's). */
   const needC = Math.ceil((g.scrollLeft + g.clientWidth * 2) / sx), needR = Math.ceil((g.scrollTop + g.clientHeight * 2) / sy);
-  for(let k = 0; FIELD.cols < needC && k < 60; k++){ for(let r = 0; r < FIELD.rows; r++) added.push(fieldAdd(yoyoNext(), r, FIELD.cols)); FIELD.cols++; }
-  for(let k = 0; FIELD.rows < needR && k < 60; k++){ for(let c = 0; c < FIELD.cols; c++) added.push(fieldAdd(yoyoNext(), FIELD.rows, c)); FIELD.rows++; }
+  for(let k = 0; FIELD.cols < needC && k < 60; k++){ for(let r = 0; r < FIELD.rows; r++) added.push(fieldAdd(yoyoNarrow(), r, FIELD.cols)); FIELD.cols++; }
+  for(let k = 0; FIELD.rows < needR && k < 60; k++){   // a new row across every column (a phrase may take two)
+    let c = 0; while(c < FIELD.cols){ let i = yoyoNext(); if(spanOf(W[i]) === 2 && (c + 2 > FIELD.cols || c % 3 === 2)){ FIELD.queue.unshift(W.pop()); i = yoyoNarrow(); }
+      const sp = spanOf(W[i]); added.push(fieldAdd(i, FIELD.rows, c, sp)); c += sp; }
+    FIELD.rows++; }
   if(!added.length) return;
   g.append(...added);
   if(tileIO && !calm()) added.forEach(li => { li.firstChild.style.opacity = '0'; tileIO.observe(li.firstChild); });   // they twinkle in as they come into view
@@ -2467,6 +2498,15 @@ function fitStrip(){
   g.style.setProperty('--cw', FIELD.cw + 'px'); g.style.setProperty('--rh', FIELD.rh + 'px');
 }
 addEventListener('resize', () => { fitStrip(); fieldGrow(); });
+/* Horizontal stops never cut a wide phrase: from column L0, the nearest column (0, +1, -1, +2, -2 …) at which no
+   phrase in the rows on screen crosses the left or right edge. */
+function cleanCol(L0, top){
+  const g = $('#list'), sx = FIELD.cw + FIELD.gap, maxL = Math.max(0, Math.round((g.scrollWidth - g.clientWidth) / sx));
+  const wide = [...g.querySelectorAll('li[data-span]')].filter(li => +li.dataset.r >= top && +li.dataset.r < top + 7);
+  const cuts = L => wide.some(li => { const c = +li.dataset.c, e = c + +li.dataset.span; return (c < L && L < e) || (c < L + 3 && L + 3 < e); });
+  for(const d of [0, 1, -1, 2, -2, 3, -3]){ const L = L0 + d; if(L >= 0 && L <= maxL && !cuts(L)) return L; }
+  return Math.max(0, Math.min(maxL, Math.round(L0 / 3) * 3));
+}
 /* Bring a tile into view (middle column, fourth row where the field allows), on whole columns and rows. */
 function fieldShow(li, smooth){
   const g = $('#list'); if(!li || !g.classList.contains('strip')) return;
@@ -2474,7 +2514,8 @@ function fieldShow(li, smooth){
   const inX = c * sx >= g.scrollLeft - 1 && (c + 1) * sx - FIELD.gap <= g.scrollLeft + g.clientWidth + 1;
   const inY = r * sy >= g.scrollTop - 1 && (r + 1) * sy - FIELD.gap <= g.scrollTop + g.clientHeight + 1;
   if(inX && inY) return;
-  const left = inX ? g.scrollLeft : Math.max(0, c - 1) * sx, top = inY ? g.scrollTop : Math.max(0, r - 3) * sy;
+  const top = inY ? g.scrollTop : Math.max(0, r - 3) * sy;
+  const left = inX ? g.scrollLeft : cleanCol(li.dataset.span ? c : Math.max(0, c - 1), Math.round(top / sy)) * sx;
   g.scrollTo({left, top, behavior: smooth && !calm() ? 'smooth' : 'auto'});
   setTimeout(fieldGrow, 400);
 }
@@ -2492,9 +2533,18 @@ function fieldShow(li, smooth){
     const max = ax === 'x' ? g.scrollWidth - g.clientWidth : g.scrollHeight - g.clientHeight;
     to = Math.max(0, Math.min(Math.floor(max / step) * step >= max - 2 ? max : Math.floor(max / step) * step, Math.round(to / step) * step));
     if(Math.abs(to - max) < step / 2) to = max;
+    if(ax === 'x') to = Math.min(max, cleanCol(Math.round(to / step), Math.round(g.scrollTop / (FIELD.rh + FIELD.gap))) * step);
     if(calm()){ g[prop] = to; fieldGrow(); return; }
-    const dur = Math.min(900, Math.max(240, Math.abs(to - from) * 1.1)), t1 = performance.now();
-    const tick = now => { const k = Math.min(1, (now - t1) / dur); g[prop] = from + (to - from) * (1 - Math.pow(1 - k, 3)); if(k < 1) anim = requestAnimationFrame(tick); else fieldGrow(); };
+    /* Ease in, overshoot the stopping column or row a little, bounce back, settle: the site's spring (as the pinch). */
+    const d = to - from, ov = Math.sign(d) * Math.min(14, Math.abs(d) * .06);
+    const dur = Math.min(1000, Math.max(420, Math.abs(d) * 1.2)), t1 = performance.now();
+    const io = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;   // ease-in-out
+    const seg = [[0, .6, from, to + ov], [.6, .82, to + ov, to - ov * .35], [.82, 1, to - ov * .35, to]];
+    const tick = now => {
+      const k = Math.min(1, (now - t1) / dur), [a0, a1, p0, p1] = seg.find(x => k <= x[1]) || seg[2];
+      g[prop] = p0 + (p1 - p0) * io((k - a0) / (a1 - a0));
+      if(k < 1) anim = requestAnimationFrame(tick); else { g[prop] = to; fieldGrow(); }
+    };
     anim = requestAnimationFrame(tick);
   }
   g.addEventListener('touchstart', e => {
@@ -2567,10 +2617,11 @@ function list(){
   if(STRIP){
     /* The field: a finite deck in rows of C columns, C a multiple of 3 so it is about as many screens across as down.
        20 starts as its 21 (3 x 7) and grows right and down as you go (fieldGrow). */
-    const n = order.length, k = Math.max(1, Math.ceil(Math.sqrt(n / 21)));
+    const n = order.length, units = order.reduce((a, i) => a + spanOf(W[i]), 0), k = Math.max(1, Math.ceil(Math.sqrt(units / 21)));
     FIELD.C = ENDLESS ? 3 : 3 * k; FIELD.queue = [];
-    FIELD.cols = Math.min(FIELD.C, n); FIELD.rows = Math.ceil(n / FIELD.C);
-    $('#list').replaceChildren(...order.map((i, k2) => { const li = tileFor(i); place(li, Math.floor(k2 / FIELD.C), k2 % FIELD.C); if(i === cur) start = li; return li; }));
+    const pk = packField(order, FIELD.C);
+    FIELD.cols = Math.min(FIELD.C, n); FIELD.rows = pk.rows;
+    $('#list').replaceChildren(...pk.cells.map(([i, r, c, sp]) => { const li = tileFor(i); place(li, r, c, sp); if(i === cur) start = li; return li; }));
   } else $('#list').replaceChildren(...order.map(i => { const li = tileFor(i); if(i === cur) start = li; return li; }));
   if(TONE === '1-2-3-4') $('#list').querySelectorAll('li[data-last]').forEach(x => x.remove());
   if(TONE && (!start || start.dataset.m !== '1')) start = $('#list').querySelector('li[data-m="1"]') || start;   // a word of the chosen pair is the big one
