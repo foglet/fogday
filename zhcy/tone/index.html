@@ -3095,8 +3095,8 @@ function robotStop(msg){
   clearTimeout(robo.timer); robo = null; robotPaint(false); token++; stopAll();
   if(msg) note(msg);
 }
-function deal(prev){   // a shuffled round; its first word is never the one just played
-  const o = W.map((_, k) => k);
+function deal(prev){   // a shuffled round of the words in 聲's pair (all words when none); its first word is never the one just played
+  const o = W.map((_, k) => k).filter(inTone);
   for(let k = o.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [o[k], o[j]] = [o[j], o[k]]; }
   if(o.length > 1 && o[0] === prev){ const j = 1 + Math.floor(Math.random() * (o.length - 1)); [o[0], o[j]] = [o[j], o[0]]; }
   return o.map(k => { const n = (CLIPS[W[k].w] || []).length; return {k, idx: n ? Math.floor(Math.random() * n) : null}; });
@@ -3126,6 +3126,7 @@ function robotVoices(){
 function robotNext(){
   if(!robo) return;
   if(robo.single){ robotVoices(); return; }
+  if(!robo.order.length){ robotStop('No words in ' + TONE + ' here.'); return; }
   if(robo.pos >= robo.order.length){
     if(++robo.round >= ROUNDS){ robotStop(); return; }
     robo.order = deal(robo.order[robo.order.length - 1].k); robo.pos = 0;
@@ -3415,6 +3416,9 @@ function setTone(t){
   TONE = t; offTaps = 0; const b = $('#tnb'); b.textContent = t || '聲'; b.toggleAttribute('data-on', !!t);
   b.setAttribute('aria-label', t === '台' ? 'Showing terms common in Taiwan' : t ? 'Tone pairs: ' + t : 'Tone pairs: all');
   b.lang = t === '台' ? 'zh-Hant' : '';
+  /* A new pick while the robot runs: it carries on inside the new pair only. */
+  if(robo && !robo.single){ robo.order = deal(-1); robo.pos = 0; robo.round = 0; }
+  else if(robo){ robo.done = 0; robo.total = W.filter((_, i) => inTone(i)).length; }
 }
 $('#tnb').addEventListener('click', () => { if(VIEW === 'find' && $('#fq').value.trim()) return; tonePanel(!tpOpen); });
 $('#fchev').addEventListener('click', () => tonePanel(false));
