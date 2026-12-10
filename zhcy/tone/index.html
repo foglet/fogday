@@ -712,7 +712,8 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-grid.strip>li.feat .py{font-size:min(calc(var(--rh,60px) * .24),1.125rem)}
 .tp-grid.strip>li.feat .tn{display:block}
 .tp-grid.strip>li.feat .tp-tile[aria-pressed="false"] .tn{color:var(--ink-2)}
-#list.strip{touch-action:none}   /* the field's own scrolling (one direction at a time); taps still click */
+#list.strip{touch-action:none}
+.tp-grid>.tp-end{visibility:hidden;pointer-events:none;width:1px;height:1px}   /* the field's own scrolling (one direction at a time); taps still click */
 .tp-grid:not(.wall)>li[data-wide]{grid-column:1 / -1}   /* 7+ characters (我要一杯珍珠奶茶) overflow two columns: a row of their own */
 /* 口语's stone wall (see render): rows of mixed widths, each stretched to the full width; the chosen phrase takes a row. */
 .tp-grid.wall{display:flex;flex-wrap:wrap;column-gap:0}
@@ -2426,6 +2427,7 @@ function tileFor(i){ const w = W[i];
       cur = i; store.set(CK(), cur); play(i);
     });
     if(DECK === 'yoyo' && i === 0) li.dataset.welcome = '1';
+    li.dataset.k = i;
     li.append(b); return li;
 }
 /* ---------- the word field (every deck): 3 x 7 on screen, scroll right and down ----------
@@ -2479,8 +2481,78 @@ function yoyoNext(){ if(!FIELD.queue.length) FIELD.queue.push(...moreYoyo()); co
 function fieldAdd(i, r, c, sp){ const li = tileFor(i); place(li, r, c, sp); navOrder.push(i); return li; }
 /* 20, a new column (one tile per row): only one-wide words; a four-character phrase waits for the next new row. */
 function yoyoNarrow(){ for(let k = 0; k < 40; k++){ const i = yoyoNext(); if(spanOf(W[i]) === 1) return i; FIELD.queue.push(W.pop()); } return yoyoNext(); }
-function fieldGrow(){   // 20 only: keep a screen of words to the right and below
-  const g = $('#list'); if(!g.classList.contains('strip') || DECK !== 'yoyo') return;
+/* Every other deck: whichever way you scroll, you pass through the whole deck. The deck is laid out 3 wide in screens
+   of 7 rows (bands); the screen j down and k across shows band (j + k) mod B, so every row of screens and every column
+   of screens holds every band once (a Latin square): scroll only down, or only across, and you see every word. Screens
+   are made as they come near the view (a big deck would be thousands of tiles). */
+const LAT = {B: 0, bands: [], at: new Map(), done: new Set()};
+/* One screen: its words in a 3 x 7, the first one-wide word as the 2 x 2 at hole [r, c] (none: no 2 x 2). Each word
+   takes the first free place in reading order (a phrase, two free cells side by side). null if they don't all fit. */
+const HOLES = [...Array(6).keys()].flatMap(r => [[r, 0], [r, 1]]);
+function lay(band, hole, any){   // any: the 2 x 2 is a one-wide word picked at random (it never changes what fits)
+  const busy = [...Array(7)].map(() => [0, 0, 0]), out = []; let f = -1;
+  if(hole){
+    const ones = band.map((i, n) => spanOf(W[i]) === 1 ? n : -1).filter(n => n >= 0); if(!ones.length) return null;
+    f = any ? ones[Math.floor(Math.random() * ones.length)] : ones[0];
+    const [r, c] = hole; busy[r][c] = busy[r][c + 1] = busy[r + 1][c] = busy[r + 1][c + 1] = 1; out.push([band[f], r, c, 'F']);
+  }
+  for(let n = 0; n < band.length; n++){ if(n === f) continue;
+    const i = band[n], sp = Math.min(3, spanOf(W[i])); let ok = false;
+    for(let r = 0; r < 7 && !ok; r++) for(let c = 0; c + sp <= 3 && !ok; c++){
+      if(busy[r].slice(c, c + sp).some(Boolean)) continue;
+      for(let k = 0; k < sp; k++) busy[r][c + k] = 1; out.push([i, r, c, sp]); ok = true;
+    }
+    if(!ok) return null;
+  }
+  return out;
+}
+/* A screen holds as many words as fit around its 2 x 2 (or all 7 rows of phrases when it has no one-wide word). */
+const fits = band => band.some(i => spanOf(W[i]) === 1) ? HOLES.some(h => lay(band, h)) : !!lay(band, null);
+function latBuild(order){
+  const bands = []; let cur = [];
+  order.forEach(i => { if(cur.length && !fits([...cur, i])){ bands.push(cur); cur = []; } cur.push(i); });
+  if(cur.length) bands.push(cur);
+  const B = Math.max(1, bands.length);
+  LAT.B = B; LAT.bands = bands; LAT.at = new Map(); LAT.done = new Set(); LAT.lay = new Map();
+  bands.forEach((b, n) => b.forEach(i => { if(!LAT.at.has(i)) LAT.at.set(i, n); }));
+  FIELD.cols = 3 * B; FIELD.rows = 7 * B;
+}
+function latScreen(j, k){
+  const key = j + ',' + k; if(LAT.done.has(key) || j < 0 || k < 0 || j >= LAT.B || k >= LAT.B) return [];
+  LAT.done.add(key);
+  const band = LAT.bands[(j + k) % LAT.B], hs = HOLES.slice().sort(() => Math.random() - .5);   // the 2 x 2 lands at random
+  let cells = null; if(band.some(i => spanOf(W[i]) === 1)) for(const h of hs){ cells = lay(band, h, true); if(cells) break; }
+  if(!cells) cells = lay(band, null) || [];
+  return cells.map(([i, r, c, sp]) => {
+    const li = tileFor(i);
+    if(sp === 'F'){ place(li, j * 7 + r, k * 3 + c, 1); li.classList.add('feat'); li.style.gridRow = (j * 7 + r + 1) + ' / span 2'; li.style.gridColumn = (k * 3 + c + 1) + ' / span 2'; paintTile(li); }
+    else place(li, j * 7 + r, k * 3 + c, sp);
+    return li;
+  });
+}
+function latFill(){   // make the screens in view and one beyond on every side
+  const g = $('#list'); if(!LAT.B || !g.classList.contains('strip') || DECK === 'yoyo') return;
+  const W3 = 3 * (FIELD.cw + FIELD.gap), H7 = 7 * (FIELD.rh + FIELD.gap); if(!(W3 > 0 && H7 > 0)) return;
+  const J = Math.floor(g.scrollTop / H7), K = Math.floor(g.scrollLeft / W3), added = [];
+  for(let j = J - 1; j <= J + 2; j++) for(let k = K - 1; k <= K + 2; k++) added.push(...latScreen(j, k));
+  if(!added.length) return;
+  g.append(...added);
+  if(tileIO && !calm()) added.forEach(li => { li.firstChild.style.opacity = '0'; tileIO.observe(li.firstChild); });
+}
+/* The copy of word i nearest the view (straight down or straight across from it), made if need be. */
+function latFind(i){
+  const g = $('#list'), b = LAT.at.get(i); if(b == null) return null;
+  const W3 = 3 * (FIELD.cw + FIELD.gap), H7 = 7 * (FIELD.rh + FIELD.gap), B = LAT.B;
+  const J = Math.max(0, Math.min(B - 1, Math.round(g.scrollTop / H7))), K = Math.max(0, Math.min(B - 1, Math.round(g.scrollLeft / W3)));
+  const jd = ((b - K) % B + B) % B, kd = ((b - J) % B + B) % B;   // same column of screens / same row of screens
+  const [j, k] = Math.abs(jd - J) <= Math.abs(kd - K) ? [jd, K] : [J, kd];
+  const nu = latScreen(j, k); if(nu.length){ g.append(...nu); if(tileIO && !calm()) nu.forEach(li => { li.firstChild.style.opacity = '0'; tileIO.observe(li.firstChild); }); }
+  return [...g.querySelectorAll(':scope>li')].find(li => W[i] && li.firstChild.dataset.w === W[i].w &&
+    Math.floor(+li.dataset.r / 7) === j && Math.floor(+li.dataset.c / 3) === k) || null;
+}
+function fieldGrow(){   // 20: keep a screen of words to the right and below (other decks: make the screens near the view)
+  const g = $('#list'); if(!g.classList.contains('strip')) return;
+  if(DECK !== 'yoyo'){ latFill(); return; }
   const added = [], sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap;
   if(!(sx > 0 && sy > 0)) return;
   /* Columns and rows needed to keep a full screen beyond the view, from the field's own size (not the DOM's). */
@@ -2540,7 +2612,7 @@ function featOff(){
   return back;
 }
 function feature(force, quiet){
-  const g = $('#list'); if(!g.classList.contains('strip') || $('#vBooks').hidden) return;
+  const g = $('#list'); if(!g.classList.contains('strip') || $('#vBooks').hidden || DECK !== 'yoyo') return;   // other decks: laid out with it (latScreen)
   const sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap; if(!(sx > 0 && sy > 0)) return;
   const L = Math.round(g.scrollLeft / sx), T = Math.round(g.scrollTop / sy), key = L + ',' + T;
   if(!force && key === featKey && featLi && featLi.isConnected) return;
@@ -2555,6 +2627,7 @@ function feature(force, quiet){
   for(let r = T; r < Math.min(T + 6, R - 1); r++) for(let c = L; c < Math.min(L + 2, Cn - 1); c++){
     const ks = [r + ',' + c, r + ',' + (c + 1), (r + 1) + ',' + c, (r + 1) + ',' + (c + 1)], q = ks.map(k => at.get(k));
     if(!q[0] || q[0] === was || q[0].dataset.m === '0' || ks.some(k => wide.has(k)) || q.slice(1).includes(lit)) continue;
+    if(q.slice(1).some(x => x && x.dataset.k < 21)) continue;   // never hides the Yoyo 20 or the lotus word
     /* Fewer words hidden, more likely: a block over empty cells (a short deck's last row) is the likeliest. */
     const hid = q.slice(1).filter(Boolean).length; for(let n = 4 - hid; n > 0; n--) ok.push(q);
   }
@@ -2577,7 +2650,7 @@ function feature(force, quiet){
 }
 (() => {   // a new feature once the field is at rest (not while a finger is down)
   const g = document.getElementById('list'); let ft = 0, hold = false;
-  const later = () => { clearTimeout(ft); if(!hold) ft = setTimeout(() => feature(false), 200); };
+  const later = () => { latFill(); clearTimeout(ft); if(!hold) ft = setTimeout(() => feature(false), 200); };
   g.addEventListener('scroll', later, {passive: true});
   g.addEventListener('touchstart', () => { hold = true; clearTimeout(ft); }, {passive: true});
   const up = () => { hold = false; later(); };
@@ -2681,19 +2754,30 @@ function list(){
   if(STRIP){
     /* The field: a finite deck in rows of C columns, C a multiple of 3 so it is about as many screens across as down.
        20 starts as its 21 (3 x 7) and grows right and down as you go (fieldGrow). */
-    const n = order.length, units = order.reduce((a, i) => a + spanOf(W[i]), 0), k = Math.max(1, Math.ceil(Math.sqrt(units / 21)));
-    FIELD.C = ENDLESS ? 3 : 3 * k; FIELD.queue = [];
-    const pk = packField(order, FIELD.C);
-    FIELD.cols = Math.min(FIELD.C, n); FIELD.rows = pk.rows;
-    $('#list').replaceChildren(...pk.cells.map(([i, r, c, sp]) => { const li = tileFor(i); place(li, r, c, sp); if(i === cur) start = li; return li; }));
+    FIELD.C = 3; FIELD.queue = []; LAT.B = 0;
+    if(ENDLESS){
+      const pk = packField(order, 3); FIELD.cols = Math.min(3, order.length); FIELD.rows = pk.rows;
+      $('#list').replaceChildren(...pk.cells.map(([i, r, c, sp]) => { const li = tileFor(i); place(li, r, c, sp); if(i === cur) start = li; return li; }));
+    } else {
+      latBuild(order.filter(i => !(TONE === '1-2-3-4' && W[i].last)));
+      /* An invisible end marker gives the field its full size before the far screens are made. */
+      const end = document.createElement('div'); end.className = 'tp-end'; end.setAttribute('aria-hidden', 'true'); end.append(document.createElement('span'));
+      end.style.gridRow = FIELD.rows; end.style.gridColumn = FIELD.cols;
+      $('#list').replaceChildren(end);
+    }
   } else $('#list').replaceChildren(...order.map(i => { const li = tileFor(i); if(i === cur) start = li; return li; }));
   if(TONE === '1-2-3-4') $('#list').querySelectorAll('li[data-last]').forEach(x => x.remove());
   if(TONE && (!start || start.dataset.m !== '1')) start = $('#list').querySelector('li[data-m="1"]') || start;   // a word of the chosen pair is the big one
   if(STRIP){   // nothing is red until tapped; open where the current word is
     fitStrip(); const g = $('#list'); g.scrollLeft = 0; g.scrollTop = 0;
     if(ENDLESS) fieldGrow();
+    else {
+      latFill();
+      const want = TONE ? order.find(i => W[i] && inSel(W[i])) : cur;
+      start = want != null && (cur || TONE) ? latFind(want) : null;
+    }
     if(start && cur) fieldShow(start, false);
-    featLi = null; featKey = ''; feature(true, true);   // the first screen has its 2 x 2 from the start (it twinkles in with the rest)
+    featLi = null; featKey = ''; feature(true, true);   // 20 (other decks have theirs laid out)   // the first screen has its 2 x 2 from the start (it twinkles in with the rest)
   } else if(start) pick(start, false);
   enterTiles();
 }
@@ -2903,7 +2987,9 @@ function deal(prev){   // a shuffled round; its first word is never the one just
 function show(k){   // follow along: the single word, or the lit tile in the grid
   cur = k; store.set(CK(), cur);
   if(VIEW === 'home') render(1);
-  else if(VIEW === 'books'){ const b = [...document.querySelectorAll('.tp-tile')].find(x => x.dataset.w === W[k].w); if(b && b.parentNode !== lit) pick(b.parentNode, true); }
+  else if(VIEW === 'books'){
+    const li = LAT.B && $('#list').classList.contains('strip') && DECK !== 'yoyo' ? latFind(k) : null;   // the copy nearest the view
+    const b = li ? li.firstChild : [...document.querySelectorAll('.tp-tile')].find(x => x.dataset.w === W[k].w); if(b && b.parentNode !== lit) pick(b.parentNode, true); }
 }
 function voicesOf(k){   // every voice of a word, from a random point in its mixed order; no recording: speaks once
   const n = (CLIPS[W[k].w] || []).length, s = Math.floor(Math.random() * n);
