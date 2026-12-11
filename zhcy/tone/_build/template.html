@@ -2427,6 +2427,11 @@ function list(keep){   // keep: same words, same order (a zoom), no reshuffle
     return m ? {'\u0304': 1, '\u0301': 2, '\u030C': 3, '\u0300': 4}[m[0]] : 5; }).join('');
   const byPy = (a, b) => pyKey(W[a]).localeCompare(pyKey(W[b])) || pyTn(W[a]).localeCompare(pyTn(W[b])) || W[a].w.localeCompare(W[b].w, 'zh');
   const tIdx = i => { const k = TONES.indexOf(toneRaw(W[i])); return k < 0 ? 99 : k; };
+  if(!keep){ let back = null; try{ back = JSON.parse(sessionStorage.getItem('tone:order') || 'null'); sessionStorage.removeItem('tone:order'); }catch(e){}
+    if(back && back.deck === DECK && back.words){ const at = new Map(W.map((w, i) => [w.w, i]));
+      if(ENDLESS){ const all = new Map(DECKS.all.map(w => [w.w, w]));   // 20: the words dealt before come back too
+        back.words.forEach(k => { if(!at.has(k) && all.has(k)){ W.push(all.get(k)); at.set(k, W.length - 1); order.push(W.length - 1); } }); }
+      FIELD.order = back.words.map(k => at.get(k)).filter(i => i != null); keep = true; } }
   if(keep && FIELD.order){
     const ok = new Set(order), prev = FIELD.order.filter(i => ok.has(i)), seen = new Set(prev);
     order.splice(0, order.length, ...prev, ...order.filter(i => !seen.has(i)));
@@ -3268,11 +3273,14 @@ function rdEnter(was, now){
   /* The grid prototype takes this grid's words (with their voices, accent mode included, and whether they are in the
      tone pair picked); it reads the other settings (font, readings, tone colours, language, speed) itself. */
   function handoff(){ try{
-    const seen = new Set(), words = W.filter(w => w && !seen.has(w.w) && seen.add(w.w)).map(w => {
+    const tiles = [...$('#list').querySelectorAll(':scope>li')].sort((x, y) => (+x.dataset.r - +y.dataset.r) || (+x.dataset.c - +y.dataset.c));
+    const shown = [...tiles.map(li => +li.dataset.k), ...(FIELD.order || []), ...W.map((_, i) => i)].map(i => W[i]);   // the order on screen (then any word not laid out)
+    const laid = tiles.length, seen = new Set(), words = shown.filter((w, n) => w && (n < laid || !seen.has(w.w)) && seen.add(w.w)).map(w => {   // what is on screen exactly (the 20 can deal a word twice); then each other word once
       const o = {k: w.w, p: w.g || w.p, s: isNan(w) ? [] : w.s, d: {en: w.en, fr: w.fr, es: w.es, de: w.de}, c: CLIPS[w.w] || []};
       if(w.hs && w.hs !== w.w) o.hs = w.hs; if(w.ht && w.ht !== w.w) o.ht = w.ht; if(TONE && !inSel(w)) o.m = 0;
       return o; });
-    const j = JSON.stringify({deck: DECK, words});
+    const j = JSON.stringify({deck: DECK, ordered: 1, words});
+    sessionStorage.setItem('tone:order', JSON.stringify({deck: DECK, words: words.map(o => o.k)}));   // back from the grid: the same order
     sessionStorage.setItem('grid:from', j);
     try{ localStorage.setItem('grid:from', j); }catch(e){ try{ localStorage.removeItem('grid:from'); }catch(e2){} }   // the grid opened on its own shows the last section too
   }catch(e){} }
@@ -3309,6 +3317,7 @@ function paintGsort(){ const d = GMODES.find(x => x[0] === GSORT) || GMODES[0];
   GM.querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.m === GSORT))); }
 function setGsort(m){ if(!GMODES.some(x => x[0] === m)) return; GSORT = m; store.set('tone:sort', m); paintGsort(); if(VIEW === 'books'){ robotStop(); list(); scrollTo(0, 0); } }
 paintGsort();
+addEventListener('pageshow', e => { if(e.persisted) try{ sessionStorage.removeItem('tone:order'); }catch(x){} });   // back from the grid with the page kept as it was: nothing to restore
 $('#gmode').addEventListener('click', e => { e.stopPropagation(); gmenu(GM.hidden); });
 GM.addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if(!b) return; e.stopPropagation(); gmenu(false); setGsort(b.dataset.m); $('#gmode').focus({preventScroll: true}); });
 GM.addEventListener('keydown', e => {
