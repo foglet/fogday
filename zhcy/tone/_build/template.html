@@ -567,10 +567,6 @@ body.full :is(header.top,.actions,main>.wrap>hr.rule){display:none!important}
 body.full main>.wrap{max-width:none;padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px)}
 body.full #vBooks>section{width:auto!important;margin-inline:0!important}
 body.full #vBooks{padding:0}
-body.full .tp-grid.strip .tp-tile .hz{font-size:min(calc(var(--cw) * .4),calc(var(--rh) * .46))}
-body.full .tp-grid.strip .tp-tile .py{font-size:min(calc(var(--cw) * .155),calc(var(--rh) * .17))}
-body.full .tp-grid.strip>li[data-long] .tp-tile .hz{font-size:min(calc(var(--rh) * .46),calc(var(--cw) / var(--n) * .85))}
-body.full .tp-grid.strip>li[data-long][data-span] .tp-tile .hz{font-size:min(calc(var(--rh) * .46),calc((var(--cw) * var(--sp) + 4px * (var(--sp) - 1)) / var(--n) * .85))}
 body.full .view.in,body.full-in .view{animation:none}
 body.full-in :is(header.top,.actions,main>.wrap>hr.rule){animation:fullIn 260ms var(--ease)}
 @keyframes fullIn{from{opacity:0}}
@@ -2368,18 +2364,15 @@ function featShrink(){
     fieldGrow(); clearTimeout(wt); wt = setTimeout(() => glide(wAxis, 0), 160);   // settle on a whole column / row
   }, {passive: false});
 })();
-function list(keep){   // keep: same words in the same order (a zoom of the full-screen grid), no reshuffle
+function list(){
   /* No set order: all the words, 4 wide, shuffled each time the grid opens (自摸 stays last). The word in focus is red, bold and 2 x 2. */
   /* Every deck's grid is the sideways strip (3 x 7 on screen, scroll right and left). Only 20 is endless: other decks
      show their own words once, shuffled as before, and the strip ends after the last. */
   const STRIP = true, ENDLESS = DECK === 'yoyo';
-  if(ENDLESS && W.length > 21 && !(keep && FIELD.order)){ W.length = 21; if(cur > 20) cur = 0; }   // 20: a fresh field each time the grid opens
+  if(ENDLESS && W.length > 21){ W.length = 21; if(cur > 20) cur = 0; }   // 20: a fresh field each time the grid opens
   const END = i => W[i].end && DECK !== 'all' && DECK !== 'new' && !ENDLESS;   // end: true (the long boba phrases) ends its deck's grid, shortest to longest
   const order = W.map((_, i) => i).filter(i => !W[i].last && !END(i));
-  if(keep && FIELD.order){
-    const ok = new Set(order), prev = FIELD.order.filter(i => ok.has(i)), seen = new Set(prev);
-    order.splice(0, order.length, ...prev, ...order.filter(i => !seen.has(i)));
-  } else if(DECK === 'all'){
+  if(DECK === 'all'){
     /* 中 (every word, opened from the tone menu): alphabetical by pinyin, not shuffled. Letters first (tone marks off,
        ü after u), then the tones in order (mā má mǎ mà ma), then the characters. */
     const key = w => (w.p || '').normalize('NFD').toLowerCase().replace(/u\u0308/g, 'v').replace(/[^a-z]/g, '');
@@ -2406,7 +2399,6 @@ function list(keep){   // keep: same words in the same order (a zoom of the full
     const mix = a => { for(let k = a.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
     mix(rows).forEach(r => order.push(...mix(r.items)));
   }
-  FIELD.order = order.slice();
   $('#list').classList.toggle('wall', WALL); $('#list').classList.toggle('strip', STRIP);
   order.push(...W.map((_, i) => i).filter(i => END(i)).sort((a, b) => [...W[a].w].length - [...W[b].w].length));   // longest last
   W.forEach((w, i) => { if(w.last) order.push(i); });   // 自摸 always ends the grid
@@ -3128,15 +3120,7 @@ function rdEnter(was, now){
     let el, i = cur, ox = '50%', oy = '50%';
     const [mx, my] = mid(e.touches);
     if(VIEW === 'books'){
-      const hit = document.elementFromPoint(mx, my), on = hit && hit.closest('#list .tp-tile');
-      /* Full screen: only a pinch on the red (tapped) word opens it as the single card; anywhere else it zooms the grid. */
-      if(document.body.classList.contains('full') && !(on && lit && on === lit.firstChild)){
-        const g = $('#list'), r = g.getBoundingClientRect();
-        p = {d0: dist(e.touches), el: g, i, r: 1, zoom: true};
-        g.style.transition = 'none'; g.style.willChange = 'transform'; g.style.transformOrigin = (mx - r.left) + 'px ' + (my - r.top) + 'px';
-        return;
-      }
-      const b = on || (lit && lit.firstChild);
+      const hit = document.elementFromPoint(mx, my), b = hit && hit.closest('#list .tp-tile') || (lit && lit.firstChild);
       if(!b) return;
       el = b; i = W.findIndex(w => w.w === b.dataset.w); if(i < 0) return;
       el.closest('li').style.zIndex = 3;
@@ -3151,13 +3135,11 @@ function rdEnter(was, now){
     if(!p || e.touches.length < 2) return;
     e.preventDefault();   // no page zoom, no scroll while pinching
     p.r = dist(e.touches) / p.d0;
-    p.el.style.transform = `scale(${p.zoom ? band(p.r, .35, 2.6) : VIEW === 'books' ? band(p.r, .9, 2.4) : band(p.r, .5, 1.05)})`;
+    p.el.style.transform = `scale(${VIEW === 'books' ? band(p.r, .9, 2.4) : band(p.r, .5, 1.05)})`;
   }, {passive: false});
   function end(e){
     if(!p || e.touches.length >= 2) return;
-    const {el, i, r, zoom} = p; p = null; eatClick = Date.now();
-    if(zoom && Math.abs(r - 1) > .12){ const t = el.style.transform; clear(el); if(gridCols(Math.round(SC / r))) return; el.style.transform = t; }   // measure the grid unscaled; at the limit it springs back   // a new column count: the grid comes in with its usual sprinkle
-    if(zoom && Math.abs(r - 1) <= .12){ clear(el); return; }   // hardly moved: nothing (no bounce)
+    const {el, i, r} = p; p = null; eatClick = Date.now();
     if(VIEW === 'books' && r >= 1.3){
       clear(el);
       robotStop(); cur = i; store.set(CK(), cur); view('home'); if(autoPlay) play(); prefetchAround();
@@ -3190,11 +3172,7 @@ function rdEnter(was, now){
     return sx > 0 && sy > 0 ? [Math.round(g.scrollLeft / sx), Math.round(g.scrollTop / sy)] : [0, 0]; };
   const refit = ([L, T]) => { const g = $('#list'); fitStrip(); g.scrollLeft = L * (FIELD.cw + FIELD.gap); g.scrollTop = T * (FIELD.rh + FIELD.gap); fieldGrow(); };
   /* Full screen: 5 columns, and as many rows as fit at about the usual row height (62px); otherwise 3 x 7. */
-  let FC = 5; try{ FC = Math.max(2, Math.min(8, +sessionStorage.getItem('tone:cols') || 5)); }catch(e){}
-  /* Full screen: FC columns (5 to start; pinch the grid to change it), rows as many as fit with cells a little wider
-     than tall (as at 5 across); otherwise 3 x 7. */
-  const dims = on => { SC = on ? FC : 3;
-    const cw = (innerWidth - 20 - 4 * (SC - 1)) / SC; SR = on ? Math.max(2, Math.round((innerHeight - 20 + 4) / (cw * .89 + 4))) : 7; };
+  const dims = on => { SC = on ? 5 : 3; SR = on ? Math.max(7, Math.round((innerHeight - 20 + 4) / 66)) : 7; };
   const rebuild = () => { if(VIEW === 'books'){ robotStop(); list(); } };   // as a pinch does: the robot stops (its word order is for the old layout)   // the field is laid out in screens of SC x SR: lay it out again (the current word stays in view)
   function full(on){
     const b = document.body; if(on === b.classList.contains('full')) return;
@@ -3205,16 +3183,6 @@ function rdEnter(was, now){
     if(!on && !calm()){ b.classList.add('full-in'); setTimeout(() => b.classList.remove('full-in'), 300); }
   }
   window.fullScreen = full;
-  /* Pinch on the full-screen grid (not on the red word): spread for fewer, bigger columns; squeeze for more. Same words,
-     same order; the red word stays red and in view. */
-  window.gridCols = n => {
-    n = Math.max(2, Math.min(8, n)); if(n === FC || !document.body.classList.contains('full')) return false;
-    FC = n; try{ sessionStorage.setItem('tone:cols', n); }catch(e){}
-    dims(true); robotStop();
-    const red = !!lit; list(true);
-    if(red){ const li = [...$('#list').querySelectorAll(':scope>li')].find(x => +x.dataset.k === cur) || (DECK !== 'yoyo' && latFind(cur)); if(li) pick(li, false); }
-    return true;
-  };
   document.addEventListener('touchstart', e => {
     if(e.touches.length === 2 && !tt && (VIEW === 'home' || VIEW === 'books')){
       const t = e.touches; tt = {t0: performance.now(), d0: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, ok: true};
