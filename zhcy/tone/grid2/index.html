@@ -726,7 +726,11 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-grid.strip>li.feat .py{font-size:min(calc(var(--rh,60px) * .24),1.125rem)}
 .tp-grid.strip>li.feat .tn{display:block}
 .tp-grid.strip>li.feat .tp-tile[aria-pressed="false"] .tn{color:var(--ink-2)}
-#list.strip{touch-action:none;overflow-anchor:none}   /* tiles moving (the 2 x 2) must never shift the scroll */
+#list.strip{touch-action:none;overflow-anchor:none}
+/* grid2 (2026-12-11): the grid scrolls with the page, straight down (Safari's bars shrink and the words pass behind them);
+   3 across, every word of the section top to bottom. */
+#list.strip{overflow:visible;touch-action:pan-y;height:auto!important}
+html,body{overscroll-behavior-y:auto}   /* tiles moving (the 2 x 2) must never shift the scroll */
 .tp-grid>.tp-end{visibility:hidden;pointer-events:none;width:1px;height:1px}   /* the field's own scrolling (one direction at a time); taps still click */
 .tp-grid:not(.wall)>li[data-wide]{grid-column:1 / -1}   /* 7+ characters (我要一杯珍珠奶茶) overflow two columns: a row of their own */
 /* 口语's stone wall (see render): rows of mixed widths, each stretched to the full width; the chosen phrase takes a row. */
@@ -2524,7 +2528,8 @@ let lit = null;
 function keepInView(li, center){
   if(!li || !li.isConnected || document.getElementById('vBooks').hidden) return;
   const r = li.getBoundingClientRect(), hd = document.querySelector('.top'), ft = document.querySelector('.actions');
-  const top = Math.max(0, hd ? hd.getBoundingClientRect().bottom : 0) + 8, bot = (ft ? ft.getBoundingClientRect().top : innerHeight) - 8;
+  const shown = e => e && e.offsetParent !== null;   // grid2: menus hidden in full screen take no room
+  const top = Math.max(0, shown(hd) ? hd.getBoundingClientRect().bottom : 0) + 8, bot = (shown(ft) ? ft.getBoundingClientRect().top : innerHeight) - 8;
   if(!center && r.top >= top && r.bottom <= bot) return;
   const dy = (r.top + r.height / 2) - (top + bot) / 2;
   if(Math.abs(dy) > 1) scrollBy({top: dy, behavior: center || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
@@ -2739,7 +2744,7 @@ function fieldGrow(){   // 20: keep a screen of words to the right and below (ot
   const added = [], sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap;
   if(!(sx > 0 && sy > 0)) return;
   /* Columns and rows needed to keep a full screen beyond the view, from the field's own size (not the DOM's). */
-  const needC = Math.ceil((g.scrollLeft + g.clientWidth * 2) / sx), needR = Math.ceil((g.scrollTop + g.clientHeight * 2) / sy);
+  const needC = 3, needR = Math.ceil((innerHeight * 2 - g.getBoundingClientRect().top) / sy);   // grid2: 3 across; rows a screen ahead of the page's scroll
   for(let k = 0; FIELD.cols < needC && k < 60; k++){ for(let r = 0; r < FIELD.rows; r++) added.push(fieldAdd(yoyoNarrow(), r, FIELD.cols)); FIELD.cols++; }
   for(let k = 0; FIELD.rows < needR && k < 60; k++){   // a new row across every column (a phrase may take two)
     let c = 0; while(c < FIELD.cols){ let i = yoyoNext(); if(spanOf(W[i]) === 2 && (c + 2 > FIELD.cols || c % 3 === 2)){ FIELD.queue.unshift(W.pop()); i = yoyoNarrow(); }
@@ -2754,16 +2759,16 @@ function fitStrip(){
   const g = $('#list');
   if(!g.classList.contains('strip')){ g.style.height = ''; return; }
   const ft = document.querySelector('.actions'), top = g.getBoundingClientRect().top + scrollY;
-  let h = Math.max(280, innerHeight - (ft ? ft.offsetHeight : 0) - top - 6);
-  g.style.height = h + 'px';
-  const extra = document.scrollingElement.scrollHeight - innerHeight;   // padding below the grid: take it off too
-  if(extra > 0){ h = Math.max(280, h - extra); g.style.height = h + 'px'; }
+  const full = document.body.classList.contains('full');   // grid2: 7 rows fill a screen; the grid itself is as tall as its words
+  const h = Math.max(280, (full ? innerHeight - 20 : innerHeight - (ft ? ft.offsetHeight : 0) - top - 6));
+  g.style.height = '';
   const gap = parseFloat(getComputedStyle(g).rowGap) || 0;
   FIELD.gap = gap; FIELD.cw = (g.clientWidth - 2 * gap) / 3; FIELD.rh = (h - 6 * gap) / 7;
   g.style.setProperty('--cw', FIELD.cw + 'px'); g.style.setProperty('--rh', FIELD.rh + 'px');
   g.style.setProperty('--fw', 2 * FIELD.cw + gap + 'px'); g.style.setProperty('--fh', 2 * FIELD.rh + gap + 'px');
 }
-addEventListener('resize', () => { fitStrip(); fieldGrow(); });
+let rw = innerWidth; addEventListener('resize', () => { if(innerWidth === rw) return; rw = innerWidth; fitStrip(); fieldGrow(); });   // grid2: Safari's bars changing the height leave the rows alone
+addEventListener('scroll', () => { if(DECK === 'yoyo') fieldGrow(); }, {passive: true});   // 20: new rows as the page nears the bottom
 /* Horizontal stops never cut a wide phrase: from column L0, the nearest column (0, +1, -1, +2, -2 …) at which no
    phrase in the rows on screen crosses the left or right edge. */
 function cleanCol(L0, top){
@@ -2776,6 +2781,7 @@ function cleanCol(L0, top){
 /* Bring a tile into view (middle column, fourth row where the field allows), on whole columns and rows. */
 function fieldShow(li, smooth){
   const g = $('#list'); if(!li || !g.classList.contains('strip')) return;
+  keepInView(li); setTimeout(fieldGrow, 400); return;   // grid2: the page scrolls to it
   const sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap, r = +li.dataset.r, c = +li.dataset.c;
   const inX = c * sx >= g.scrollLeft - 1 && (c + 1) * sx - FIELD.gap <= g.scrollLeft + g.clientWidth + 1;
   const inY = r * sy >= g.scrollTop - 1 && (r + 1) * sy - FIELD.gap <= g.scrollTop + g.clientHeight + 1;
@@ -2873,7 +2879,7 @@ function featShrink(){
 (() => {
   const g = document.getElementById('list');
   let t0 = null, axis = '', sl = 0, st = 0, hist = [], anim = 0, dragged = 0, wt = 0, wAxis = 'y';
-  const on = () => g.classList.contains('strip');
+  const on = () => false;   // grid2: the page scrolls, not the grid
   function glide(ax, v){   // momentum after a flick: eases out and stops where it stops (no snapping, 2026-12-10)
     cancelAnimationFrame(anim);
     const prop = ax === 'x' ? 'scrollLeft' : 'scrollTop', from = g[prop];
@@ -2974,7 +2980,7 @@ function list(){
     /* The field: a finite deck in rows of C columns, C a multiple of 3 so it is about as many screens across as down.
        20 starts as its 21 (3 x 7) and grows right and down as you go (fieldGrow). */
     FIELD.C = 3; FIELD.queue = []; LAT.B = 0;
-    if(ENDLESS){
+    if(true){   // grid2: every deck packed 3 across, top to bottom
       const pk = packField(order, 3); FIELD.cols = Math.min(3, order.length); FIELD.rows = pk.rows;
       $('#list').replaceChildren(...pk.cells.map(([i, r, c, sp]) => { const li = tileFor(i); place(li, r, c, sp); if(i === cur) start = li; return li; }));
     } else {
@@ -2989,7 +2995,7 @@ function list(){
   if(TONE && (!start || start.dataset.m !== '1')) start = $('#list').querySelector('li[data-m="1"]') || start;   // a word of the chosen pair is the big one
   if(STRIP){   // nothing is red until tapped; open where the current word is
     fitStrip(); const g = $('#list'); g.scrollLeft = 0; g.scrollTop = 0;
-    if(ENDLESS) fieldGrow();
+    if(true) fieldGrow();
     else {
       latFill();
       const want = TONE ? order.find(i => W[i] && inSel(W[i])) : cur;
@@ -3734,9 +3740,10 @@ function rdEnter(was, now){
    brings them back. Spreading two fingers is still the pinch to the single card (it stays full screen too). */
 (() => {
   let tt = null;
-  const keep = () => { const g = $('#list'), sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap;   // stay on the same column and row
-    return sx > 0 && sy > 0 ? [Math.round(g.scrollLeft / sx), Math.round(g.scrollTop / sy)] : [0, 0]; };
-  const refit = ([L, T]) => { const g = $('#list'); fitStrip(); g.scrollLeft = L * (FIELD.cw + FIELD.gap); g.scrollTop = T * (FIELD.rh + FIELD.gap); fieldGrow(); };
+  /* grid2: the word at the top of the screen stays there when the rows change height. */
+  const keep = () => { const li = [...$('#list').querySelectorAll(':scope>li')].find(x => { const r = x.getBoundingClientRect(); return r.height && r.bottom > 0; });
+    return li ? [li, li.getBoundingClientRect().top] : [null, 0]; };
+  const refit = ([li, y]) => { fitStrip(); fieldGrow(); if(li) scrollBy(0, li.getBoundingClientRect().top - y); };
   function full(on){
     const b = document.body; if(on === b.classList.contains('full')) return;
     try{ sessionStorage.setItem('grid2:full', on ? '1' : '0'); }catch(e){}
