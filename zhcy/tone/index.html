@@ -515,6 +515,28 @@ body.bars-off header.top{transform:translateY(-100%)}
 .tp-grid.strip>li[data-long][data-span]:not(.feat) .tp-tile .hz{font-size:min(calc(var(--rh) * .44),calc((var(--cw) * var(--sp) + 4px * (var(--sp) - 1)) / var(--n) * .85))}
 body.gcwide .tp-grid.strip .tp-tile :is(.py,.tn){display:none}
 html,body{overflow-x:clip}   /* a grid scaled up mid-pinch never widens the page */
+/* Grid order (2026-12-11): a menu like the search mode menu, at the top left of the grid — 拼 pinyin (default),
+   聲 tone pair, 乱 shuffled. Remembered (tone:sort). */
+.gsort{position:relative;display:flex;margin:0 0 6px}
+.gsort .fmode{position:absolute;left:6px;z-index:3;display:inline-flex;align-items:center;gap:2px;height:36px;padding:0 6px 0 9px;border:1px solid var(--line-strong);border-radius:9px;background:none;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.gsort .fmode .fm-s{font-family:var(--cy);font-size:17px;line-height:1;min-width:1em;text-align:center}
+.gsort .fmode .caret{width:12px;height:12px;color:var(--ink-2);transition:transform var(--dur) var(--ease)}
+.gsort .fmode[aria-expanded="true"] .caret{transform:rotate(180deg)}
+.gsort .fmode:focus{outline:none}
+.gsort .fmode:focus-visible{border-color:#c41e3a}
+.gsort .fmenu[hidden]{display:none}
+.gsort .fmenu.on{animation:pmIn 240ms var(--spring-smooth)}
+.gsort .fmenu button{display:flex;align-items:center;gap:var(--s2);width:100%;min-height:var(--tap);padding:0 var(--s3) 0 var(--s2);border:0;border-radius:10px;background:none;color:var(--ink);font:600 1rem/1 var(--font);text-align:left;cursor:pointer}
+.gsort .fmenu button:hover,.gsort .fmenu button:focus,.gsort .fmenu button:focus-visible{background:var(--surface-2);outline:none}
+.gsort .fmenu .fm-s{font-family:var(--cy);font-weight:400;font-size:1.25rem;min-width:1.4em;text-align:center}
+.gsort .fmenu .ck{width:18px;height:18px;margin-left:auto;padding-left:var(--s3);box-sizing:content-box;color:var(--primary);visibility:hidden}
+.gsort .fmenu button[aria-checked="true"] .ck{visibility:visible}
+.gsort .fmenu{position:absolute;top:calc(100% + 4px);left:0;z-index:20;width:max-content;min-width:15rem;max-width:calc(100vw - 32px);margin:0;padding:6px;list-style:none;background:var(--surface);border-radius:14px;
+  box-shadow:0 0 0 1px rgba(42,36,32,.06),0 12px 40px rgba(42,36,32,.18);transform-origin:16px 0}
+.gsort .fmode{position:relative;left:0}
+.gsort .fmenu{left:0}
+body[data-deck="lion"] .gsort,body[data-deck="new"] .gsort{display:none}   /* the poem and New keep their own order */
+
 /* Edges (2026-12-11): 5px between the screen and the menus — the 成 seal 5px below the top of the screen (was 9px; the
    space under it, to the rule, stays) and the bottom nav's icons 5px above the bottom (plus the iPhone's home-bar space). */
 .top .bar{min-height:48px;padding-bottom:4px}
@@ -1156,6 +1178,8 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
   <div class="view" id="vBooks" hidden>
     <section aria-labelledby="bH">
       <h2 class="vh" id="bH">Word grid</h2>
+      <div class="gsort"><button type="button" class="fmode" id="gmode" aria-haspopup="menu" aria-expanded="false" aria-controls="gmenu" aria-label="Grid order: Pinyin"><span class="fm-s" lang="zh-Hans">拼</span><svg class="ph caret" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"/></svg></button>
+      <ul class="fmenu" id="gmenu" role="menu" aria-label="Grid order" hidden></ul></div>
       <ul class="tp-grid" id="list"></ul>
     </section>
   </div>
@@ -2947,6 +2971,7 @@ function featShrink(){
   }, {passive: false});
 })();
 /* grid3 (2026-12-11): the number of columns (pinch the grid: 2 to 8, 3 to start), remembered. */
+let GSORT = (() => { const v = store.get('tone:sort', 'py'); return ['py', 'tone', 'mix'].includes(v) ? v : 'py'; })();   // grid order
 let GC = (() => { try{ return Math.max(2, Math.min(8, +localStorage.getItem('tone:cols') || 3)); }catch(e){ return 3; } })();
 document.body.classList.toggle('gcwide', GC > 5);
 function list(keep){   // keep: same words, same order (a zoom), no reshuffle
@@ -2957,9 +2982,17 @@ function list(keep){   // keep: same words, same order (a zoom), no reshuffle
   if(ENDLESS && W.length > 21 && !(keep && FIELD.order)){ W.length = 21; if(cur > 20) cur = 0; }   // 20: a fresh field each time the grid opens
   const END = i => W[i].end && DECK !== 'all' && DECK !== 'new' && !ENDLESS;   // end: true (the long boba phrases) ends its deck's grid, shortest to longest
   const order = W.map((_, i) => i).filter(i => !W[i].last && !END(i));
+  const pyKey = w => (w.p || '').normalize('NFD').toLowerCase().replace(/u\u0308/g, 'v').replace(/[^a-z]/g, '');
+  const pyTn = w => (w.s || [w.p || '']).map(x => { const m = x.normalize('NFD').match(/[\u0304\u0301\u030C\u0300]/);
+    return m ? {'\u0304': 1, '\u0301': 2, '\u030C': 3, '\u0300': 4}[m[0]] : 5; }).join('');
+  const byPy = (a, b) => pyKey(W[a]).localeCompare(pyKey(W[b])) || pyTn(W[a]).localeCompare(pyTn(W[b])) || W[a].w.localeCompare(W[b].w, 'zh');
+  const tIdx = i => { const k = TONES.indexOf(toneRaw(W[i])); return k < 0 ? 99 : k; };
   if(keep && FIELD.order){
     const ok = new Set(order), prev = FIELD.order.filter(i => ok.has(i)), seen = new Set(prev);
     order.splice(0, order.length, ...prev, ...order.filter(i => !seen.has(i)));
+  } else if(!INORDER() && DECK !== 'all' && GSORT !== 'mix'){   // grid order: pinyin, or by tone pair (pinyin within each)
+    if(ENDLESS){ const head = order.splice(0, Math.min(21, order.length)); head.sort(GSORT === 'tone' ? (a, b) => tIdx(a) - tIdx(b) || byPy(a, b) : byPy); order.unshift(...head); }
+    else order.sort(GSORT === 'tone' ? (a, b) => tIdx(a) - tIdx(b) || byPy(a, b) : byPy);
   } else if(DECK === 'all'){
     /* 中 (every word, opened from the tone menu): alphabetical by pinyin, not shuffled. Letters first (tone marks off,
        ü after u), then the tones in order (mā má mǎ mà ma), then the characters. */
@@ -3818,6 +3851,33 @@ function rdEnter(was, now){
     if(acc > 12) bars(true); else if(acc < -8) bars(false);
   }, {passive: true});
 })();
+/* Grid order menu (like the search mode menu): 拼 pinyin (default), 聲 by tone pair, 乱 shuffled. */
+const GMODES = [['py', '拼', 'Pinyin'], ['tone', '聲', 'Tone pair'], ['mix', '乱', 'Shuffle']];
+const GM = $('#gmenu');
+GMODES.forEach(([k, sym, name]) => {
+  const li = document.createElement('li'); li.setAttribute('role', 'none');
+  const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.dataset.m = k; b.setAttribute('aria-checked', String(k === GSORT));
+  b.innerHTML = '<span class="fm-s" lang="zh-Hans">' + sym + '</span><span>' + name + '</span><svg class="ph ck" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></svg>';
+  li.append(b); GM.append(li);
+});
+function gmenu(open){
+  GM.hidden = !open; GM.classList.toggle('on', open); $('#gmode').setAttribute('aria-expanded', String(open));
+  if(open) (GM.querySelector('[aria-checked="true"]') || GM.querySelector('button')).focus({preventScroll: true});
+}
+function paintGsort(){ const d = GMODES.find(x => x[0] === GSORT) || GMODES[0];
+  $('#gmode .fm-s').textContent = d[1]; $('#gmode').setAttribute('aria-label', 'Grid order: ' + d[2]);
+  GM.querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.m === GSORT))); }
+function setGsort(m){ if(!GMODES.some(x => x[0] === m)) return; GSORT = m; store.set('tone:sort', m); paintGsort(); if(VIEW === 'books'){ robotStop(); list(); scrollTo(0, 0); } }
+paintGsort();
+$('#gmode').addEventListener('click', e => { e.stopPropagation(); gmenu(GM.hidden); });
+GM.addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if(!b) return; e.stopPropagation(); gmenu(false); setGsort(b.dataset.m); $('#gmode').focus({preventScroll: true}); });
+GM.addEventListener('keydown', e => {
+  const bs = [...GM.querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+  if(e.key === 'Escape'){ e.preventDefault(); gmenu(false); $('#gmode').focus(); }
+  else if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+  else if(e.key === 'Tab') gmenu(false);
+});
+document.addEventListener('pointerdown', e => { if(!GM.hidden && !e.target.closest('#gmenu, #gmode')) gmenu(false); });
 paintRd();
 applyLang();
 /* Tone Pairs opens on the word grid; 單 switches to the single word. A refresh (or the title) keeps the single word
