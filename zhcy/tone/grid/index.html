@@ -10,7 +10,7 @@
    10px border on every edge. 5 columns to start; rows are however many fit (cells a little wider than tall).
    Pinch the grid to zoom: spread for fewer, bigger columns (down to 2), squeeze for more (up to 8); characters grow
    with the cells. Tap a word (it turns red), then spread two fingers on it: the single character fills the screen;
-   squeeze to go back. ?c=4 starts at 4 columns. Long-press anywhere shows the current size. */
+   squeeze to go back. A two-finger tap goes back to Tone Pairs. ?c=4 starts at 4 columns. Long-press anywhere shows the current size. */
 :root{--paper:#fbf8f1;--ink:#4a4f4c;--accent:#c41e3a;--gap:4px}
 html,body{margin:0;height:100%;background:var(--paper);overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #f{position:fixed;inset:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px);
@@ -105,7 +105,13 @@ f.addEventListener('click', e => {
 });
 /* Pinch. On the red word, spreading opens it as the single character; anywhere else the grid zooms (fewer, bigger
    columns when spread; more, smaller when squeezed). On the single character, squeezing goes back to the grid. */
-let pz = null;
+let pz = null, tt = null;
+/* Two-finger tap (fingers down and up together, not moving): back to Tone Pairs (the page you came from, deck and all). */
+const toTone = () => { if(document.referrer.includes('/zhcy/tone') && !document.referrer.includes('/grid')) history.back(); else location.href = '/zhcy/tone/'; };
+document.addEventListener('touchstart', e => { if(e.touches.length === 2 && !tt){ const t = e.touches; tt = {t0: performance.now(), d0: dist(t), x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, ok: true}; } else if(e.touches.length > 2 && tt) tt.ok = false; }, {passive: true});
+document.addEventListener('touchmove', e => { if(!tt || e.touches.length < 2) return; const t = e.touches;
+  if(Math.abs(dist(t) - tt.d0) > 12 || Math.hypot((t[0].clientX + t[1].clientX) / 2 - tt.x, (t[0].clientY + t[1].clientY) / 2 - tt.y) > 12) tt.ok = false; }, {passive: true});
+document.addEventListener('touchend', e => { if(!tt || e.touches.length) return; const t = tt; tt = null; if(t.ok && performance.now() - t.t0 < 400) toTone(); }, {passive: true});
 const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
 const band = (r, lo, hi) => r > hi ? hi + (1 - 1 / (1 + (r - hi) * 2)) * .15 : r < lo ? lo - (1 - 1 / (1 + (lo - r) * 4)) * .08 : r;
 ['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault(), {passive: false}));

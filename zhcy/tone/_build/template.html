@@ -560,6 +560,11 @@ html:not([data-start]) .tp-start{display:none}
   font:600 16px/1 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;letter-spacing:.08em;text-indent:.08em;color:var(--ink)}
 @keyframes stBreathe{0%,100%{transform:scale(.88);opacity:.55}50%{transform:scale(1.08);opacity:1}}
 @media (prefers-reduced-motion:reduce){.tp-start .st-go::before{animation:none}.tp-start{transition:none}}
+/* Edges (2026-12-11): 10px at the left and right of the page (header and grid), not 16px. The bottom nav keeps its
+   icons exactly where they were (it reaches 6px less past the page edge). */
+.wrap{padding-left:calc(10px + env(safe-area-inset-left));padding-right:calc(10px + env(safe-area-inset-right))}
+.actions{margin-left:-6px;margin-right:-6px}
+.actions>.rule{flex-basis:calc(100% + 31.5px);margin-left:-14px;margin-right:-17.5px}   /* the rule above the nav: 10px from each edge too */
 </style>
 <script>/* Start screen: decided before the first paint, so the page never flashes under it (same rule as startShow). */
 try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 0) >= 36e5) document.documentElement.dataset.start = '1'; }catch(e){ document.documentElement.dataset.start = '1'; }</script>
@@ -3151,6 +3156,24 @@ function rdEnter(was, now){
   document.addEventListener('touchcancel', end, {passive: true});
   /* Lifting the fingers is not a tap on a tile. */
   document.addEventListener('click', e => { if(eatClick && Date.now() - eatClick < 400 && e.target.closest('#list,#tp')){ e.preventDefault(); e.stopPropagation(); } }, true);
+})();
+/* Two-finger tap (both fingers down and up together, without moving): opens the full-screen grid prototype
+   (/zhcy/tone/grid/); a two-finger tap there comes back here. A pinch (fingers moving) is still the pinch. */
+(() => {
+  let tt = null;
+  document.addEventListener('touchstart', e => {
+    if(e.touches.length === 2 && !tt){ const t = e.touches;
+      tt = {t0: performance.now(), d0: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, ok: true}; }
+    else if(e.touches.length > 2 && tt) tt.ok = false;
+  }, {passive: true});
+  document.addEventListener('touchmove', e => {
+    if(!tt || e.touches.length < 2) return; const t = e.touches;
+    const d = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), x = (t[0].clientX + t[1].clientX) / 2, y = (t[0].clientY + t[1].clientY) / 2;
+    if(Math.abs(d - tt.d0) > 12 || Math.hypot(x - tt.x, y - tt.y) > 12) tt.ok = false;
+  }, {passive: true});
+  document.addEventListener('touchend', e => { if(!tt || e.touches.length) return; const t = tt; tt = null;
+    if(t.ok && performance.now() - t.t0 < 400) location.href = '/zhcy/tone/grid/'; }, {passive: true});
+  document.addEventListener('touchcancel', () => { tt = null; }, {passive: true});
 })();
 paintRd();
 applyLang();
