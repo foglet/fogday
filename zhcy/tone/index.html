@@ -2865,16 +2865,22 @@ function featShrink(){
     const max = ax === 'x' ? g.scrollWidth - g.clientWidth : g.scrollHeight - g.clientHeight;
     to = Math.max(0, Math.min(max, to));
     if(Math.abs(to - from) < 1 || calm()){ g[prop] = to; fieldGrow(); return; }
-    const dur = Math.min(900, Math.max(260, Math.abs(to - from) * 1.5)), t1 = performance.now();
-    const out = x => 1 - Math.pow(1 - x, 3);   // ease-out
+    /* Overshoot then spring back (2026-12-11): ease-in-out past the resting place by a little (6% of the travel,
+       6-22px), then ease-in-out back. Past either end of the field the extra shows as a nudge of the whole grid. */
+    const d = to - from, o = Math.sign(d) * Math.min(22, Math.max(6, Math.abs(d) * .06));
+    const go = Math.min(900, Math.max(260, Math.abs(d) * 1.5)), back = 240, dur = go + back, t1 = performance.now();
+    const io = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;   // ease-in-out
+    const at = t => t < go ? from + (d + o) * io(t / go) : to + o * (1 - io((t - go) / back));
+    const sh = ax === 'x' ? 'translateX' : 'translateY';
+    const put = p => { const c = Math.max(0, Math.min(max, p)); g[prop] = c; g.style.transform = Math.abs(p - c) > .5 ? `${sh}(${(c - p).toFixed(1)}px)` : ''; };
     const tick = now => {
-      const k = Math.min(1, (now - t1) / dur); g[prop] = from + (to - from) * out(k);
-      if(k < 1) anim = requestAnimationFrame(tick); else fieldGrow();
+      const t = Math.min(dur, now - t1); put(at(t));
+      if(t < dur) anim = requestAnimationFrame(tick); else { g.style.transform = ''; fieldGrow(); }
     };
     anim = requestAnimationFrame(tick);
   }
   g.addEventListener('touchstart', e => {
-    if(!on()) return; cancelAnimationFrame(anim);
+    if(!on()) return; cancelAnimationFrame(anim); g.style.transform = '';
     if(e.touches.length !== 1){ t0 = null; return; }   // two fingers: the pinch
     const t = e.touches[0]; t0 = {x: t.clientX, y: t.clientY}; axis = ''; sl = g.scrollLeft; st = g.scrollTop; hist = [[performance.now(), t.clientX, t.clientY]];
   }, {passive: true});
@@ -2895,7 +2901,7 @@ function featShrink(){
   g.addEventListener('touchend', end, {passive: true}); g.addEventListener('touchcancel', end, {passive: true});
   g.addEventListener('click', e => { if(Date.now() - dragged < 350){ e.preventDefault(); e.stopPropagation(); } }, true);   // a swipe is not a tap
   g.addEventListener('wheel', e => {
-    if(!on()) return; e.preventDefault(); cancelAnimationFrame(anim);
+    if(!on()) return; e.preventDefault(); cancelAnimationFrame(anim); g.style.transform = '';
     if(Math.abs(e.deltaX) > Math.abs(e.deltaY)){ g.scrollLeft += e.deltaX; wAxis = 'x'; } else { g.scrollTop += e.deltaY; wAxis = 'y'; }
     fieldGrow();
   }, {passive: false});
