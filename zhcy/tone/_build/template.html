@@ -1963,9 +1963,20 @@ $('#fList').addEventListener('click', ev => {
 /* Swipes on the single card wrap round and round: past the last word comes the first, and back. With a tone pair
    chosen (e.g. 3-2), a swipe steps through that pair's words only. */
 const inTone = i => !TONE || inSel(W[i]);
+/* 2026-12-11: swipes follow the grid's order (what you see, row by row), so the word after is the one beside it
+   in the grid; a word not in the grid falls back to the deck's list order. */
+function gridSeq(){
+  const lis = [...$('#list').querySelectorAll(':scope>li')].filter(li => li.dataset.k != null);
+  lis.sort((x, y) => (+x.dataset.r - +y.dataset.r) || (+x.dataset.c - +y.dataset.c));
+  const seen = new Set(), out = [];
+  lis.forEach(li => { const k = +li.dataset.k; if(W[k] && !seen.has(k) && inTone(k)){ seen.add(k); out.push(k); } });
+  return out;
+}
 function move(delta){
   let n = cur;
-  for(let k = 0; k < W.length; k++){ n = (n + delta + W.length) % W.length; if(inTone(n)) break; }
+  const seq = gridSeq(), at = seq.indexOf(cur);
+  if(seq.length > 1 && at >= 0) n = seq[(at + delta + seq.length) % seq.length];
+  else for(let k = 0; k < W.length; k++){ n = (n + delta + W.length) % W.length; if(inTone(n)) break; }
   if(n === cur) return;
   cur = n; render(delta); if(autoPlay) play(); prefetchAround();
 }
@@ -2524,7 +2535,7 @@ function enterTiles(){
 let VIEW = 'home';
 const GAME_SVG = '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M176,112H152a8,8,0,0,1,0-16h24a8,8,0,0,1,0,16ZM104,96H96V88a8,8,0,0,0-16,0v8H72a8,8,0,0,0,0,16h8v8a8,8,0,0,0,16,0v-8h8a8,8,0,0,0,0-16ZM241.48,200.65a36,36,0,0,1-54.94,4.81c-.12-.12-.24-.24-.35-.37L146.48,160h-37L69.81,205.09l-.35.37A36.08,36.08,0,0,1,44,216,36,36,0,0,1,8.56,173.75a.68.68,0,0,1,0-.14L24.93,89.52A59.88,59.88,0,0,1,83.89,40H172a60.08,60.08,0,0,1,59,49.25c0,.06,0,.12,0,.18l16.37,84.17a.68.68,0,0,1,0,.14A35.74,35.74,0,0,1,241.48,200.65ZM172,144a44,44,0,0,0,0-88H83.89A43.9,43.9,0,0,0,40.68,92.37l0,.13L24.3,176.59A20,20,0,0,0,58,194.3l41.92-47.59a8,8,0,0,1,6-2.71Zm59.7,32.59-8.74-45A60,60,0,0,1,172,160h-4.2L198,194.31a20.09,20.09,0,0,0,17.46,5.39,20,20,0,0,0,16.23-23.11Z"/></svg>';
 function view(v){
-  VIEW = v;
+  const was = VIEW; VIEW = v;
   setWaveVisible(v === 'home');
   $('#tnb').disabled = v === 'find' && !!$('#fq').value.trim();
   if(v !== 'info' && v !== 'find'){ try{ sessionStorage.setItem('tone:view', v); }catch(e){} }   // a refresh comes back to this view
@@ -2544,7 +2555,9 @@ function view(v){
     const lw = lit && lit.dataset.m === '1' ? W.findIndex(w => w.w === lit.firstChild.dataset.w) : -1;
     cur = lw >= 0 ? lw : Math.max(0, W.findIndex((_, i) => inTone(i)));
   }
-  if(v === 'books'){ list(); prefetchAll(); } else if(v === 'home'){ cardIn = true; render(0); }
+  if(v === 'books'){ list(); prefetchAll();
+    if(was === 'home'){ const li = [...$('#list').querySelectorAll(':scope>li')].find(x => +x.dataset.k === cur); if(li) pick(li, false); } }   // back from the card: the word you swiped to, red
+  else if(v === 'home'){ cardIn = true; render(0); }
   else if(v === 'info') sprinkle($('#vInfo').querySelectorAll('.pane > *, #all > li'), 900);
 }
 /* The game controller (on the single card) opens the character grid of the deck you're in; 單 opens the single card. 中 (every word) comes from the tone-pair picker. */
@@ -2877,9 +2890,11 @@ function gridStep(key){
   const li = lis[j], b = li.firstChild; b.click(); b.focus({preventScroll: true});
   li.scrollIntoView({block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
 }
-let sx = null, sy = 0; const tp = $('#tp');
-tp.addEventListener('touchstart', e => { if(e.touches.length !== 1){ sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive: true});
-tp.addEventListener('touchend', e => {
+/* The single card swipes from anywhere on the screen (not only on the word), except on the menus and panels. */
+let sx = null, sy = 0;
+document.addEventListener('touchstart', e => { if(e.touches.length !== 1 || VIEW !== 'home' || e.target.closest('header, .actions, #fpanel, #rpanel, .pmenu, .fmenu, a, input')){ sx = null; return; }
+  sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive: true});
+document.addEventListener('touchend', e => {
   if(sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
   if(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2){ e.preventDefault(); move(dx < 0 ? 1 : -1); }
 }, {passive: false});
