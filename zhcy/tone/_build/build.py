@@ -620,7 +620,8 @@ def main():
     if fresh != added:
         ADDED.write_text(json.dumps(dict(sorted(fresh.items(), key=lambda kv: kv[1])), ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
     pos = {k: i for i, k in enumerate(entry)}
-    newest = sorted(entry, key=lambda k: (fresh[k], pos[k]), reverse=True)[:100]
+    # Lion (the poem's lines) is never in New.
+    newest = sorted((k for k in entry if seen.get(k) != "lion"), key=lambda k: (fresh[k], pos[k]), reverse=True)[:100]
     lost = [y for y in yoyo if seen.get(y) != "tone"]
     if lost:
         raise SystemExit("yoyo.json words must be words.json words: " + " ".join(lost))
