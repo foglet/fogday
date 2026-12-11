@@ -1649,7 +1649,8 @@ function playEx(line, b){
    included) or, on Web Audio (always 1x), the context's time since the clip started. */
 let FOL = null, folJ = -2;
 function folPaint(j, w){
-  if(j === folJ && (j < 0 || document.querySelector('.say'))) return; folJ = j;   // a redrawn card or tile is painted again
+  const key = j < 0 || !w ? -1 : w.w + ':' + j;   // the line and the character
+  if(key === folJ && (key === -1 || document.querySelector('.say'))) return; folJ = key;   // a redrawn card or tile is painted again
   document.querySelectorAll('.tp-tile.fol').forEach(b => { if(j < 0 || !w || b.dataset.w !== w.w) b.classList.remove('fol'); });
   document.querySelectorAll('.lc.say,.tp-col.say').forEach(x => x.classList.remove('say'));
   if(j < 0 || !w) return;
@@ -1665,6 +1666,50 @@ function folTick(){
   let j = -1; for(let k = 0; k < F.m.length; k++) if(s >= F.m[k] - .03) j = k;
   folPaint(s < 0 ? -1 : Math.max(0, j), F.w);
   requestAnimationFrame(folTick);
+}
+/* Lion reader: the whole poem in one recording per voice (POEM), every character timed. In the Lion grid the play
+   button reads straight through, the red following each character; a tap while it reads pauses on that character;
+   a tap on any character (or the play button) goes on from there. Voices take turns, one per reading. */
+const POEM = {"src":[],"m":{}};
+const POEMIDX = DECKS.lion.flatMap((w, k) => [...w.w].map((_, j) => [k, j]));   // poem character -> [line, character]
+let RD = null, poemTurn = 0;
+const hasReader = () => DECK === 'lion' && POEM.src && POEM.src.length > 0;
+function rdPaint(){
+  const [k, j] = POEMIDX[RD.g] || [0, 0], w = DECKS.lion[k];
+  folPaint(j, w);
+  if(k !== RD.k){ RD.k = k; cur = k; store.set(CK(), cur);
+    const li = LAT.B ? latFind(k) : [...document.querySelectorAll('#list>li')].find(x => x.firstChild && x.firstChild.dataset.w === w.w);
+    if(li){ fieldShow(li, true); keepInView(li); } }   // the line being read stays in view, scrolling down the poem
+}
+function rdTick(){
+  if(!RD || !RD.playing) return;
+  if(!el || !decodeURIComponent(el.src).endsWith(RD.file)){ rdEnd(); return; }   // another clip took over
+  if(el.paused && RD.started){ RD.playing = false; robotPaint(false); return; }   // paused from elsewhere (a deck change)
+  const t = el.currentTime; let g = RD.g;
+  if(RD.started) for(g = 0; g + 1 < RD.m.length && t >= RD.m[g + 1] - .03; g++);
+  if(g !== RD.g || RD.k == null){ RD.g = g; rdPaint(); }
+  requestAnimationFrame(rdTick);
+}
+function rdEnd(){ RD = null; folPaint(-1); robotPaint(false); }
+function rdPause(){ if(!RD) return; RD.playing = false; if(el) el.pause(); robotPaint(false); }
+function rdStart(g){
+  robotStop(); token++; FOL = null; stopAll(); try{ speechSynthesis.cancel(); }catch(e){}
+  if(!RD){ const f = POEM.src[poemTurn++ % POEM.src.length]; RD = {file: f.split('/').pop(), path: f, m: POEM.m[f], g: 0, k: null}; }
+  unlock(); if(!el) el = makeEl();
+  const at = Math.max(0, (RD.m[g] || 0) - .02), same = decodeURIComponent(el.src).endsWith(RD.file);
+  if(!same) el.src = BASE + RD.path.split('/').map(encodeURIComponent).join('/');
+  elDone = rdEnd; el.preservesPitch = true; el.defaultPlaybackRate = el.playbackRate = RATE;
+  RD.g = g; RD.playing = true; RD.started = false; rdPaint(); robotPaint(true);
+  const go = () => { try{ el.currentTime = at; }catch(e){} };
+  if(el.readyState >= 1) go(); else el.addEventListener('loadedmetadata', go, {once: true});
+  el.addEventListener('playing', () => { if(RD) RD.started = true; }, {once: true});
+  const p = el.play(); if(p && p.catch) p.catch(() => { if(RD){ RD.playing = false; robotPaint(false); } });
+  requestAnimationFrame(rdTick);
+}
+function rdTap(k, j){   // a tap on a character of the poem
+  if(RD && RD.playing){ rdPause(); return; }
+  const g = POEMIDX.findIndex(([a, b]) => a === k && b === j);
+  rdStart(g < 0 ? 0 : g);
 }
 /* play(k): a tap, the next voice in turn (stops the robot). play(k, {idx, onEnd}): the robot, a chosen voice, onEnd when it finishes. */
 function play(k, o){
@@ -2539,7 +2584,8 @@ function tileFor(i){ const w = W[i];
         const y = document.createElement('span'); y.className = 'py lp'; y.lang = 'zh-Latn-pinyin'; y.textContent = w.s[j] || '';
         const g = document.createElement('span'); g.textContent = ch; c.append(y, g); return c; })); }
     b.append(t, h, p); if(TONE) li.dataset.m = inSel(w) ? '1' : '0';
-    b.addEventListener('click', () => {
+    b.addEventListener('click', e => {
+      if(hasReader()){ const c = e.target.closest('.lc'); rdTap(i, c ? [...c.parentNode.children].indexOf(c) : 0); return; }   // Lion: the reader
       /* With a tone pair chosen, a third word in a row from outside it drops the filter (back to all, in place). */
       if(TONE){ if(inSel(w)) offTaps = 0; else if(++offTaps > 2){ setTone(''); $('#list').querySelectorAll('li[data-m]').forEach(x => { delete x.dataset.m; }); } }
       if(lit !== li) pick(li, true);
@@ -3235,6 +3281,7 @@ const RLOOK = (() => {
 })();
 $('#robot').addEventListener('click', () => {
   RLOOK.go();   // every tap: a new look
+  if(hasReader() && VIEW === 'books'){ if(RD && RD.playing) rdPause(); else rdStart(RD ? RD.g : 0); return; }   // Lion grid: read the poem, pause, go on
   if(robo){ robotStop(); return; }
   robotStart();
 });

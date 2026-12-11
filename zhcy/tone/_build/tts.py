@@ -89,6 +89,14 @@ def azure_say(text, label, path, key, region, ph=None, trad=None):
 MARKS = ROOT / "zhcy/tone/_build/lion_timing.json"
 
 
+def lion_poem(cards):
+    """The whole poem as one text (title, then every line, in order), for the Lion reader's continuous recording, and a
+    short hash of it for the file name, so an edit to lion.json makes a new recording. Same in build.py."""
+    import hashlib
+    t = "".join(s if re.search(r"[。，！？；]$", s) else s + "。" for s in ((x.get("say") or x["w"]) for x in cards))
+    return t, hashlib.sha1(t.encode("utf-8")).hexdigest()[:8]
+
+
 def azure_say_marks(text, label, path, key, region):
     """Like azure_say, but through the Speech SDK with an SSML bookmark before every character, so the page can light
     each character as it is spoken. Returns each character's start in seconds (from the bookmark's audio offset)."""
@@ -231,6 +239,21 @@ async def main(deck, folder, labels, only=()):
             await edge_say(w.get("say", w["w"]), l, f)
         print("✓", f.name)
         done += 1
+    # Lion: the whole poem in one clip per voice (assets/echo/lionpoem/poem_<hash>_<Voice>.mp3), every character timed,
+    # so the reader plays straight through and can stop and start at any character.
+    if deck == "lion" and key and region:
+        text, hx = lion_poem(json.loads((ROOT / "zhcy/tone/_build/lion.json").read_text(encoding="utf-8")))
+        pdir = ROOT / "assets/echo/lionpoem"; pdir.mkdir(parents=True, exist_ok=True)
+        for l in labels:
+            f = pdir / f"poem_{hx}_{l}.mp3"
+            if f.exists() or time.time() > stop:
+                continue
+            try:
+                marks[f"lionpoem/{f.name}"] = azure_say_marks(text, l, f, key, region)
+                print("✓", f.name)
+            except Exception as e:
+                marks["_error"] = f"poem {type(e).__name__}: {e}"[:500]; print("  poem failed:", marks["_error"])
+            MARKS.write_text(json.dumps(dict(sorted(marks.items())), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{done} new files in assets/echo/{folder}*" if auto else f"{done} new files in assets/echo/{folder} ({len(existing) + done} total)")
 
 
