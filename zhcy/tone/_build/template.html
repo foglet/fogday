@@ -2065,7 +2065,7 @@ function moreYoyo(){
   const fours = DECKS.all.filter(w => ok(w) && [...w.w].length === 4 && toneRaw(w) === '1-2-3-4');
   if(fours.length && ++yoyoBlocks % 2 === 0) block.splice(Math.floor(Math.random() * Math.min(20, block.length)), 1, one(fours));
   const rest = DECKS.all.filter(w => ok(w) && [...w.w].length === 2 && !block.includes(w));
-  while(block.length < 21 && rest.length) block.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]);   // always a full 21 (3 columns)
+  while(block.length < SC * SR && rest.length) block.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]);   // always a full 21 (3 columns)
   for(let k = block.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [block[k], block[j]] = [block[j], block[k]]; }
   return block;
 }
@@ -2073,9 +2073,10 @@ function moreYoyo(){
    enough that the field is about as many screens across as down (3 columns for up to 21 words). 20 has no edge: a new
    column (one word per row) appears as you near the right, a new row (one word per column) as you near the bottom,
    each word dealt from the 20 stream (moreYoyo). */
+let SC = 3, SR = 7;   // one screen of the field: columns x rows (3 x 7; full screen: 5 wide, rows to fit, 2026-12-11)
 const FIELD = {C: 3, cols: 0, rows: 0, queue: []};
 /* A word of four or more characters is two tiles wide (so a screen can show fewer than 21); others are one. */
-const spanOf = w => w && DECK === 'lion' ? 3 : w && [...w.w].length >= 4 ? 2 : 1;   // Lion: each line of the poem takes the whole screen row
+const spanOf = w => w && DECK === 'lion' ? SC : w && [...w.w].length >= 4 ? 2 : 1;   // Lion: each line of the poem takes the whole screen row
 function place(li, r, c, sp){ sp = sp || 1; li.style.gridRow = r + 1; li.style.gridColumn = (c + 1) + ' / span ' + sp; li.dataset.r = r; li.dataset.c = c; li.style.setProperty('--sp', sp); if(sp > 1) li.dataset.span = sp; else delete li.dataset.span; }
 /* Lay out indices row by row in C columns: a two-wide word that won't fit (end of a row, or across a screen edge) pulls
    the next one-wide word forward to fill the gap, else leaves the cell empty. Returns [i, r, c, span]. */
@@ -2084,10 +2085,10 @@ function packField(order, C, r0){
   while(q.length){
     let k = 0, sp = Math.min(C, spanOf(W[q[0]]));
     /* A two-wide word never crosses a screen edge (every 3 columns), so a whole screen never cuts one. */
-    if(sp === 2 && (c + 2 > C || c % 3 === 2)){ k = q.findIndex(i => spanOf(W[i]) === 1);
+    if(sp === 2 && (c + 2 > C || c % SC === SC - 1)){ k = q.findIndex(i => spanOf(W[i]) === 1);
       if(k < 0){ c++; if(c >= C){ r++; c = 0; } continue; } sp = 1; }
     /* No one-wide word left to share its screen row: the phrase takes the whole row of that screen (3 wide). */
-    else if(sp === 2 && c % 3 === 0 && c + 3 <= C && !q.some((i, j) => j && spanOf(W[i]) === 1)) sp = 3;
+    else if(sp === 2 && c % SC === 0 && c + SC <= C && !q.some((i, j) => j && spanOf(W[i]) === 1)) sp = SC;
     out.push([q.splice(k, 1)[0], r, c, sp]); c += sp; if(c >= C){ r++; c = 0; }
   }
   return {cells: out, rows: c ? r + 1 : r};
@@ -2105,15 +2106,15 @@ const LAT = {B: 0, bands: [], at: new Map(), done: new Set()};
    takes the first free place in reading order (a phrase, two free cells side by side). null if they don't all fit. */
 const HOLES = [...Array(5).keys()].flatMap(r => [[r, 0], [r, 1]]);   // never on the bottom row: a row of words always below it
 function lay(band, hole, any){   // any: the 2 x 2 is a one-wide word picked at random (it never changes what fits)
-  const busy = [...Array(7)].map(() => [0, 0, 0]), out = []; let f = -1;
+  const busy = [...Array(SR)].map(() => Array(SC).fill(0)), out = []; let f = -1;
   if(hole){
     const ones = band.map((i, n) => spanOf(W[i]) === 1 ? n : -1).filter(n => n >= 0); if(!ones.length) return null;
     f = any ? ones[Math.floor(Math.random() * ones.length)] : ones[0];
     const [r, c] = hole; busy[r][c] = busy[r][c + 1] = busy[r + 1][c] = busy[r + 1][c + 1] = 1; out.push([band[f], r, c, 'F']);
   }
   for(let n = 0; n < band.length; n++){ if(n === f) continue;
-    const i = band[n], sp = Math.min(3, spanOf(W[i])); let ok = false;
-    for(let r = 0; r < 7 && !ok; r++) for(let c = 0; c + sp <= 3 && !ok; c++){
+    const i = band[n], sp = Math.min(SC, spanOf(W[i])); let ok = false;
+    for(let r = 0; r < SR && !ok; r++) for(let c = 0; c + sp <= SC && !ok; c++){
       if(busy[r].slice(c, c + sp).some(Boolean)) continue;
       for(let k = 0; k < sp; k++) busy[r][c + k] = 1; out.push([i, r, c, sp]); ok = true;
     }
@@ -2131,7 +2132,7 @@ function latBuild(order){
   const B = Math.max(1, bands.length);
   LAT.B = B; LAT.bands = bands; LAT.at = new Map(); LAT.done = new Set(); LAT.lay = new Map();
   bands.forEach((b, n) => b.forEach(i => { if(!LAT.at.has(i)) LAT.at.set(i, n); }));
-  FIELD.cols = 3 * B; FIELD.rows = 7 * B;
+  FIELD.cols = SC * B; FIELD.rows = SR * B;
 }
 function latScreen(j, k){
   const key = j + ',' + k; if(LAT.done.has(key) || j < 0 || k < 0 || j >= LAT.B || k >= LAT.B) return [];
@@ -2141,14 +2142,14 @@ function latScreen(j, k){
   if(!cells) cells = lay(band, null) || [];
   return cells.map(([i, r, c, sp]) => {
     const li = tileFor(i);
-    if(sp === 'F'){ place(li, j * 7 + r, k * 3 + c, 1); li.dataset.hole = '1'; }   // grows into the 2 x 2 once the field is at rest (growLat)
-    else place(li, j * 7 + r, k * 3 + c, sp);
+    if(sp === 'F'){ place(li, j * SR + r, k * SC + c, 1); li.dataset.hole = '1'; }   // grows into the 2 x 2 once the field is at rest (growLat)
+    else place(li, j * SR + r, k * SC + c, sp);
     return li;
   });
 }
 function latFill(){   // make the screens in view and one beyond on every side
   const g = $('#list'); if(!LAT.B || !g.classList.contains('strip') || DECK === 'yoyo') return;
-  const W3 = 3 * (FIELD.cw + FIELD.gap), H7 = 7 * (FIELD.rh + FIELD.gap); if(!(W3 > 0 && H7 > 0)) return;
+  const W3 = SC * (FIELD.cw + FIELD.gap), H7 = SR * (FIELD.rh + FIELD.gap); if(!(W3 > 0 && H7 > 0)) return;
   const J = Math.floor(g.scrollTop / H7), K = Math.floor(g.scrollLeft / W3), added = [];
   for(let j = J - 1; j <= J + 2; j++) for(let k = K - 1; k <= K + 2; k++) added.push(...latScreen(j, k));
   if(!added.length) return;
@@ -2158,13 +2159,13 @@ function latFill(){   // make the screens in view and one beyond on every side
 /* The copy of word i nearest the view (straight down or straight across from it), made if need be. */
 function latFind(i){
   const g = $('#list'), b = LAT.at.get(i); if(b == null) return null;
-  const W3 = 3 * (FIELD.cw + FIELD.gap), H7 = 7 * (FIELD.rh + FIELD.gap), B = LAT.B;
+  const W3 = SC * (FIELD.cw + FIELD.gap), H7 = SR * (FIELD.rh + FIELD.gap), B = LAT.B;
   const J = Math.max(0, Math.min(B - 1, Math.round(g.scrollTop / H7))), K = Math.max(0, Math.min(B - 1, Math.round(g.scrollLeft / W3)));
   const jd = ((b - K) % B + B) % B, kd = ((b - J) % B + B) % B;   // same column of screens / same row of screens
   const [j, k] = Math.abs(jd - J) <= Math.abs(kd - K) ? [jd, K] : [J, kd];
   const nu = latScreen(j, k); if(nu.length){ g.append(...nu); if(tileIO && !calm()) nu.forEach(li => { li.firstChild.style.opacity = '0'; tileIO.observe(li.firstChild); }); }
   return [...g.querySelectorAll(':scope>li')].find(li => W[i] && li.firstChild.dataset.w === W[i].w &&
-    Math.floor(+li.dataset.r / 7) === j && Math.floor(+li.dataset.c / 3) === k) || null;
+    Math.floor(+li.dataset.r / SR) === j && Math.floor(+li.dataset.c / SC) === k) || null;
 }
 function fieldGrow(){   // 20: keep a screen of words to the right and below (other decks: make the screens near the view)
   const g = $('#list'); if(!g.classList.contains('strip')) return;
@@ -2175,7 +2176,7 @@ function fieldGrow(){   // 20: keep a screen of words to the right and below (ot
   const needC = Math.ceil((g.scrollLeft + g.clientWidth * 2) / sx), needR = Math.ceil((g.scrollTop + g.clientHeight * 2) / sy);
   for(let k = 0; FIELD.cols < needC && k < 60; k++){ for(let r = 0; r < FIELD.rows; r++) added.push(fieldAdd(yoyoNarrow(), r, FIELD.cols)); FIELD.cols++; }
   for(let k = 0; FIELD.rows < needR && k < 60; k++){   // a new row across every column (a phrase may take two)
-    let c = 0; while(c < FIELD.cols){ let i = yoyoNext(); if(spanOf(W[i]) === 2 && (c + 2 > FIELD.cols || c % 3 === 2)){ FIELD.queue.unshift(W.pop()); i = yoyoNarrow(); }
+    let c = 0; while(c < FIELD.cols){ let i = yoyoNext(); if(spanOf(W[i]) === 2 && (c + 2 > FIELD.cols || c % SC === SC - 1)){ FIELD.queue.unshift(W.pop()); i = yoyoNarrow(); }
       const sp = spanOf(W[i]); added.push(fieldAdd(i, FIELD.rows, c, sp)); c += sp; }
     FIELD.rows++; }
   if(!added.length) return;
@@ -2192,7 +2193,7 @@ function fitStrip(){
   const extra = document.scrollingElement.scrollHeight - innerHeight;   // padding below the grid: take it off too
   if(extra > 0){ h = Math.max(280, h - extra); g.style.height = h + 'px'; }
   const gap = parseFloat(getComputedStyle(g).rowGap) || 0;
-  FIELD.gap = gap; FIELD.cw = (g.clientWidth - 2 * gap) / 3; FIELD.rh = (h - 6 * gap) / 7;
+  FIELD.gap = gap; FIELD.cw = (g.clientWidth - (SC - 1) * gap) / SC; FIELD.rh = (h - (SR - 1) * gap) / SR;
   g.style.setProperty('--cw', FIELD.cw + 'px'); g.style.setProperty('--rh', FIELD.rh + 'px');
   g.style.setProperty('--fw', 2 * FIELD.cw + gap + 'px'); g.style.setProperty('--fh', 2 * FIELD.rh + gap + 'px');
 }
@@ -2201,10 +2202,10 @@ addEventListener('resize', () => { fitStrip(); fieldGrow(); });
    phrase in the rows on screen crosses the left or right edge. */
 function cleanCol(L0, top){
   const g = $('#list'), sx = FIELD.cw + FIELD.gap, maxL = Math.max(0, Math.round((g.scrollWidth - g.clientWidth) / sx));
-  const wide = [...g.querySelectorAll('li[data-span]')].filter(li => +li.dataset.r >= top && +li.dataset.r < top + 7);
-  const cuts = L => wide.some(li => { const c = +li.dataset.c, e = c + +li.dataset.span; return (c < L && L < e) || (c < L + 3 && L + 3 < e); });
+  const wide = [...g.querySelectorAll('li[data-span]')].filter(li => +li.dataset.r >= top && +li.dataset.r < top + SR);
+  const cuts = L => wide.some(li => { const c = +li.dataset.c, e = c + +li.dataset.span; return (c < L && L < e) || (c < L + SC && L + SC < e); });
   for(const d of [0, 1, -1, 2, -2, 3, -3]){ const L = L0 + d; if(L >= 0 && L <= maxL && !cuts(L)) return L; }
-  return Math.max(0, Math.min(maxL, Math.round(L0 / 3) * 3));
+  return Math.max(0, Math.min(maxL, Math.round(L0 / SC) * SC));
 }
 /* Bring a tile into view (middle column, fourth row where the field allows), on whole columns and rows. */
 function fieldShow(li, smooth){
@@ -2213,7 +2214,7 @@ function fieldShow(li, smooth){
   const inX = c * sx >= g.scrollLeft - 1 && (c + 1) * sx - FIELD.gap <= g.scrollLeft + g.clientWidth + 1;
   const inY = r * sy >= g.scrollTop - 1 && (r + 1) * sy - FIELD.gap <= g.scrollTop + g.clientHeight + 1;
   if(inX && inY) return;
-  const top = inY ? g.scrollTop : Math.max(0, r - 3) * sy;
+  const top = inY ? g.scrollTop : Math.max(0, r - (SR >> 1)) * sy;
   const left = inX ? g.scrollLeft : cleanCol(li.dataset.span ? c : Math.max(0, c - 1), Math.round(top / sy)) * sx;
   g.scrollTo({left, top, behavior: smooth && !calm() ? 'smooth' : 'auto'});
   setTimeout(fieldGrow, 400);
@@ -2240,8 +2241,8 @@ function feature(force, quiet, first){   // first: the one 2 x 2 after the start
     if(li.dataset.span || li.dataset.last){ for(let k = 0; k < (+li.dataset.span || 1); k++) wide.add(li.dataset.r + ',' + (+li.dataset.c + k)); }
     else at.set(li.dataset.r + ',' + li.dataset.c, li);
   });
-  const R = Math.max(FIELD.rows, 7), Cn = Math.max(FIELD.cols, 3), was = featLi, ok = [];
-  for(let r = T; r < Math.min(T + 5, R - 1); r++) for(let c = L; c < Math.min(L + 2, Cn - 1); c++){
+  const R = Math.max(FIELD.rows, SR), Cn = Math.max(FIELD.cols, SC), was = featLi, ok = [];
+  for(let r = T; r < Math.min(T + SR - 2, R - 1); r++) for(let c = L; c < Math.min(L + SC - 1, Cn - 1); c++){
     const ks = [r + ',' + c, r + ',' + (c + 1), (r + 1) + ',' + c, (r + 1) + ',' + (c + 1)], q = ks.map(k => at.get(k));
     if(!q[0] || q[0] === was || q[0].dataset.m === '0' || ks.some(k => wide.has(k)) || q.slice(1).includes(lit)) continue;
     if(!first && q.slice(1).some(x => x && x.dataset.k < 21)) continue;   // never hides the Yoyo 20 or the lotus word (except the first one)
@@ -2273,12 +2274,12 @@ function featGrow(li){
 function growLat(quiet){
   const g = $('#list'), sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap; if(!(sx > 0 && sy > 0)) return;
   const L = Math.round(g.scrollLeft / sx), T = Math.round(g.scrollTop / sy), lis = [...g.querySelectorAll(':scope>li')];
-  const inView = (r, c, h, w) => r >= T && r + h <= T + 7 && c >= L && c + w <= L + 3;
+  const inView = (r, c, h, w) => r >= T && r + h <= T + SR && c >= L && c + w <= L + SC;
   lis.filter(h => h.dataset.hole && !h.classList.contains('feat')).forEach(h => {
     const r = +h.dataset.r, c = +h.dataset.c; if(!inView(r, c, 3, 2)) return;   // in view, and not on the bottom row of the view
-    const J = Math.floor(r / 7), K = Math.floor(c / 3);
-    const mates = lis.filter(x => !x.dataset.span && !x.dataset.last && x.dataset.m !== '0' && Math.floor(+x.dataset.r / 7) === J &&
-      Math.floor(+x.dataset.c / 3) === K && inView(+x.dataset.r, +x.dataset.c, 1, 1));
+    const J = Math.floor(r / SR), K = Math.floor(c / SC);
+    const mates = lis.filter(x => !x.dataset.span && !x.dataset.last && x.dataset.m !== '0' && Math.floor(+x.dataset.r / SR) === J &&
+      Math.floor(+x.dataset.c / SC) === K && inView(+x.dataset.r, +x.dataset.c, 1, 1));
     const x = h === lit || !mates.length ? h : mates[Math.floor(Math.random() * mates.length)];
     if(x !== h){ const xr = +x.dataset.r, xc = +x.dataset.c; place(x, r, c, 1); place(h, xr, xc, 1); delete h.dataset.hole; x.dataset.hole = '1'; }
     x.classList.add('feat'); x.style.gridRow = (r + 1) + ' / span 2'; x.style.gridColumn = (c + 1) + ' / span 2'; paintTile(x);
@@ -2406,9 +2407,9 @@ function list(){
   if(STRIP){
     /* The field: a finite deck in rows of C columns, C a multiple of 3 so it is about as many screens across as down.
        20 starts as its 21 (3 x 7) and grows right and down as you go (fieldGrow). */
-    FIELD.C = 3; FIELD.queue = []; LAT.B = 0;
+    FIELD.C = SC; FIELD.queue = []; LAT.B = 0;
     if(ENDLESS){
-      const pk = packField(order, 3); FIELD.cols = Math.min(3, order.length); FIELD.rows = pk.rows;
+      const pk = packField(order, SC); FIELD.cols = Math.min(SC, order.length); FIELD.rows = pk.rows;
       $('#list').replaceChildren(...pk.cells.map(([i, r, c, sp]) => { const li = tileFor(i); place(li, r, c, sp); if(i === cur) start = li; return li; }));
     } else {
       latBuild(order.filter(i => !(TONE === '1-2-3-4' && W[i].last)));
@@ -3163,19 +3164,22 @@ function rdEnter(was, now){
   document.addEventListener('click', e => { if(eatClick && Date.now() - eatClick < 400 && e.target.closest('#list,#tp')){ e.preventDefault(); e.stopPropagation(); } }, true);
 })();
 /* Full screen: a two-finger tap (both fingers down and up together, without moving) hides the header, the title,
-   the rule and the bottom nav; the grid then fills the screen (same 3 x 7, taller rows). Another two-finger tap
+   the rule and the bottom nav; the grid then fills the screen, 5 columns wide and as many rows as fit. Another two-finger tap
    brings them back. Spreading two fingers is still the pinch to the single card (it stays full screen too). */
 (() => {
   let tt = null;
   const keep = () => { const g = $('#list'), sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap;   // stay on the same column and row
     return sx > 0 && sy > 0 ? [Math.round(g.scrollLeft / sx), Math.round(g.scrollTop / sy)] : [0, 0]; };
   const refit = ([L, T]) => { const g = $('#list'); fitStrip(); g.scrollLeft = L * (FIELD.cw + FIELD.gap); g.scrollTop = T * (FIELD.rh + FIELD.gap); fieldGrow(); };
+  /* Full screen: 5 columns, and as many rows as fit at about the usual row height (62px); otherwise 3 x 7. */
+  const dims = on => { SC = on ? 5 : 3; SR = on ? Math.max(7, Math.round((innerHeight - 20 + 4) / 66)) : 7; };
+  const rebuild = () => { if(VIEW === 'books'){ robotStop(); list(); } };   // as a pinch does: the robot stops (its word order is for the old layout)   // the field is laid out in screens of SC x SR: lay it out again (the current word stays in view)
   function full(on){
     const b = document.body; if(on === b.classList.contains('full')) return;
     try{ sessionStorage.setItem('tone:full', on ? '1' : ''); }catch(e){}
-    const at = keep();
-    if(on && !calm()){ b.classList.add('full-go'); setTimeout(() => { b.classList.remove('full-go'); b.classList.add('full'); refit(at); }, 180); return; }
-    b.classList.toggle('full', on); refit(at);
+    dims(on);
+    if(on && !calm()){ b.classList.add('full-go'); setTimeout(() => { b.classList.remove('full-go'); b.classList.add('full'); rebuild(); }, 180); return; }
+    b.classList.toggle('full', on); rebuild();
     if(!on && !calm()){ b.classList.add('full-in'); setTimeout(() => b.classList.remove('full-in'), 300); }
   }
   window.fullScreen = full;
@@ -3193,7 +3197,7 @@ function rdEnter(was, now){
     if(t.ok && performance.now() - t.t0 < 400) full(!document.body.classList.contains('full')); };
   document.addEventListener('touchend', up, {passive: true}); document.addEventListener('touchcancel', () => { tt = null; }, {passive: true});
   let f0 = ''; try{ f0 = sessionStorage.getItem('tone:full'); }catch(e){}
-  if(f0) document.body.classList.add('full');   // a refresh keeps it (this visit only)
+  if(f0){ document.body.classList.add('full'); dims(true); }   // a refresh keeps it (this visit only)
 })();
 paintRd();
 applyLang();
