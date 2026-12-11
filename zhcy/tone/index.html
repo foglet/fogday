@@ -769,6 +769,15 @@ body[data-vert="1"] .tp-plw{display:none}
 /* 2026-12-10: a fixed-height row (~63px on a phone) with the label above squeezed the pinyin to nothing. The pinyin never
    shrinks; a small tile showing its label drops its padding and sets the label and characters tighter, so all three fit. */
 .tp-tile .py{flex-shrink:0}
+/* Lion (the poem): lines left aligned, each syllable's pinyin over its own character, in the grid and on the single card. */
+.tp-grid>li[data-lion] .tp-tile{align-items:flex-start;padding-inline:var(--s2)}
+.tp-grid>li[data-lion] .tp-tile .hz{display:flex;line-height:1.1}
+.tp-tile .lc{display:inline-flex;flex-direction:column;align-items:center}
+.tp-tile .lc>.lp{font-family:var(--font);line-height:1.2;margin-bottom:1px;max-width:none;overflow:visible}
+body[data-deck="lion"] .tp{align-items:flex-start}
+body[data-deck="lion"] .tp-word{justify-content:flex-start}
+body[data-deck="lion"] .tp-def{text-align:left}
+body[data-deck="lion"]:not([data-vert="1"]) .tp-col>.tp-py{order:-1;margin:0 0 var(--s1)}
 /* 2026-12-10: on grid tiles the tone numbers (4-3) are set exactly like the pinyin: same font, weight and size. */
 .tp-tile .tn{font-family:inherit;font-weight:400;font-size:clamp(.625rem,2.9vw,.8125rem);letter-spacing:normal;font-variant-numeric:normal}
 .tp-grid>li.big .tn{font-size:clamp(.8125rem,3.8vw,1.0625rem)}
@@ -2492,6 +2501,11 @@ function tileFor(i){ const w = W[i];
     const t = document.createElement('span'); t.className = 'tn'; if(toneOf(w).split('-').length === 4) t.classList.add('tn-four'); paintToneMarks(t,w); if(!hasTones(w)) t.style.visibility = 'hidden'; t.setAttribute('aria-hidden', 'true');
     const h = document.createElement('span'); h.className = 'hz'; h.lang = LT(); h.textContent = form(w); fontFor(h, form(w));
     const p = document.createElement('span'); p.className = 'py'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.g || w.p;   // pinyin as textbooks write it: words joined, words spaced; a tone pair always joined (build.py, pinyin_words.txt)
+    /* Lion (the poem): each syllable's pinyin sits over its own character, and the line is left aligned. */
+    if(DECK === 'lion'){ li.dataset.lion = '1'; p.hidden = true;
+      h.replaceChildren(...[...form(w)].map((ch, j) => { const c = document.createElement('span'); c.className = 'lc';
+        const y = document.createElement('span'); y.className = 'py lp'; y.lang = 'zh-Latn-pinyin'; y.textContent = w.s[j] || '';
+        const g = document.createElement('span'); g.textContent = ch; c.append(y, g); return c; })); }
     b.append(t, h, p); if(TONE) li.dataset.m = inSel(w) ? '1' : '0';
     b.addEventListener('click', () => {
       /* With a tone pair chosen, a third word in a row from outside it drops the filter (back to all, in place). */
@@ -2533,7 +2547,7 @@ function moreYoyo(){
    each word dealt from the 20 stream (moreYoyo). */
 const FIELD = {C: 3, cols: 0, rows: 0, queue: []};
 /* A word of four or more characters is two tiles wide (so a screen can show fewer than 21); others are one. */
-const spanOf = w => w && [...w.w].length >= 4 ? 2 : 1;
+const spanOf = w => w && DECK === 'lion' ? 3 : w && [...w.w].length >= 4 ? 2 : 1;   // Lion: each line of the poem takes the whole screen row
 function place(li, r, c, sp){ sp = sp || 1; li.style.gridRow = r + 1; li.style.gridColumn = (c + 1) + ' / span ' + sp; li.dataset.r = r; li.dataset.c = c; li.style.setProperty('--sp', sp); if(sp > 1) li.dataset.span = sp; else delete li.dataset.span; }
 /* Lay out indices row by row in C columns: a two-wide word that won't fit (end of a row, or across a screen edge) pulls
    the next one-wide word forward to fill the gap, else leaves the cell empty. Returns [i, r, c, span]. */
@@ -3297,6 +3311,7 @@ function paintDeck(){
   const y = $('#yoyo'); if(!y.querySelector('.dk-sandhi')){ const holder = document.createElement('span'); holder.className = 'dk-sandhi'; holder.innerHTML = SAND_DOLLAR; y.append(holder); } y.dataset.d = DECK; y.setAttribute('aria-pressed', String(DECK !== 'all'));   // 中 is never on this button: the all-words grid shows 20 in grey (tap → Yoyo 20); the rest red
   y.setAttribute('aria-label', DECK_UI[NEXT_DECK[DECK] || 'yoyo'].all + '. Double-tap for every deck');
   $('#sub').textContent = DECK_UI[DECK].sub;
+  document.body.dataset.deck = DECK;   // per-deck layout (Lion: left aligned, pinyin over the characters)
   document.title = DECK_UI[DECK].title + ' | fogday';
   fillAll();
 }
