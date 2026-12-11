@@ -97,34 +97,76 @@ def lion_poem(cards):
     return t, hashlib.sha1(t.encode("utf-8")).hexdigest()[:8]
 
 
-def azure_say_marks(text, label, path, key, region):
-    """Like azure_say, but through the Speech SDK with an SSML bookmark before every character, so the page can light
-    each character as it is spoken. Returns each character's start in seconds (from the bookmark's audio offset)."""
-    import azure.cognitiveservices.speech as sdk
+def sdk():
+    """The Azure Speech SDK, installed on first use (the deck workflows don't list it)."""
+    try:
+        import azure.cognitiveservices.speech as m
+    except ImportError:
+        import subprocess
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "azure-cognitiveservices-speech"], check=True)
+        import azure.cognitiveservices.speech as m
+    return m
+
+
+def azure_say_marks(text, label, path, key, region, ph=None, trad=None):
+    """Like azure_say (same voice, speed, pitch, Taiwan text and reading hint), but through the Speech SDK with an SSML
+    bookmark before every character, so a page can light each character as it is spoken. Returns each character's
+    start in seconds (the bookmark's audio offset). The default for every Azure recording since 2026-12-10."""
+    sdk_ = sdk()
+    if label.endswith("-TW"):   # Taiwan voices read traditional characters more naturally
+        try:
+            import opencc
+            text = trad or opencc.OpenCC("s2t").convert(text)
+        except ImportError:
+            pass
     vid = voice_id(label)
     say, n = "", 0
-    for ch in text:
-        if re.match(r"[\u3400-\u9fff]", ch):
-            say += f"<bookmark mark='{n}'/>"; n += 1
-        say += escape(ch)
+    if ph and not label.endswith("-TW"):   # a one-character card with two readings: the hint wraps it
+        n = len(re.findall(r"[\u3400-\u9fff]", text))
+        say = "".join(f"<bookmark mark='{i}'/>" for i in range(n)) + f"<phoneme alphabet='sapi' ph='{escape(ph)}'>{escape(text)}</phoneme>"
+    else:
+        for ch in text:
+            if re.match(r"[\u3400-\u9fff]", ch):
+                say += f"<bookmark mark='{n}'/>"; n += 1
+            say += escape(ch)
     ssml = (f"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{vid[:5]}'><voice name='{vid}'>"
             f"<prosody rate='{RATE}' pitch='{PITCH}'>{say}</prosody></voice></speak>")
-    cfg = sdk.SpeechConfig(subscription=key, region=region)
-    cfg.set_speech_synthesis_output_format(sdk.SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3)
+    cfg = sdk_.SpeechConfig(subscription=key, region=region)
+    cfg.set_speech_synthesis_output_format(sdk_.SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3)
     for attempt in range(6):
-        syn = sdk.SpeechSynthesizer(speech_config=cfg, audio_config=None)   # None: keep the audio, play nothing
+        syn = sdk_.SpeechSynthesizer(speech_config=cfg, audio_config=None)   # None: keep the audio, play nothing
         got = {}
         syn.bookmark_reached.connect(lambda e: got.__setitem__(int(e.text), e.audio_offset / 1e7))
         r = syn.speak_ssml_async(ssml).get()
-        if r.reason == sdk.ResultReason.SynthesizingAudioCompleted and len(r.audio_data) >= 512:
+        if r.reason == sdk_.ResultReason.SynthesizingAudioCompleted and len(r.audio_data) >= 512:
             if len(got) != n:
                 raise RuntimeError(f"{vid}: {len(got)} of {n} bookmarks for {text}")
             path.write_bytes(r.audio_data)
             return [round(got[i], 3) for i in range(n)]
-        d = r.cancellation_details if r.reason == sdk.ResultReason.Canceled else None
+        d = r.cancellation_details if r.reason == sdk_.ResultReason.Canceled else None
         msg = f"{r.reason} {d.reason if d else ''} {d.error_details if d else ''}"
         print(f"  {vid}: {msg}, retrying"); time.sleep(5 * (attempt + 1))
     raise RuntimeError(f"{vid}: gave up on {text}: {msg}")
+
+
+def timing_put(folder, name, value):
+    """Keep a clip's character timings in its folder's _timing.json ({file name: [seconds, …]}, "_error": the last
+    failure), next to the clips, so `git add assets/echo/<folder>` in every workflow picks it up."""
+    f = folder / "_timing.json"
+    d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    d[name] = value
+    f.write_text(json.dumps(dict(sorted(d.items())), ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+
+
+def say_timed(text, label, path, key, region, ph=None, trad=None, name=None):
+    """Every Azure recording: the SDK with bookmarks, timings kept in the folder's _timing.json under name (default the
+    file's own name). If the SDK fails, the plain request makes the clip (no timings) and the error is kept."""
+    try:
+        timing_put(path.parent, name or path.name, azure_say_marks(text, label, path, key, region, ph, trad))
+    except Exception as e:
+        print(f"  timings failed ({type(e).__name__}: {e}); plain request")
+        timing_put(path.parent, "_error", f"{name or path.name}: {type(e).__name__}: {e}"[:500])
+        azure_say(text, label, path, key, region, ph, trad)
 
 
 async def edge_say(text, label, path):
@@ -233,7 +275,7 @@ async def main(deck, folder, labels, only=()):
             MARKS.write_text(json.dumps(dict(sorted(marks.items())), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
             time.sleep(1)
         elif key and region:
-            azure_say(w.get("say", w["w"]), l, f, key, region, w.get("ph"), w.get("trad"))
+            say_timed(w.get("say", w["w"]), l, f, key, region, w.get("ph"), w.get("trad"))
             time.sleep(1)  # be gentle with the free tier
         else:
             await edge_say(w.get("say", w["w"]), l, f)
@@ -278,7 +320,7 @@ async def remake():
             text = s36.get(word, word) if rel.startswith("assets/echo/s36/") else word
             tmp = path.with_suffix(".new")
             if key and region:
-                azure_say(text, label, tmp, key, region); time.sleep(1)
+                say_timed(text, label, tmp, key, region, name=path.name); time.sleep(1)
             else:
                 await edge_say(text, label, tmp)
             tmp.replace(path)
