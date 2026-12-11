@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Tone Pairs · grid prototype</title>
+<style>
+/* Prototype (2026-12-11): the Tone Pairs word grid alone, full screen. No header, no bottom nav, characters only.
+   10px border on every edge. No set grid size: the columns and rows are however many cells fit the screen.
+   Starting cell = the live grid's cell on an iPhone 15 Pro (118 x 61px, 4px gap, characters 28px). ?s=24 sets the
+   character size in px; the cell scales with it. Long-press anywhere shows the current size. */
+:root{--paper:#fbf8f1;--ink:#4a4f4c;--accent:#c41e3a}
+html,body{margin:0;height:100%;background:var(--paper);overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#f{position:fixed;inset:10px;overflow:hidden;touch-action:none;display:grid;
+  grid-auto-columns:var(--cw);grid-auto-rows:var(--rh);column-gap:var(--gap);row-gap:var(--gap);align-content:start;justify-content:start}
+#f>b{display:grid;place-items:center;font-weight:400;font-size:var(--fs);line-height:1;color:var(--ink);
+  font-family:"PingFang SC","Noto Sans SC","Hiragino Sans GB","Source Han Sans SC",sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#f>b.on{color:var(--accent)}
+#sz{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:6px 12px;border-radius:14px;background:#000c;color:#fff;
+  font:500 13px/1.2 -apple-system,system-ui,sans-serif;opacity:0;transition:opacity .3s;pointer-events:none}
+#sz.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="f"></div>
+<div id="sz"></div>
+<script>
+const WORDS = [["飞机", "fēijī"], ["中国", "Zhōngguó"], ["机场", "jīchǎng"], ["知道", "zhīdào"], ["妈妈", "māma"], ["时间", "shíjiān"], ["银行", "yínháng"], ["词典", "cídiǎn"], ["迟到", "chídào"], ["什么", "shénme"], ["手机", "shǒujī"], ["语言", "yǔyán"], ["雨伞", "yǔsǎn"], ["美丽", "měilì"], ["我们", "wǒmen"], ["唱歌", "chànggē"], ["地图", "dìtú"], ["电脑", "diànnǎo"], ["睡觉", "shuìjiào"], ["谢谢", "xièxie"], ["今天", "jīntiān"], ["今年", "jīnnián"], ["開水", "kāishuǐ"], ["工作", "gōngzuò"], ["桌子", "zhuōzi"], ["明天", "míngtiān"], ["牛奶", "niúnǎi"], ["學校", "xuéxiào"], ["孩子", "háizi"], ["老師", "lǎoshī"], ["美國", "měiguó"], ["水果", "shuǐguǒ"], ["比賽", "bǐsài"], ["椅子", "yǐzi"], ["上班", "shàngbān"], ["問題", "wèntí"], ["報紙", "bàozhǐ"], ["再見", "zàijiàn"], ["弟弟", "dìdi"], ["东西", "dōngxi"], ["铅笔", "qiānbǐ"], ["空调", "kōngtiáo"], ["星期", "xīngqī"], ["啤酒", "píjiǔ"], ["朋友", "péngyou"], ["熊猫", "xióngmāo"], ["可以", "kěyǐ"], ["喜欢", "xǐhuan"], ["北京", "Běijīng"], ["旅游", "lǚyóu"], ["礼物", "lǐwù"], ["汽车", "qìchē"], ["意思", "yìsi"], ["高兴", "gāoxìng"], ["学习", "xuéxí"], ["下雨", "xiàyǔ"], ["电视", "diànshì"], ["虹霓", "hóngní"], ["糖醋", "tángcù"], ["绿茶", "lǜchá"], ["冰水", "bīngshuǐ"], ["真的", "zhēnde"], ["明年", "míngnián"], ["容易", "róngyì"], ["起床", "qǐchuáng"], ["你好", "nǐhǎo"], ["炒饭", "chǎofàn"], ["我的", "wǒde"], ["面包", "miànbāo"], ["这里", "zhèlǐ"], ["自摸", "zìmō"], ["锅贴", "guōtiē"], ["汤圆", "tāngyuán"], ["虾饺", "xiājiǎo"], ["烧卖", "shāomài"], ["包子", "bāozi"], ["年糕", "niángāo"], ["油条", "yóutiáo"], ["肠粉", "chángfěn"], ["皮蛋", "pídàn"], ["馄饨", "húntun"], ["小吃", "xiǎochī"], ["奶茶", "nǎichá"], ["水饺", "shuǐjiǎo"], ["炒面", "chǎomiàn"], ["饺子", "jiǎozi"], ["蛋糕", "dàngāo"], ["腊肠", "làcháng"], ["凤爪", "fèngzhuǎ"], ["蛋挞", "dàntà"], ["粽子", "zòngzi"], ["煎包", "jiānbāo"], ["香肠", "xiāngcháng"], ["春卷", "chūnjuǎn"], ["冰棍", "bīnggùn"], ["芝麻", "zhīma"], ["麻花", "máhuā"], ["麻球", "máqiú"], ["甜品", "tiánpǐn"], ["鱼蛋", "yúdàn"], ["馒头", "mántou"], ["饼干", "bǐnggān"], ["海苔", "hǎitái"], ["粉果", "fěnguǒ"], ["薯片", "shǔpiàn"], ["点心", "diǎnxin"], ["豆浆", "dòujiāng"], ["杏仁", "xìngrén"], ["蛋卷", "dànjuǎn"], ["肉粽", "ròuzòng"], ["豆腐", "dòufu"], ["饮茶", "yǐnchá"], ["火锅", "huǒguō"], ["米饭", "mǐfàn"], ["鲜虾", "xiānxiā"], ["虾蛄", "xiāgū"], ["沙虾", "shāxiā"], ["章鱼", "zhāngyú"], ["生蚝", "shēngháo"], ["鲨鱼", "shāyú"], ["鳟鱼", "zūnyú"], ["青口", "qīngkǒu"], ["虾酱", "xiājiàng"], ["青蟹", "qīngxiè"], ["鲜贝", "xiānbèi"], ["蛏子", "chēngzi"], ["龙虾", "lóngxiā"], ["鱼干", "yúgān"], ["鱼生", "yúshēng"], ["石斑", "shíbān"], ["鱿鱼", "yóuyú"], ["鱼丸", "yúwán"], ["鳗鱼", "mányú"], ["鲈鱼", "lúyú"], ["鱼子", "yúzǐ"], ["鱼柳", "yúliǔ"], ["螃蟹", "pángxiè"], ["鱼翅", "yúchì"], ["蛤蜊", "géli"], ["海鲜", "hǎixiān"], ["海参", "hǎishēn"], ["海虾", "hǎixiā"], ["鳕鱼", "xuěyú"], ["海螺", "hǎiluó"], ["鲤鱼", "lǐyú"], ["海胆", "hǎidǎn"], ["海草", "hǎicǎo"], ["海蟹", "hǎixiè"], ["海带", "hǎidài"], ["对虾", "duìxiā"], ["大虾", "dàxiā"], ["鲍鱼", "bàoyú"], ["墨鱼", "mòyú"], ["带鱼", "dàiyú"], ["蟹粉", "xièfěn"], ["蟹爪", "xièzhǎo"], ["蟹肉", "xièròu"], ["蚌肉", "bàngròu"], ["红茶", "hóngchá"], ["果茶", "guǒchá"], ["荔枝", "lìzhī"], ["草莓", "cǎoméi"], ["香芋", "xiāngyù"], ["芒果", "mángguǒ"], ["抹茶", "mǒchá"], ["红豆", "hóngdòu"], ["鲜奶", "xiānnǎi"], ["奶精", "nǎijīng"], ["奶盖", "nǎigài"], ["奶油", "nǎiyóu"], ["珍珠", "zhēnzhū"], ["波霸", "bōbà"], ["椰果", "yēguǒ"], ["布丁", "bùdīng"], ["仙草", "xiāncǎo"], ["加料", "jiāliào"], ["芋圆", "yùyuán"], ["爱玉", "àiyù"], ["爆珠", "bàozhū"], ["波珠", "bōzhū"], ["果冻", "guǒdòng"], ["小杯", "xiǎobēi"], ["中杯", "zhōngbēi"], ["大杯", "dàbēi"], ["一杯", "yìbēi"], ["两杯", "liǎngbēi"], ["三杯", "sānbēi"], ["热的", "rède"], ["冷的", "lěngde"], ["冰的", "bīngde"], ["常温", "chángwēn"], ["加冰", "jiābīng"], ["少冰", "shǎobīng"], ["去冰", "qùbīng"], ["黑糖", "hēitáng"], ["全糖", "quántáng"], ["少糖", "shǎotáng"], ["半糖", "bàntáng"], ["微糖", "wēitáng"], ["无糖", "wútáng"], ["饮料", "yǐnliào"], ["请问", "qǐngwèn"], ["停车", "tíngchē"], ["蜜蜂", "mìfēng"], ["蜂蜜", "fēngmì"], ["奶牛", "nǎiniú"], ["火山", "huǒshān"], ["山火", "shānhuǒ"], ["带领", "dàilǐng"], ["领带", "lǐngdài"], ["马上", "mǎshàng"], ["上马", "shàngmǎ"], ["女儿", "nǚ'ér"], ["儿女", "érnǚ"], ["黄金", "huángjīn"], ["金黄", "jīnhuáng"], ["工人", "gōngrén"], ["人工", "réngōng"], ["实现", "shíxiàn"], ["现实", "xiànshí"], ["产生", "chǎnshēng"], ["生产", "shēngchǎn"], ["刷牙", "shuāyá"], ["牙刷", "yáshuā"], ["鸡蛋", "jīdàn"], ["蛋鸡", "dànjī"], ["楼上", "lóushàng"], ["上楼", "shànglóu"], ["爱心", "àixīn"], ["心爱", "xīn'ài"], ["雪白", "xuěbái"], ["白雪", "báixuě"], ["会议", "huìyì"], ["议会", "yìhuì"], ["人情", "rénqíng"], ["情人", "qíngrén"], ["国王", "guówáng"], ["王国", "wángguó"], ["中心", "zhōngxīn"], ["心中", "xīnzhōng"], ["变质", "biànzhì"], ["质变", "zhìbiàn"], ["子孙", "zǐsūn"], ["孙子", "sūnzi"], ["事故", "shìgù"], ["故事", "gùshi"], ["气节", "qìjié"], ["节气", "jiéqi"], ["适合", "shìhé"], ["合适", "héshì"], ["天津", "Tiānjīn"], ["昆明", "Kūnmíng"], ["东莞", "Dōngguǎn"], ["深圳", "Shēnzhèn"], ["成都", "Chéngdū"], ["合肥", "Héféi"], ["台北", "Táiběi"], ["重庆", "Chóngqìng"], ["沈阳", "Shěnyáng"], ["海口", "Hǎikǒu"], ["武汉", "Wǔhàn"], ["郑州", "Zhèngzhōu"], ["上海", "Shànghǎi"], ["自贡", "Zìgòng"], ["自然", "zìrán"], ["放下", "fàngxià"], ["麒麟", "qílín"], ["养生", "yǎngshēng"], ["清静", "qīngjìng"], ["逍遥", "xiāoyáo"], ["平安", "píng'ān"], ["师父", "shīfu"], ["无为", "wúwéi"], ["欢喜", "huānxǐ"], ["和尚", "héshang"], ["本来", "běnlái"], ["菩萨", "púsà"], ["论语", "Lúnyǔ"], ["喇嘛", "lǎma"], ["老子", "Lǎozǐ"], ["观音", "Guānyīn"], ["净土", "jìngtǔ"], ["孝心", "xiàoxīn"], ["客气", "kèqi"], ["礼乐", "lǐyuè"], ["缘分", "yuánfèn"], ["缘法", "yuánfǎ"], ["约吗", "yuēma"], ["无语", "wúyǔ"], ["凑合", "còuhe"], ["搞定", "gǎodìng"], ["靠谱", "kàopǔ"], ["给力", "gěilì"], ["牛逼", "niúbī"], ["随便", "suíbiàn"], ["抓狂", "zhuākuáng"], ["好烦", "hǎofán"], ["烦耶", "fánye"], ["很烂", "hěnlàn"], ["好累", "hǎolèi"], ["对啊", "duìa"], ["是吗", "shìma"], ["是喔", "shìō"], ["好吧", "hǎoba"], ["没事", "méishì"], ["当然", "dāngrán"], ["走吧", "zǒuba"], ["算了", "suànle"], ["你呢", "nǐne"], ["好了", "hǎole"], ["请进", "qǐngjìn"], ["耍赖", "shuǎlài"], ["改天", "gǎitiān"], ["灵丹", "língdān"], ["吸管", "xīguǎn"], ["因缘", "yīnyuán"], ["袋子", "dàizi"], ["加热", "jiārè"], ["享受", "xiǎngshòu"], ["阿灾", "āzāi"], ["感恩", "gǎnēn"], ["超强", "chāoqiáng"], ["我去", "wǒqù"], ["自洽", "zìqià"], ["熊熊", "xióngxióng"], ["水水", "shuǐshuǐ"], ["赞赞", "zànzàn"], ["抱抱", "bàobào"], ["安安", "ānān"], ["掰掰", "bāibāi"], ["啾咪", "jiūmī"], ["捣乱", "dǎoluàn"], ["打扰", "dǎrǎo"], ["一把", "yìbǎ"], ["一只", "yìzhī"], ["一段", "yíduàn"], ["一个", "yígè"], ["一位", "yíwèi"], ["一包", "yìbāo"], ["一颗", "yìkē"], ["一条", "yìtiáo"], ["一根", "yìgēn"], ["保养", "bǎoyǎng"], ["天天", "tiāntiān"], ["刚刚", "gānggāng"], ["偷偷", "tōutōu"], ["轻轻", "qīngqīng"], ["悄悄", "qiāoqiāo"], ["匆匆", "cōngcōng"], ["深深", "shēnshēn"], ["乒乓", "pīngpāng"], ["叮当", "dīngdāng"], ["叮咚", "dīngdōng"], ["滴答", "dīdā"], ["扑通", "pūtōng"], ["咕噜", "gūlū"], ["哗啦", "huālā"], ["劈啪", "pīpā"], ["喀嚓", "kāchā"], ["轰隆", "hōnglōng"], ["常常", "chángcháng"], ["人人", "rénrén"], ["年年", "niánnián"], ["明明", "míngmíng"], ["徐徐", "xúxú"], ["层层", "céngcéng"], ["徘徊", "páihuái"], ["玲珑", "línglóng"], ["朦胧", "ménglóng"], ["爷爷", "yéye"], ["婆婆", "pópo"], ["娃娃", "wáwa"], ["嘀咕", "dígu"], ["糊涂", "hútu"], ["葫芦", "húlu"], ["琵琶", "pípa"], ["久久", "jiǔjiǔ"], ["好好", "hǎohǎo"], ["早早", "zǎozǎo"], ["往往", "wǎngwǎng"], ["小小", "xiǎoxiǎo"], ["远远", "yuǎnyuǎn"], ["滚滚", "gǔngǔn"], ["慢慢", "mànmàn"], ["渐渐", "jiànjiàn"], ["默默", "mòmò"], ["处处", "chùchù"], ["静静", "jìngjìng"], ["便宜", "piányi"], ["开始", "kāishǐ"], ["结束", "jiéshù"], ["以前", "yǐqián"], ["以后", "yǐhòu"], ["很少", "hěnshǎo"], ["第一", "dìyī"], ["最后", "zuìhòu"], ["白天", "báitiān"], ["黑夜", "hēiyè"], ["过去", "guòqù"], ["将来", "jiānglái"], ["干净", "gānjìng"], ["安静", "ānjìng"], ["开心", "kāixīn"], ["难过", "nánguò"], ["精神", "jīngshen"], ["健康", "jiànkāng"], ["生病", "shēngbìng"], ["危险", "wēixiǎn"], ["安全", "ānquán"], ["同意", "tóngyì"], ["反对", "fǎnduì"], ["成功", "chénggōng"], ["失败", "shībài"], ["讨厌", "tǎoyàn"], ["重要", "zhòngyào"], ["次要", "cìyào"], ["方便", "fāngbiàn"], ["麻烦", "máfan"], ["暖和", "nuǎnhuo"], ["凉快", "liángkuai"], ["难受", "nánshòu"], ["舒服", "shūfu"]];
+const f = document.getElementById('f'), sz = document.getElementById('sz');
+const q = new URLSearchParams(location.search);
+const FS = +q.get('s') || 28.3, K = FS / 28.3;          // current live size: characters 28.3px
+const CW = 117.66 * K, RH = 61.28 * K, GAP = 4 * K;      // current live cell 117.66 x 61.28px, gap 4px
+let C = 0, R = 0;                                        // cells on screen (set by fit)
+for(let i = WORDS.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [WORDS[i], WORDS[j]] = [WORDS[j], WORDS[i]]; }
+function fit(){
+  f.style.setProperty('--fs', FS + 'px'); f.style.setProperty('--gap', GAP + 'px');
+  C = Math.max(1, Math.floor((f.clientWidth + GAP) / (CW + GAP)));
+  R = Math.max(1, Math.floor((f.clientHeight + GAP) / (RH + GAP)));
+  /* Cells stretch a little so the screen is filled edge to edge (no leftover strip at the right or bottom). */
+  f.style.setProperty('--cw', (f.clientWidth - GAP * (C - 1)) / C + 'px');
+  f.style.setProperty('--rh', (f.clientHeight - GAP * (R - 1)) / R + 'px');
+  /* The field: three screens wide, as many rows as the words need; every word once. */
+  const cols = C * 3; f.textContent = '';
+  WORDS.forEach(([w, p], i) => { const b = document.createElement('b'); b.textContent = w; b.title = p;
+    b.style.gridColumn = (i % cols) + 1; b.style.gridRow = Math.floor(i / cols) + 1; f.append(b); });
+}
+function show(){ sz.textContent = `${C} × ${R} = ${C * R} words · characters ${Math.round(FS * 10) / 10}px`; sz.classList.add('on'); clearTimeout(show.t); show.t = setTimeout(() => sz.classList.remove('on'), 2500); }
+addEventListener('resize', fit); fit();
+/* Scrolling: one direction per swipe; glides at the finger's speed, a little past the next whole column/row, then springs back onto it. */
+let t0 = null, axis = '', sl = 0, st = 0, hist = [], anim = 0, dragged = 0, lp = 0;
+function glide(ax, v){
+  cancelAnimationFrame(anim);
+  const prop = ax === 'x' ? 'scrollLeft' : 'scrollTop', from = f[prop];
+  const step = ax === 'x' ? (f.clientWidth - GAP * (C - 1)) / C + GAP : (f.clientHeight - GAP * (R - 1)) / R + GAP;
+  const max = ax === 'x' ? f.scrollWidth - f.clientWidth : f.scrollHeight - f.clientHeight;
+  let to = Math.round((from + v * 300) / step) * step; to = Math.max(0, Math.min(max, to));
+  if(Math.abs(to - from) < 1){ f[prop] = to; return; }
+  const d = to - from, o = Math.abs(d) > 40 ? Math.sign(d) * Math.min(22, Math.abs(d) * .06) : 0;
+  const go = Math.min(900, Math.max(260, Math.abs(d) * 1.5)), back = o ? 260 : 0, dur = go + back, t1 = performance.now();
+  const D = d + o, m0 = Math.sign(D) * Math.min(Math.abs(v * go), Math.abs(D) * 2.9);
+  const her = s => from + (s * s * s - 2 * s * s + s) * m0 + (-2 * s * s * s + 3 * s * s) * D;
+  const io = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  const at = t => t < go ? her(t / go) : to + o * (1 - io((t - go) / back));
+  const sh = ax === 'x' ? 'translateX' : 'translateY';
+  const put = p => { const c = Math.max(0, Math.min(max, p)); f[prop] = c; f.style.transform = Math.abs(p - c) > .5 ? `${sh}(${(c - p).toFixed(1)}px)` : ''; };
+  const tick = now => { const t = Math.min(dur, now - t1); put(at(t)); if(t < dur) anim = requestAnimationFrame(tick); else f.style.transform = ''; };
+  anim = requestAnimationFrame(tick);
+}
+f.addEventListener('touchstart', e => {
+  cancelAnimationFrame(anim); f.style.transform = '';
+  if(e.touches.length !== 1){ t0 = null; return; }
+  const t = e.touches[0]; t0 = {x: t.clientX, y: t.clientY}; axis = ''; sl = f.scrollLeft; st = f.scrollTop; hist = [[performance.now(), t.clientX, t.clientY]];
+  clearTimeout(lp); lp = setTimeout(() => { if(!axis){ t0 = null; dragged = Date.now(); show(); } }, 600);   // long-press: size
+}, {passive: true});
+f.addEventListener('touchmove', e => {
+  if(!t0) return; const t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
+  if(!axis){ if(Math.hypot(dx, dy) < 8) return; axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; clearTimeout(lp); }
+  e.preventDefault();
+  if(axis === 'x') f.scrollLeft = sl - dx; else f.scrollTop = st - dy;
+  hist.push([performance.now(), t.clientX, t.clientY]); if(hist.length > 5) hist.shift();
+}, {passive: false});
+const end = () => {
+  clearTimeout(lp); if(!t0) return; const ax = axis; t0 = null; if(!ax) return; dragged = Date.now();
+  const a = hist[0], b = hist[hist.length - 1], dt = Math.max(16, b[0] - a[0]);
+  const v = performance.now() - b[0] > 80 ? 0 : ax === 'x' ? -(b[1] - a[1]) / dt : -(b[2] - a[2]) / dt;
+  glide(ax, Math.abs(v) < .12 ? 0 : v);
+};
+f.addEventListener('touchend', end); f.addEventListener('touchcancel', end);
+f.addEventListener('click', e => {
+  if(Date.now() - dragged < 350) return;
+  const b = e.target.closest('b'); if(!b) return;
+  f.querySelectorAll('b.on').forEach(x => x.classList.remove('on')); b.classList.add('on');
+});
+let wt = 0, wAx = 'y';
+f.addEventListener('wheel', e => { e.preventDefault(); cancelAnimationFrame(anim);
+  if(Math.abs(e.deltaX) > Math.abs(e.deltaY)){ f.scrollLeft += e.deltaX; wAx = 'x'; } else { f.scrollTop += e.deltaY; wAx = 'y'; }
+  clearTimeout(wt); wt = setTimeout(() => glide(wAx, 0), 160); }, {passive: false});
+addEventListener('keydown', e => { if(e.key === 's') show(); });
+</script>
+</body>
+</html>
