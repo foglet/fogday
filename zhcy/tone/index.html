@@ -971,6 +971,16 @@ html:not([data-start]) .tp-start{display:none}
   font:600 16px/1 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;letter-spacing:.08em;text-indent:.08em;color:var(--ink)}
 @keyframes stBreathe{0%,100%{transform:scale(.88);opacity:.55}50%{transform:scale(1.08);opacity:1}}
 @media (prefers-reduced-motion:reduce){.tp-start .st-go::before{animation:none}.tp-start{transition:none}}
+/* Full screen (2026-12-11): a two-finger tap hides every bar, the page title included, so the screen is all grid
+   (or all single card); another two-finger tap brings them back. 10px border on every edge. Pinch still works. */
+body.full-go :is(header.top,.actions,main>.wrap>hr.rule){opacity:0;transition:opacity 180ms var(--ease)}
+body.full :is(header.top,.actions,main>.wrap>hr.rule){display:none!important}
+body.full main>.wrap{max-width:none;padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px)}
+body.full #vBooks>section{width:auto!important;margin-inline:0!important}
+body.full #vBooks{padding:0}
+body.full .view.in,body.full-in .view{animation:none}
+body.full-in :is(header.top,.actions,main>.wrap>hr.rule){animation:fullIn 260ms var(--ease)}
+@keyframes fullIn{from{opacity:0}}
 </style>
 <script>/* Start screen: decided before the first paint, so the page never flashes under it (same rule as startShow). */
 try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 0) >= 36e5) document.documentElement.dataset.start = '1'; }catch(e){ document.documentElement.dataset.start = '1'; }</script>
@@ -3711,6 +3721,39 @@ function rdEnter(was, now){
   document.addEventListener('touchcancel', end, {passive: true});
   /* Lifting the fingers is not a tap on a tile. */
   document.addEventListener('click', e => { if(eatClick && Date.now() - eatClick < 400 && e.target.closest('#list,#tp')){ e.preventDefault(); e.stopPropagation(); } }, true);
+})();
+/* Full screen: a two-finger tap (both fingers down and up together, without moving) hides the header, the title,
+   the rule and the bottom nav; the grid then fills the screen (same 3 x 7, taller rows). Another two-finger tap
+   brings them back. Spreading two fingers is still the pinch to the single card (it stays full screen too). */
+(() => {
+  let tt = null;
+  const keep = () => { const g = $('#list'), sx = FIELD.cw + FIELD.gap, sy = FIELD.rh + FIELD.gap;   // stay on the same column and row
+    return sx > 0 && sy > 0 ? [Math.round(g.scrollLeft / sx), Math.round(g.scrollTop / sy)] : [0, 0]; };
+  const refit = ([L, T]) => { const g = $('#list'); fitStrip(); g.scrollLeft = L * (FIELD.cw + FIELD.gap); g.scrollTop = T * (FIELD.rh + FIELD.gap); fieldGrow(); };
+  function full(on){
+    const b = document.body; if(on === b.classList.contains('full')) return;
+    try{ sessionStorage.setItem('tone:full', on ? '1' : ''); }catch(e){}
+    const at = keep();
+    if(on && !calm()){ b.classList.add('full-go'); setTimeout(() => { b.classList.remove('full-go'); b.classList.add('full'); refit(at); }, 180); return; }
+    b.classList.toggle('full', on); refit(at);
+    if(!on && !calm()){ b.classList.add('full-in'); setTimeout(() => b.classList.remove('full-in'), 300); }
+  }
+  window.fullScreen = full;
+  document.addEventListener('touchstart', e => {
+    if(e.touches.length === 2 && !tt && (VIEW === 'home' || VIEW === 'books')){
+      const t = e.touches; tt = {t0: performance.now(), d0: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, ok: true};
+    } else if(e.touches.length > 2 && tt) tt.ok = false;
+  }, {passive: true});
+  document.addEventListener('touchmove', e => {
+    if(!tt || e.touches.length < 2) return; const t = e.touches;
+    const d = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), x = (t[0].clientX + t[1].clientX) / 2, y = (t[0].clientY + t[1].clientY) / 2;
+    if(Math.abs(d - tt.d0) > 12 || Math.hypot(x - tt.x, y - tt.y) > 12) tt.ok = false;   // moved: a pinch or a drag, not a tap
+  }, {passive: true});
+  const up = e => { if(!tt || e.touches.length) return; const t = tt; tt = null;
+    if(t.ok && performance.now() - t.t0 < 400) full(!document.body.classList.contains('full')); };
+  document.addEventListener('touchend', up, {passive: true}); document.addEventListener('touchcancel', () => { tt = null; }, {passive: true});
+  let f0 = ''; try{ f0 = sessionStorage.getItem('tone:full'); }catch(e){}
+  if(f0) document.body.classList.add('full');   // a refresh keeps it (this visit only)
 })();
 paintRd();
 applyLang();
