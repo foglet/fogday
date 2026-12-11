@@ -14,15 +14,22 @@
    to 8); characters grow with the cells. Tap a word (it turns red), then spread two fingers on it: the single
    character fills the screen; squeeze to go back. Tapping a word (or the single character) plays it once, in a
    random voice. A two-finger tap goes back to Tone Pairs. ?c=4 starts at 4
-   columns. Long-press anywhere shows the current size. */
+   columns. Long-press switches the pinyin off and on (and shows the current size); on a computer, p. */
 :root{--paper:#fbf8f1;--ink:#4a4f4c;--accent:#c41e3a;--gap:4px}
 html{background:var(--paper);-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--paper);touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
   padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px)}
 #f{display:grid;grid-template-columns:repeat(var(--c),minmax(0,1fr));grid-auto-rows:var(--rh);gap:var(--gap);transform-origin:50% 0}
 #f>b,#one{font-family:"PingFang SC","Noto Sans SC","Hiragino Sans GB","Source Han Sans SC",sans-serif;font-weight:400;color:var(--ink)}
-#f>b{display:grid;place-items:center;font-size:min(calc(var(--cw) * .4),calc(var(--rh) * .5));line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
-#f>b.on{color:var(--accent)}
+#f>b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#f>b .hz{font-size:min(calc(var(--cw) * .4),calc(var(--rh) * .5));line-height:1;white-space:nowrap}
+/* Pinyin (2026-12-11): under each word, sized with the cell, in Tone Pairs' green; red with its word when tapped.
+   Long-press switches it off and on (remembered). */
+#f>b .py{font:400 min(calc(var(--cw) * .155),calc(var(--rh) * .17))/1.2 -apple-system,system-ui,sans-serif;color:#4c7a68;white-space:nowrap;max-width:100%;overflow:hidden}
+body:not(.nopy) #f>b .hz{font-size:min(calc(var(--cw) * .4),calc(var(--rh) * .44))}
+body.nopy #f>b .py,body.tiny #f>b .py{display:none}   /* tiny: under 8px (7 or 8 across on a phone), too small to read */
+body.tiny #f>b .hz{font-size:min(calc(var(--cw) * .4),calc(var(--rh) * .5))}
+#f>b.on,#f>b.on .py{color:var(--accent)}
 /* The single character: fills the screen (the characters as wide as the screen allows), the pinyin under it. */
 #one{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2vh;background:var(--paper);touch-action:none;z-index:5}
 #one.on{display:flex}
@@ -46,11 +53,15 @@ const f = document.getElementById('f'), one = document.getElementById('one'), sz
 const GAP = 4, se = document.scrollingElement;
 let C = Math.max(2, Math.min(8, +new URLSearchParams(location.search).get('c') || 5)), CW = 0, RH = 0, red = -1;
 for(let i = WORDS.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [WORDS[i], WORDS[j]] = [WORDS[j], WORDS[i]]; }
-f.append(...WORDS.map(([w], i) => { const b = document.createElement('b'); b.textContent = w; b.dataset.i = i; return b; }));
+f.append(...WORDS.map(([w, p], i) => { const b = document.createElement('b'); b.dataset.i = i;
+  const h = document.createElement('span'), y = document.createElement('span'); h.className = 'hz'; y.className = 'py'; h.textContent = w; y.textContent = p; b.append(h, y); return b; }));
+let PY = true; try{ PY = localStorage.getItem('grid:py') !== '0'; }catch(e){}
+document.body.classList.toggle('nopy', !PY);
 /* C columns across the page; rows a little shorter than the columns are wide. Every word once, top to bottom. */
 function size(){
   CW = (f.clientWidth - GAP * (C - 1)) / C; RH = CW * .89;
   f.style.setProperty('--c', C); f.style.setProperty('--cw', CW + 'px'); f.style.setProperty('--rh', RH + 'px');
+  document.body.classList.toggle('tiny', Math.min(CW * .155, RH * .17) < 8);
 }
 /* The word at a point on the screen, and where it sits, so a zoom keeps it in the same place. */
 function anchor(x, y){ const col = Math.max(0, Math.min(C - 1, Math.floor((x - f.getBoundingClientRect().left) / (CW + GAP))));
@@ -61,7 +72,7 @@ function zoomTo(n, x, y){
   se.scrollTop += f.children[a.i].getBoundingClientRect().top - a.y;   // that word stays where it was on the screen
 }
 function show(){ const rows = Math.floor((innerHeight + GAP) / (RH + GAP));
-  sz.textContent = `${C} across · ${rows} rows on screen · ${Math.ceil(WORDS.length / C)} rows in all · characters ${Math.round(Math.min(CW * .4, RH * .5))}px`;
+  sz.textContent = `pinyin ${!PY ? 'off' : document.body.classList.contains('tiny') ? 'on (too small to show at this size)' : 'on'} · ${C} across · ${rows} rows on screen · characters ${Math.round(Math.min(CW * .4, RH * (PY ? .44 : .5)))}px`;
   sz.classList.add('on'); clearTimeout(show.t); show.t = setTimeout(() => sz.classList.remove('on'), 2500); }
 addEventListener('resize', size); size();
 /* Audio: a tap plays the word once, in one voice picked at random (never the same voice twice in a row for a word);
@@ -88,7 +99,9 @@ f.addEventListener('click', e => {
   say(WORDS[red][0]);
 });
 document.addEventListener('touchstart', e => { clearTimeout(lp); if(e.touches.length !== 1) return; lp0 = [e.touches[0].clientX, e.touches[0].clientY, se.scrollTop];
-  lp = setTimeout(() => { if(Math.abs(se.scrollTop - lp0[2]) < 4){ dragged = Date.now(); show(); } }, 600); }, {passive: true});
+  lp = setTimeout(() => { if(Math.abs(se.scrollTop - lp0[2]) < 4){ dragged = Date.now(); pinyin(!PY); } }, 600); }, {passive: true});
+/* Long-press: pinyin off / on (remembered), then the size. */
+function pinyin(on){ PY = on; document.body.classList.toggle('nopy', !on); try{ localStorage.setItem('grid:py', on ? '1' : '0'); }catch(e){} show(); }
 document.addEventListener('touchmove', e => { if(lp0 && e.touches.length === 1 && Math.hypot(e.touches[0].clientX - lp0[0], e.touches[0].clientY - lp0[1]) > 8) clearTimeout(lp); }, {passive: true});
 document.addEventListener('touchend', () => clearTimeout(lp), {passive: true});
 /* Pinch. On the red word, spreading opens it as the single character; anywhere else the grid zooms (fewer, bigger
@@ -136,7 +149,7 @@ document.addEventListener('touchend', pinchEnd); document.addEventListener('touc
 let wz = 0;
 addEventListener('wheel', e => { if(!e.ctrlKey) return; e.preventDefault(); if(Date.now() - wz < 250) return; wz = Date.now();
   const n = Math.max(2, Math.min(8, C + (e.deltaY > 0 ? 1 : -1))); if(n !== C) zoomTo(n, e.clientX, e.clientY); }, {passive: false});
-addEventListener('keydown', e => { if(e.key === 's') show(); if(e.key === 'Escape') one.classList.remove('on'); });
+addEventListener('keydown', e => { if(e.key === 's') show(); if(e.key === 'p') pinyin(!PY); if(e.key === 'Escape') one.classList.remove('on'); });
 one.addEventListener('click', () => { if(Date.now() - dragged > 400 && red >= 0) say(WORDS[red][0]); });   // tap the single character: hear it again (another voice)
 one.addEventListener('dblclick', () => one.classList.remove('on'));   // a computer: double-click (or Esc) goes back
 </script>
