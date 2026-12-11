@@ -132,7 +132,8 @@ async def main(deck, folder, labels, only=()):
                 k = re.sub(r"[^\u3400-\u9fff]", "", zh)
                 if k not in seen:
                     seen.add(k); words.append({"w": k, "p": "ex", "say": zh})
-    elif deck == "tonepairs":   # every Tone Pairs deck at once (use with "only" to top up words across decks)
+    elif deck == "tonepairs":   # every Tone Pairs deck at once (use with "only" to top up words across decks).
+        # Not lion: its lines keep exactly two voices, Xiaoxiao and Yunxi (lion.yml).
         words, seen = [], set()
         for d in ("words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "fifty", "health", "double", "opposites"):
             for x in json.loads((ROOT / "zhcy/tone/_build" / f"{d}.json").read_text(encoding="utf-8")):
