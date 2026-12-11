@@ -367,6 +367,11 @@ body[data-deck="lion"] .tp{align-items:flex-start}
 body[data-deck="lion"] .tp-word{justify-content:flex-start}
 body[data-deck="lion"] .tp-def{text-align:left}
 body[data-deck="lion"]:not([data-vert="1"]) .tp-col>.tp-py{order:-1;margin:0 0 var(--s1)}
+/* Follow along: the line in grey, the character being spoken (and its pinyin) in the seal red. */
+.tp-tile.fol[aria-pressed] .lc>span{color:color-mix(in srgb,var(--ink) 55%,var(--surface))}
+.tp-tile.fol[aria-pressed] .lc.say>span{color:#c41e3a}
+body[data-deck="lion"] .tp-word .tp-col.say>:is(.tp-g,.tp-py){color:#c41e3a!important}
+.tp-tile.fol .lc>span,body[data-deck="lion"] .tp-word .tp-col>:is(.tp-g,.tp-py){transition:none}   /* no fade: the red keeps up with the voice */
 /* 2026-12-10: on grid tiles the tone numbers (4-3) are set exactly like the pinyin: same font, weight and size. */
 .tp-tile .tn{font-family:inherit;font-weight:400;font-size:clamp(.625rem,2.9vw,.8125rem);letter-spacing:normal;font-variant-numeric:normal}
 .tp-grid>li.big .tn{font-size:clamp(.8125rem,3.8vw,1.0625rem)}
@@ -639,6 +644,8 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
 const DECKS = {tone: /*WORDS*/[], dimsum: /*SNACKS*/[], seafood: /*SEAFOOD*/[], boba: /*BOBA*/[], flip: /*FLIP*/[], cities: /*CITIES*/[], lotus: /*LOTUS*/[], colloq: /*COLLOQ*/[], glossary: /*GLOSSARY*/[], fifty: /*FIFTY*/[], health: /*HEALTH*/[], double: /*DOUBLE*/[], opposites: /*OPPOSITES*/[], lion: /*LION*/[]};
 /* 反义 Opposites: each card's example sentences (plain, then poetic), [simplified, traditional, pinyin, English, [clips in ox/]] */
 const OEX = /*OEX*/{};
+/* Lion: when each character starts in a clip, {clip: [seconds, …]} (Azure bookmarks, lion_timing.json); see follow below. */
+const MARKS = /*MARKS*/{};
 /* Flip pairs (swap icon, flip.json): each word's characters reversed make another word (蜜蜂 bee ⇄ 蜂蜜 honey).
    FLIPS maps each to the other; the single card shows the flipped word on any deck (牛奶 in Tone Pairs too). */
 const FLIPS = /*FLIPS*/{};
@@ -1077,6 +1084,28 @@ function playEx(line, b){
   unlock(); token++;
   playEl(BASE + 'ox/' + encodeURIComponent(list[i]), off, off);
 }
+/* Follow along (Lion): while a timed clip plays, the character being spoken (and its pinyin) turns red, in the grid
+   tile and on the single card; the rest of the line stays grey. The clock is the <audio> player's own time (speed
+   included) or, on Web Audio (always 1x), the context's time since the clip started. */
+let FOL = null, folJ = -2;
+function folPaint(j, w){
+  if(j === folJ && (j < 0 || document.querySelector('.say'))) return; folJ = j;   // a redrawn card or tile is painted again
+  document.querySelectorAll('.tp-tile.fol').forEach(b => { if(j < 0 || !w || b.dataset.w !== w.w) b.classList.remove('fol'); });
+  document.querySelectorAll('.lc.say,.tp-col.say').forEach(x => x.classList.remove('say'));
+  if(j < 0 || !w) return;
+  document.querySelectorAll('.tp-tile').forEach(b => { if(b.dataset.w === w.w){ b.classList.add('fol'); const c = b.querySelectorAll('.lc')[j]; if(c) c.classList.add('say'); } });
+  if(VIEW === 'home' && W[cur] && W[cur].w === w.w){ const c = $('#word').querySelectorAll('.tp-col')[j]; if(c) c.classList.add('say'); }
+}
+function folTick(){
+  const F = FOL; if(!F) return;
+  let s = -1, over = F.t !== token || performance.now() - F.since > 30000;
+  if(!over && F.node){ if(node !== F.node) over = true; else s = F.c.currentTime - F.t0; }
+  else if(!over && el && el.src && decodeURIComponent(el.src).endsWith(decodeURIComponent(F.src))){ if(el.ended) over = true; else if(!el.paused) s = el.currentTime; }
+  if(over){ if(FOL === F) FOL = null; folPaint(-1); return; }
+  let j = -1; for(let k = 0; k < F.m.length; k++) if(s >= F.m[k] - .03) j = k;
+  folPaint(s < 0 ? -1 : Math.max(0, j), F.w);
+  requestAnimationFrame(folTick);
+}
 /* play(k): a tap, the next voice in turn (stops the robot). play(k, {idx, onEnd}): the robot, a chosen voice, onEnd when it finishes. */
 function play(k, o){
   if(!o) robotStop();
@@ -1089,6 +1118,8 @@ function play(k, o){
   const f = list[i], h = heard[w.w] || (heard[w.w] = []);
   if(!h.includes(f)){ h.push(f); store.set('tone:heard', heard); paintHeard(w); roundDone(); }
   const src = srcOf(w, i), t = ++token;
+  folPaint(-1); FOL = MARKS[f] ? {w, m: MARKS[f], t, src: src.split('/').pop(), node: null, since: performance.now()} : null;
+  if(FOL) requestAnimationFrame(folTick);
   const done = () => { if(t === token && o && o.onEnd) o.onEnd(); };
   /* A clip that will not play (missing or broken file): a tap or swipe goes on to the word's next voice, up to 3 times;
      the robot moves on as if it had finished. */
@@ -1114,9 +1145,10 @@ function play(k, o){
     if(c.state !== 'running' && primed){ playEl(src, done, bad); return; }
     DBG('  webaudio ' + buf.duration.toFixed(2) + 's ctx=' + c.state);
     const n = c.createBufferSource(); n.buffer = buf; n.connect(c.destination); n.start(0); node = n; playing(true);
+    if(FOL && FOL.t === t){ FOL.node = n; FOL.c = c; FOL.t0 = c.currentTime; }   // follow along from the context's clock
     n.onended = () => { if(node === n){ node = null; playing(false); done(); } };
     /* Safety net: if the context still is not running shortly after, it would be silent; use the <audio> player. */
-    setTimeout(() => { if(t === token && node === n && c.state !== 'running'){ try{ n.stop(); }catch(e){} node = null; playEl(src, done, bad); } }, 300);
+    setTimeout(() => { if(t === token && node === n && c.state !== 'running'){ try{ n.stop(); }catch(e){} node = null; if(FOL && FOL.t === t) FOL.node = null; playEl(src, done, bad); } }, 300);
   });
   if(!o) prefetch(k == null ? cur : k);   // its next voice
 }

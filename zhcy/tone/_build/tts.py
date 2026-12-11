@@ -86,6 +86,39 @@ def azure_say(text, label, path, key, region, ph=None, trad=None):
     raise SystemExit(f"{vid}: gave up on {text}")
 
 
+MARKS = ROOT / "zhcy/tone/_build/lion_timing.json"
+
+
+def azure_say_marks(text, label, path, key, region):
+    """Like azure_say, but through the Speech SDK with an SSML bookmark before every character, so the page can light
+    each character as it is spoken. Returns each character's start in seconds (from the bookmark's audio offset)."""
+    import azure.cognitiveservices.speech as sdk
+    vid = voice_id(label)
+    say, n = "", 0
+    for ch in text:
+        if re.match(r"[\u3400-\u9fff]", ch):
+            say += f"<bookmark mark='{n}'/>"; n += 1
+        say += escape(ch)
+    ssml = (f"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{vid[:5]}'><voice name='{vid}'>"
+            f"<prosody rate='{RATE}' pitch='{PITCH}'>{say}</prosody></voice></speak>")
+    cfg = sdk.SpeechConfig(subscription=key, region=region)
+    cfg.set_speech_synthesis_output_format(sdk.SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3)
+    for attempt in range(6):
+        syn = sdk.SpeechSynthesizer(speech_config=cfg, audio_config=None)   # None: keep the audio, play nothing
+        got = {}
+        syn.bookmark_reached.connect(lambda e: got.__setitem__(int(e.text), e.audio_offset / 1e7))
+        r = syn.speak_ssml_async(ssml).get()
+        if r.reason == sdk.ResultReason.SynthesizingAudioCompleted and len(r.audio_data) >= 512:
+            if len(got) != n:
+                raise RuntimeError(f"{vid}: {len(got)} of {n} bookmarks for {text}")
+            path.write_bytes(r.audio_data)
+            return [round(got[i], 3) for i in range(n)]
+        d = r.cancellation_details if r.reason == sdk.ResultReason.Canceled else None
+        msg = f"{r.reason} {d.reason if d else ''} {d.error_details if d else ''}"
+        print(f"  {vid}: {msg}, retrying"); time.sleep(5 * (attempt + 1))
+    raise RuntimeError(f"{vid}: gave up on {text}: {msg}")
+
+
 async def edge_say(text, label, path):
     import edge_tts
     for attempt in range(3):
@@ -167,6 +200,9 @@ async def main(deck, folder, labels, only=()):
 
     stop = STOP   # leave time to commit
     done, counts = 0, {}
+    # Lion: per-character timings (lion_timing.json, "zh25/<file>": [seconds]); a voice the SDK can't do falls back
+    # to the plain request with no timings, and the error is kept in the file under "_error".
+    marks = json.loads(MARKS.read_text(encoding="utf-8")) if deck == "lion" and MARKS.exists() else {}
     for w, l in todo:
         if time.time() > stop:
             print(f"Time budget used: stopping after {done}; run again to finish the rest.")
@@ -180,7 +216,15 @@ async def main(deck, folder, labels, only=()):
         # The chengyu page's files: word.pinyin.Voice.mp3. Tone Pairs keeps word.pinyin_<time>_Voice.mp3 (its build expects it).
         f = out / (f"{w['w']}.{w['p']}.{l}.mp3" if deck in ("stratagems", "chengyu")
                    else f"{w['w']}.{w['p']}_{time.strftime('%Y%m%d-%H%M%S')}_{l}.mp3")
-        if key and region:
+        if key and region and deck == "lion":
+            try:
+                marks[f"{f.parent.name}/{f.name}"] = azure_say_marks(w.get("say", w["w"]), l, f, key, region)
+            except Exception as e:
+                marks["_error"] = f"{type(e).__name__}: {e}"[:500]; print("  marks failed:", marks["_error"])
+                azure_say(w.get("say", w["w"]), l, f, key, region, w.get("ph"), w.get("trad"))
+            MARKS.write_text(json.dumps(dict(sorted(marks.items())), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            time.sleep(1)
+        elif key and region:
             azure_say(w.get("say", w["w"]), l, f, key, region, w.get("ph"), w.get("trad"))
             time.sleep(1)  # be gentle with the free tier
         else:

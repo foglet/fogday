@@ -710,6 +710,11 @@ def main():
             for wd in (x["a"], x["b"]):
                 oex.setdefault(wd, []).append([zh, s2t.convert(zh), py, en, exclip.get(k, [])])
 
+    # Lion: when each character starts in each clip (lion_timing.json, written by tts.py from Azure bookmarks), for
+    # the clips the page actually plays; the page lights each character as it is spoken.
+    MK = HERE / "lion_timing.json"
+    played = {f for v in clip.values() for f in v}
+    marks = {k: v for k, v in (json.loads(MK.read_text(encoding="utf-8")) if MK.exists() else {}).items() if k in played}
     tpl = (HERE / "template.html").read_text(encoding="utf-8")
     split, ungrouped = pinyin_words(), set()
     G = lambda d: grouped(d, split, ungrouped)
@@ -729,6 +734,7 @@ def main():
                .replace("/*HEALTH*/[]", json.dumps(G(health), ensure_ascii=False, separators=(",", ":")))
                .replace("/*DOUBLE*/[]", json.dumps(G(double), ensure_ascii=False, separators=(",", ":")))
                .replace("/*OPPOSITES*/[]", json.dumps(G(opposites), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*MARKS*/{}", json.dumps(marks, ensure_ascii=False, separators=(",", ":")))
                .replace("/*LION*/[]", json.dumps(G(lion), ensure_ascii=False, separators=(",", ":")))
                .replace("/*OEX*/{}", json.dumps(oex, ensure_ascii=False, separators=(",", ":")))
                .replace("/*FIFTY*/[]", json.dumps(G(fifty), ensure_ascii=False, separators=(",", ":")))
@@ -743,7 +749,7 @@ def main():
     cy_index()
     import chars   # chars.json (Search modes 部 旁 频 ⿰ 笔 ㄅ): refreshed only when a character or card is new
     chars.update()
-    print(f"{len(words)} words + {len(snacks)} snacks + {len(seafood)} seafood + {len(boba)} boba + {len(flip)} flip + {len(cities)} cities + {len(lotus)} lotus + {len(colloq)} colloquial + {len(glossary)} glossary + {len(fifty)} fifty + {len(health)} health + {len(double)} double + {len(opposites)} opposites + {len(lion)} lion (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
+    print(f"{len(words)} words + {len(snacks)} snacks + {len(seafood)} seafood + {len(boba)} boba + {len(flip)} flip + {len(cities)} cities + {len(lotus)} lotus + {len(colloq)} colloquial + {len(glossary)} glossary + {len(fifty)} fifty + {len(health)} health + {len(double)} double + {len(opposites)} opposites + {len(lion)} lion ({len(marks)} timed) (+ Yoyo {len(yoyo)}), {sum(map(len, clip.values()))} clips ({dupes} identical copies left out) -> {OUT.relative_to(ROOT)}")
     if ungrouped:
         print("pinyin not grouped into words (add a line to pinyin_words.txt):", " ".join(sorted(ungrouped)))
     if missing:
