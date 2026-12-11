@@ -2861,7 +2861,9 @@ function featShrink(){
     cancelAnimationFrame(anim);
     const prop = ax === 'x' ? 'scrollLeft' : 'scrollTop', from = g[prop];
     let to = from + v * 300;
-    if(DECK === 'yoyo'){ const a = g[prop]; for(let k = 0; k < 6; k++){ g[prop] = Math.max(a, to); fieldGrow(); } g[prop] = a; }   // 20: make room first
+    const step = ax === 'x' ? FIELD.cw + FIELD.gap : FIELD.rh + FIELD.gap;   // 2026-12-11: come to rest on a whole column / row (no half-cut words)
+    if(step > 0) to = Math.round(to / step) * step;
+    if(DECK === 'yoyo'){ const a = g[prop]; for(let k = 0; k < 6; k++){ g[prop] = Math.max(a, to + step); fieldGrow(); } g[prop] = a; }   // 20: make room first (and for the overshoot)
     const max = ax === 'x' ? g.scrollWidth - g.clientWidth : g.scrollHeight - g.clientHeight;
     to = Math.max(0, Math.min(max, to));
     if(Math.abs(to - from) < 1 || calm()){ g[prop] = to; fieldGrow(); return; }
@@ -2883,7 +2885,7 @@ function featShrink(){
     anim = requestAnimationFrame(tick);
   }
   g.addEventListener('touchstart', e => {
-    if(!on()) return; cancelAnimationFrame(anim); g.style.transform = '';
+    if(!on()) return; cancelAnimationFrame(anim); clearTimeout(wt); g.style.transform = '';
     if(e.touches.length !== 1){ t0 = null; return; }   // two fingers: the pinch
     const t = e.touches[0]; t0 = {x: t.clientX, y: t.clientY}; axis = ''; sl = g.scrollLeft; st = g.scrollTop; hist = [[performance.now(), t.clientX, t.clientY]];
   }, {passive: true});
@@ -2908,7 +2910,7 @@ function featShrink(){
   g.addEventListener('wheel', e => {
     if(!on()) return; e.preventDefault(); cancelAnimationFrame(anim); g.style.transform = '';
     if(Math.abs(e.deltaX) > Math.abs(e.deltaY)){ g.scrollLeft += e.deltaX; wAxis = 'x'; } else { g.scrollTop += e.deltaY; wAxis = 'y'; }
-    fieldGrow();
+    fieldGrow(); clearTimeout(wt); wt = setTimeout(() => glide(wAxis, 0), 160);   // settle on a whole column / row
   }, {passive: false});
 })();
 function list(){
