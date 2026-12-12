@@ -82,19 +82,20 @@ let skyOffsets;
 let fieldMotion = 0;
 const heartMessages = [
   {lang: 'en', lines: ['SHOW MORE', 'LOVE']},
-  {lang: 'fr', lines: ['MONTRE PLUS', 'D’AMOUR']},
-  {lang: 'it', lines: ['MOSTRA PIÙ', 'AMORE']},
-  {lang: 'zh-Hans', lines: ['多表达', '一点爱']},
-  {lang: 'de', lines: ['ZEIG MEHR', 'LIEBE']},
-  {lang: 'es', lines: ['MUESTRA', 'MÁS AMOR']},
+  {lang: 'fr', lines: ['UN PEU PLUS', 'D’AMOUR']},
+  {lang: 'it', lines: ['METTICI', 'PIÙ AMORE']},
+  {lang: 'zh-Hans', lines: ['多给', '一点爱']},
+  {lang: 'de', lines: ['MEHR LIEBE', 'BITTE']},
+  {lang: 'es', lines: ['DA UN POCO', 'MÁS DE AMOR']},
   {lang: 'en', lines: ['LOVE YOU', 'MORE']},
-  {lang: 'fr', lines: ['JE T’AIME', 'ENCORE PLUS']},
-  {lang: 'it', lines: ['TI AMO', 'ANCORA DI PIÙ']},
+  {lang: 'fr', lines: ['MOI, JE T’AIME', 'ENCORE PLUS']},
+  {lang: 'it', lines: ['IO TI AMO', 'DI PIÙ']},
   {lang: 'zh-Hans', lines: ['我更', '爱你']},
-  {lang: 'de', lines: ['ICH LIEBE DICH', 'NOCH MEHR']},
-  {lang: 'es', lines: ['TE QUIERO', 'AÚN MÁS']}
+  {lang: 'de', lines: ['ICH LIEB DICH', 'NOCH MEHR']},
+  {lang: 'es', lines: ['YO TE QUIERO', 'MÁS']}
 ];
-const heartCycle = 12;
+const heartCycle = 14;
+const heartTurnaround = 6.5;
 let heartPaletteOffset = 0;
 let swipedHeartCycle = -1;
 let displayedMessage = -1;
@@ -793,15 +794,21 @@ function buildDots(mesh) {
           ? pick(localX + localY < -.35 ? ['#ff5c72', '#ff304e'] : ['#ff304e', '#ff153a', '#ff4360'])
           : mesh(endX, endY, accept);
         const filling = species === 'heart' && Math.random() < .28;
+        const halfDepth = species === 'heart' ? heartHalfDepth(localX, localY) : 0;
         const depth = species === 'heart'
-          ? size * heartHalfDepth(localX, localY)
-            * (filling ? random(-.18, .18) : random(.24, 1) * pick([-1, 1]))
+          ? size * halfDepth * (filling ? random(-.18, .18) : random(.24, 1) * pick([-1, 1]))
           : 0;
         const lettering = heartLetters.reduce((mask, sample, index) => mask | (Number(sample(dx, dy)) << index), 0);
         const target = {endX, endY, shade, depth, filling, lettering};
         if (species === 'heart') {
           target.driftX = random(.01, .99);
           target.driftY = random(.01, .99);
+          target.linger = Math.random() < .12 ? random(.10, .29) : 0;
+          const edgeScatter = clamp(1 - halfDepth / .58, 0, 1) ** 2;
+          const angle = random(0, tau);
+          const distance = edgeScatter * random(0, 24);
+          target.endX += Math.cos(angle) * distance;
+          target.endY += Math.sin(angle) * distance;
         }
         targets.push(target);
       }
@@ -1053,6 +1060,7 @@ function heartDisplay(seconds) {
   const elapsed = seconds ? Math.max(0, seconds - morphStart / 1000 - heartMorphDuration / 1000) : 0;
   const cycle = Math.floor(elapsed / heartCycle);
   const phase = elapsed % heartCycle;
+  const returning = smooth((phase - heartTurnaround) / (heartCycle - heartTurnaround));
   const message = cycle % heartMessages.length;
   if ((seconds ? elapsed > .18 : true) && displayedMessage !== message) {
     displayedMessage = message;
@@ -1069,7 +1077,8 @@ function heartDisplay(seconds) {
   return {
     mask: 1 << message,
     fade: seconds ? smooth((phase - .18) / 1.05) * (1 - smooth((phase - 2.5) / 1.3)) : 1,
-    drift: seconds ? smooth((phase - 1.55) / 4.95) * (1 - smooth((phase - 6.5) / 5.5)) : 0,
+    drift: seconds ? smooth((phase - 1.55) / (heartTurnaround - 1.55)) * (1 - returning) : 0,
+    linger: seconds ? (cycle > 0 ? 1 : returning) : 0,
     colors: Array.from({length: 33}, (_, index) => {
       const segment = index / 8;
       const low = Math.min(3, Math.floor(segment)), position = segment - low;
@@ -1125,11 +1134,12 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
       const dx = dot.endX - boardWidth / 2, dy = dot.endY - boardHeight / 2;
       const gradient = clamp(.5 + dy / 300 + dx / 620 + dot.depth / 720, 0, 1);
       shade = display.colors[Math.round(gradient * 32)][Number(dot.filling)];
-      if (viewport && display.drift > 0) {
+      const drift = display.drift + (1 - display.drift) * display.linger * dot.linger;
+      if (viewport && drift > 0) {
         const targetX = viewport.left + dot.driftX * viewport.width;
         const targetY = viewport.top + dot.driftY * viewport.height;
-        x += (targetX - x) * display.drift;
-        y += (targetY - y) * display.drift;
+        x += (targetX - x) * drift;
+        y += (targetY - y) * drift;
       }
     }
     if (seconds && !heart) {
