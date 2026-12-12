@@ -95,14 +95,13 @@ const heartMessages = [
   {lang: 'es', lines: ['YO TE QUIERO', 'MÁS']}
 ];
 const heartCycle = 15;
-const heartTurnaround = 7;
+const heartTurnaround = 8;
 const meteorWakeDuration = 1.25;
-const heartImpactRise = .85, heartImpactHold = .7, heartImpactReturn = 8;
+const heartImpactRise = 1.7, heartImpactHold = .7, heartImpactReturn = 8;
 const heartImpactDuration = heartImpactRise + heartImpactHold + heartImpactReturn;
 let meteorShowerId = 0;
 let heartImpactShower = -1;
 let heartImpactStart;
-let heartImpactPaused = 0;
 let heartPaletteOffset = 0;
 let swipedHeartCycle = -1;
 let displayedMessage = -1;
@@ -1067,8 +1066,7 @@ const smooth = value => {
 
 function heartElapsed(seconds) {
   if (!seconds) return 0;
-  const paused = heartImpactStart === undefined ? 0 : clamp(seconds - heartImpactStart, 0, heartImpactDuration);
-  return Math.max(0, seconds - (morphStart + heartMorphDuration) / 1000 - heartImpactPaused - paused);
+  return Math.max(0, seconds - (morphStart + heartMorphDuration) / 1000);
 }
 
 function heartDisplay(seconds) {
@@ -1091,9 +1089,9 @@ function heartDisplay(seconds) {
   const mix = first || !seconds || swipedHeartCycle === cycle ? 1 : smooth(phase / 1.15);
   return {
     mask: 1 << message,
-    fade: seconds ? smooth((phase - .18) / 1.05) * (1 - smooth((phase - 3.55) / .78)) : 1,
-    warp: seconds ? smooth((phase - .12) / .4) * (1 - smooth((phase - .72) / .85)) : 0,
-    drift: seconds ? smooth((phase - 4.1) / (heartTurnaround - 4.1)) * (1 - returning) : 0,
+    fade: seconds ? smooth(phase / 2.15) * (1 - smooth((phase - 4.7) / 1.05)) : 1,
+    warp: seconds ? 1 - smooth(phase / 2.35) : 0,
+    drift: seconds ? smooth((phase - 4.7) / (heartTurnaround - 4.7)) * (1 - returning) : 0,
     linger: seconds ? (cycle > 0 ? 1 : returning) : 0,
     colors: Array.from({length: 33}, (_, index) => {
       const segment = index / 8;
@@ -1184,7 +1182,6 @@ function heartImpact(seconds, wakes, canStart) {
   if (heartImpactStart === undefined) return 0;
   const elapsed = seconds - heartImpactStart;
   if (elapsed >= heartImpactDuration) {
-    heartImpactPaused += heartImpactDuration;
     heartImpactStart = undefined;
     return 0;
   }
@@ -1209,7 +1206,6 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
   const wakeRadius = wakes.length ? Math.min(viewport.width, viewport.height) * .12 : 0;
   const impact = heart ? heartImpact(seconds, wakes, progress === 1 && display.drift < .64) : 0;
   const letterFade = heart ? display.fade * (1 - smooth(impact / .27)) : 0;
-  const warpTime = heart && seconds ? heartElapsed(seconds) : 0;
   const letterWarp = heart ? display.warp * (1 - impact) : 0;
   const lettering = new Map();
   const radius = shapeHandoff ? handoffDotRadius + (artworkDotRadius - handoffDotRadius) * t : artworkDotRadius;
@@ -1236,8 +1232,8 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
       shade = display.colors[Math.round(gradient * 32)][Number(dot.filling)];
       const warp = letterWarp * dot.letterWarp;
       if (warp > 0 && seconds) {
-        x += warp * (15 * Math.sin(dy / 34 + warpTime * 1.6) + 8 * Math.sin(dx / 41 - warpTime * 1.1));
-        y += warp * 14 * Math.sin(dx / 40 - warpTime * 1.35 + dy / 88);
+        x += warp * 11 * Math.sin(dy / 66);
+        y += warp * 9 * Math.sin(dx / 79 + dy / 150);
       }
       const naturalDrift = display.drift + (1 - display.drift) * display.linger * dot.linger;
       const drift = naturalDrift + (1 - naturalDrift) * impact;
