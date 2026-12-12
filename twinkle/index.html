@@ -12,8 +12,8 @@ radial-gradient(ellipse at 22% 28%,#112753 0%,transparent 52%),
 radial-gradient(ellipse at 80% 82%,#0b2047 0%,transparent 51%),#06122b}
 #skyTouch{position:fixed;inset:0;z-index:0;touch-action:pinch-zoom;cursor:grab}
 #skyTouch:active{cursor:grabbing}
-header{position:relative;z-index:2;pointer-events:none;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:16px clamp(14px,3vw,44px);border-bottom:1px solid #383236}
-h1{font:500 18px "Helvetica Neue",Helvetica,Arial,sans-serif;text-transform:uppercase;margin:0;color:var(--control-blue)}
+header{position:relative;z-index:2;pointer-events:none;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:16px clamp(14px,3vw,44px);}
+h1{font:500 18px "Helvetica Neue",Helvetica,Arial,sans-serif;text-transform:uppercase;margin:0;color:#395b92}
 main{position:relative;z-index:1;pointer-events:none;padding:18px}
 figure{margin:0}
 .art{position:relative;pointer-events:auto;width:min(100%,45svh);margin:auto;aspect-ratio:9 / 16}
@@ -25,7 +25,6 @@ canvas{display:block;width:100%;height:100%}
 #handoffArt{position:fixed;inset:0;z-index:1;pointer-events:none}
 #artEntry{position:absolute;inset:0;width:100%;background:none;border:0;cursor:grab;touch-action:none;user-select:none}
 #artEntry:active{cursor:grabbing}
-#artEntry:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 [hidden]{display:none!important}
 </style>
 <canvas id="starfield" aria-hidden="true"></canvas>
@@ -33,7 +32,7 @@ canvas{display:block;width:100%;height:100%}
 <header><h1>Twinkle</h1></header>
 <main id="stage"><figure><div id="artboard" class="art">
 <canvas id="art" width="450" height="800" role="img" aria-label="Glowing cloud of dots"></canvas>
-<button id="artEntry" type="button" aria-label="Show more love"></button>
+<div id="artEntry" aria-hidden="true"></div>
 </div></figure></main>
 <canvas id="handoffArt" aria-hidden="true" hidden></canvas>
 <script>
@@ -81,7 +80,11 @@ const glowResolution = 120;
 const glowMeshSize = 15;
 let skyOffsets;
 let fieldMotion = 0;
-let suppressTap = false;
+const heartMessages = [['SHOW MORE', 'LOVE'], ['LEAD WITH', 'LOVE'], ['LET LOVE', 'GROW'], ['LOVE SHINES', 'BRIGHT']];
+const heartCycle = 8;
+let heartPaletteOffset = 0;
+let swipedHeartCycle = -1;
+let displayedMessage = -1;
 const pointers = new Map();
 const strokes = [];
 const morphDuration = 1350;
@@ -267,9 +270,7 @@ function randomize(species = 'starlings', shapeOrigins) {
     } : null
   };
   if (species === 'heart') {
-    scene.shape.heartColors = colors;
-    scene.shape.turn = {period: random(22, 34), wave: random(.28, .65), variation: random(.18, .34), phase: random(0, tau)};
-    scene.shape.heartStops = colors.map(color => [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
+    scene.shape.heartPalette = paletteIndex;
   }
   const sphere = species === 'sphere';
   const stage = get('stage');
@@ -341,13 +342,12 @@ function recolorCloud() {
   if (frame === undefined) frame = requestAnimationFrame(drawMorph);
 }
 
-function showLove(event) {
-  if (suppressTap && (event.detail || event.pointerType)) return;
+function showLove(now) {
   if (scene.shape?.species !== 'sphere') return;
   const bounds = art.getBoundingClientRect();
   const scaleX = bounds.width / boardWidth, scaleY = bounds.height / boardHeight;
   const points = projectSphere();
-  const tears = sphereTears(event.timeStamp);
+  const tears = sphereTears(now);
   const origins = dots.map((dot, index) => {
     const x = points[index * 3], y = points[index * 3 + 1];
     return {
@@ -357,7 +357,7 @@ function showLove(event) {
       shade: dot.shade
     };
   });
-  art.setAttribute('aria-label', 'Rotating heart with the words Show More Love');
+  art.setAttribute('aria-label', 'Glowing heart made of dots');
   randomize('heart', origins);
 }
 
@@ -401,7 +401,7 @@ function stirField(from, to, flick = false) {
   if (frame === undefined) frame = requestAnimationFrame(drawMorph);
 }
 function colorCloudOnSwipe(pointer, point) {
-  if (pointer.recolored || scene.shape?.species !== 'sphere') return;
+  if (pointer.recolored) return;
   const dx = point.x - pointer.last.x, dy = point.y - pointer.last.y;
   const spanSquared = dx * dx + dy * dy;
   if (!spanSquared) return;
@@ -409,13 +409,16 @@ function colorCloudOnSwipe(pointer, point) {
   const t = clamp(-(x * dx + y * dy) / spanSquared, 0, 1);
   if (Math.hypot(x + dx * t, y + dy * t) > scene.shape.size) return;
   pointer.recolored = true;
-  recolorCloud();
+  if (scene.shape.species === 'heart') {
+    heartPaletteOffset++;
+    swipedHeartCycle = Math.floor(Math.max(0, lastDraw - morphStart - heartMorphDuration) / (heartCycle * 1000));
+  } else recolorCloud();
 }
 
 function bindFieldGestures(surface) {
   surface.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
-    if (!pointers.size) suppressTap = false;
+
     const point = fieldPoint(event);
     const press = surface === artEntry ? spherePress(point) : undefined;
     const sphereGesture = surface === artEntry && scene.shape?.species === 'sphere';
@@ -430,7 +433,7 @@ function bindFieldGestures(surface) {
     if (!pointer.moved && Math.hypot(point.x - pointer.start.x, point.y - pointer.start.y) < 7) return;
     colorCloudOnSwipe(pointer, point);
     pointer.moved = true;
-    suppressTap = true;
+
     extendSphereTear(pointer, point);
     steerSphere(pointer, point);
     stirField(pointer.last, point);
@@ -449,11 +452,11 @@ function bindFieldGestures(surface) {
       const {ux, uy} = pointer.press;
       if (heldDents.length >= 8) heldDents.shift();
       heldDents.push({ux, uy, depth: pointer.dentDepth ?? 27, until: end.time + dentHold});
-      if (end.time - pointer.start.time >= 250) suppressTap = true;
+
     }
     if (!pointer.moved && Math.hypot(end.x - pointer.start.x, end.y - pointer.start.y) < 7) return;
     colorCloudOnSwipe(pointer, end);
-    suppressTap = true;
+
     stirField(pointer.last, end);
     if (end.time - pointer.last.time > 95) return;
     const vx = pointer.last.x - pointer.previous.x, vy = pointer.last.y - pointer.previous.y;
@@ -471,8 +474,8 @@ function bindFieldGestures(surface) {
 }
 bindFieldGestures(artEntry);
 bindFieldGestures(skyTouch);
-artEntry.addEventListener('click', showLove);
-skyTouch.addEventListener('click', showLove);
+
+
 
 function makeMeshSampler(forward = false) {
   const warp = forward ? -1 : scene.meshWarp;
@@ -708,7 +711,7 @@ function projectSphere() {
   return points;
 }
 
-function makeHeartLetterMask() {
+function makeHeartLetterMask([first, second]) {
   const source = document.createElement('canvas');
   source.width = 600; source.height = 200;
   const pen = source.getContext('2d', {willReadFrequently: true});
@@ -716,11 +719,11 @@ function makeHeartLetterMask() {
   pen.textAlign = 'center';
   pen.textBaseline = 'middle';
   pen.fillStyle = '#fff';
-  pen.fillText('SHOW MORE', 300, 50, 590);
+  pen.fillText(first, 300, 50, 590);
   pen.save();
   pen.translate(300, 150);
   pen.scale(1.65, 1);
-  pen.fillText('LOVE', 0, 0, 350);
+  pen.fillText(second, 0, 0, 350);
   pen.restore();
   const pixels = pen.getImageData(0, 0, 600, 200).data;
   const columns = Array.from({length: 600}, (_, i) => {
@@ -744,7 +747,7 @@ function makeHeartLetterMask() {
 }
 
 function buildDots(mesh) {
-  const heartLetters = scene.shape?.species === 'heart' ? makeHeartLetterMask() : null;
+  const heartLetters = scene.shape?.species === 'heart' ? heartMessages.map(makeHeartLetterMask) : [];
   const warp = makeMeshSampler(true);
   const targets = [];
   const accept = () => true;
@@ -777,7 +780,8 @@ function buildDots(mesh) {
           ? size * heartHalfDepth(localX, localY)
             * (filling ? random(-.18, .18) : random(.24, 1) * pick([-1, 1]))
           : 0;
-        targets.push({endX, endY, shade, depth, filling, loveLetter: heartLetters?.(dx, dy) ?? false});
+        const lettering = heartLetters.reduce((mask, sample, index) => mask | (Number(sample(dx, dy)) << index), 0);
+        targets.push({endX, endY, shade, depth, filling, lettering, drift: random(.55, 1.45)});
       }
     }
   }
@@ -1015,34 +1019,49 @@ function paintSphereArtwork(context, seconds, interaction, tears) {
   context.globalAlpha = 1;
 }
 
-function heartAngle(seconds) {
-  if (!seconds || morphStart === undefined) return 0;
-  const now = seconds * 1000;
-  const elapsed = Math.max(0, now - morphStart - heartMorphDuration) / 1000;
-  const {period, wave, variation, phase} = scene.shape.turn;
-  const drift = (Math.cos(phase) - Math.cos(elapsed * wave + phase)) * variation / wave;
-  return (elapsed + drift) * tau / period;
-}
+const heartPalettes = palettes.map(palette => palette.map(color =>
+  [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16))));
+const redHeart = [[255, 92, 114], [255, 48, 78], [255, 36, 66], [255, 28, 57], [255, 21, 58]];
+const smooth = value => {
+  const x = clamp(value, 0, 1);
+  return x * x * (3 - 2 * x);
+};
 
-function heartTurnX(x, depth, cos, sin) {
-  const center = boardWidth / 2;
-  return center + (x - center) * cos + depth * sin;
-}
-
-function heartGradient(blend, cream) {
-  const stops = scene.shape.heartStops;
-  return Array.from({length: 17}, (_, index) => {
-    const segment = index / 4;
-    const low = Math.min(3, Math.floor(segment)), mix = segment - low;
-    const color = stops[low].map((value, channel) => {
-      const red = [255, 28, 57][channel];
-      const gradient = value + (stops[low + 1][channel] - value) * mix;
-      return red + (gradient - red) * blend;
-    });
-    const layer = amount => 'rgb(' + color.map((value, channel) =>
-      Math.round(value + ([255, 239, 213][channel] - value) * amount)).join(',') + ')';
-    return [layer(0), layer(cream)];
-  });
+function heartDisplay(seconds) {
+  const elapsed = seconds ? Math.max(0, seconds - morphStart / 1000 - heartMorphDuration / 1000) : 0;
+  const cycle = Math.floor(elapsed / heartCycle);
+  const phase = elapsed % heartCycle;
+  const message = cycle % heartMessages.length;
+  if ((seconds ? elapsed > .18 : true) && displayedMessage !== message) {
+    displayedMessage = message;
+    art.setAttribute('aria-label', 'Glowing heart. ' + heartMessages[message].join(' '));
+  }
+  const paletteIndex = scene.shape.heartPalette + cycle + heartPaletteOffset;
+  const first = cycle === 0 && heartPaletteOffset === 0;
+  const target = first ? redHeart : heartPalettes[paletteIndex % heartPalettes.length];
+  const previous = cycle === 1 && heartPaletteOffset === 0 ? redHeart
+    : heartPalettes[(paletteIndex - 1 + heartPalettes.length) % heartPalettes.length];
+  const mix = first || !seconds || swipedHeartCycle === cycle ? 1 : smooth(phase / 1.15);
+  const shakeTime = phase >= 7.28 ? phase - 7.28 : phase + .72;
+  const shake = seconds && (cycle > 0 || phase >= 7.28) && shakeTime < .96
+    ? Math.sin(shakeTime * 29) * 4.5 * (1 - shakeTime / .96) ** 2 : 0;
+  return {
+    mask: 1 << message,
+    fade: seconds ? smooth((phase - .18) / 1.15) * (1 - smooth((phase - 6.85) / 1.15)) : 1,
+    drift: seconds ? smooth((phase - .75) / 6.55) * (1 - smooth((phase - 7.28) / .72)) : 0,
+    shake,
+    colors: Array.from({length: 33}, (_, index) => {
+      const segment = index / 8;
+      const low = Math.min(3, Math.floor(segment)), position = segment - low;
+      return [0, .07].map(cream => 'rgb(' + target[low].map((value, channel) => {
+        const start = previous[low][channel] + (previous[low + 1][channel] - previous[low][channel]) * position;
+        const end = value + (target[low + 1][channel] - value) * position;
+        const color = start + (end - start) * mix;
+        return Math.round(color + ([255, 239, 213][channel] - color) * cream);
+      }).join(',') + ')');
+    }),
+    glow: 'rgb(' + target[2].join(',') + ')'
+  };
 }
 
 function heartExpansion(progress) {
@@ -1062,13 +1081,8 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   const flock = scene.shape?.species === 'starlings';
   const heart = scene.shape?.species === 'heart';
   const expansion = heart && shapeHandoff ? heartExpansion(progress) : 1;
-  const angle = heart ? heartAngle(seconds) : 0;
-  const cos = Math.cos(angle), sin = Math.sin(angle);
-  const blend = clamp(angle / (Math.PI * .68), 0, 1);
-  const fillingReveal = clamp((Math.abs(sin) - .68) / .28, 0, 1);
-  const colors = heart && angle ? heartGradient(blend, fillingReveal) : null;
-  const gradientTilt = Math.sin(angle * .65);
-  const gradientShift = Math.sin(angle * .4) * .13;
+  const display = heart ? heartDisplay(seconds) : null;
+  const lettering = new Map();
   const radius = shapeHandoff ? handoffDotRadius + (artworkDotRadius - handoffDotRadius) * t : artworkDotRadius;
   const lift = seconds && flock ? murmurationLift(seconds) : 0;
   const addDot = (group, shade, x, y, radius) => {
@@ -1087,13 +1101,12 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
       x += (dot.endX - boardWidth / 2) * (expansion - 1) * t;
       y += (dot.endY - boardHeight / 2) * (expansion - 1) * t;
     }
-    if (heart && !dot.fades && angle) {
-      const center = boardWidth / 2;
-      const towardViewer = dot.depth * cos - (x - center) * sin;
-      x = heartTurnX(x, dot.depth, cos, sin);
-      const gradient = clamp(.5 + (y - boardHeight / 2) / 300
-        + (x - center) * gradientTilt / 320 + towardViewer / 1400 + gradientShift, 0, 1);
-      shade = colors[Math.round(gradient * 16)][Number(dot.filling)];
+    if (heart && !dot.fades) {
+      const dx = dot.endX - boardWidth / 2, dy = dot.endY - boardHeight / 2;
+      const gradient = clamp(.5 + dy / 300 + dx / 620 + dot.depth / 720, 0, 1);
+      shade = display.colors[Math.round(gradient * 32)][Number(dot.filling)];
+      x += dx * .16 * display.drift * dot.drift + display.shake;
+      y += (dy * .14 - 12) * display.drift * dot.drift + display.shake * .32;
     }
     if (seconds && !heart) {
       if (flock && !dot.fades) {
@@ -1112,7 +1125,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
       y += fieldOffsets[index * 4 + 1];
     }
     if (shapeHandoff && dot.sourceShade) addDot(sourceLayers, dot.sourceShade, x, y, radius);
-    if (!dot.fades && !(heart && dot.loveLetter)) addDot(layers, shade, x, y, radius);
+    if (!dot.fades) addDot(heart && (dot.lettering & display.mask) ? lettering : layers, shade, x, y, radius);
   }
   context.globalAlpha = 1 - t;
   for (const [shade, layer] of sourceLayers) {
@@ -1121,14 +1134,21 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   }
   context.globalAlpha = shapeHandoff ? t : .18 + .82 * t;
   if (heart) {
-    context.shadowColor = blend < .4 ? '#ff1649' : scene.shape.heartColors[Math.floor(angle / Math.PI) % 5];
+    context.shadowColor = display.glow;
     context.shadowBlur = 13;
   }
   for (const [shade, layer] of layers) {
     context.fillStyle = shade;
     context.fill(layer);
   }
-  if (heart) context.shadowBlur = 0;
+  if (heart) {
+    context.shadowBlur = 0;
+    context.globalAlpha *= 1 - display.fade;
+    for (const [shade, layer] of lettering) {
+      context.fillStyle = shade;
+      context.fill(layer);
+    }
+  }
   context.globalAlpha = 1;
 }
 
@@ -1201,7 +1221,13 @@ function drawMorph(now) {
     lastDraw = now;
   }
   const pendingPress = scene.shape?.species === 'sphere' && [...pointers.values()].some(pointer => pointer.press);
-  if (!reduced || fieldMotion > 0 || strokes.length || pendingPress || tears.length) frame = requestAnimationFrame(drawMorph);
+  if (scene.shape?.species === 'sphere' && now - morphStart >= 1050) {
+    showLove(now);
+    return;
+  }
+  if (!reduced || scene.shape?.species === 'sphere' || fieldMotion > 0 || strokes.length || pendingPress || tears.length) {
+    frame = requestAnimationFrame(drawMorph);
+  }
 }
 
 randomize('sphere');
