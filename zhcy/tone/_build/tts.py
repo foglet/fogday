@@ -218,7 +218,7 @@ async def main(deck, folder, labels, only=()):
     elif deck == "tonepairs":   # every Tone Pairs deck at once (use with "only" to top up words across decks).
         # Not lion: its lines keep exactly two voices, Xiaoxiao and Yunxi (lion.yml).
         words, seen = [], set()
-        for d in ("words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "fifty", "health", "double", "opposites"):
+        for d in ("words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "fifty", "health", "tea", "double", "opposites"):
             for x in json.loads((ROOT / "zhcy/tone/_build" / f"{d}.json").read_text(encoding="utf-8")):
                 if isinstance(x, dict) and x["w"] not in seen:
                     seen.add(x["w"]); words.append(x)
