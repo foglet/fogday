@@ -112,6 +112,8 @@ let swarmStart;
 let swarmMode;
 let swarmPauseStart;
 let swarm = [];
+let departingMonarchs = [];
+let monarchDepartureTime = 0;
 let swarmHeartComplete = false;
 const heartTurnaround = 8;
 const meteorWakeDuration = 1.25;
@@ -1457,6 +1459,35 @@ function paintMonarch(x, y, heading, size, orange, flap) {
   pen.restore();
 }
 
+function hoveringSwarmPosition(insect, elapsed, width, height, scale, reduced) {
+  const {x, y, heading} = swarmPosition(insect, elapsed, width, height, scale);
+  const hoverTime = elapsed - insect.launch - insect.flight;
+  const hover = reduced ? 0 : smooth(hoverTime / 1.2) * Math.min(2.7, scale * .014);
+  return {
+    x: x + hover * Math.sin(hoverTime * 1.25 + insect.phase),
+    y: y + hover * Math.cos(hoverTime * 1.45 + insect.phase) * .74,
+    heading: heading + hover * .08 * Math.sin(hoverTime + insect.phase)
+  };
+}
+
+function departingMonarchPosition(insect, elapsed, width, height, scale) {
+  const flightTime = elapsed - insect.exitDelay;
+  const approachTime = monarchDepartureTime + Math.min(elapsed, insect.exitDelay);
+  const start = hoveringSwarmPosition(insect, approachTime, width, height, scale, false);
+  if (flightTime <= 0) return start;
+  const dx = (.5 + (insect.fromX - .5) * 1.12) * width - start.x;
+  const dy = (.5 + (insect.fromY - .5) * 1.12) * height - start.y;
+  const distance = Math.max(1, Math.hypot(dx, dy));
+  const progress = smooth(flightTime / insect.exitFlight);
+  const arc = Math.sin(progress * Math.PI) * insect.arc * scale * .23;
+  const turn = Math.atan2(dy, dx) - start.heading;
+  return {
+    x: start.x + dx * progress - dy / distance * arc,
+    y: start.y + dy * progress + dx / distance * arc,
+    heading: start.heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * smooth(flightTime / 2.2)
+  };
+}
+
 function paintSwarmHeart(elapsed, reduced) {
   const width = swarmArt.clientWidth, height = swarmArt.clientHeight;
   if (!width || !height) return;
@@ -1471,17 +1502,20 @@ function paintSwarmHeart(elapsed, reduced) {
   const scale = Math.min(width * .42, height * .43);
   const insectSize = clamp(scale / 165, .8, 2.15);
   const monarch = swarmMode === 'monarch';
+  if (!reduced && departingMonarchs.length) {
+    departingMonarchs = departingMonarchs.filter(insect => elapsed < insect.exitDelay + insect.exitFlight);
+    for (const insect of departingMonarchs) {
+      const {x, y, heading} = departingMonarchPosition(insect, elapsed, width, height, scale);
+      const flap = .55 + .45 * Math.sin((monarchDepartureTime + elapsed) * 12 + insect.phase);
+      paintMonarch(x, y, heading, insect.size * insectSize, insect.orange, flap);
+    }
+  }
   for (const insect of swarm) {
     if (elapsed < insect.launch) continue;
-    const {x, y, heading} = swarmPosition(insect, elapsed, width, height, scale);
-    const hoverTime = elapsed - insect.launch - insect.flight;
-    const hover = reduced ? 0 : smooth(hoverTime / 1.2) * Math.min(2.7, scale * .014);
-    const hoverX = hover * Math.sin(hoverTime * 1.25 + insect.phase);
-    const hoverY = hover * Math.cos(hoverTime * 1.45 + insect.phase) * .74;
-    const tilt = hover * .08 * Math.sin(hoverTime + insect.phase);
+    const {x, y, heading} = hoveringSwarmPosition(insect, elapsed, width, height, scale, reduced);
     const flap = reduced ? .65 : .55 + .45 * Math.sin(elapsed * (monarch ? 12 : 23) + insect.phase);
-    if (monarch) paintMonarch(x + hoverX, y + hoverY, heading + tilt, insect.size * insectSize, insect.orange, flap);
-    else paintBee(x + hoverX, y + hoverY, heading + tilt, insect.size * insectSize, insect.gold, flap);
+    if (monarch) paintMonarch(x, y, heading, insect.size * insectSize, insect.orange, flap);
+    else paintBee(x, y, heading, insect.size * insectSize, insect.gold, flap);
   }
   if (elapsed >= swarmArrivalTime && !swarmHeartComplete) {
     swarmHeartComplete = true;
@@ -1494,6 +1528,12 @@ function toggleSwarmMode(requested) {
   const now = performance.now();
   const previous = swarmMode;
   swarmMode = previous === requested ? undefined : requested;
+  departingMonarchs = [];
+  if (previous === 'monarch' && swarmMode === 'bee') {
+    monarchDepartureTime = Math.max(0, now - swarmStart) / 1000;
+    departingMonarchs = swarm.filter(insect => insect.launch <= monarchDepartureTime)
+      .map(insect => ({...insect, exitDelay: random(0, 8), exitFlight: random(10, 18)}));
+  }
   if (swarmMode) {
     if (!previous) swarmPauseStart = now;
     swarmStart = now;
