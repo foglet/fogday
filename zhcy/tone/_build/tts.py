@@ -244,6 +244,10 @@ async def main(deck, folder, labels, only=()):
     else:
         todo = [(w, l) for w in words for l in labels
                 if not any(n.startswith(w["w"]) and n[len(w["w"])] in ".,_- " and n[:-4].endswith((f"_{l}", f".{l}", f"_{l.removesuffix('-TW')}", f".{l.removesuffix('-TW')}")) for n in have)]
+    if not auto and os.environ.get("TTS_FILL") and len(existing) + len(todo) > CAP:
+        # Fill this folder to its cap and leave the rest for the next folder (the workflow runs zh19, then zh26).
+        print(f"{folder}: room for {max(0, CAP - len(existing))} of {len(todo)} clips; the rest go to the next folder")
+        todo = todo[:max(0, CAP - len(existing))]
     if not auto and len(existing) + len(todo) > CAP:
         raise SystemExit(f"{folder} would hold {len(existing) + len(todo)} files (cap {CAP}). "
                          "Pick a new folder and add it to AUDIO_DIRS in build.py.")
