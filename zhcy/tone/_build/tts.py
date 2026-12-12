@@ -351,6 +351,15 @@ async def remake():
     todo = [l for l in lst.read_text(encoding="utf-8").split("\n") if l.strip()]
     s36 = {x[0]: ("明修栈道，暗渡陈仓" if x[0] == "明修栈道暗渡陈仓" else x[0])
            for x in json.loads((ROOT / "zhcy/_build/data/stratagems.json").read_text(encoding="utf-8"))["items"]}
+    # The cards' pronunciation hints ("ph"), so a remade clip keeps them (SSML for every clip from 2026-12-12 on).
+    hints = {}
+    for d in (ROOT / "zhcy/tone/_build").glob("*.json"):
+        try:
+            for x in json.loads(d.read_text(encoding="utf-8")):
+                if isinstance(x, dict) and x.get("ph") and "w" in x:
+                    hints.setdefault(x["w"], x["ph"])
+        except (ValueError, TypeError, AttributeError):
+            pass
     stop = STOP
     left = list(todo)
     try:
@@ -364,7 +373,7 @@ async def remake():
             text = s36.get(word, word) if rel.startswith("assets/echo/s36/") else word
             tmp = path.with_suffix(".new")
             if key and region:
-                say_timed(text, label, tmp, key, region, name=path.name); time.sleep(1)
+                say_timed(text, label, tmp, key, region, hints.get(text), name=path.name); time.sleep(1)
             else:
                 await edge_say(text, label, tmp)
             tmp.replace(path)
