@@ -49,6 +49,22 @@ def voice_id(label):
     return f"zh-CN-{label}Neural"
 
 
+def per_char(text, ph, label):
+    """Split text into escaped pieces, one per character; a character with a hint in ph (a list, one entry per Han
+    character: "bu 5", "huan 2" or None) is wrapped in its own sapi phoneme. zh-CN voices only: Taiwan voices get the
+    plain text (their 不 is usually full-toned anyway)."""
+    out, i = [], 0
+    for ch in text:
+        if re.match(r"[\u3400-\u9fff]", ch):
+            h = ph[i] if i < len(ph) else None
+            i += 1
+            if h and not label.endswith("-TW"):
+                out.append(f"<phoneme alphabet='sapi' ph='{escape(h)}'>{escape(ch)}</phoneme>")
+                continue
+        out.append(escape(ch))
+    return out
+
+
 def azure_say(text, label, path, key, region, ph=None, trad=None):
     """ph: a reading for a one-character card that has two ("huan 2" for 还, not hái), as Azure's sapi pinyin;
     zh-CN voices only. trad: the traditional form when the usual conversion is wrong (干 dry is 乾, not 幹)."""
@@ -60,7 +76,9 @@ def azure_say(text, label, path, key, region, ph=None, trad=None):
             pass
     vid = voice_id(label)
     say = escape(text)
-    if ph and not label.endswith("-TW"):
+    if isinstance(ph, list):   # one hint per character (None = no hint): 不 bu 5 in 好不好, 还 huan 2 (2026-12-12)
+        say = "".join(per_char(text, ph, label))
+    elif ph and not label.endswith("-TW"):
         say = f"<phoneme alphabet='sapi' ph='{escape(ph)}'>{say}</phoneme>"
     ssml = (f"<speak version='1.0' xml:lang='{vid[:5]}'><voice name='{vid}'>"
             f"<prosody rate='{RATE}' pitch='{PITCH}'>{say}</prosody></voice></speak>")
@@ -121,7 +139,12 @@ def azure_say_marks(text, label, path, key, region, ph=None, trad=None):
             pass
     vid = voice_id(label)
     say, n = "", 0
-    if ph and not label.endswith("-TW"):   # a one-character card with two readings: the hint wraps it
+    if isinstance(ph, list):   # a hint per character: a bookmark before each, then the character (wrapped if hinted)
+        for piece in per_char(text, ph, label):
+            if re.search(r"[\u3400-\u9fff]", piece):
+                say += f"<bookmark mark='{n}'/>"; n += 1
+            say += piece
+    elif ph and not label.endswith("-TW"):   # a one-character card with two readings: the hint wraps it
         n = len(re.findall(r"[\u3400-\u9fff]", text))
         say = "".join(f"<bookmark mark='{i}'/>" for i in range(n)) + f"<phoneme alphabet='sapi' ph='{escape(ph)}'>{escape(text)}</phoneme>"
     else:
@@ -215,10 +238,27 @@ async def main(deck, folder, labels, only=()):
                 k = re.sub(r"[^\u3400-\u9fff]", "", zh)
                 if k not in seen:
                     seen.add(k); words.append({"w": k, "p": "ex", "say": zh})
+    elif deck == "psentences":
+        # The 句式 Patterns deck's example sentences (patterns_ex.json), keyed like "sentences" and played from
+        # assets/echo/px. The card's per-character hints (patterns.json "ph": 不 bu 5, 一 yi 5, 还 huan 2) are laid
+        # over the card's span inside the sentence, so 还不还 stays huán and 不 stays light there too (2026-12-12).
+        ph = {x["w"]: x.get("ph") for x in json.loads((ROOT / "zhcy/tone/_build/patterns.json").read_text(encoding="utf-8"))}
+        words, seen = [], set()
+        for x in json.loads((ROOT / "zhcy/tone/_build/patterns_ex.json").read_text(encoding="utf-8")):
+            for zh in (e[0] for e in x["ex"]):
+                k = re.sub(r"[^\u3400-\u9fff]", "", zh)
+                if k in seen:
+                    continue
+                seen.add(k)
+                e = {"w": k, "p": "ex", "say": zh}
+                i = k.find(x["w"])
+                if ph.get(x["w"]) and i >= 0:
+                    e["ph"] = [None] * i + ph[x["w"]] + [None] * (len(k) - i - len(x["w"]))
+                words.append(e)
     elif deck == "tonepairs":   # every Tone Pairs deck at once (use with "only" to top up words across decks).
         # Not lion: its lines keep exactly two voices, Xiaoxiao and Yunxi (lion.yml).
         words, seen = [], set()
-        for d in ("words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "fifty", "health", "tea", "double", "opposites"):
+        for d in ("words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "fifty", "health", "tea", "double", "opposites", "patterns"):
             for x in json.loads((ROOT / "zhcy/tone/_build" / f"{d}.json").read_text(encoding="utf-8")):
                 if isinstance(x, dict) and x["w"] not in seen:
                     seen.add(x["w"]); words.append(x)
