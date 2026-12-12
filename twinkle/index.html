@@ -14,14 +14,6 @@ radial-gradient(ellipse at 80% 82%,#0b2047 0%,transparent 51%),#06122b}
 #skyTouch:active{cursor:grabbing}
 header{position:relative;z-index:2;pointer-events:none;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:16px clamp(14px,3vw,44px);border-bottom:1px solid #383236}
 h1{font:500 18px "Helvetica Neue",Helvetica,Arial,sans-serif;text-transform:uppercase;margin:0;color:var(--control-blue)}
-.actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-button,input{font:inherit}
-.actions button{border-radius:6px;background:transparent;color:inherit;padding:7px 10px;cursor:pointer}
-header .actions{pointer-events:auto}
-.actions button:focus-visible{outline:2px solid var(--control-blue);outline-offset:3px}
-.icon-button{display:inline-grid;place-items:center;min-width:39px;min-height:37px}
-.icon-button svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
-#random{border:0;color:var(--control-blue)}
 main{position:relative;z-index:1;pointer-events:none;padding:18px}
 figure{margin:0}
 .art{position:relative;pointer-events:auto;width:min(100%,45svh);margin:auto;aspect-ratio:9 / 16}
@@ -34,20 +26,14 @@ canvas{display:block;width:100%;height:100%}
 #artEntry{position:absolute;inset:0;width:100%;background:none;border:0;cursor:grab;touch-action:none;user-select:none}
 #artEntry:active{cursor:grabbing}
 #artEntry:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-#text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:70px;border:1px solid #ffafd2;border-radius:8px;background:#18131bf5;color:#fff;padding:10px 3px;font-size:16px;text-align:center;caret-color:var(--accent)}
-#text::placeholder{color:#bfb2bb;font-size:10px}
-figcaption{text-align:center;color:#c0b3ba;font-size:12px;margin-top:12px}
 [hidden]{display:none!important}
 </style>
 <canvas id="starfield" aria-hidden="true"></canvas>
 <div id="skyTouch" aria-hidden="true"></div>
-<header><h1>Twinkle</h1><div class="actions">
-<button id="random" class="icon-button" type="button" title="Randomize" aria-label="Randomize"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m3-8v12m3-10v8m3-13v18m3-15v12m3-9v6m3-4v2"/></svg></button>
-</div></header>
+<header><h1>Twinkle</h1></header>
 <main id="stage"><figure><div id="artboard" class="art">
-<canvas id="art" width="450" height="800" role="img" aria-label="Mesh-driven dot typography"></canvas>
-<button id="artEntry" type="button" aria-label="Edit text"></button>
-<input id="text" type="text" placeholder="TAPEZ ICI." aria-label="TAPEZ ICI." lang="fr" dir="auto" autocomplete="off" enterkeyhint="done" hidden>
+<canvas id="art" width="450" height="800" role="img" aria-label="Glowing cloud of dots"></canvas>
+<button id="artEntry" type="button" aria-label="Show more love"></button>
 </div></figure></main>
 <canvas id="handoffArt" aria-hidden="true" hidden></canvas>
 <script>
@@ -59,18 +45,12 @@ const starContext = starfield.getContext('2d');
 const ctx = art.getContext('2d');
 const handoffArt = get('handoffArt');
 const handoffContext = handoffArt.getContext('2d');
-const mask = document.createElement('canvas');
-const stamp = mask.getContext('2d', {willReadFrequently: true});
-const textInput = get('text');
 const artEntry = get('artEntry');
 const skyTouch = get('skyTouch');
 const tau = Math.PI * 2;
-const radians = degrees => degrees * Math.PI / 180;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const random = (low, high) => low + Math.random() * (high - low);
 const pick = choices => choices[Math.floor(Math.random() * choices.length)];
-const segmenter = typeof Intl.Segmenter === 'function'
-  ? new Intl.Segmenter(undefined, {granularity: 'grapheme'}) : null;
 const palettes = [
   ['#668cff','#ffc2dd','#7ee9cf','#fff3a6','#b28cff'],
   ['#a48bff','#ffb4c8','#f8d489','#ff896a','#c4a8ff'],
@@ -79,18 +59,14 @@ const palettes = [
   ['#6cabff','#8be4ff','#ffeeac','#ffb6df','#aff1c8']
 ];
 const boardWidth = art.width, boardHeight = art.height;
-mask.width = boardWidth;
-mask.height = boardHeight;
-let phase, vortex;
-let meshNodes, typeOrigin, pixels, scene;
-let text = '';
-let generationTimer;
-let textDissolveTimer;
-let textHandoff = false;
+let meshNodes, scene;
+let shapeHandoff = false;
+let cloudPaletteIndex;
+let cloudColorTimer;
+const cloudColorInterval = 6500;
 const artworkDotRadius = .408;
 const sphereDotRadius = .144;
 let handoffDotRadius = artworkDotRadius;
-let composing = false;
 let frame;
 let morphStart;
 let dots = [];
@@ -274,18 +250,14 @@ window.addEventListener('resize', () => {
   if (frame === undefined) frame = requestAnimationFrame(drawMorph);
 });
 
-function randomize(species = 'starlings', textOrigins) {
-  clearTimeout(textDissolveTimer);
-  textHandoff = false;
+function randomize(species = 'starlings', shapeOrigins) {
+  clearTimeout(cloudColorTimer);
+  shapeHandoff = false;
   handoffArt.hidden = true;
-  const colors = pick(palettes);
-  const shortSide = Math.min(boardWidth, boardHeight);
+  const paletteIndex = Math.floor(Math.random() * palettes.length);
+  const colors = palettes[paletteIndex];
   scene = {
-    glow: colors[0], weight: random(1, 5),
-    size: random(.35, .47) * shortSide, rotation: random(-6, 6),
-    curved: Math.random() < .22, curve: random(-.065, .065) * shortSide,
-    spacing: random(2, 6), meshWarp: random(.18, .32),
-    scaleX: random(.93, 1.07), scaleY: random(.96, 1.08),
+    glow: colors[0], meshWarp: random(.18, .32),
     shape: species ? {
       species, rotation: ['sphere', 'heart'].includes(species) ? 0 : random(-.48, .48),
       size: species === 'sphere' ? 178 : random(144, 184), mirror: Math.random() < .5 ? -1 : 1,
@@ -304,12 +276,12 @@ function randomize(species = 'starlings', textOrigins) {
   stage.classList.toggle('sphere-mode', sphere);
   stage.classList.toggle('murmur-mode', ['starlings', 'heart'].includes(species));
   if (sphere) {
+    cloudPaletteIndex = paletteIndex;
+    cloudColorTimer = setTimeout(recolorCloud, cloudColorInterval);
     scene.shape.tempo = {speed: random(.65, 1.48), wave: random(.21, .48), phase: random(0, tau)};
     const diameter = scene.shape.size * .90 * 2;
     stage.style.setProperty('--sphere-frame-size', 80 * boardWidth / diameter + 'svmin');
   }
-  phase = random(0, tau);
-  vortex = {x: random(.25, .75) * boardWidth, y: random(.24, .76) * boardHeight};
   const inset = 20;
   meshNodes = Array.from({length: 9}, (_, index) => {
     const homeX = inset + index % 3 * (boardWidth - inset * 2) / 2;
@@ -320,14 +292,9 @@ function randomize(species = 'starlings', textOrigins) {
       y: clamp(homeY + random(-.14, .14) * boardHeight, inset, boardHeight - inset)
     };
   });
-  const mesh = makeMeshSampler();
-  if (text && !scene.shape) {
-    centerTypeOnMesh(mesh);
-    rebuildMask();
-  }
-  buildDots(mesh);
+  buildDots(makeMeshSampler());
   if (['starlings', 'heart'].includes(species)) fitMurmur(stage);
-  if (textOrigins?.length && dots.length) setTextHandoff(textOrigins);
+  if (shapeOrigins?.length && dots.length) setShapeHandoff(shapeOrigins);
   fieldOffsets = new Float32Array(dots.length * 4);
   restingSphereLayers = undefined;
   sphereProjection = undefined;
@@ -359,44 +326,42 @@ function fitMurmur(stage) {
   stage.style.setProperty('--murmur-shift-y', -50 * (bottom + top) / boardHeight + '%');
 }
 
-function closeTextEntry() {
-  clearTimeout(generationTimer);
-  generationTimer = undefined;
-  composing = false;
-  textInput.hidden = true;
-  textInput.value = '';
-  textInput.blur();
-  artEntry.hidden = false;
+function recolorCloud() {
+  if (scene.shape?.species !== 'sphere') return;
+  clearTimeout(cloudColorTimer);
+  cloudPaletteIndex = (cloudPaletteIndex + 1 + Math.floor(Math.random() * (palettes.length - 1))) % palettes.length;
+  const colors = palettes[cloudPaletteIndex];
+  scene.glow = colors[0];
+  meshNodes.forEach((node, index) => { node.color = colors[index % colors.length]; });
+  const mesh = makeMeshSampler();
+  const accept = () => true;
+  for (const dot of dots) dot.shade = mesh(dot.endX, dot.endY, accept);
+  restingSphereLayers = undefined;
+  cloudColorTimer = setTimeout(recolorCloud, cloudColorInterval);
+  if (frame === undefined) frame = requestAnimationFrame(drawMorph);
 }
 
-function openTextEntry() {
-  if (textInput.hidden) textInput.value = "";
-  clearTimeout(textDissolveTimer);
-  artEntry.hidden = true;
-  textInput.hidden = false;
-  textInput.focus();
-}
-function generateFromText() {
-  text = textInput.value;
-  closeTextEntry();
-  ctx.clearRect(0, 0, boardWidth, boardHeight);
-  randomize(text.trim() ? null : 'starlings');
-  if (text.trim()) textDissolveTimer = setTimeout(dissolveText, 3000);
-}
-function dissolveText() {
-  if (scene.shape || !dots.length) return;
+function showLove(event) {
+  if (suppressTap && (event.detail || event.pointerType)) return;
+  if (scene.shape?.species !== 'sphere') return;
   const bounds = art.getBoundingClientRect();
   const scaleX = bounds.width / boardWidth, scaleY = bounds.height / boardHeight;
-  const origins = dots.map((dot, index) => ({
-    x: bounds.left + (dot.endX + fieldOffsets[index * 4]) * scaleX,
-    y: bounds.top + (dot.endY + fieldOffsets[index * 4 + 1]) * scaleY,
-    radius: artworkDotRadius * scaleX,
-    shade: dot.shade
-  }));
+  const points = projectSphere();
+  const tears = sphereTears(event.timeStamp);
+  const origins = dots.map((dot, index) => {
+    const x = points[index * 3], y = points[index * 3 + 1];
+    return {
+      x: bounds.left + (x + fieldOffsets[index * 4]) * scaleX,
+      y: bounds.top + (y + fieldOffsets[index * 4 + 1] + sphereTearShift(x, y, tears)) * scaleY,
+      radius: sphereDotRadius * scaleX,
+      shade: dot.shade
+    };
+  });
+  art.setAttribute('aria-label', 'Rotating heart with the words Show More Love');
   randomize('heart', origins);
 }
 
-function setTextHandoff(origins) {
+function setShapeHandoff(origins) {
   const bounds = art.getBoundingClientRect();
   const scaleX = bounds.width / boardWidth, scaleY = bounds.height / boardHeight;
   handoffDotRadius = origins[0].radius / scaleX;
@@ -412,15 +377,11 @@ function setTextHandoff(origins) {
     return {...target, startX, startY,
       sourceShade: source.shade, fades: !reachesFlock};
   });
-  textHandoff = true;
+  shapeHandoff = true;
   ctx.clearRect(0, 0, boardWidth, boardHeight);
   handoffArt.hidden = false;
 }
 
-function queueGeneration() {
-  clearTimeout(generationTimer);
-  if (!composing && !textInput.hidden) generationTimer = setTimeout(generateFromText, 2000);
-}
 function fieldPoint(event) {
   const bounds = art.getBoundingClientRect();
   return {
@@ -439,6 +400,18 @@ function stirField(from, to, flick = false) {
     power: (4 + speed * 6) * (flick ? .9 : 1)});
   if (frame === undefined) frame = requestAnimationFrame(drawMorph);
 }
+function colorCloudOnSwipe(pointer, point) {
+  if (pointer.recolored || scene.shape?.species !== 'sphere') return;
+  const dx = point.x - pointer.last.x, dy = point.y - pointer.last.y;
+  const spanSquared = dx * dx + dy * dy;
+  if (!spanSquared) return;
+  const x = pointer.last.x - boardWidth / 2, y = pointer.last.y - boardHeight / 2;
+  const t = clamp(-(x * dx + y * dy) / spanSquared, 0, 1);
+  if (Math.hypot(x + dx * t, y + dy * t) > scene.shape.size) return;
+  pointer.recolored = true;
+  recolorCloud();
+}
+
 function bindFieldGestures(surface) {
   surface.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
@@ -455,6 +428,7 @@ function bindFieldGestures(surface) {
     if (!pointer) return;
     const point = fieldPoint(event);
     if (!pointer.moved && Math.hypot(point.x - pointer.start.x, point.y - pointer.start.y) < 7) return;
+    colorCloudOnSwipe(pointer, point);
     pointer.moved = true;
     suppressTap = true;
     extendSphereTear(pointer, point);
@@ -475,9 +449,10 @@ function bindFieldGestures(surface) {
       const {ux, uy} = pointer.press;
       if (heldDents.length >= 8) heldDents.shift();
       heldDents.push({ux, uy, depth: pointer.dentDepth ?? 27, until: end.time + dentHold});
-      suppressTap = true;
+      if (end.time - pointer.start.time >= 250) suppressTap = true;
     }
     if (!pointer.moved && Math.hypot(end.x - pointer.start.x, end.y - pointer.start.y) < 7) return;
+    colorCloudOnSwipe(pointer, end);
     suppressTap = true;
     stirField(pointer.last, end);
     if (end.time - pointer.last.time > 95) return;
@@ -496,30 +471,8 @@ function bindFieldGestures(surface) {
 }
 bindFieldGestures(artEntry);
 bindFieldGestures(skyTouch);
-function openTextOnTap(event) {
-  if (suppressTap && (event.detail || event.pointerType)) return;
-  openTextEntry();
-}
-artEntry.addEventListener('click', openTextOnTap);
-skyTouch.addEventListener('click', openTextOnTap);
-textInput.addEventListener('input', queueGeneration);
-textInput.addEventListener('keydown', event => {
-  if (event.key !== 'Enter' || event.isComposing || composing || event.keyCode === 229) return;
-  event.preventDefault();
-  generateFromText();
-});
-textInput.addEventListener('compositionstart', () => {
-  composing = true;
-  clearTimeout(generationTimer);
-});
-textInput.addEventListener('compositionend', () => {
-  composing = false;
-  queueGeneration();
-});
-get('random').addEventListener('click', () => {
-  closeTextEntry();
-  randomize(Math.random() < .4 ? 'heart' : 'starlings');
-});
+artEntry.addEventListener('click', showLove);
+skyTouch.addEventListener('click', showLove);
 
 function makeMeshSampler(forward = false) {
   const warp = forward ? -1 : scene.meshWarp;
@@ -558,149 +511,6 @@ function makeMeshSampler(forward = false) {
     const channel = sum => Math.min(255, Math.round(sum / total / 12) * 12);
     return 'rgb(' + channel(red) + ',' + channel(green) + ',' + channel(blue) + ')';
   };
-}
-
-function makePath() {
-  const bend = scene.curve;
-  const points = [];
-  const halfPathWidth = boardWidth * .4375;
-  let length = 0;
-  for (let index = 0; index <= 240; index++) {
-    const u = index / 120 - 1;
-    const dx = u * halfPathWidth;
-    const dy = bend * u * u;
-    const point = {
-      x: dx,
-      y: dy,
-      angle: Math.atan2(2 * bend * u, halfPathWidth)
-    };
-    const previous = points.at(-1);
-    if (previous) length += Math.hypot(point.x - previous.x, point.y - previous.y);
-    points.push({...point, length});
-  }
-  return points;
-}
-
-function atDistance(points, distance) {
-  let low = 0, high = points.length - 1;
-  while (high - low > 1) {
-    const mid = (low + high) >> 1;
-    if (points[mid].length < distance) low = mid;
-    else high = mid;
-  }
-  const a = points[low], b = points[high];
-  const fraction = (distance - a.length) / (b.length - a.length);
-  return {
-    x: a.x + (b.x - a.x) * fraction,
-    y: a.y + (b.y - a.y) * fraction,
-    angle: a.angle + (b.angle - a.angle) * fraction
-  };
-}
-
-function splitGraphemes(value) {
-  return segmenter ? Array.from(segmenter.segment(value), item => item.segment) : Array.from(value);
-}
-
-function wrapText(value, maxWidth) {
-  const lines = [];
-  let line = '';
-  const fits = candidate => stamp.measureText(candidate).width <= maxWidth;
-  for (const word of value.trim().split(/\s+/u)) {
-    const combined = line ? line + ' ' + word : word;
-    if (fits(combined)) {
-      line = combined;
-    } else {
-      if (line) lines.push(line);
-      line = '';
-      if (fits(word)) {
-        line = word;
-        continue;
-      }
-      for (const glyph of splitGraphemes(word)) {
-        if (line && !fits(line + glyph)) {
-          lines.push(line);
-          line = '';
-        }
-        line += glyph;
-      }
-    }
-  }
-  if (line) lines.push(line);
-  return lines;
-}
-
-function rebuildMask() {
-  const content = text.trim();
-  stamp.clearRect(0, 0, boardWidth, boardHeight);
-  stamp.save();
-  stamp.translate(typeOrigin.x, typeOrigin.y);
-  stamp.scale(scene.scaleX, scene.scaleY);
-  stamp.rotate(radians(scene.rotation));
-  const font = size => '800 ' + size + 'px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
-  const available = boardWidth * .77 / scene.scaleX;
-  let size = scene.size;
-  stamp.font = font(size);
-  let lines = wrapText(content, available);
-  while (lines.length * size * 1.13 > boardHeight * .57 && size > 8) {
-    size *= .86;
-    stamp.font = font(size);
-    lines = wrapText(content, available);
-  }
-  stamp.textAlign = 'center';
-  stamp.textBaseline = 'alphabetic';
-  stamp.lineJoin = 'round';
-  stamp.lineWidth = Math.max(.6, scene.weight * size / scene.size);
-  function drawText(value, x, y, angle = 0) {
-    stamp.save();
-    stamp.translate(x, y);
-    stamp.rotate(angle);
-    stamp.fillText(value, 0, 0);
-    stamp.strokeText(value, 0, 0);
-    stamp.restore();
-  }
-  const curved = scene.curved && lines.length === 1 && /^[\p{Script=Latin}\p{Script=Han}0-9]+$/u.test(content)
-    && stamp.measureText(content).width + content.length * scene.spacing < available;
-  if (curved) {
-    const path = makePath();
-    const glyphs = splitGraphemes(content);
-    const widths = glyphs.map(glyph => stamp.measureText(glyph).width);
-    const total = widths.reduce((sum, width) => sum + width, 0) + (glyphs.length - 1) * scene.spacing;
-    let distance = (path.at(-1).length - total) / 2;
-    glyphs.forEach((glyph, index) => {
-      const point = atDistance(path, distance + widths[index] / 2);
-      const metrics = stamp.measureText(glyph);
-      const baseline = (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
-      drawText(glyph, point.x - Math.sin(point.angle) * baseline,
-        point.y + Math.cos(point.angle) * baseline, point.angle);
-      distance += widths[index] + scene.spacing;
-    });
-  } else {
-    lines.forEach((line, index) => {
-      const metrics = stamp.measureText(line);
-      const baseline = (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
-      drawText(line, 0, (index - (lines.length - 1) / 2) * size * 1.13 + baseline);
-    });
-  }
-  stamp.restore();
-  pixels = stamp.getImageData(0, 0, boardWidth, boardHeight).data;
-}
-
-// Warp glyph sampling before the particles settle into the text.
-function makeSampler(readMask = maskContains) {
-  return (x, y) => {
-    const dx = x - vortex.x, dy = y - vortex.y;
-    const radius = Math.hypot(dx, dy);
-    const turn = .25 * Math.exp(-radius / 290);
-    const cos = Math.cos(turn), sin = Math.sin(turn);
-    const mappedX = vortex.x + dx * cos - dy * sin + 7 * Math.sin(y / 77 + phase);
-    const mappedY = vortex.y + dx * sin + dy * cos + 4 * Math.sin(dx / 67 - phase);
-    return readMask(mappedX, mappedY);
-  };
-}
-function maskContains(x, y) {
-  const ix = Math.round(x), iy = Math.round(y);
-  return ix >= 0 && iy >= 0 && ix < boardWidth && iy < boardHeight
-    && pixels[(iy * boardWidth + ix) * 4 + 3] >= 110;
 }
 
 function shapeContains(shape, x, y) {
@@ -918,16 +728,6 @@ function buildDots(mesh) {
   const warp = makeMeshSampler(true);
   const targets = [];
   const accept = () => true;
-  if (text.trim() && !scene.shape) {
-    const inType = makeSampler();
-    for (let row = 0, y = 1; y < boardHeight; row++, y += 1.72) {
-      for (let x = 1 + row % 2 * .86; x < boardWidth; x += 1.72) {
-        const endX = x + random(-.18, .18), endY = y + random(-.18, .18);
-        const shade = mesh(endX, endY, inType);
-        if (shade) targets.push({endX, endY, shade});
-      }
-    }
-  }
   if (scene.shape) {
     const {species, rotation, size, mirror} = scene.shape;
     const cos = Math.cos(rotation), sin = Math.sin(rotation);
@@ -1240,7 +1040,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   const sourceLayers = new Map();
   const flock = scene.shape?.species === 'starlings';
   const heart = scene.shape?.species === 'heart';
-  const expansion = heart && textHandoff ? heartExpansion(progress) : 1;
+  const expansion = heart && shapeHandoff ? heartExpansion(progress) : 1;
   const angle = heart ? heartAngle(seconds) : 0;
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const blend = clamp(angle / (Math.PI * .68), 0, 1);
@@ -1248,7 +1048,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   const colors = heart && angle ? heartGradient(blend, fillingReveal) : null;
   const gradientTilt = Math.sin(angle * .65);
   const gradientShift = Math.sin(angle * .4) * .13;
-  const radius = textHandoff ? handoffDotRadius + (artworkDotRadius - handoffDotRadius) * t : artworkDotRadius;
+  const radius = shapeHandoff ? handoffDotRadius + (artworkDotRadius - handoffDotRadius) * t : artworkDotRadius;
   const lift = seconds && flock ? murmurationLift(seconds) : 0;
   const addDot = (group, shade, x, y, radius) => {
     if (!group.has(shade)) group.set(shade, new Path2D());
@@ -1258,7 +1058,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
   };
   for (let index = 0; index < dots.length; index++) {
     const dot = dots[index];
-    if (dot.fades && !textHandoff) continue;
+    if (dot.fades && !shapeHandoff) continue;
     let x = dot.startX + (dot.endX - dot.startX) * t;
     let y = dot.startY + (dot.endY - dot.startY) * t;
     let shade = dot.shade;
@@ -1276,7 +1076,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
     if (seconds && !heart) {
       if (flock && !dot.fades) {
         const bird = starlingMotion(x, y, seconds);
-        const flight = textHandoff ? t : 1;
+        const flight = shapeHandoff ? t : 1;
         x += (bird.x - x) * flight;
         y += (bird.y - y + lift) * flight;
       }
@@ -1289,15 +1089,15 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], c
       x += fieldOffsets[index * 4];
       y += fieldOffsets[index * 4 + 1];
     }
-    if (textHandoff && dot.sourceShade) addDot(sourceLayers, dot.sourceShade, x, y, radius);
-    if (!dot.fades && !(heart && angle >= tau && dot.loveLetter)) addDot(layers, shade, x, y, radius);
+    if (shapeHandoff && dot.sourceShade) addDot(sourceLayers, dot.sourceShade, x, y, radius);
+    if (!dot.fades && !(heart && dot.loveLetter)) addDot(layers, shade, x, y, radius);
   }
   context.globalAlpha = 1 - t;
   for (const [shade, layer] of sourceLayers) {
     context.fillStyle = shade;
     context.fill(layer);
   }
-  context.globalAlpha = textHandoff ? t : .18 + .82 * t;
+  context.globalAlpha = shapeHandoff ? t : .18 + .82 * t;
   if (heart) {
     context.shadowColor = blend < .4 ? '#ff1649' : scene.shape.heartColors[Math.floor(angle / Math.PI) % 5];
     context.shadowBlur = 13;
@@ -1358,11 +1158,11 @@ function drawMorph(now) {
     const interaction = fieldMotion > 0
       ? {dt, damping: .83 ** dt, strokes: strokes.splice(0), presses} : undefined;
     paintStarfield(seconds, skyInteraction(interaction));
-    if (textHandoff && progress < 1) {
+    if (shapeHandoff && progress < 1) {
       paintHandoff(progress, seconds, interaction);
     } else {
-      if (textHandoff) {
-        textHandoff = false;
+      if (shapeHandoff) {
+        shapeHandoff = false;
         handoffArt.hidden = true;
       }
       paintArtwork(ctx, progress, seconds, interaction, tears);
@@ -1380,14 +1180,6 @@ function drawMorph(now) {
   }
   const pendingPress = scene.shape?.species === 'sphere' && [...pointers.values()].some(pointer => pointer.press);
   if (!reduced || fieldMotion > 0 || strokes.length || pendingPress || tears.length) frame = requestAnimationFrame(drawMorph);
-}
-
-function centerTypeOnMesh(mesh) {
-  const center = meshNodes[4];
-  mesh(center.x, center.y, makeSampler((x, y) => {
-    typeOrigin = {x, y};
-    return true;
-  }));
 }
 
 randomize('sphere');
