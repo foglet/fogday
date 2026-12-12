@@ -94,8 +94,9 @@ const heartMessages = [
   {lang: 'de', lines: ['ICH LIEB DICH', 'NOCH MEHR']},
   {lang: 'es', lines: ['YO TE QUIERO', 'MÁS']}
 ];
-const heartCycle = 14;
-const heartTurnaround = 6.5;
+const heartCycle = 15;
+const heartTurnaround = 7;
+const meteorWakeDuration = 1.25;
 let heartPaletteOffset = 0;
 let swipedHeartCycle = -1;
 let displayedMessage = -1;
@@ -179,10 +180,10 @@ function paintMeteorShower(seconds, width, height) {
     }));
     nextShower = seconds + random(30, 58);
   }
-  meteors = meteors.filter(meteor => seconds - meteor.start < meteor.life);
+  meteors = meteors.filter(meteor => seconds - meteor.start < meteor.life + meteorWakeDuration);
   for (const meteor of meteors) {
     const age = seconds - meteor.start;
-    if (age <= 0) continue;
+    if (age <= 0 || age >= meteor.life) continue;
     const progress = age / meteor.life;
     const alpha = Math.sin(progress * Math.PI) ** .65;
     for (const [length, brightness, thickness] of [[1.8, .14, 1.8], [1.12, .46, 1.2], [.38, .95, 1]]) {
@@ -1098,6 +1099,54 @@ function heartExpansion(progress) {
   return 1 + .14 * Math.sin(Math.PI * pop);
 }
 
+function meteorWakes(seconds, viewport) {
+  const width = starfield.clientWidth, height = starfield.clientHeight;
+  const scaleX = viewport.width / width, scaleY = viewport.height / height;
+  const wakes = [];
+  for (const meteor of meteors) {
+    const age = seconds - meteor.start;
+    const start = Math.max(0, age - meteorWakeDuration);
+    const end = Math.min(age, meteor.life);
+    if (end <= start) continue;
+    let from = spacePosition(meteor, start, width, height);
+    for (let step = 0; step < 3; step++) {
+      const span = (end - start) / 3;
+      const to = spacePosition(meteor, start + (step + 1) * span, width, height);
+      const dx = (to.x - from.x) * scaleX, dy = (to.y - from.y) * scaleY;
+      wakes.push({
+        x: viewport.left + from.x * scaleX, y: viewport.top + from.y * scaleY,
+        dx, dy, lengthSquared: dx * dx + dy * dy,
+        age: age - start - step * span, span
+      });
+      from = to;
+    }
+  }
+  return wakes;
+}
+
+function meteorScatter(x, y, wakes, radius) {
+  let strength = 0, pushX = 0, pushY = 0;
+  for (const wake of wakes) {
+    const dx = x - wake.x, dy = y - wake.y;
+    if (dx < Math.min(0, wake.dx) - radius || dx > Math.max(0, wake.dx) + radius
+      || dy < Math.min(0, wake.dy) - radius || dy > Math.max(0, wake.dy) + radius) continue;
+    const t = clamp((dx * wake.dx + dy * wake.dy) / wake.lengthSquared, 0, 1);
+    const awayX = dx - wake.dx * t, awayY = dy - wake.dy * t;
+    const distance = Math.hypot(awayX, awayY);
+    if (distance >= radius) continue;
+    const age = wake.age - t * wake.span;
+    const impulse = (1 - distance / radius) ** 2
+      * smooth(age / .10) * (1 - smooth(age / meteorWakeDuration));
+    if (impulse <= strength) continue;
+    strength = impulse;
+    const pathLength = Math.sqrt(wake.lengthSquared);
+    const distanceScale = Math.max(4, distance);
+    pushX = radius * impulse * (awayX / distanceScale * 1.2 + wake.dx / pathLength * .27);
+    pushY = radius * impulse * (awayY / distanceScale * 1.2 + wake.dy / pathLength * .27);
+  }
+  return [pushX, pushY];
+}
+
 function paintArtwork(context, progress, seconds = 0, interaction, tears = [], viewport) {
   const t = progress ** 2 * (3 - 2 * progress);
   if (!viewport) context.clearRect(0, 0, boardWidth, boardHeight);
@@ -1111,6 +1160,8 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
   const heart = scene.shape?.species === 'heart';
   const expansion = heart && shapeHandoff ? heartExpansion(progress) : 1;
   const display = heart ? heartDisplay(seconds) : null;
+  const wakes = heart && seconds && viewport ? meteorWakes(seconds, viewport) : [];
+  const wakeRadius = wakes.length ? Math.min(viewport.width, viewport.height) * .12 : 0;
   const lettering = new Map();
   const radius = shapeHandoff ? handoffDotRadius + (artworkDotRadius - handoffDotRadius) * t : artworkDotRadius;
   const lift = seconds && flock ? murmurationLift(seconds) : 0;
@@ -1140,6 +1191,11 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
         const targetY = viewport.top + dot.driftY * viewport.height;
         x += (targetX - x) * drift;
         y += (targetY - y) * drift;
+      }
+      if (wakes.length) {
+        const [pushX, pushY] = meteorScatter(x, y, wakes, wakeRadius);
+        x += pushX;
+        y += pushY;
       }
     }
     if (seconds && !heart) {
