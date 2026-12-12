@@ -36,6 +36,7 @@ canvas{display:block;width:100%;height:100%}
 #artEntry:active{cursor:grabbing}
 [hidden]{display:none!important}
 </style>
+<audio id="soundtrack" src="oscillating-space-waves.mp3" autoplay loop preload="none"></audio>
 <canvas id="starfield" aria-hidden="true"></canvas>
 <div id="skyTouch" aria-hidden="true"></div>
 <header>
@@ -63,6 +64,8 @@ canvas{display:block;width:100%;height:100%}
 'use strict';
 const get = id => document.getElementById(id);
 const art = get('art');
+const swipeHint = get('swipeHint');
+const soundtrack = get('soundtrack');
 const starfield = get('starfield');
 const starContext = starfield.getContext('2d');
 const ctx = art.getContext('2d');
@@ -513,6 +516,7 @@ function bindFieldGestures(surface) {
     if (!pointer.moved && Math.hypot(point.x - pointer.start.x, point.y - pointer.start.y) < 7) return;
     colorCloudOnSwipe(pointer, point);
     pointer.moved = true;
+    swipeHint.hidden = true;
 
     extendSphereTear(pointer, point);
     steerSphere(pointer, point);
@@ -535,6 +539,7 @@ function bindFieldGestures(surface) {
     }
     if (!pointer.moved && Math.hypot(end.x - pointer.start.x, end.y - pointer.start.y) < 7) return;
     colorCloudOnSwipe(pointer, end);
+    swipeHint.hidden = true;
 
     stirField(pointer.last, end, event.pointerId);
   });
@@ -1121,7 +1126,6 @@ function paintSphereArtwork(context, seconds, interaction, tears) {
 
 const heartPalettes = palettes.map(palette => palette.map(color =>
   [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16))));
-const redHeart = [[255, 92, 114], [255, 48, 78], [255, 36, 66], [255, 28, 57], [255, 21, 58]];
 const smooth = value => {
   const x = clamp(value, 0, 1);
   return x * x * (3 - 2 * x);
@@ -1145,11 +1149,9 @@ function heartDisplay(seconds) {
     art.setAttribute('aria-label', lines.join(lang === 'zh-Hans' ? '' : ' '));
   }
   const paletteIndex = scene.shape.heartPalette + cycle + heartPaletteOffset;
-  const first = cycle === 0 && heartPaletteOffset === 0;
-  const target = first ? redHeart : heartPalettes[paletteIndex % heartPalettes.length];
-  const previous = cycle === 1 && heartPaletteOffset === 0 ? redHeart
-    : heartPalettes[(paletteIndex - 1 + heartPalettes.length) % heartPalettes.length];
-  const mix = first || !seconds || swipedHeartCycle === cycle ? 1 : smooth(phase / 1.15);
+  const target = heartPalettes[paletteIndex % heartPalettes.length];
+  const previous = heartPalettes[(paletteIndex - 1 + heartPalettes.length) % heartPalettes.length];
+  const mix = cycle === 0 || !seconds || swipedHeartCycle === cycle ? 1 : smooth(phase / 1.15);
   return {
     mask: 1 << message,
     fade: seconds ? smooth(phase / 2.15) * (1 - smooth((phase - 4.7) / 1.05)) : 1,
@@ -1715,6 +1717,8 @@ function drawSwarmStory(now, reduced) {
     beeOffsets = undefined;
     monarchOffsets = undefined;
     morphStart = now - heartMorphDuration;
+    scene.shape.heartPalette = (scene.shape.heartPalette + 1 + Math.floor(random(0, heartPalettes.length - 1)))
+      % heartPalettes.length;
     displayedMessage = -1;
     art.setAttribute('lang', 'en');
     art.setAttribute('aria-label', 'Glowing heart made of dots');
@@ -1799,7 +1803,16 @@ function drawMorph(now) {
   frame = requestAnimationFrame(drawMorph);
 }
 
-setTimeout(() => { get('swipeHint').hidden = true; }, 15000);
+function startSoundtrack() {
+  if (soundtrack.paused) soundtrack.play().catch(() => {});
+}
+
+const soundGestures = ['pointerup', 'click', 'keydown'];
+for (const event of soundGestures) document.addEventListener(event, startSoundtrack, true);
+soundtrack.addEventListener('playing', () => {
+  for (const event of soundGestures) document.removeEventListener(event, startSoundtrack, true);
+}, {once: true});
+setTimeout(() => { swipeHint.hidden = true; }, 15000);
 randomize('sphere');
 </script>
 </html>
