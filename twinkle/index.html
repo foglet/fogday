@@ -501,6 +501,73 @@ function colorCloudOnSwipe(pointer, point) {
   } else recolorCloud();
 }
 
+function fitSwipeCircle(points) {
+  if (points.length < 12) return;
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  for (const point of points) {
+    left = Math.min(left, point.x);
+    right = Math.max(right, point.x);
+    top = Math.min(top, point.y);
+    bottom = Math.max(bottom, point.y);
+  }
+  const width = right - left, height = bottom - top;
+  const radius = (width + height) / 4;
+  if (radius < 24 || radius > 260 || Math.min(width, height) < Math.max(width, height) * .60) return;
+  const x = (left + right) / 2, y = (top + bottom) / 2;
+  let turn = 0, total = 0, error = 0, previous;
+  for (const point of points) {
+    const dx = point.x - x, dy = point.y - y;
+    const angle = Math.atan2(dy, dx);
+    if (previous !== undefined) {
+      const delta = Math.atan2(Math.sin(angle - previous), Math.cos(angle - previous));
+      turn += delta;
+      total += Math.abs(delta);
+    }
+    error += Math.abs(Math.hypot(dx, dy) - radius);
+    previous = angle;
+  }
+  if (Math.abs(turn) < tau * .70 || Math.abs(turn) < total * .87 || error > points.length * radius * .20) return;
+  return {x, y, radius, direction: Math.sign(turn), angle: previous, time: points.at(-1).time};
+}
+
+function trackSwipeCircle(pointer, point) {
+  const trail = pointer.swirlTrail;
+  if (Math.hypot(point.x - trail.at(-1).x, point.y - trail.at(-1).y) < 6) return;
+  trail.push(point);
+  while (trail.length > 104 || point.time - trail[0].time > 3600) trail.shift();
+  if (pointer.circle) {
+    const circle = pointer.circle;
+    const dx = point.x - circle.x, dy = point.y - circle.y;
+    const distance = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+    const delta = Math.atan2(Math.sin(angle - circle.angle), Math.cos(angle - circle.angle));
+    if (distance > circle.radius * .56 && distance < circle.radius * 1.46 && delta * circle.direction > -.22) {
+      circle.angle = angle;
+      circle.time = point.time;
+      return;
+    }
+    pointer.circle = undefined;
+    pointer.swirlTrail = [point];
+    return;
+  }
+  pointer.circle = fitSwipeCircle(trail);
+  if (!pointer.circle && trail.length >= 24) {
+    pointer.circle = fitSwipeCircle(trail.slice(Math.floor(trail.length / 3)))
+      ?? fitSwipeCircle(trail.slice(Math.floor(trail.length / 2)));
+  }
+}
+
+function activeSwarmCircle(now) {
+  for (const pointer of pointers.values()) {
+    const circle = pointer.circle;
+    if (!circle || now - circle.time > 440) continue;
+    const bounds = artworkBounds ??= art.getBoundingClientRect();
+    const scaleX = bounds.width / boardWidth, scaleY = bounds.height / boardHeight;
+    return {...circle, x: bounds.left + circle.x * scaleX, y: bounds.top + circle.y * scaleY,
+      radius: circle.radius * (scaleX + scaleY) / 2};
+  }
+}
+
 function bindFieldGestures(surface) {
   surface.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
@@ -508,7 +575,7 @@ function bindFieldGestures(surface) {
     const point = fieldPoint(event);
     const press = surface === artEntry ? spherePress(point) : undefined;
     const sphereGesture = surface === artEntry && scene.shape?.species === 'sphere';
-    pointers.set(event.pointerId, {start: point, last: point, moved: false, press, sphereGesture});
+    pointers.set(event.pointerId, {start: point, last: point, moved: false, press, sphereGesture, swirlTrail: [point]});
     surface.setPointerCapture(event.pointerId);
     if (press && frame === undefined) frame = requestAnimationFrame(drawMorph);
   });
@@ -523,7 +590,13 @@ function bindFieldGestures(surface) {
 
     extendSphereTear(pointer, point);
     steerSphere(pointer, point);
-    stirField(pointer.last, point, event.pointerId);
+    if (swarmStoryStart !== undefined) trackSwipeCircle(pointer, point);
+    if (pointer.circle) {
+      const pending = strokes.findIndex(stroke => stroke.pointerId === event.pointerId);
+      if (pending >= 0) strokes.splice(pending, 1);
+    } else {
+      stirField(pointer.last, point, event.pointerId);
+    }
     pointer.last = point;
   });
   surface.addEventListener('pointerup', event => {
@@ -544,7 +617,7 @@ function bindFieldGestures(surface) {
     colorCloudOnSwipe(pointer, end);
     swipeHint.hidden = true;
 
-    stirField(pointer.last, end, event.pointerId);
+    if (!pointer.circle) stirField(pointer.last, end, event.pointerId);
   });
   for (const event of ['pointercancel', 'lostpointercapture']) {
     surface.addEventListener(event, input => {
@@ -1614,13 +1687,27 @@ function storyStage(elapsed) {
   return 'The monarch butterflies settle as the dots return';
 }
 
-function moveSwarmInsect(index, position, interaction, offsets, scale, dt = interaction?.dt ?? 1) {
+function moveSwarmInsect(index, position, interaction, offsets, scale, dt = interaction?.dt ?? 1, circle) {
   const slot = index * 4;
-  if (!interaction && !offsets[slot] && !offsets[slot + 1] && !offsets[slot + 2] && !offsets[slot + 3]) return;
+  if (!circle && !interaction && !offsets[slot] && !offsets[slot + 1] && !offsets[slot + 2] && !offsets[slot + 3]) return;
   const radius = clamp(scale * .43, 54, 115);
   const limit = radius * 1.9;
   let vx = offsets[slot + 2], vy = offsets[slot + 3];
   const x = position.x + offsets[slot], y = position.y + offsets[slot + 1];
+  if (circle) {
+    const distanceFromPath = Math.abs(Math.hypot(position.x - circle.x, position.y - circle.y) - circle.radius);
+    const influence = 1 - smooth(distanceFromPath / (radius * 1.25));
+    if (influence > 0) {
+      const spacing = (index * .61803398875) % 1;
+      const angle = circle.angle - circle.direction * (.22 + spacing * 1.55);
+      const orbit = circle.radius * (.80 + ((index * .371) % 1) * .36);
+      const targetX = circle.x + Math.cos(angle) * orbit, targetY = circle.y + Math.sin(angle) * orbit;
+      vx += clamp((targetX - x) * .048, -11, 11) * influence * dt;
+      vy += clamp((targetY - y) * .048, -11, 11) * influence * dt;
+      const turn = angle + circle.direction * Math.PI / 2 - position.heading;
+      position.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * influence * .45;
+    }
+  }
   for (const stroke of interaction?.strokes ?? []) {
     const dx = x - stroke.x, dy = y - stroke.y;
     if (dx < Math.min(0, stroke.dx) - radius || dx > Math.max(0, stroke.dx) + radius
@@ -1641,7 +1728,7 @@ function moveSwarmInsect(index, position, interaction, offsets, scale, dt = inte
   position.y += offsets[slot + 1];
 }
 
-function paintSwarmStory(elapsed, reduced, interaction, dt) {
+function paintSwarmStory(elapsed, reduced, interaction, dt, circle) {
   const width = swarmArt.clientWidth, height = swarmArt.clientHeight;
   if (!width || !height) return;
   const ratio = canvasPixelRatio();
@@ -1664,7 +1751,7 @@ function paintSwarmStory(elapsed, reduced, interaction, dt) {
       const position = departureTime < 0
         ? hoveringSwarmPosition(insect, reduced ? swarmArrivalTime : elapsed, width, height, scale, reduced)
         : departingBeePosition(insect, departureTime, width, height, scale);
-      moveSwarmInsect(index, position, interaction, beeOffsets, scale, dt);
+      moveSwarmInsect(index, position, interaction, beeOffsets, scale, dt, circle);
       const flap = reduced ? .65 : .55 + .45 * Math.sin(elapsed * 23 + insect.phase);
       paintInsect(false, position, insect.size * insectSize, insect.gold, flap, ratio);
     }
@@ -1679,7 +1766,7 @@ function paintSwarmStory(elapsed, reduced, interaction, dt) {
     if (!reduced && monarchTime < insect.launch) continue;
     const positionTime = reduced ? swarmArrivalTime : wingTime - monarchArrivalStart;
     const position = hoveringSwarmPosition(insect, positionTime, width, height, scale, reduced);
-    moveSwarmInsect(index, position, interaction, monarchOffsets, scale, dt);
+    moveSwarmInsect(index, position, interaction, monarchOffsets, scale, dt, circle);
     const flap = reduced ? .65 : .55 + .45 * Math.sin(wingTime * 12 + insect.phase) * (1 - sleep);
     paintInsect(true, position, insect.size * insectSize, insect.orange, flap, ratio);
   }
@@ -1758,7 +1845,7 @@ function drawSwarmStory(now, reduced) {
     const interaction = takeFieldInteraction(now);
     const screenInteraction = skyInteraction(interaction);
     const dt = Number.isFinite(lastDraw) ? clamp((now - lastDraw) / 33, .25, 2) : 1;
-    paintSwarmStory(elapsed, reduced, screenInteraction, dt);
+    paintSwarmStory(elapsed, reduced, screenInteraction, dt, activeSwarmCircle(now));
     if (now - lastSwarmBackdrop >= swarmBackdropInterval || interaction?.strokes.length) {
       const backdropDt = Number.isFinite(lastSwarmBackdrop) ? clamp((now - lastSwarmBackdrop) / 33, .25, 2) : 1;
       const backdropInteraction = interaction && {...interaction, dt: backdropDt, damping: .83 ** backdropDt};
@@ -1773,7 +1860,8 @@ function drawSwarmStory(now, reduced) {
 }
 
 function shouldPaintFrame(now, reduced) {
-  return !reduced || strokes.length > 0 || fieldMotion > 0 || now - lastDraw >= 500;
+  return !reduced || strokes.length > 0 || fieldMotion > 0 || now - lastDraw >= 500
+    || [...pointers.values()].some(pointer => pointer.circle && now - pointer.circle.time <= 440);
 }
 
 function drawMorph(now) {
