@@ -98,7 +98,11 @@ const heartMessages = [
 ];
 const heartCycle = 15;
 const swarmArrivalTime = 60;
-const monarchArrivalStart = swarmArrivalTime + 12;
+const beeDepartureStart = swarmArrivalTime + 12;
+const interludeStart = beeDepartureStart + 2;
+const monarchArrivalStart = interludeStart + 10;
+let interludeMessage = 0;
+let storyOpeningDrift = 0;
 const monarchSleepStart = monarchArrivalStart + swarmArrivalTime + 8;
 const dotsReturnStart = monarchSleepStart + 15;
 const swarmStoryDuration = dotsReturnStart + 23;
@@ -107,11 +111,6 @@ let beeSwarm = [], monarchSwarm = [];
 let beeOffsets, monarchOffsets;
 const heartTurnaround = 8;
 const meteorWakeDuration = 1.25;
-const heartImpactRise = 1.7, heartImpactHold = .7, heartImpactReturn = 8;
-const heartImpactDuration = heartImpactRise + heartImpactHold + heartImpactReturn;
-let meteorShowerId = 0;
-let heartImpactShower = -1;
-let heartImpactStart;
 let heartPaletteOffset = 0;
 let swipedHeartCycle = -1;
 let displayedMessage = -1;
@@ -188,7 +187,6 @@ function paintMeteorShower(seconds, width, height) {
   if (nextShower === undefined) nextShower = seconds + random(12, 25);
   if (seconds >= nextShower) {
     const count = Math.floor(random(4, 8));
-    meteorShowerId++;
     meteors = Array.from({length: count}, (_, index) => ({
       ...spaceCourse(random(.28, .57)),
       start: seconds + index * random(.14, .25), life: random(.53, .97),
@@ -1173,35 +1171,6 @@ function meteorScatter(x, y, wakes, radius) {
   return [pushX, pushY];
 }
 
-function wakeCrossesHeart(wake, size) {
-  const steps = Math.max(1, Math.ceil(Math.sqrt(wake.lengthSquared) / 12));
-  for (let step = 0; step <= steps; step++) {
-    const t = step / steps;
-    if (wake.age - t * wake.span > .24) continue;
-    const x = (wake.x + wake.dx * t - boardWidth / 2) / size;
-    const y = (wake.y + wake.dy * t - boardHeight / 2) / size;
-    if (heartContains(x, y)) return true;
-  }
-  return false;
-}
-
-function heartImpact(seconds, wakes, canStart) {
-  if (!seconds) return 0;
-  if (heartImpactStart === undefined && canStart && heartImpactShower !== meteorShowerId
-    && wakes.some(wake => wakeCrossesHeart(wake, scene.shape.size))) {
-    heartImpactShower = meteorShowerId;
-    heartImpactStart = seconds;
-  }
-  if (heartImpactStart === undefined) return 0;
-  const elapsed = seconds - heartImpactStart;
-  if (elapsed >= heartImpactDuration) {
-    heartImpactStart = undefined;
-    return 0;
-  }
-  return smooth(elapsed / heartImpactRise)
-    * (1 - smooth((elapsed - heartImpactRise - heartImpactHold) / heartImpactReturn));
-}
-
 function paintArtwork(context, progress, seconds = 0, interaction, tears = [], viewport, storyDots) {
   const t = progress ** 2 * (3 - 2 * progress);
   if (!viewport) context.clearRect(0, 0, boardWidth, boardHeight);
@@ -1217,9 +1186,9 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
   const display = heart ? heartDisplay(seconds) : null;
   const wakes = heart && seconds && viewport && !storyDots ? meteorWakes(seconds, viewport) : [];
   const wakeRadius = wakes.length ? Math.min(viewport.width, viewport.height) * .12 : 0;
-  const impact = heart && !storyDots ? heartImpact(seconds, wakes, progress === 1 && display.drift < .64) : 0;
-  const letterFade = heart && !storyDots ? display.fade * (1 - smooth(impact / .27)) : 0;
-  const letterWarp = heart ? display.warp * (1 - impact) : 0;
+  const letterFade = storyDots ? storyDots.messageFade : heart ? display.fade : 0;
+  const letterMask = storyDots ? 1 << interludeMessage : display?.mask;
+  const letterWarp = heart && !storyDots ? display.warp : 0;
   const lettering = new Map();
   const perimeterLayers = new Map();
   const radius = shapeHandoff ? handoffDotRadius + (artworkDotRadius - handoffDotRadius) * t : artworkDotRadius;
@@ -1251,8 +1220,8 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
       }
       const naturalDrift = display.drift + (1 - display.drift) * display.linger * dot.linger;
       const drift = storyDots
-        ? storyDots.returning ? storyDots.drift : naturalDrift + (1 - naturalDrift) * storyDots.drift
-        : naturalDrift + (1 - naturalDrift) * impact;
+        ? (dot.perimeter ? storyDots.perimeterDrift : storyDots.drift)
+        : naturalDrift;
       if (viewport && drift > 0) {
         const targetX = viewport.left + dot.driftX * viewport.width;
         const targetY = viewport.top + dot.driftY * viewport.height;
@@ -1284,7 +1253,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
     if (shapeHandoff && dot.sourceShade) addDot(sourceLayers, dot.sourceShade, x, y, radius);
     if (!dot.fades) {
       const group = storyDots && dot.perimeter ? perimeterLayers
-        : heart && (dot.lettering & display.mask) ? lettering : layers;
+        : heart && (dot.lettering & letterMask) ? lettering : layers;
       addDot(group, shade, x, y, radius);
     }
   }
@@ -1510,7 +1479,7 @@ function hoveringSwarmPosition(insect, elapsed, width, height, scale, reduced) {
 
 function departingBeePosition(insect, elapsed, width, height, scale) {
   const flightTime = elapsed - insect.exitDelay;
-  const approachTime = monarchArrivalStart + Math.min(elapsed, insect.exitDelay);
+  const approachTime = beeDepartureStart + Math.min(elapsed, insect.exitDelay);
   const start = hoveringSwarmPosition(insect, approachTime, width, height, scale, false);
   if (flightTime <= 0) return start;
   const dx = (.5 + (insect.fromX - .5) * 1.12) * width - start.x;
@@ -1528,7 +1497,8 @@ function departingBeePosition(insect, elapsed, width, height, scale) {
 
 function storyStage(elapsed) {
   if (elapsed < swarmArrivalTime) return 'Bees flying into a heart';
-  if (elapsed < monarchArrivalStart) return 'A heart formed by bees';
+  if (elapsed < beeDepartureStart) return 'A heart formed by bees';
+  if (elapsed < monarchArrivalStart) return 'Bees flying away from the heart';
   if (elapsed < monarchArrivalStart + swarmArrivalTime) return 'Monarch butterflies replacing the bees';
   if (elapsed < monarchSleepStart) return 'A heart formed by monarch butterflies';
   return 'The monarch butterflies settle as the dots return';
@@ -1576,13 +1546,14 @@ function paintSwarmStory(elapsed, reduced, interaction) {
   const insectSize = clamp(scale / 165, .8, 2.15);
   const label = storyStage(elapsed);
   if (swarmArt.getAttribute('aria-label') !== label) swarmArt.setAttribute('aria-label', label);
+  const departureTime = elapsed - beeDepartureStart;
   const monarchTime = elapsed - monarchArrivalStart;
-  if (monarchTime < 0 || (!reduced && monarchTime < 26)) {
+  if (departureTime < 0 || (!reduced && departureTime < 26)) {
     for (const [index, insect] of beeSwarm.entries()) {
-      if (!reduced && (elapsed < insect.launch || monarchTime >= insect.exitDelay + insect.exitFlight)) continue;
-      const position = monarchTime < 0
+      if (!reduced && (elapsed < insect.launch || departureTime >= insect.exitDelay + insect.exitFlight)) continue;
+      const position = departureTime < 0
         ? hoveringSwarmPosition(insect, reduced ? swarmArrivalTime : elapsed, width, height, scale, reduced)
-        : departingBeePosition(insect, monarchTime, width, height, scale);
+        : departingBeePosition(insect, departureTime, width, height, scale);
       moveSwarmInsect(index, position, interaction, beeOffsets, scale);
       const flap = reduced ? .65 : .55 + .45 * Math.sin(elapsed * 23 + insect.phase);
       paintBee(position.x, position.y, position.heading, insect.size * insectSize, insect.gold, flap);
@@ -1607,6 +1578,9 @@ function paintSwarmStory(elapsed, reduced, interaction) {
 
 function startSwarmStory(now) {
   swarmStoryStart = now;
+  storyOpeningDrift = heartDisplay(now / 1000).drift;
+  interludeMessage = interludeMessage === 0 ? 1 + Math.floor(random(0, 5))
+    : 1 + (interludeMessage - 1 + Math.floor(random(1, 5))) % 5;
   swarmArt.hidden = false;
   beeSwarm = makeSwarm().map(insect => ({...insect, exitDelay: random(0, 8), exitFlight: random(10, 18)}));
   monarchSwarm = makeSwarm();
@@ -1637,7 +1611,9 @@ function drawSwarmStory(now, reduced) {
     beeOffsets = undefined;
     monarchOffsets = undefined;
     morphStart = now - heartMorphDuration;
-    heartImpactStart = undefined;
+    displayedMessage = -1;
+    art.setAttribute('lang', 'en');
+    art.setAttribute('aria-label', 'Glowing heart made of dots');
     lastDraw = -Infinity;
     return false;
   }
@@ -1647,11 +1623,24 @@ function drawSwarmStory(now, reduced) {
     paintStarfield(reduced ? 0 : now / 1000);
     const returning = elapsed >= dotsReturnStart;
     const arrival = smooth((elapsed - dotsReturnStart) / 23);
+    const interludeTime = elapsed - interludeStart;
+    const interlude = reduced ? Number(interludeTime >= 0 && interludeTime < 10)
+      : smooth(interludeTime / 1.7) * (1 - smooth((interludeTime - 7.6) / 2.4));
     const opacity = returning ? arrival : 1 - smooth((elapsed - 7) / 40);
-    const visible = reduced ? Number(returning && arrival >= .5) : opacity;
-    const drift = reduced ? 1 - visible : returning ? 1 - arrival : smooth(elapsed / 38);
+    const visible = Math.max(interlude, reduced ? Number(returning && arrival >= .5) : opacity);
+    const opening = storyOpeningDrift * (1 - smooth(elapsed / 3));
+    const spread = smooth(elapsed / 38);
+    const perimeterDrift = reduced ? 1 - visible : returning ? 1 - arrival : opening + spread;
+    const drift = reduced ? 0 : (1 - interlude) * (opening + .43 * (returning ? 1 - arrival : spread));
+    const messageFade = reduced ? interlude : smooth((interludeTime - .7) / 1.7)
+      * (1 - smooth((interludeTime - 7) / 2));
     paintViewportArtwork(1, reduced ? 0 : swarmStoryStart / 1000, interaction,
-      {returning, drift, opacity: visible});
+      {drift, perimeterDrift, opacity: visible, messageFade});
+    if (interlude >= .5) {
+      const {lang, lines} = heartMessages[interludeMessage];
+      art.setAttribute('lang', lang);
+      art.setAttribute('aria-label', lines.join(lang === 'zh-Hans' ? '' : ' '));
+    }
     paintSwarmStory(elapsed, reduced, screenInteraction);
     finishFieldInteraction(interaction);
     lastDraw = now;
