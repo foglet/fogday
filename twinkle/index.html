@@ -80,7 +80,20 @@ const glowResolution = 120;
 const glowMeshSize = 15;
 let skyOffsets;
 let fieldMotion = 0;
-const heartMessages = [['SHOW MORE', 'LOVE'], ['LEAD WITH', 'LOVE'], ['LET LOVE', 'GROW'], ['LOVE SHINES', 'BRIGHT']];
+const heartMessages = [
+  {lang: 'en', lines: ['SHOW MORE', 'LOVE']},
+  {lang: 'fr', lines: ['MONTRE PLUS', 'D’AMOUR']},
+  {lang: 'it', lines: ['MOSTRA PIÙ', 'AMORE']},
+  {lang: 'zh-Hans', lines: ['多表达', '一点爱']},
+  {lang: 'de', lines: ['ZEIG MEHR', 'LIEBE']},
+  {lang: 'es', lines: ['MUESTRA', 'MÁS AMOR']},
+  {lang: 'en', lines: ['LOVE YOU', 'MORE']},
+  {lang: 'fr', lines: ['JE T’AIME', 'ENCORE PLUS']},
+  {lang: 'it', lines: ['TI AMO', 'ANCORA DI PIÙ']},
+  {lang: 'zh-Hans', lines: ['我更', '爱你']},
+  {lang: 'de', lines: ['ICH LIEBE DICH', 'NOCH MEHR']},
+  {lang: 'es', lines: ['TE QUIERO', 'AÚN MÁS']}
+];
 const heartCycle = 8;
 let heartPaletteOffset = 0;
 let swipedHeartCycle = -1;
@@ -711,11 +724,11 @@ function projectSphere() {
   return points;
 }
 
-function makeHeartLetterMask([first, second]) {
+function makeHeartLetterMask({lines: [first, second]}, columns) {
   const source = document.createElement('canvas');
   source.width = 600; source.height = 200;
   const pen = source.getContext('2d', {willReadFrequently: true});
-  pen.font = '900 100px Arial, sans-serif';
+  pen.font = '900 100px Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
   pen.textAlign = 'center';
   pen.textBaseline = 'middle';
   pen.fillStyle = '#fff';
@@ -726,16 +739,6 @@ function makeHeartLetterMask([first, second]) {
   pen.fillText(second, 0, 0, 350);
   pen.restore();
   const pixels = pen.getImageData(0, 0, 600, 200).data;
-  const columns = Array.from({length: 600}, (_, i) => {
-    const x = (i / 599 - .5) * 1.56;
-    let top = Infinity, bottom = -Infinity;
-    for (let y = -1.15; y <= .9; y += .004) {
-      if (shapeContains({species:'heart'}, x, y)) {
-        top = Math.min(top, y); bottom = Math.max(bottom, y);
-      }
-    }
-    return {top, bottom};
-  });
   return (x, y) => {
     const i = Math.floor((x / 1.56 + .5) * 599);
     if (i < 0 || i >= 600) return false;
@@ -746,8 +749,22 @@ function makeHeartLetterMask([first, second]) {
   };
 }
 
+function heartLetterColumns() {
+  return Array.from({length: 600}, (_, i) => {
+    const x = (i / 599 - .5) * 1.56;
+    let top = Infinity, bottom = -Infinity;
+    for (let y = -1.15; y <= .9; y += .004) {
+      if (shapeContains({species:'heart'}, x, y)) {
+        top = Math.min(top, y); bottom = Math.max(bottom, y);
+      }
+    }
+    return {top, bottom};
+  });
+}
+
 function buildDots(mesh) {
-  const heartLetters = scene.shape?.species === 'heart' ? heartMessages.map(makeHeartLetterMask) : [];
+  const columns = scene.shape?.species === 'heart' ? heartLetterColumns() : null;
+  const heartLetters = columns ? heartMessages.map(message => makeHeartLetterMask(message, columns)) : [];
   const warp = makeMeshSampler(true);
   const targets = [];
   const accept = () => true;
@@ -1041,7 +1058,9 @@ function heartDisplay(seconds) {
   const message = cycle % heartMessages.length;
   if ((seconds ? elapsed > .18 : true) && displayedMessage !== message) {
     displayedMessage = message;
-    art.setAttribute('aria-label', 'Glowing heart. ' + heartMessages[message].join(' '));
+    const {lang, lines} = heartMessages[message];
+    art.setAttribute('lang', lang);
+    art.setAttribute('aria-label', lines.join(lang === 'zh-Hans' ? '' : ' '));
   }
   const paletteIndex = scene.shape.heartPalette + cycle + heartPaletteOffset;
   const first = cycle === 0 && heartPaletteOffset === 0;
