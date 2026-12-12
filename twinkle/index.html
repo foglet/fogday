@@ -136,6 +136,8 @@ const monarchSleepStart = monarchArrivalStart + swarmArrivalTime + 8;
 const dotsReturnStart = monarchSleepStart + 15;
 const swarmStoryDuration = dotsReturnStart + 23;
 let swarmStoryStart;
+let lastSwarmBackdrop = -Infinity;
+const swarmBackdropInterval = 1000 / 30 - 1;
 let beeSwarm = [], monarchSwarm = [];
 let beeOffsets, monarchOffsets;
 const heartTurnaround = 8;
@@ -324,6 +326,7 @@ function paintStarfield(seconds) {
 
 window.addEventListener('resize', () => {
   artworkBounds = undefined;
+  lastSwarmBackdrop = -Infinity;
   if (frame === undefined) frame = requestAnimationFrame(drawMorph);
 });
 
@@ -1684,6 +1687,7 @@ function paintSwarmStory(elapsed, reduced, interaction, dt) {
 
 function startSwarmStory(now) {
   swarmStoryStart = now;
+  lastSwarmBackdrop = -Infinity;
   storyOpeningDrift = heartDisplay(now / 1000).drift;
   interludeMessage = interludeMessage === 0 ? 1 + Math.floor(random(0, 5))
     : 1 + (interludeMessage - 1 + Math.floor(random(1, 5))) % 5;
@@ -1707,6 +1711,30 @@ function finishFieldInteraction(interaction) {
   return true;
 }
 
+function paintSwarmBackdrop(now, elapsed, reduced, interaction) {
+  paintStarfield(reduced ? 0 : now / 1000);
+  const returning = elapsed >= dotsReturnStart;
+  const arrival = smooth((elapsed - dotsReturnStart) / 23);
+  const interludeTime = elapsed - interludeStart;
+  const interlude = reduced ? Number(interludeTime >= 0 && interludeTime < 10)
+    : smooth(interludeTime / 1.7) * (1 - smooth((interludeTime - 7.6) / 2.4));
+  const opacity = returning ? arrival : 1 - smooth((elapsed - 7) / 40);
+  const visible = Math.max(interlude, reduced ? Number(returning && arrival >= .5) : opacity);
+  const opening = storyOpeningDrift * (1 - smooth(elapsed / 3));
+  const spread = smooth(elapsed / 38);
+  const perimeterDrift = reduced ? 1 - visible : returning ? 1 - arrival : opening + spread;
+  const drift = reduced ? 0 : (1 - interlude) * (opening + .43 * (returning ? 1 - arrival : spread));
+  const messageFade = reduced ? interlude : smooth((interludeTime - .7) / 1.7)
+    * (1 - smooth((interludeTime - 7) / 2));
+  paintViewportArtwork(1, reduced ? 0 : swarmStoryStart / 1000, interaction,
+    {drift, perimeterDrift, opacity: visible, messageFade});
+  if (interlude >= .5) {
+    const {lang, lines} = heartMessages[interludeMessage];
+    art.setAttribute('lang', lang);
+    art.setAttribute('aria-label', lines.join(lang === 'zh-Hans' ? '' : ' '));
+  }
+}
+
 function drawSwarmStory(now, reduced) {
   const elapsed = (now - swarmStoryStart) / 1000;
   if (elapsed >= swarmStoryDuration) {
@@ -1728,29 +1756,14 @@ function drawSwarmStory(now, reduced) {
   if (shouldPaintFrame(now, reduced)) {
     const interaction = takeFieldInteraction(now);
     const screenInteraction = skyInteraction(interaction);
-    paintStarfield(reduced ? 0 : now / 1000);
-    const returning = elapsed >= dotsReturnStart;
-    const arrival = smooth((elapsed - dotsReturnStart) / 23);
-    const interludeTime = elapsed - interludeStart;
-    const interlude = reduced ? Number(interludeTime >= 0 && interludeTime < 10)
-      : smooth(interludeTime / 1.7) * (1 - smooth((interludeTime - 7.6) / 2.4));
-    const opacity = returning ? arrival : 1 - smooth((elapsed - 7) / 40);
-    const visible = Math.max(interlude, reduced ? Number(returning && arrival >= .5) : opacity);
-    const opening = storyOpeningDrift * (1 - smooth(elapsed / 3));
-    const spread = smooth(elapsed / 38);
-    const perimeterDrift = reduced ? 1 - visible : returning ? 1 - arrival : opening + spread;
-    const drift = reduced ? 0 : (1 - interlude) * (opening + .43 * (returning ? 1 - arrival : spread));
-    const messageFade = reduced ? interlude : smooth((interludeTime - .7) / 1.7)
-      * (1 - smooth((interludeTime - 7) / 2));
-    paintViewportArtwork(1, reduced ? 0 : swarmStoryStart / 1000, interaction,
-      {drift, perimeterDrift, opacity: visible, messageFade});
-    if (interlude >= .5) {
-      const {lang, lines} = heartMessages[interludeMessage];
-      art.setAttribute('lang', lang);
-      art.setAttribute('aria-label', lines.join(lang === 'zh-Hans' ? '' : ' '));
-    }
     const dt = Number.isFinite(lastDraw) ? clamp((now - lastDraw) / 33, .25, 2) : 1;
     paintSwarmStory(elapsed, reduced, screenInteraction, dt);
+    if (now - lastSwarmBackdrop >= swarmBackdropInterval || interaction?.strokes.length) {
+      const backdropDt = Number.isFinite(lastSwarmBackdrop) ? clamp((now - lastSwarmBackdrop) / 33, .25, 2) : 1;
+      const backdropInteraction = interaction && {...interaction, dt: backdropDt, damping: .83 ** backdropDt};
+      paintSwarmBackdrop(now, elapsed, reduced, backdropInteraction);
+      lastSwarmBackdrop = now;
+    }
     finishFieldInteraction(interaction);
     lastDraw = now;
   }
