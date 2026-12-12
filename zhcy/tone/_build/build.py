@@ -752,12 +752,12 @@ def main():
     played = {f for v in clip.values() for f in v}
     allmarks = json.loads(MK.read_text(encoding="utf-8")) if MK.exists() else {}
     # Every card folder's timings too (assets/echo/<folder>/_timing.json, tts.py's SSML bookmarks, 2026-12-10 on),
-    # for words of 3+ characters only: one- and two-character words gain little from lighting each character.
+    # for every word, one character or more (2026-12-12: "all characters light up"; was 3+ only).
     for d in AUDIO_DIRS:
         tf = AUDIO / d / "_timing.json"
         if tf.exists():
             for name, v in json.loads(tf.read_text(encoding="utf-8")).items():
-                if not name.startswith("_") and isinstance(v, list) and len(v) >= 3:
+                if not name.startswith("_") and isinstance(v, list) and len(v) >= 1:
                     allmarks.setdefault(name if d == "zh" else f"{d}/{name}", v)
     marks = {k: v for k, v in allmarks.items() if k in played}
     # The Lion reader: the whole poem, one clip per voice (assets/echo/lionpoem, not a card folder), for the current text only.
