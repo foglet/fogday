@@ -193,7 +193,12 @@ function paintMeteorShower(seconds, width, height) {
     meteors = Array.from({length: count}, (_, index) => ({
       ...spaceCourse(random(.28, .57)),
       start: seconds + index * random(.14, .25), life: random(.53, .97),
-      tail: random(.085, .18)
+      grains: Array.from({length: 12}, (_, grain) => ({
+        delay: grain * .009, across: random(-12, 12),
+        size: grain === 0 ? random(3.2, 4.8) : random(1.1, 3.1),
+        color: pick(['#ffdfae', '#e8c399', '#fff1cc', '#b68c74']),
+        angle: random(0, tau)
+      }))
     }));
     nextShower = seconds + random(30, 58);
   }
@@ -203,20 +208,74 @@ function paintMeteorShower(seconds, width, height) {
     if (age <= 0 || age >= meteor.life) continue;
     const progress = age / meteor.life;
     const alpha = Math.sin(progress * Math.PI) ** .65;
-    for (const [length, brightness, thickness] of [[1.8, .14, 1.8], [1.12, .46, 1.2], [.38, .95, 1]]) {
-      const trail = new Path2D();
-      for (let step = 0; step <= 5; step++) {
-        const point = spacePosition(meteor, age - meteor.tail * length * (1 - step / 5), width, height);
-        if (step === 0) trail.moveTo(point.x, point.y);
-        else trail.lineTo(point.x, point.y);
+    const course = Math.atan2(meteor.vy, meteor.vx);
+    for (const grain of meteor.grains) {
+      const point = spacePosition(meteor, age - grain.delay, width, height);
+      const x = point.x - Math.sin(course) * grain.across;
+      const y = point.y + Math.cos(course) * grain.across;
+      starContext.globalAlpha = alpha * (1 - grain.delay * 4);
+      starContext.fillStyle = grain.color;
+      starContext.beginPath();
+      for (let side = 0; side < 5; side++) {
+        const angle = grain.angle + side * tau / 5;
+        const radius = grain.size * (side % 2 ? .68 : 1);
+        const edgeX = x + Math.cos(angle) * radius, edgeY = y + Math.sin(angle) * radius;
+        if (side === 0) starContext.moveTo(edgeX, edgeY);
+        else starContext.lineTo(edgeX, edgeY);
       }
-      starContext.globalAlpha = alpha * brightness;
-      starContext.strokeStyle = '#d2e9ff';
-      starContext.lineWidth = thickness;
-      starContext.stroke(trail);
+      starContext.closePath();
+      starContext.fill();
     }
   }
   starContext.globalAlpha = 1;
+}
+
+function paintMoonJellies(seconds, width, height) {
+  const radius = clamp(Math.min(width, height) * .078, 23, 63);
+  for (let index = 0; index < 2; index++) {
+    const phase = (seconds / (79 + index * 18) + .26 + index * .43) % 1;
+    const x = width * (index === 0 ? .14 : .86) + Math.sin(seconds * .12 + index * 2) * radius * .6;
+    const y = height * (1.14 - phase * 1.28);
+    const pulse = .5 + .5 * Math.sin(seconds * 1.2 + index * 2);
+    const glow = smooth(phase / .13) * smooth((1 - phase) / .14);
+    starContext.save();
+    starContext.translate(x, y);
+    starContext.rotate(.16 * Math.sin(seconds * .16 + index));
+    starContext.scale(radius * (1 - pulse * .10), radius);
+    starContext.globalAlpha = glow * .78;
+    const bell = starContext.createRadialGradient(0, -.26, .06, 0, -.08, 1.12);
+    bell.addColorStop(0, '#bbb5ff65');
+    bell.addColorStop(.7, '#8ab9ff34');
+    bell.addColorStop(1, '#8ac6ff08');
+    starContext.beginPath();
+    starContext.moveTo(-1, .06);
+    starContext.bezierCurveTo(-.95, -1.12, .95, -1.12, 1, .06);
+    starContext.bezierCurveTo(.63, .48, -.63, .48, -1, .06);
+    starContext.closePath();
+    starContext.fillStyle = bell;
+    starContext.fill();
+    starContext.strokeStyle = '#c0daff8a';
+    starContext.lineWidth = .021;
+    starContext.stroke();
+    starContext.strokeStyle = '#ddbcff87';
+    for (const [ringX, ringY] of [[-.20,-.23],[.20,-.23],[-.18,.02],[.18,.02]]) {
+      starContext.beginPath();
+      starContext.ellipse(ringX, ringY, .105, .085, ringX, 0, tau);
+      starContext.stroke();
+    }
+    starContext.strokeStyle = '#b4d7ff65';
+    starContext.lineWidth = .014;
+    for (let arm = -4; arm <= 4; arm++) {
+      const root = arm * .17;
+      const wave = Math.sin(seconds * .68 + arm * .73 + index) * .22;
+      const reach = .81 + .47 * (1 - Math.abs(root)) + pulse * .15;
+      starContext.beginPath();
+      starContext.moveTo(root, .26);
+      starContext.bezierCurveTo(root - wave, .48, root + wave, .84, root + wave * .7, reach);
+      starContext.stroke();
+    }
+    starContext.restore();
+  }
 }
 
 function paintStarfield(seconds, interaction) {
@@ -277,6 +336,7 @@ function paintStarfield(seconds, interaction) {
     if (interaction) starContext.restore();
   }
   starContext.globalAlpha = 1;
+  paintMoonJellies(seconds, width, height);
   paintAsteroids(seconds, width, height);
   paintMeteorShower(seconds, width, height);
 }
@@ -422,14 +482,15 @@ function fieldPoint(event) {
     time: event.timeStamp
   };
 }
-function stirField(from, to, flick = false) {
+function stirField(from, to) {
   const dx = to.x - from.x, dy = to.y - from.y;
-  const span = Math.hypot(dx, dy);
-  if (span < .1) return;
-  const speed = clamp(span / Math.max(8, to.time - from.time), .15, 3);
+  const distance = Math.hypot(dx, dy);
+  if (distance < .1) return;
+  const span = Math.min(distance, 48);
+  const stepX = dx * span / distance, stepY = dy * span / distance;
+  const speed = clamp(distance / Math.max(8, to.time - from.time), .15, 3);
   if (strokes.length >= 18) strokes.shift();
-  strokes.push({x: from.x, y: from.y, dx, dy, span,
-    power: (4 + speed * 6) * (flick ? .9 : 1)});
+  strokes.push({x: to.x - stepX, y: to.y - stepY, dx: stepX, dy: stepY, span, power: 4 + speed * 6});
   if (frame === undefined) frame = requestAnimationFrame(drawMorph);
 }
 function colorCloudOnSwipe(pointer, point) {
@@ -454,7 +515,7 @@ function bindFieldGestures(surface) {
     const point = fieldPoint(event);
     const press = surface === artEntry ? spherePress(point) : undefined;
     const sphereGesture = surface === artEntry && scene.shape?.species === 'sphere';
-    pointers.set(event.pointerId, {start: point, last: point, previous: point, moved: false, press, sphereGesture});
+    pointers.set(event.pointerId, {start: point, last: point, moved: false, press, sphereGesture});
     surface.setPointerCapture(event.pointerId);
     if (press && frame === undefined) frame = requestAnimationFrame(drawMorph);
   });
@@ -469,7 +530,6 @@ function bindFieldGestures(surface) {
     extendSphereTear(pointer, point);
     steerSphere(pointer, point);
     stirField(pointer.last, point);
-    pointer.previous = pointer.last;
     pointer.last = point;
   });
   surface.addEventListener('pointerup', event => {
@@ -490,11 +550,6 @@ function bindFieldGestures(surface) {
     colorCloudOnSwipe(pointer, end);
 
     stirField(pointer.last, end);
-    if (end.time - pointer.last.time > 95) return;
-    const vx = pointer.last.x - pointer.previous.x, vy = pointer.last.y - pointer.previous.y;
-    if (Math.hypot(vx, vy) > 4) {
-      stirField(end, {x: end.x + vx * 1.4, y: end.y + vy * 1.4, time: end.time + 20}, true);
-    }
   });
   for (const event of ['pointercancel', 'lostpointercapture']) {
     surface.addEventListener(event, input => {
@@ -821,6 +876,12 @@ function buildDots(mesh) {
         if (species === 'heart') {
           target.driftX = random(.01, .99);
           target.driftY = random(.01, .99);
+          target.perimeter = Math.random() < .25;
+          if (target.perimeter) {
+            const inset = random(.035, .17);
+            if (Math.random() < .5) target.driftX = Math.random() < .5 ? inset : 1 - inset;
+            else target.driftY = Math.random() < .5 ? inset : 1 - inset;
+          }
           target.linger = Math.random() < .12 ? random(.10, .29) : 0;
           target.letterWarp = smooth(halfDepth / .57);
           const edgeScatter = clamp(1 - halfDepth / .58, 0, 1) ** 2;
@@ -1219,6 +1280,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
   const letterFade = heart && !storyDots ? display.fade * (1 - smooth(impact / .27)) : 0;
   const letterWarp = heart ? display.warp * (1 - impact) : 0;
   const lettering = new Map();
+  const perimeterLayers = new Map();
   const radius = shapeHandoff ? handoffDotRadius + (artworkDotRadius - handoffDotRadius) * t : artworkDotRadius;
   const lift = seconds && flock ? murmurationLift(seconds) : 0;
   const addDot = (group, shade, x, y, radius) => {
@@ -1279,14 +1341,20 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
       y += fieldOffsets[index * 4 + 1];
     }
     if (shapeHandoff && dot.sourceShade) addDot(sourceLayers, dot.sourceShade, x, y, radius);
-    if (!dot.fades) addDot(heart && (dot.lettering & display.mask) ? lettering : layers, shade, x, y, radius);
+    if (!dot.fades) {
+      const group = storyDots && dot.perimeter ? perimeterLayers
+        : heart && (dot.lettering & display.mask) ? lettering : layers;
+      addDot(group, shade, x, y, radius);
+    }
   }
   context.globalAlpha = 1 - t;
   for (const [shade, layer] of sourceLayers) {
     context.fillStyle = shade;
     context.fill(layer);
   }
-  context.globalAlpha = shapeHandoff ? t : .18 + .82 * t;
+  const opacity = shapeHandoff ? t : .18 + .82 * t;
+  context.globalAlpha = opacity;
+  if (storyDots) context.globalAlpha *= storyDots.opacity;
   if (heart) {
     context.shadowColor = display.glow;
     context.shadowBlur = 13;
@@ -1294,6 +1362,14 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
   for (const [shade, layer] of layers) {
     context.fillStyle = shade;
     context.fill(layer);
+  }
+  if (storyDots) {
+    context.globalAlpha = opacity * Math.max(storyDots.opacity, .57);
+    for (const [shade, layer] of perimeterLayers) {
+      context.fillStyle = shade;
+      context.fill(layer);
+    }
+    context.globalAlpha = opacity * storyDots.opacity;
   }
   if (heart) {
     context.shadowBlur = 0;
@@ -1490,10 +1566,30 @@ function storyStage(elapsed) {
 }
 
 function moveSwarmInsect(index, position, interaction, offsets, scale) {
-  if (!interaction) return;
-  moveDot(index, position.x, position.y, interaction, offsets, clamp(scale * .23, 36, 94));
-  position.x += offsets[index * 4];
-  position.y += offsets[index * 4 + 1];
+  const slot = index * 4;
+  const dt = interaction?.dt ?? 1;
+  const radius = clamp(scale * .43, 54, 115);
+  const limit = radius * 1.9;
+  let vx = offsets[slot + 2], vy = offsets[slot + 3];
+  const x = position.x + offsets[slot], y = position.y + offsets[slot + 1];
+  for (const stroke of interaction?.strokes ?? []) {
+    const dx = x - stroke.x, dy = y - stroke.y;
+    if (dx < Math.min(0, stroke.dx) - radius || dx > Math.max(0, stroke.dx) + radius
+      || dy < Math.min(0, stroke.dy) - radius || dy > Math.max(0, stroke.dy) + radius) continue;
+    const along = clamp((dx * stroke.dx + dy * stroke.dy) / stroke.span ** 2, 0, 1);
+    const awayX = dx - along * stroke.dx, awayY = dy - along * stroke.dy;
+    const distance = Math.hypot(awayX, awayY);
+    if (distance >= radius) continue;
+    const force = (1 - distance / radius) ** 1.6 * stroke.power * 1.8;
+    vx += force * (awayX / Math.max(8, distance) + .48 * stroke.dx / stroke.span);
+    vy += force * (awayY / Math.max(8, distance) + .48 * stroke.dy / stroke.span);
+  }
+  offsets[slot + 2] = clamp(vx, -22, 22) * .89 ** dt;
+  offsets[slot + 3] = clamp(vy, -22, 22) * .89 ** dt;
+  offsets[slot] = clamp(offsets[slot] * .982 ** dt + offsets[slot + 2] * dt, -limit, limit);
+  offsets[slot + 1] = clamp(offsets[slot + 1] * .982 ** dt + offsets[slot + 3] * dt, -limit, limit);
+  position.x += offsets[slot];
+  position.y += offsets[slot + 1];
 }
 
 function paintSwarmStory(elapsed, reduced, interaction) {
@@ -1560,8 +1656,6 @@ function finishFieldInteraction(interaction) {
   fieldMotion = 0;
   fieldOffsets.fill(0);
   skyOffsets?.fill(0);
-  beeOffsets?.fill(0);
-  monarchOffsets?.fill(0);
   return true;
 }
 
@@ -1576,7 +1670,6 @@ function drawSwarmStory(now, reduced) {
     monarchOffsets = undefined;
     morphStart = now - heartMorphDuration;
     heartImpactStart = undefined;
-    handoffArt.style.opacity = '';
     lastDraw = -Infinity;
     return false;
   }
@@ -1587,13 +1680,10 @@ function drawSwarmStory(now, reduced) {
     const returning = elapsed >= dotsReturnStart;
     const arrival = smooth((elapsed - dotsReturnStart) / 23);
     const opacity = returning ? arrival : 1 - smooth((elapsed - 7) / 40);
-    const visible = reduced ? (returning && arrival >= .5 ? 1 : 0) : opacity;
-    handoffArt.hidden = visible === 0;
-    if (visible > 0) {
-      handoffArt.style.opacity = String(visible);
-      paintViewportArtwork(1, reduced ? 0 : swarmStoryStart / 1000, interaction,
-        {returning, drift: reduced ? 0 : returning ? 1 - arrival : smooth(elapsed / 38)});
-    }
+    const visible = reduced ? Number(returning && arrival >= .5) : opacity;
+    const drift = reduced ? 1 - visible : returning ? 1 - arrival : smooth(elapsed / 38);
+    paintViewportArtwork(1, reduced ? 0 : swarmStoryStart / 1000, interaction,
+      {returning, drift, opacity: visible});
     paintSwarmStory(elapsed, reduced, screenInteraction);
     finishFieldInteraction(interaction);
     lastDraw = now;
