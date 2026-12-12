@@ -1359,18 +1359,28 @@ function paintViewportArtwork(progress, seconds, interaction, storyDots) {
 
 function makeSwarm() {
   const swarm = [];
+  const addInsect = (targetX, targetY, stray) => {
+    const angle = random(0, tau);
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    const edgeScale = .55 / Math.max(Math.abs(dx), Math.abs(dy));
+    const flight = random(9, 16);
+    swarm.push({targetX, targetY, stray, fromX: .5 + dx * edgeScale, fromY: .5 + dy * edgeScale,
+      flight, launch: random(0, swarmArrivalTime - flight), arc: random(-1, 1),
+      phase: random(0, tau), size: random(.8, 1.16),
+      gold: pick(['#ffc54b', '#ffd96c', '#ffbd35']), orange: pick(['#ff9a37', '#ef6b29', '#ffc05b'])});
+  };
   for (let y = -1.08; y <= .86; y += .086) {
     for (let x = -1; x <= 1; x += .086) {
       const targetX = x + random(-.03, .03), targetY = y + random(-.03, .03);
-      if (!heartContains(targetX, targetY)) continue;
-      const angle = random(0, tau);
-      const dx = Math.cos(angle), dy = Math.sin(angle);
-      const edgeScale = .55 / Math.max(Math.abs(dx), Math.abs(dy));
-      const flight = random(9, 16);
-      swarm.push({targetX, targetY, fromX: .5 + dx * edgeScale, fromY: .5 + dy * edgeScale,
-        flight, launch: random(0, swarmArrivalTime - flight), arc: random(-1, 1),
-        phase: random(0, tau), size: random(.8, 1.16),
-        gold: pick(['#ffc54b', '#ffd96c', '#ffbd35']), orange: pick(['#ff9a37', '#ef6b29', '#ffc05b'])});
+      if (heartContains(targetX, targetY)) addInsect(targetX, targetY, false);
+    }
+  }
+  for (let y = -1.14; y <= 1.01; y += .18) {
+    for (let x = -1.09; x <= 1.09; x += .18) {
+      const targetX = x + random(-.045, .045), targetY = y + random(-.045, .045);
+      if (!heartContains(targetX, targetY) && heartContains(targetX / 1.31, targetY / 1.31)) {
+        addInsect(targetX, targetY, true);
+      }
     }
   }
   // Keep both ends of the gathering exact even with random launch times.
@@ -1472,7 +1482,8 @@ function paintMonarch(x, y, heading, size, orange, flap) {
 function hoveringSwarmPosition(insect, elapsed, width, height, scale, reduced) {
   const {x, y, heading} = swarmPosition(insect, elapsed, width, height, scale);
   const hoverTime = elapsed - insect.launch - insect.flight;
-  const hover = reduced ? 0 : smooth(hoverTime / 1.2) * Math.min(2.7, scale * .014);
+  const hoverRadius = Math.min(2.7, scale * .014) * (insect.stray ? 2.7 : 1);
+  const hover = reduced ? 0 : smooth(hoverTime / 1.2) * hoverRadius;
   return {
     x: x + hover * Math.sin(hoverTime * 1.25 + insect.phase),
     y: y + hover * Math.cos(hoverTime * 1.45 + insect.phase) * .74,
