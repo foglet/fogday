@@ -22,19 +22,23 @@ main.sphere-mode,main.murmur-mode{position:fixed;inset:0;overflow:hidden;padding
 .sphere-mode .art{transform:translate(-50%,-50%);width:var(--sphere-frame-size)}
 .murmur-mode .art{transform:translate(var(--murmur-shift-x),var(--murmur-shift-y));width:min(var(--murmur-fit-width),var(--murmur-fit-height))}
 canvas{display:block;width:100%;height:100%}
-#handoffArt{position:fixed;inset:0;z-index:1;pointer-events:none}
+#handoffArt,#beeArt{position:fixed;inset:0;z-index:1;pointer-events:none}
+#beeToggle{pointer-events:auto;cursor:pointer;display:grid;place-items:center;width:44px;height:44px;border:1px solid transparent;border-radius:50%;padding:0;background:none;color:var(--control-blue);font-size:23px;line-height:1}
+#beeToggle[aria-pressed="true"]{border-color:#d8a850;background:#d8a85018}
+#beeToggle:focus-visible{outline:2px solid var(--control-blue);outline-offset:3px}
 #artEntry{position:absolute;inset:0;width:100%;background:none;border:0;cursor:grab;touch-action:none;user-select:none}
 #artEntry:active{cursor:grabbing}
 [hidden]{display:none!important}
 </style>
 <canvas id="starfield" aria-hidden="true"></canvas>
 <div id="skyTouch" aria-hidden="true"></div>
-<header><h1>Twinkle</h1></header>
+<header><h1>Twinkle</h1><button id="beeToggle" type="button" aria-label="Bee mode" aria-pressed="false" title="Bee mode">🐝</button></header>
 <main id="stage"><figure><div id="artboard" class="art">
 <canvas id="art" width="450" height="800" role="img" aria-label="Glowing cloud of dots"></canvas>
 <div id="artEntry" aria-hidden="true"></div>
 </div></figure></main>
 <canvas id="handoffArt" aria-hidden="true" hidden></canvas>
+<canvas id="beeArt" role="img" aria-label="Bees flying into a heart" hidden></canvas>
 <script>
 'use strict';
 const get = id => document.getElementById(id);
@@ -46,6 +50,9 @@ const handoffArt = get('handoffArt');
 const handoffContext = handoffArt.getContext('2d');
 const artEntry = get('artEntry');
 const skyTouch = get('skyTouch');
+const beeToggle = get('beeToggle');
+const beeArt = get('beeArt');
+const beeContext = beeArt.getContext('2d');
 const tau = Math.PI * 2;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const random = (low, high) => low + Math.random() * (high - low);
@@ -95,6 +102,10 @@ const heartMessages = [
   {lang: 'es', lines: ['YO TE QUIERO', 'MÁS']}
 ];
 const heartCycle = 15;
+const beeArrivalTime = 60;
+let beeStart;
+let bees = [];
+let beeHeartComplete = false;
 const heartTurnaround = 8;
 const meteorWakeDuration = 1.25;
 const heartImpactRise = 1.7, heartImpactHold = .7, heartImpactReturn = 8;
@@ -1327,10 +1338,139 @@ function paintViewportArtwork(progress, seconds, interaction) {
   });
 }
 
+function makeBees() {
+  const swarm = [];
+  for (let y = -1.08; y <= .86; y += .086) {
+    for (let x = -1; x <= 1; x += .086) {
+      const targetX = x + random(-.03, .03), targetY = y + random(-.03, .03);
+      if (!heartContains(targetX, targetY)) continue;
+      const angle = random(0, tau);
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      const edgeScale = .55 / Math.max(Math.abs(dx), Math.abs(dy));
+      const flight = random(9, 16);
+      swarm.push({targetX, targetY, fromX: .5 + dx * edgeScale, fromY: .5 + dy * edgeScale,
+        flight, launch: random(0, beeArrivalTime - flight), arc: random(-1, 1),
+        phase: random(0, tau), size: random(.8, 1.16), gold: pick(['#ffc54b', '#ffd96c', '#ffbd35'])});
+    }
+  }
+  // Keep both ends of the gathering exact even with random launch times.
+  const first = swarm.reduce((earliest, bee) => bee.launch < earliest.launch ? bee : earliest);
+  const last = swarm.filter(bee => bee !== first).reduce((latest, bee) =>
+    bee.launch + bee.flight > latest.launch + latest.flight ? bee : latest);
+  first.launch = 0;
+  last.launch = beeArrivalTime - last.flight;
+  return swarm;
+}
+
+function beePosition(bee, elapsed, width, height, scale) {
+  const progress = clamp((elapsed - bee.launch) / bee.flight, 0, 1);
+  const across = smooth(progress), arc = Math.sin(Math.PI * progress) * bee.arc * scale * .34;
+  const startX = bee.fromX * width, startY = bee.fromY * height;
+  const endX = width / 2 + bee.targetX * scale;
+  const endY = height / 2 + (bee.targetY + .09) * scale;
+  const dx = endX - startX, dy = endY - startY;
+  const distance = Math.max(1, Math.hypot(dx, dy));
+  const heading = Math.atan2(dy, dx);
+  return {
+    x: startX + dx * across - dy / distance * arc,
+    y: startY + dy * across + dx / distance * arc,
+    heading: heading + Math.cos(Math.PI * progress) * bee.arc * .25
+  };
+}
+
+function paintBee(x, y, heading, size, gold, flap) {
+  const pen = beeContext;
+  pen.save();
+  pen.translate(x, y);
+  pen.rotate(heading);
+  pen.scale(size, size);
+  pen.fillStyle = '#d4eeffb5';
+  pen.beginPath();
+  pen.ellipse(-.8, -2.1, 2.7, 1.1 + flap, -.63, 0, tau);
+  pen.ellipse(-.8, 2.1, 2.7, 1.1 + flap, .63, 0, tau);
+  pen.fill();
+  pen.fillStyle = gold;
+  pen.beginPath();
+  pen.ellipse(-.5, 0, 3.5, 2.25, 0, 0, tau);
+  pen.fill();
+  pen.strokeStyle = '#513219';
+  pen.lineWidth = .94;
+  pen.beginPath();
+  pen.moveTo(-2.1, -1.9); pen.quadraticCurveTo(-1.1, 0, -2.1, 1.9);
+  pen.moveTo(-.35, -2.15); pen.quadraticCurveTo(.7, 0, -.35, 2.15);
+  pen.stroke();
+  pen.fillStyle = '#513219';
+  pen.beginPath();
+  pen.arc(2.8, 0, 1.45, 0, tau);
+  pen.fill();
+  pen.restore();
+}
+
+function paintBeeHeart(elapsed, reduced) {
+  const width = beeArt.clientWidth, height = beeArt.clientHeight;
+  if (!width || !height) return;
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  const pixelWidth = Math.round(width * ratio), pixelHeight = Math.round(height * ratio);
+  if (beeArt.width !== pixelWidth || beeArt.height !== pixelHeight) {
+    beeArt.width = pixelWidth;
+    beeArt.height = pixelHeight;
+  }
+  beeContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+  beeContext.clearRect(0, 0, width, height);
+  const scale = Math.min(width * .42, height * .43);
+  const beeSize = clamp(scale / 165, .8, 2.15);
+  for (const bee of bees) {
+    if (elapsed < bee.launch) continue;
+    const {x, y, heading} = beePosition(bee, elapsed, width, height, scale);
+    const flap = reduced ? .5 : .55 + .45 * Math.sin(elapsed * 23 + bee.phase);
+    paintBee(x, y, heading, bee.size * beeSize, bee.gold, flap);
+  }
+  if (elapsed >= beeArrivalTime && !beeHeartComplete) {
+    beeHeartComplete = true;
+    beeArt.setAttribute('aria-label', 'A heart formed by bees');
+  }
+}
+
+function toggleBeeMode() {
+  const stage = get('stage');
+  const now = performance.now();
+  const entering = beeStart === undefined;
+  if (entering) {
+    beeStart = now;
+    bees = makeBees();
+    beeHeartComplete = false;
+    beeArt.setAttribute('aria-label', 'Bees flying into a heart');
+  } else {
+    const pause = now - beeStart;
+    if (morphStart !== undefined) morphStart += pause;
+    if (heartImpactStart !== undefined) heartImpactStart += pause / 1000;
+    beeStart = undefined;
+    bees = [];
+  }
+  stage.hidden = entering;
+  handoffArt.hidden = true;
+  skyTouch.hidden = entering;
+  beeArt.hidden = !entering;
+  beeToggle.setAttribute('aria-pressed', String(entering));
+  pointers.clear();
+  lastDraw = -Infinity;
+  if (frame === undefined) frame = requestAnimationFrame(drawMorph);
+}
+beeToggle.addEventListener('click', toggleBeeMode);
+
 function drawMorph(now) {
   frame = undefined;
-  if (morphStart === undefined) morphStart = now;
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (beeStart !== undefined) {
+    if (now - lastDraw >= 32) {
+      paintStarfield(reduced ? 0 : now / 1000);
+      paintBeeHeart(reduced ? beeArrivalTime : Math.max(0, now - beeStart) / 1000, reduced);
+      lastDraw = now;
+    }
+    if (!reduced) frame = requestAnimationFrame(drawMorph);
+    return;
+  }
+  if (morphStart === undefined) morphStart = now;
   const duration = scene.shape?.species === 'heart' ? heartMorphDuration : morphDuration;
   const progress = reduced || scene.shape?.species === 'sphere'
     ? 1 : clamp((now - morphStart) / duration, 0, 1);
