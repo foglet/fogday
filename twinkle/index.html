@@ -145,6 +145,9 @@ let asteroids = [];
 let nextAsteroid;
 let nextShower;
 let starWidth = 0, starHeight = 0, starScale = 0;
+let lastStarPaint = -Infinity;
+let restingPerimeter;
+const insectSprites = new Map();
 
 function spaceCourse(speed) {
   const heading = random(0, tau);
@@ -244,7 +247,11 @@ function paintStarfield(seconds) {
   const width = starfield.clientWidth, height = starfield.clientHeight;
   if (!width || !height) return;
   const scale = Math.min(2, window.devicePixelRatio || 1);
-  if (width !== starWidth || height !== starHeight || scale !== starScale) {
+  const resized = width !== starWidth || height !== starHeight || scale !== starScale;
+  const activeMeteor = meteors.some(meteor => seconds >= meteor.start && seconds < meteor.start + meteor.life);
+  if (!resized && (seconds === lastStarPaint || (seconds > lastStarPaint && !activeMeteor && seconds - lastStarPaint < .030))) return;
+  lastStarPaint = seconds;
+  if (resized) {
     starWidth = width;
     starHeight = height;
     starScale = scale;
@@ -841,6 +848,10 @@ function buildDots(mesh) {
           const distance = edgeScatter * random(0, 24);
           target.endX += Math.cos(angle) * distance;
           target.endY += Math.sin(angle) * distance;
+          const offsetX = target.endX - boardWidth / 2, offsetY = target.endY - boardHeight / 2;
+          target.gradientIndex = Math.round(clamp(.5 + offsetY / 300 + offsetX / 620 + depth / 720, 0, 1) * 32);
+          target.warpX = 11 * Math.sin(offsetY / 66);
+          target.warpY = 9 * Math.sin(offsetX / 79 + offsetY / 150);
         }
         targets.push(target);
       }
@@ -1206,15 +1217,21 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
   const perimeterLayers = new Map();
   const radius = shapeHandoff ? handoffDotRadius + (artworkDotRadius - handoffDotRadius) * t : artworkDotRadius;
   const lift = seconds && flock ? murmurationLift(seconds) : 0;
+  const subpixel = viewport && radius * viewport.deviceScale < .80;
+  const halfPixel = radius * .886;
+  const perimeterOnly = storyDots?.opacity === 0;
   const addDot = (group, shade, x, y, radius) => {
     if (!group.has(shade)) group.set(shade, new Path2D());
     const layer = group.get(shade);
-    layer.moveTo(x + radius, y);
-    layer.arc(x, y, radius, 0, tau);
+    if (subpixel) layer.rect(x - halfPixel, y - halfPixel, halfPixel * 2, halfPixel * 2);
+    else {
+      layer.moveTo(x + radius, y);
+      layer.arc(x, y, radius, 0, tau);
+    }
   };
   for (let index = 0; index < dots.length; index++) {
     const dot = dots[index];
-    if (dot.fades && !shapeHandoff) continue;
+    if ((dot.fades && !shapeHandoff) || (perimeterOnly && !dot.perimeter && !interaction)) continue;
     let x = dot.startX + (dot.endX - dot.startX) * t;
     let y = dot.startY + (dot.endY - dot.startY) * t;
     let shade = dot.shade;
@@ -1223,13 +1240,11 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
       y += (dot.endY - boardHeight / 2) * (expansion - 1) * t;
     }
     if (heart && !dot.fades) {
-      const dx = dot.endX - boardWidth / 2, dy = dot.endY - boardHeight / 2;
-      const gradient = clamp(.5 + dy / 300 + dx / 620 + dot.depth / 720, 0, 1);
-      shade = display.colors[Math.round(gradient * 32)][Number(dot.filling)];
+      shade = display.colors[dot.gradientIndex][Number(dot.filling)];
       const warp = letterWarp * dot.letterWarp;
       if (warp > 0 && seconds) {
-        x += warp * 11 * Math.sin(dy / 66);
-        y += warp * 9 * Math.sin(dx / 79 + dy / 150);
+        x += warp * dot.warpX;
+        y += warp * dot.warpY;
       }
       const naturalDrift = display.drift + (1 - display.drift) * display.linger * dot.linger;
       const drift = storyDots
@@ -1264,7 +1279,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
       y += fieldOffsets[index * 4 + 1];
     }
     if (shapeHandoff && dot.sourceShade) addDot(sourceLayers, dot.sourceShade, x, y, radius);
-    if (!dot.fades) {
+    if (!dot.fades && (!perimeterOnly || dot.perimeter)) {
       const group = storyDots && dot.perimeter ? perimeterLayers
         : heart && (dot.lettering & letterMask) ? lettering : layers;
       addDot(group, shade, x, y, radius);
@@ -1278,9 +1293,17 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
   const opacity = shapeHandoff ? t : .18 + .82 * t;
   context.globalAlpha = opacity;
   if (storyDots) context.globalAlpha *= storyDots.opacity;
-  if (heart) {
+  if (heart && layers.size) {
+    const glow = new Path2D();
+    for (const layer of layers.values()) glow.addPath(layer);
+    const alpha = context.globalAlpha;
+    context.globalAlpha = alpha * .28;
     context.shadowColor = display.glow;
     context.shadowBlur = 13;
+    context.fillStyle = display.glow;
+    context.fill(glow);
+    context.shadowBlur = 0;
+    context.globalAlpha = alpha;
   }
   for (const [shade, layer] of layers) {
     context.fillStyle = shade;
@@ -1320,22 +1343,28 @@ function skyInteraction(interaction) {
 }
 
 function paintViewportArtwork(progress, seconds, interaction, storyDots) {
-  handoffArt.hidden = false;
+  if (handoffArt.hidden) handoffArt.hidden = false;
   const scale = Math.min(2, window.devicePixelRatio || 1);
   const width = Math.round(starfield.clientWidth * scale), height = Math.round(starfield.clientHeight * scale);
+  const bounds = art.getBoundingClientRect();
+  const staticPerimeter = !interaction && storyDots?.opacity === 0 && storyDots.perimeterDrift === 1;
+  const perimeterKey = staticPerimeter
+    ? [width, height, bounds.left, bounds.top, bounds.width, bounds.height, heartPaletteOffset].join('/')
+    : undefined;
+  if (staticPerimeter && perimeterKey === restingPerimeter) return;
+  restingPerimeter = perimeterKey;
   if (handoffArt.width !== width || handoffArt.height !== height) {
     handoffArt.width = width;
     handoffArt.height = height;
   }
   handoffContext.setTransform(1, 0, 0, 1, 0, 0);
   handoffContext.clearRect(0, 0, width, height);
-  const bounds = art.getBoundingClientRect();
   const scaleX = bounds.width / boardWidth, scaleY = bounds.height / boardHeight;
   if (!scaleX || !scaleY) return;
   handoffContext.setTransform(scale * scaleX, 0, 0, scale * scaleY, bounds.left * scale, bounds.top * scale);
   paintArtwork(handoffContext, progress, seconds, interaction, [], {
     left: -bounds.left / scaleX, top: -bounds.top / scaleY,
-    width: starfield.clientWidth / scaleX, height: starfield.clientHeight / scaleY
+    width: starfield.clientWidth / scaleX, height: starfield.clientHeight / scaleY, deviceScale: scale * scaleX
   }, storyDots);
 }
 
@@ -1390,12 +1419,7 @@ function swarmPosition(bee, elapsed, width, height, scale) {
   };
 }
 
-function paintBee(x, y, heading, size, gold, flap) {
-  const pen = swarmContext;
-  pen.save();
-  pen.translate(x, y);
-  pen.rotate(heading);
-  pen.scale(size, size);
+function drawBeeSprite(pen, gold, flap) {
   pen.fillStyle = '#d4eeffb5';
   pen.beginPath();
   pen.ellipse(-.8, -2.1, 2.7, 1.1 + flap, -.63, 0, tau);
@@ -1415,15 +1439,9 @@ function paintBee(x, y, heading, size, gold, flap) {
   pen.beginPath();
   pen.arc(2.8, 0, 1.45, 0, tau);
   pen.fill();
-  pen.restore();
 }
 
-function paintMonarch(x, y, heading, size, orange, flap) {
-  const pen = swarmContext;
-  pen.save();
-  pen.translate(x, y);
-  pen.rotate(heading);
-  pen.scale(size, size);
+function drawMonarchSprite(pen, orange, flap) {
   pen.lineWidth = .9;
   pen.lineJoin = 'round';
   for (const side of [-1, 1]) {
@@ -1458,7 +1476,27 @@ function paintMonarch(x, y, heading, size, orange, flap) {
   pen.beginPath();
   pen.ellipse(0, 0, 2.7, .72, 0, 0, tau);
   pen.fill();
-  pen.restore();
+}
+
+function paintInsect(monarch, x, y, heading, size, color, flap) {
+  const wingFrame = Math.round(flap * 9);
+  const key = color + wingFrame;
+  let sprite = insectSprites.get(key);
+  if (!sprite) {
+    sprite = document.createElement('canvas');
+    sprite.width = sprite.height = 80;
+    const pen = sprite.getContext('2d');
+    pen.setTransform(5, 0, 0, 5, 40, 40);
+    const draw = monarch ? drawMonarchSprite : drawBeeSprite;
+    draw(pen, color, wingFrame / 9);
+    insectSprites.set(key, sprite);
+  }
+  const half = 8 * size;
+  swarmContext.save();
+  swarmContext.translate(x, y);
+  swarmContext.rotate(heading);
+  swarmContext.drawImage(sprite, -half, -half, half * 2, half * 2);
+  swarmContext.restore();
 }
 
 function hoveringSwarmPosition(insect, elapsed, width, height, scale, reduced) {
@@ -1517,9 +1555,9 @@ function storyStage(elapsed) {
   return 'The monarch butterflies settle as the dots return';
 }
 
-function moveSwarmInsect(index, position, interaction, offsets, scale) {
+function moveSwarmInsect(index, position, interaction, offsets, scale, dt = interaction?.dt ?? 1) {
   const slot = index * 4;
-  const dt = interaction?.dt ?? 1;
+  if (!interaction && !offsets[slot] && !offsets[slot + 1] && !offsets[slot + 2] && !offsets[slot + 3]) return;
   const radius = clamp(scale * .43, 54, 115);
   const limit = radius * 1.9;
   let vx = offsets[slot + 2], vy = offsets[slot + 3];
@@ -1544,7 +1582,7 @@ function moveSwarmInsect(index, position, interaction, offsets, scale) {
   position.y += offsets[slot + 1];
 }
 
-function paintSwarmStory(elapsed, reduced, interaction) {
+function paintSwarmStory(elapsed, reduced, interaction, dt) {
   const width = swarmArt.clientWidth, height = swarmArt.clientHeight;
   if (!width || !height) return;
   const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -1567,9 +1605,9 @@ function paintSwarmStory(elapsed, reduced, interaction) {
       const position = departureTime < 0
         ? hoveringSwarmPosition(insect, reduced ? swarmArrivalTime : elapsed, width, height, scale, reduced)
         : departingBeePosition(insect, departureTime, width, height, scale);
-      moveSwarmInsect(index, position, interaction, beeOffsets, scale);
+      moveSwarmInsect(index, position, interaction, beeOffsets, scale, dt);
       const flap = reduced ? .65 : .55 + .45 * Math.sin(elapsed * 23 + insect.phase);
-      paintBee(position.x, position.y, position.heading, insect.size * insectSize, insect.gold, flap);
+      paintInsect(false, position.x, position.y, position.heading, insect.size * insectSize, insect.gold, flap);
     }
   }
   if (monarchTime < 0) return;
@@ -1582,9 +1620,9 @@ function paintSwarmStory(elapsed, reduced, interaction) {
     if (!reduced && monarchTime < insect.launch) continue;
     const positionTime = reduced ? swarmArrivalTime : wingTime - monarchArrivalStart;
     const position = hoveringSwarmPosition(insect, positionTime, width, height, scale, reduced);
-    moveSwarmInsect(index, position, interaction, monarchOffsets, scale);
+    moveSwarmInsect(index, position, interaction, monarchOffsets, scale, dt);
     const flap = reduced ? .65 : .55 + .45 * Math.sin(wingTime * 12 + insect.phase) * (1 - sleep);
-    paintMonarch(position.x, position.y, position.heading, insect.size * insectSize, insect.orange, flap);
+    paintInsect(true, position.x, position.y, position.heading, insect.size * insectSize, insect.orange, flap);
   }
   swarmContext.globalAlpha = 1;
 }
@@ -1602,7 +1640,7 @@ function startSwarmStory(now) {
 }
 
 function takeFieldInteraction(now, presses = []) {
-  const dt = Number.isFinite(lastDraw) ? clamp((now - lastDraw) / 33, .5, 2) : 1;
+  const dt = Number.isFinite(lastDraw) ? clamp((now - lastDraw) / 33, .25, 2) : 1;
   if (strokes.length || presses.length) fieldMotion = 64;
   return fieldMotion > 0 ? {dt, damping: .83 ** dt, strokes: strokes.splice(0), presses} : undefined;
 }
@@ -1630,7 +1668,7 @@ function drawSwarmStory(now, reduced) {
     lastDraw = -Infinity;
     return false;
   }
-  if (now - lastDraw >= (reduced && !strokes.length && !fieldMotion ? 500 : 32)) {
+  if (shouldPaintFrame(now, reduced)) {
     const interaction = takeFieldInteraction(now);
     const screenInteraction = skyInteraction(interaction);
     paintStarfield(reduced ? 0 : now / 1000);
@@ -1654,12 +1692,17 @@ function drawSwarmStory(now, reduced) {
       art.setAttribute('lang', lang);
       art.setAttribute('aria-label', lines.join(lang === 'zh-Hans' ? '' : ' '));
     }
-    paintSwarmStory(elapsed, reduced, screenInteraction);
+    const dt = Number.isFinite(lastDraw) ? clamp((now - lastDraw) / 33, .25, 2) : 1;
+    paintSwarmStory(elapsed, reduced, screenInteraction, dt);
     finishFieldInteraction(interaction);
     lastDraw = now;
   }
   frame = requestAnimationFrame(drawMorph);
   return true;
+}
+
+function shouldPaintFrame(now, reduced) {
+  return !reduced || strokes.length > 0 || fieldMotion > 0 || now - lastDraw >= 500;
 }
 
 function drawMorph(now) {
@@ -1677,7 +1720,7 @@ function drawMorph(now) {
   const progress = reduced || scene.shape?.species === 'sphere'
     ? 1 : clamp((now - morphStart) / duration, 0, 1);
   const tears = sphereTears(now);
-  if (now - lastDraw >= 32 || (reduced && !fieldMotion && !tears.length)) {
+  if (shouldPaintFrame(now, reduced) || (reduced && tears.length)) {
     const seconds = reduced ? 0 : now / 1000;
     if (!reduced && scene.shape?.species === 'sphere' && Number.isFinite(lastDraw)) {
       animateSphereSpin(seconds, Math.min(.06, Math.max(0, now - lastDraw) / 1000));
