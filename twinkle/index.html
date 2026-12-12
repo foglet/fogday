@@ -104,8 +104,8 @@ const monarchSleepStart = monarchArrivalStart + swarmArrivalTime + 8;
 const dotsReturnStart = monarchSleepStart + 15;
 const swarmStoryDuration = dotsReturnStart + 23;
 let swarmStoryStart;
-let swarmStoryFinished = false;
 let beeSwarm = [], monarchSwarm = [];
+let beeOffsets, monarchOffsets;
 const heartTurnaround = 8;
 const meteorWakeDuration = 1.25;
 const heartImpactRise = 1.7, heartImpactHold = .7, heartImpactReturn = 8;
@@ -1489,7 +1489,14 @@ function storyStage(elapsed) {
   return 'The monarch butterflies settle as the dots return';
 }
 
-function paintSwarmStory(elapsed, reduced) {
+function moveSwarmInsect(index, position, interaction, offsets, scale) {
+  if (!interaction) return;
+  moveDot(index, position.x, position.y, interaction, offsets, clamp(scale * .23, 36, 94));
+  position.x += offsets[index * 4];
+  position.y += offsets[index * 4 + 1];
+}
+
+function paintSwarmStory(elapsed, reduced, interaction) {
   const width = swarmArt.clientWidth, height = swarmArt.clientHeight;
   if (!width || !height) return;
   const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -1506,11 +1513,12 @@ function paintSwarmStory(elapsed, reduced) {
   if (swarmArt.getAttribute('aria-label') !== label) swarmArt.setAttribute('aria-label', label);
   const monarchTime = elapsed - monarchArrivalStart;
   if (monarchTime < 0 || (!reduced && monarchTime < 26)) {
-    for (const insect of beeSwarm) {
+    for (const [index, insect] of beeSwarm.entries()) {
       if (!reduced && (elapsed < insect.launch || monarchTime >= insect.exitDelay + insect.exitFlight)) continue;
       const position = monarchTime < 0
         ? hoveringSwarmPosition(insect, reduced ? swarmArrivalTime : elapsed, width, height, scale, reduced)
         : departingBeePosition(insect, monarchTime, width, height, scale);
+      moveSwarmInsect(index, position, interaction, beeOffsets, scale);
       const flap = reduced ? .65 : .55 + .45 * Math.sin(elapsed * 23 + insect.phase);
       paintBee(position.x, position.y, position.heading, insect.size * insectSize, insect.gold, flap);
     }
@@ -1521,12 +1529,13 @@ function paintSwarmStory(elapsed, reduced) {
   const wingTime = Math.min(elapsed, monarchSleepStart) + sleepTime * (1 - sleep / 2);
   const returning = elapsed - dotsReturnStart;
   swarmContext.globalAlpha = reduced ? Number(returning < 11.5) : 1 - smooth(returning / 23);
-  for (const insect of monarchSwarm) {
+  for (const [index, insect] of monarchSwarm.entries()) {
     if (!reduced && monarchTime < insect.launch) continue;
     const positionTime = reduced ? swarmArrivalTime : wingTime - monarchArrivalStart;
-    const {x, y, heading} = hoveringSwarmPosition(insect, positionTime, width, height, scale, reduced);
+    const position = hoveringSwarmPosition(insect, positionTime, width, height, scale, reduced);
+    moveSwarmInsect(index, position, interaction, monarchOffsets, scale);
     const flap = reduced ? .65 : .55 + .45 * Math.sin(wingTime * 12 + insect.phase) * (1 - sleep);
-    paintMonarch(x, y, heading, insect.size * insectSize, insect.orange, flap);
+    paintMonarch(position.x, position.y, position.heading, insect.size * insectSize, insect.orange, flap);
   }
   swarmContext.globalAlpha = 1;
 }
@@ -1536,27 +1545,45 @@ function startSwarmStory(now) {
   swarmArt.hidden = false;
   beeSwarm = makeSwarm().map(insect => ({...insect, exitDelay: random(0, 8), exitFlight: random(10, 18)}));
   monarchSwarm = makeSwarm();
+  beeOffsets = new Float32Array(beeSwarm.length * 4);
+  monarchOffsets = new Float32Array(monarchSwarm.length * 4);
+}
+
+function takeFieldInteraction(now, presses = []) {
+  const dt = Number.isFinite(lastDraw) ? clamp((now - lastDraw) / 33, .5, 2) : 1;
+  if (strokes.length || presses.length) fieldMotion = 64;
+  return fieldMotion > 0 ? {dt, damping: .83 ** dt, strokes: strokes.splice(0), presses} : undefined;
+}
+
+function finishFieldInteraction(interaction) {
+  if (!interaction || (fieldMotion -= interaction.dt) > 0) return false;
+  fieldMotion = 0;
+  fieldOffsets.fill(0);
+  skyOffsets?.fill(0);
+  beeOffsets?.fill(0);
+  monarchOffsets?.fill(0);
+  return true;
 }
 
 function drawSwarmStory(now, reduced) {
   const elapsed = (now - swarmStoryStart) / 1000;
   if (elapsed >= swarmStoryDuration) {
-    swarmStoryFinished = true;
+    swarmStoryStart = undefined;
     swarmArt.hidden = true;
     beeSwarm = [];
     monarchSwarm = [];
-    morphStart = now - heartMorphDuration - heartCycle * 1000;
+    beeOffsets = undefined;
+    monarchOffsets = undefined;
+    morphStart = now - heartMorphDuration;
     heartImpactStart = undefined;
-    strokes.length = 0;
-    fieldMotion = 0;
-    fieldOffsets.fill(0);
-    skyOffsets?.fill(0);
     handoffArt.style.opacity = '';
     lastDraw = -Infinity;
     return false;
   }
-  if (now - lastDraw >= (reduced ? 500 : 32)) {
-    paintStarfield(reduced ? 0 : now / 1000);
+  if (now - lastDraw >= (reduced && !strokes.length && !fieldMotion ? 500 : 32)) {
+    const interaction = takeFieldInteraction(now);
+    const screenInteraction = skyInteraction(interaction);
+    paintStarfield(reduced ? 0 : now / 1000, screenInteraction);
     const returning = elapsed >= dotsReturnStart;
     const arrival = smooth((elapsed - dotsReturnStart) / 23);
     const opacity = returning ? arrival : 1 - smooth((elapsed - 7) / 40);
@@ -1564,10 +1591,11 @@ function drawSwarmStory(now, reduced) {
     handoffArt.hidden = visible === 0;
     if (visible > 0) {
       handoffArt.style.opacity = String(visible);
-      paintViewportArtwork(1, reduced ? 0 : swarmStoryStart / 1000, undefined,
+      paintViewportArtwork(1, reduced ? 0 : swarmStoryStart / 1000, interaction,
         {returning, drift: reduced ? 0 : returning ? 1 - arrival : smooth(elapsed / 38)});
     }
-    paintSwarmStory(elapsed, reduced);
+    paintSwarmStory(elapsed, reduced, screenInteraction);
+    finishFieldInteraction(interaction);
     lastDraw = now;
   }
   frame = requestAnimationFrame(drawMorph);
@@ -1578,7 +1606,7 @@ function drawMorph(now) {
   frame = undefined;
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (morphStart === undefined) morphStart = now;
-  if (!swarmStoryFinished && scene.shape?.species === 'heart' && heartElapsed(now / 1000) >= 5.8) {
+  if (scene.shape?.species === 'heart' && heartElapsed(now / 1000) >= 5.8) {
     if (swarmStoryStart === undefined) {
       startSwarmStory(now);
       lastDraw = -Infinity;
@@ -1590,40 +1618,28 @@ function drawMorph(now) {
     ? 1 : clamp((now - morphStart) / duration, 0, 1);
   const tears = sphereTears(now);
   if (now - lastDraw >= 32 || (reduced && !fieldMotion && !tears.length)) {
-    const dt = Number.isFinite(lastDraw) ? clamp((now - lastDraw) / 33, .5, 2) : 1;
     const seconds = reduced ? 0 : now / 1000;
     if (!reduced && scene.shape?.species === 'sphere' && Number.isFinite(lastDraw)) {
       animateSphereSpin(seconds, Math.min(.06, Math.max(0, now - lastDraw) / 1000));
     }
-    const presses = spherePresses(now);
-    if (strokes.length || presses.length) fieldMotion = 64;
-    const interaction = fieldMotion > 0
-      ? {dt, damping: .83 ** dt, strokes: strokes.splice(0), presses} : undefined;
+    const interaction = takeFieldInteraction(now, spherePresses(now));
     paintStarfield(seconds, skyInteraction(interaction));
     if (shapeHandoff && progress >= 1) shapeHandoff = false;
     const fullScreen = scene.shape?.species === 'heart' || shapeHandoff;
     if (fullScreen) paintViewportArtwork(progress, seconds, interaction);
     else paintArtwork(ctx, progress, seconds, interaction, tears);
-    if (fieldMotion > 0 && (fieldMotion -= dt) <= 0) {
-      fieldMotion = 0;
-      fieldOffsets.fill(0);
-      skyOffsets?.fill(0);
-      if (reduced) {
-        paintStarfield(0);
-        if (fullScreen) paintViewportArtwork(progress, 0);
-        else paintArtwork(ctx, progress, 0, undefined, tears);
-      }
+    if (finishFieldInteraction(interaction) && reduced) {
+      paintStarfield(0);
+      if (fullScreen) paintViewportArtwork(progress, 0);
+      else paintArtwork(ctx, progress, 0, undefined, tears);
     }
     lastDraw = now;
   }
-  const pendingPress = scene.shape?.species === 'sphere' && [...pointers.values()].some(pointer => pointer.press);
   if (scene.shape?.species === 'sphere' && now - morphStart >= 1050) {
     showLove(now);
     return;
   }
-  if (!reduced || !swarmStoryFinished || fieldMotion > 0 || strokes.length || pendingPress || tears.length) {
-    frame = requestAnimationFrame(drawMorph);
-  }
+  frame = requestAnimationFrame(drawMorph);
 }
 
 randomize('sphere');
