@@ -727,11 +727,24 @@ def main():
         n = unicodedata.normalize("NFC", f.name)
         if f.stat().st_size >= 512:
             pxclip.setdefault(n.split(".")[0], []).append("px/" + n)
+    # Each sentence clip's character timings (SSML bookmarks, px/_timing.json, ox/_timing.json): the line's sixth item,
+    # one list per clip (None if untimed), so the spoken character lights up in the sentence as it plays.
+    xmarks = {}
+    for d in ("ox", "px"):
+        tf = AUDIO / d / "_timing.json"
+        if tf.exists():
+            for n, v in json.loads(tf.read_text(encoding="utf-8")).items():
+                if not n.startswith("_") and isinstance(v, list):
+                    xmarks[(d + "/" if d == "px" else "") + unicodedata.normalize("NFC", n)] = v
     for x in json.loads((HERE / "patterns_ex.json").read_text(encoding="utf-8")):
         for zh, py, en in x["ex"]:
             k = HZ(zh)
             if k not in pxclip: nox.append(k)
             oex.setdefault(x["w"], []).append([zh, s2t.convert(zh), py, en, pxclip.get(k, [])])
+    for lines in oex.values():
+        for line in lines:
+            tm = [xmarks.get(c) for c in line[4]]
+            if any(tm): line.append(tm)
 
     # Lion: when each character starts in each clip (lion_timing.json, written by tts.py from Azure bookmarks), for
     # the clips the page actually plays; the page lights each character as it is spoken.

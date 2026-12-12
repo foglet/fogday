@@ -264,6 +264,8 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-ex .xz{display:block;font-family:var(--hei);font-size:1.05em;line-height:1.5;color:var(--ink)}
 .tp-ex .xp,.tp-ex .xe{display:block;font-size:var(--fs-sm, .9em);line-height:1.45;color:var(--ink-2)}
 .tp-ex>button.on .xz{color:var(--accent)}
+.tp-ex>button.on.fol .xz{color:var(--ink)}   /* a timed sentence: only the character being spoken is red */
+.tp-ex .xz>.say{color:var(--accent)}
 @media (hover:hover){.tp-ex>button:hover .xz{color:var(--accent)}}
 .tp-ex>button:focus-visible .xz{color:var(--accent)}
 .tp-flip svg{width:20px;height:20px;fill:currentColor;flex:none}
@@ -1132,7 +1134,22 @@ function playEx(line, b){
   const i = (exPos[line[0]] || 0) % list.length; exPos[line[0]] = i + 1;
   unlock(); token++;
   const f = list[i], sub = f.startsWith('px/') ? 'px/' + encodeURIComponent(f.slice(3)) : 'ox/' + encodeURIComponent(f);   // 句式 sentences live in px
-  playEl(BASE + sub, off, off);
+  const m = line[5] && line[5][i], end = () => { b.classList.remove('fol'); b.querySelectorAll('.xz>.say').forEach(x => x.classList.remove('say')); off(); };
+  playEl(BASE + sub, m ? end : off, m ? end : off);
+  if(m) exFollow(b, m, BASE + sub, token);
+}
+/* Example sentences recorded with SSML bookmarks (line[5]: a character timing list per clip): while one plays, the
+   character being spoken turns red and the rest of the line stays ink. Clock: the <audio> player's own time. */
+function exFollow(b, m, src, t){
+  const cs = b.querySelectorAll('.xz>span'); b.classList.add('fol'); let last = -2;
+  const tick = () => {
+    const live = t === token && el && el.src && decodeURIComponent(el.src).endsWith(decodeURIComponent(src.split('/').slice(-2).join('/'))) && !el.ended && b.classList.contains('on');
+    if(!live){ b.classList.remove('fol'); cs.forEach(x => x.classList.remove('say')); return; }
+    const s = el.paused ? -1 : el.currentTime; let j = -1; for(let k = 0; k < m.length; k++) if(s >= m[k] - .03) j = k;
+    if(j !== last){ last = j; cs.forEach((x, k) => x.classList.toggle('say', k === j)); }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 /* Follow along (Lion): while a timed clip plays, the character being spoken (and its pinyin) turns red, in the grid
    tile and on the single card; the rest of the line stays grey. The clock is the <audio> player's own time (speed
@@ -1328,7 +1345,8 @@ function render(dir){
   xb.replaceChildren(...xl.map(line => {
     const [zs, zt2, py, en] = line, b = document.createElement('button'); b.type = 'button'; b.lang = xt ? 'zh-Hant' : 'zh-Hans';
     const sp = (c, t, l) => { const x = document.createElement('span'); x.className = c; x.textContent = t; if(l) x.lang = l; return x; };
-    b.append(sp('xz', xt ? zt2 : zs), sp('xp', py, 'zh-Latn-pinyin'));
+    const xz = sp('xz', ''); [...(xt ? zt2 : zs)].forEach(ch => { if(/[\u3400-\u9fff]/.test(ch)){ const c = document.createElement('span'); c.textContent = ch; xz.append(c); } else xz.append(ch); });
+    b.append(xz, sp('xp', py, 'zh-Latn-pinyin'));
     if(!isZh()) b.append(sp('xe', en, 'en'));
     b.setAttribute('aria-label', 'Play: ' + (xt ? zt2 : zs) + ', ' + py + (isZh() ? '' : ', ' + en));
     b.addEventListener('click', () => playEx(line, b));
