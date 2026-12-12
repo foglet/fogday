@@ -97,6 +97,12 @@ const heartMessages = [
 const heartCycle = 15;
 const heartTurnaround = 7;
 const meteorWakeDuration = 1.25;
+const heartImpactRise = .85, heartImpactHold = .7, heartImpactReturn = 8;
+const heartImpactDuration = heartImpactRise + heartImpactHold + heartImpactReturn;
+let meteorShowerId = 0;
+let heartImpactShower = -1;
+let heartImpactStart;
+let heartImpactPaused = 0;
 let heartPaletteOffset = 0;
 let swipedHeartCycle = -1;
 let displayedMessage = -1;
@@ -173,6 +179,7 @@ function paintMeteorShower(seconds, width, height) {
   if (nextShower === undefined) nextShower = seconds + random(12, 25);
   if (seconds >= nextShower) {
     const count = Math.floor(random(4, 8));
+    meteorShowerId++;
     meteors = Array.from({length: count}, (_, index) => ({
       ...spaceCourse(random(.28, .57)),
       start: seconds + index * random(.14, .25), life: random(.53, .97),
@@ -426,7 +433,7 @@ function colorCloudOnSwipe(pointer, point) {
   pointer.recolored = true;
   if (scene.shape.species === 'heart') {
     heartPaletteOffset++;
-    swipedHeartCycle = Math.floor(Math.max(0, lastDraw - morphStart - heartMorphDuration) / (heartCycle * 1000));
+    swipedHeartCycle = Math.floor(heartElapsed(lastDraw / 1000) / heartCycle);
   } else recolorCloud();
 }
 
@@ -805,6 +812,7 @@ function buildDots(mesh) {
           target.driftX = random(.01, .99);
           target.driftY = random(.01, .99);
           target.linger = Math.random() < .12 ? random(.10, .29) : 0;
+          target.letterWarp = smooth(halfDepth / .57);
           const edgeScatter = clamp(1 - halfDepth / .58, 0, 1) ** 2;
           const angle = random(0, tau);
           const distance = edgeScatter * random(0, 24);
@@ -1057,8 +1065,14 @@ const smooth = value => {
   return x * x * (3 - 2 * x);
 };
 
+function heartElapsed(seconds) {
+  if (!seconds) return 0;
+  const paused = heartImpactStart === undefined ? 0 : clamp(seconds - heartImpactStart, 0, heartImpactDuration);
+  return Math.max(0, seconds - (morphStart + heartMorphDuration) / 1000 - heartImpactPaused - paused);
+}
+
 function heartDisplay(seconds) {
-  const elapsed = seconds ? Math.max(0, seconds - morphStart / 1000 - heartMorphDuration / 1000) : 0;
+  const elapsed = heartElapsed(seconds);
   const cycle = Math.floor(elapsed / heartCycle);
   const phase = elapsed % heartCycle;
   const returning = smooth((phase - heartTurnaround) / (heartCycle - heartTurnaround));
@@ -1113,10 +1127,10 @@ function meteorWakes(seconds, viewport) {
       const span = (end - start) / 3;
       const to = spacePosition(meteor, start + (step + 1) * span, width, height);
       const dx = (to.x - from.x) * scaleX, dy = (to.y - from.y) * scaleY;
-      wakes.push({
+      const lengthSquared = dx * dx + dy * dy;
+      if (lengthSquared > .001) wakes.push({
         x: viewport.left + from.x * scaleX, y: viewport.top + from.y * scaleY,
-        dx, dy, lengthSquared: dx * dx + dy * dy,
-        age: age - start - step * span, span
+        dx, dy, lengthSquared, age: age - start - step * span, span
       });
       from = to;
     }
@@ -1147,6 +1161,36 @@ function meteorScatter(x, y, wakes, radius) {
   return [pushX, pushY];
 }
 
+function wakeCrossesHeart(wake, size) {
+  const steps = Math.max(1, Math.ceil(Math.sqrt(wake.lengthSquared) / 12));
+  for (let step = 0; step <= steps; step++) {
+    const t = step / steps;
+    if (wake.age - t * wake.span > .24) continue;
+    const x = (wake.x + wake.dx * t - boardWidth / 2) / size;
+    const y = (wake.y + wake.dy * t - boardHeight / 2) / size;
+    if (heartContains(x, y)) return true;
+  }
+  return false;
+}
+
+function heartImpact(seconds, wakes, canStart) {
+  if (!seconds) return 0;
+  if (heartImpactStart === undefined && canStart && heartImpactShower !== meteorShowerId
+    && wakes.some(wake => wakeCrossesHeart(wake, scene.shape.size))) {
+    heartImpactShower = meteorShowerId;
+    heartImpactStart = seconds;
+  }
+  if (heartImpactStart === undefined) return 0;
+  const elapsed = seconds - heartImpactStart;
+  if (elapsed >= heartImpactDuration) {
+    heartImpactPaused += heartImpactDuration;
+    heartImpactStart = undefined;
+    return 0;
+  }
+  return smooth(elapsed / heartImpactRise)
+    * (1 - smooth((elapsed - heartImpactRise - heartImpactHold) / heartImpactReturn));
+}
+
 function paintArtwork(context, progress, seconds = 0, interaction, tears = [], viewport) {
   const t = progress ** 2 * (3 - 2 * progress);
   if (!viewport) context.clearRect(0, 0, boardWidth, boardHeight);
@@ -1162,6 +1206,9 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
   const display = heart ? heartDisplay(seconds) : null;
   const wakes = heart && seconds && viewport ? meteorWakes(seconds, viewport) : [];
   const wakeRadius = wakes.length ? Math.min(viewport.width, viewport.height) * .12 : 0;
+  const impact = heart ? heartImpact(seconds, wakes, progress === 1 && display.drift < .64) : 0;
+  const letterFade = heart ? display.fade * (1 - smooth(impact / .27)) : 0;
+  const warpTime = heart && seconds ? heartElapsed(seconds) : 0;
   const lettering = new Map();
   const radius = shapeHandoff ? handoffDotRadius + (artworkDotRadius - handoffDotRadius) * t : artworkDotRadius;
   const lift = seconds && flock ? murmurationLift(seconds) : 0;
@@ -1185,7 +1232,13 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
       const dx = dot.endX - boardWidth / 2, dy = dot.endY - boardHeight / 2;
       const gradient = clamp(.5 + dy / 300 + dx / 620 + dot.depth / 720, 0, 1);
       shade = display.colors[Math.round(gradient * 32)][Number(dot.filling)];
-      const drift = display.drift + (1 - display.drift) * display.linger * dot.linger;
+      const warp = letterFade * dot.letterWarp;
+      if (warp > 0 && seconds) {
+        x += warp * (15 * Math.sin(dy / 34 + warpTime * 1.6) + 8 * Math.sin(dx / 41 - warpTime * 1.1));
+        y += warp * 14 * Math.sin(dx / 40 - warpTime * 1.35 + dy / 88);
+      }
+      const naturalDrift = display.drift + (1 - display.drift) * display.linger * dot.linger;
+      const drift = naturalDrift + (1 - naturalDrift) * impact;
       if (viewport && drift > 0) {
         const targetX = viewport.left + dot.driftX * viewport.width;
         const targetY = viewport.top + dot.driftY * viewport.height;
@@ -1233,7 +1286,7 @@ function paintArtwork(context, progress, seconds = 0, interaction, tears = [], v
   }
   if (heart) {
     context.shadowBlur = 0;
-    context.globalAlpha *= 1 - display.fade;
+    context.globalAlpha *= 1 - letterFade;
     for (const [shade, layer] of lettering) {
       context.fillStyle = shade;
       context.fill(layer);
