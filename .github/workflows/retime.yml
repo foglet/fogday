@@ -1,0 +1,79 @@
+# Re-record example-sentence clips that have no character timings (2026-12-13), so the spoken character lights up
+# (彩: 35% -> 100% in tone colour; 黑: red). ox (反义 sentences, six voices) and px (句式/口语/词汇 sentences, two
+# voices). retime.py stashes the untimed clips, tts.py records them again with SSML bookmarks, and an old clip is
+# dropped only once its new one exists; the rest go back. Safe to rerun: a run that runs out of time leaves the rest
+# for the next (Actions > Retime sentences > Run workflow).
+name: Retime sentences
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/retime.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: retime
+  cancel-in-progress: false
+
+jobs:
+  retime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          pip install opencc pypinyin fonttools brotli jieba azure-cognitiveservices-speech
+          mkdir -p /tmp/fnt && cd /tmp/fnt && npm i -s lxgw-wenkai-webfont @fontsource/liu-jian-mao-cao@5.3.0 @fontsource/zhi-mang-xing@5.3.0 \
+            @fontsource/ma-shan-zheng@5.3.1 @fontsource/zcool-kuaile@5.3.0 @fontsource/bpmf-zihi-kai-std
+
+      - name: Voices
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+          TTS_MINUTES: "120"
+        run: |
+          set -o pipefail
+          python3 zhcy/tone/_build/retime.py stash
+          python3 zhcy/tone/_build/tts.py sentences ox "Xiaoxiao,Xiaorui,Xiaochen,Yunxi,Yunze,HsiaoChen-TW" 2>&1 | tee -a /tmp/tts.log || true
+          python3 zhcy/tone/_build/tts.py psentences px "Xiaoxiao,Yunxi" 2>&1 | tee -a /tmp/tts.log || true
+          python3 zhcy/tone/_build/retime.py settle
+
+      - name: Rebuild and push
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A assets/echo/ox assets/echo/px
+          git diff --cached --quiet || git commit -m "Sentences: timed Azure voices replace untimed ones"
+          if grep -qiE "failed|error|Traceback|cap " /tmp/tts.log 2>/dev/null; then
+            tail -n 40 /tmp/tts.log > zhcy/tone/_build/retime_tts_log.txt
+            git add zhcy/tone/_build/retime_tts_log.txt && git commit -m "Sentences: voice log"
+          fi
+          git reset -q --hard HEAD
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main
+            cp zhcy/tone/fonts/lxgw-wenkai-tone.woff2 /tmp/old-tone.woff2
+            python3 zhcy/tone/_build/fonts.py /tmp/fnt/node_modules /tmp/old-tone.woff2
+            python3 zhcy/tone/_build/bpmf_font.py /tmp/fnt/node_modules/@fontsource/bpmf-zihi-kai-std/files/bpmf-zihi-kai-std-chinese-traditional-400-normal.woff2
+            python3 zhcy/_build/build.py
+            python3 zhcy/tone/_build/build.py
+            git checkout -- zhcy/tone/_build/lotus.json
+            git add zhcy/index.html zhcy/tone
+            rebuilt=0
+            if ! git diff --cached --quiet; then git commit -m "Sentences: rebuild"; rebuilt=1; fi
+            git push origin HEAD:main && exit 0
+            [ "$rebuilt" = 1 ] && git reset --hard HEAD~1
+            sleep $((i * 5))
+          done
+          exit 1
