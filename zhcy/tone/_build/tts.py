@@ -126,6 +126,24 @@ def sdk():
     return m
 
 
+def fill_marks(got, n):
+    """Fill missing bookmark times (index -> seconds) by straight-line interpolation between the nearest known marks;
+    at either end, step on by the average gap between known marks."""
+    k = sorted(got); step = (got[k[-1]] - got[k[0]]) / max(1, k[-1] - k[0])
+    out = dict(got)
+    for i in range(n):
+        if i in out:
+            continue
+        lo = max((j for j in k if j < i), default=None); hi = min((j for j in k if j > i), default=None)
+        if lo is not None and hi is not None:
+            out[i] = got[lo] + (got[hi] - got[lo]) * (i - lo) / (hi - lo)
+        elif lo is not None:
+            out[i] = got[lo] + step * (i - lo)
+        else:
+            out[i] = max(0.0, got[hi] - step * (hi - i))
+    return out
+
+
 def azure_say_marks(text, label, path, key, region, ph=None, trad=None):
     """Like azure_say (same voice, speed, pitch, Taiwan text and reading hint), but through the Speech SDK with an SSML
     bookmark before every character, so a page can light each character as it is spoken. Returns each character's
@@ -163,7 +181,12 @@ def azure_say_marks(text, label, path, key, region, ph=None, trad=None):
         r = syn.speak_ssml_async(ssml).get()
         if r.reason == sdk_.ResultReason.SynthesizingAudioCompleted and len(r.audio_data) >= 512:
             if len(got) != n:
-                raise RuntimeError(f"{vid}: {len(got)} of {n} bookmarks for {text}")
+                # Azure sometimes drops a bookmark next to a phoneme hint (不 bu 5, 一 yi 5: 你会不会游泳 gave 5 of 6,
+                # 2026-12-13). Up to two missing marks are filled from their neighbours; more is still an error.
+                if n < 2 or len(got) < 2 or n - len(got) > 2:
+                    raise RuntimeError(f"{vid}: {len(got)} of {n} bookmarks for {text}")
+                print(f"  {vid}: {len(got)} of {n} bookmarks for {text}; filling {n - len(got)}")
+                got = fill_marks(got, n)
             path.write_bytes(r.audio_data)
             return [round(got[i], 3) for i in range(n)]
         d = r.cancellation_details if r.reason == sdk_.ResultReason.Canceled else None
