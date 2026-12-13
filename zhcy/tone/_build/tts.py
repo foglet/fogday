@@ -246,9 +246,9 @@ async def main(deck, folder, labels, only=()):
         words, seen = [], set()
         # 口语 example sentences (colloquial_ex.json, 2026-12-13) go the same way, into px.
         exl = json.loads((ROOT / "zhcy/tone/_build/patterns_ex.json").read_text(encoding="utf-8"))
-        cx = ROOT / "zhcy/tone/_build/colloquial_ex.json"
-        if cx.exists():
-            exl += json.loads(cx.read_text(encoding="utf-8"))
+        for cx in (ROOT / "zhcy/tone/_build/colloquial_ex.json", ROOT / "zhcy/tone/_build/glossary_ex.json"):   # 口语, 词汇
+            if cx.exists():
+                exl += json.loads(cx.read_text(encoding="utf-8"))
         for x in exl:
             for zh in (e[0] for e in x["ex"]):
                 k = re.sub(r"[^\u3400-\u9fff]", "", zh)
