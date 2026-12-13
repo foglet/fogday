@@ -9,13 +9,23 @@ const tau = Math.PI * 2;
 const random = (min, max) => min + Math.random() * (max - min);
 const wrap = (n, span) => ((n % span) + span) % span;
 const keys = new Set();
-let pilotTouch, fireTouch, touchShot = false;
+let pilotTouch, tapShot;
+const repeatTouchDelay = .25;
 const pressed = (...codes) => codes.some(code => keys.has(code));
-const thrustPressed = () => pressed('ArrowUp','KeyW') || (pilotTouch?.held ?? 0) >= .3;
+
+function touchThrust() {
+  return pilotTouch && (pilotTouch.dragged || pilotTouch.held >= .14) &&
+    Math.hypot(pilotTouch.x-ship.x,pilotTouch.y-ship.y) > 20;
+}
+
+function aimAtTouch(touch) {
+  if (!touch) return;
+  const dx = touch.x-ship.x, dy = touch.y-ship.y;
+  if (Math.hypot(dx,dy) > 12) ship.angle = Math.atan2(dy,dx);
+}
 
 function clearTouches() {
-  pilotTouch = fireTouch = undefined;
-  touchShot = false;
+  pilotTouch = tapShot = undefined;
 }
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -740,16 +750,13 @@ function step(dt) {
   }
   const left = pressed('ArrowLeft','KeyA'), right = pressed('ArrowRight','KeyD');
   if (pilotTouch) pilotTouch.held += dt;
-  if (pilotTouch?.heading !== undefined) {
-    const turn = wrap(pilotTouch.heading-ship.angle+Math.PI,tau)-Math.PI;
-    ship.angle += Math.sign(turn)*Math.min(Math.abs(turn),4.1*controlTime);
-  } else {
-    ship.angle += (Number(right)-Number(left))*4.1*controlTime;
-  }
+  if (controlTime > 0) aimAtTouch(pilotTouch ?? tapShot);
+  ship.angle += (Number(right)-Number(left))*4.1*controlTime;
   const x = Math.cos(ship.angle), y = Math.sin(ship.angle);
-  if (controlTime > 0 && thrustPressed()) {
-    ship.vx += x*300*unit*controlTime;
-    ship.vy += y*300*unit*controlTime;
+  const acceleration = touchThrust() ? 580 : pressed('ArrowUp','KeyW') ? 300 : 0;
+  if (controlTime > 0 && acceleration > 0) {
+    ship.vx += x*acceleration*unit*controlTime;
+    ship.vy += y*acceleration*unit*controlTime;
   }
   const drag = Math.exp(-.78*dt);
   ship.vx *= drag;
@@ -757,9 +764,10 @@ function step(dt) {
   move(ship,dt);
   ship.cooldown -= dt;
   ship.immune -= dt;
-  if (ship.weaponDamage) touchShot = false;
-  if (!ship.weaponDamage && (pressed('Space') || touchShot) && ship.cooldown <= 0) {
-    touchShot = false;
+  if (ship.weaponDamage) tapShot = undefined;
+  const heldFire = (pilotTouch?.held ?? 0) >= repeatTouchDelay;
+  if (!ship.weaponDamage && (pressed('Space') || tapShot || heldFire) && ship.cooldown <= 0) {
+    tapShot = undefined;
     shots.push({ x: wrap(ship.x+x*17*unit,width), y: wrap(ship.y+y*17*unit,height),
       vx: ship.vx+x*500*unit, vy: ship.vy+y*500*unit, life:.85 });
     ship.cooldown = .15;
@@ -929,7 +937,7 @@ function drawShip(time) {
   ctx.lineTo(-10,-9);
   ctx.closePath();
   ctx.stroke();
-  if (state === 'play' && !ship.navigationDamage && thrustPressed()) {
+  if (state === 'play' && !ship.navigationDamage && (touchThrust() || pressed('ArrowUp','KeyW'))) {
     ctx.strokeStyle = '#78f5d8';
     ctx.beginPath();
     ctx.moveTo(-10,-4);
@@ -1009,31 +1017,32 @@ addEventListener('keydown',event => {
 });
 addEventListener('keyup',event => keys.delete(event.code));
 const stage = byId('stage');
+function touchPoint(event) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: event.clientX-rect.left, y: event.clientY-rect.top };
+}
+
 stage.addEventListener('pointerdown',event => {
-  if (state !== 'play' || event.pointerType !== 'touch') return;
-  if (!pilotTouch) {
-    pilotTouch = { id: event.pointerId, x: event.clientX, y: event.clientY, held: 0 };
-  } else if (!fireTouch) {
-    fireTouch = { id: event.pointerId, x: event.clientX, y: event.clientY, started: event.timeStamp };
-  } else return;
+  if (state !== 'play' || event.pointerType !== 'touch' || pilotTouch) return;
+  const { x, y } = touchPoint(event);
+  pilotTouch = { id: event.pointerId, x, y, startX: x, startY: y, held: 0, started: event.timeStamp };
   stage.setPointerCapture(event.pointerId);
 });
 stage.addEventListener('pointermove',event => {
-  const touch = [pilotTouch,fireTouch].find(t => t?.id === event.pointerId);
-  if (!touch) return;
-  const dx = event.clientX-touch.x, dy = event.clientY-touch.y;
-  if (touch === pilotTouch) touch.heading = Math.hypot(dx,dy) >= 9 ? Math.atan2(dy,dx) : undefined;
-  else if (Math.hypot(dx,dy) >= 12) touch.moved = true;
+  if (event.pointerId !== pilotTouch?.id) return;
+  const { x, y } = touchPoint(event);
+  pilotTouch.x = x;
+  pilotTouch.y = y;
+  if (Math.hypot(x-pilotTouch.startX,y-pilotTouch.startY) >= 8) pilotTouch.dragged = true;
 });
 function endTouch(event) {
-  if (event.pointerId === pilotTouch?.id) {
-    pilotTouch = fireTouch = undefined;
-  } else if (event.pointerId === fireTouch?.id) {
-    const distance = Math.hypot(event.clientX-fireTouch.x,event.clientY-fireTouch.y);
-    if (event.type === 'pointerup' && !fireTouch.moved && distance < 12 &&
-        event.timeStamp-fireTouch.started <= 275 && !ship.weaponDamage) touchShot = true;
-    fireTouch = undefined;
+  if (event.pointerId !== pilotTouch?.id) return;
+  if (event.type === 'pointerup' && !pilotTouch.dragged && !ship.weaponDamage &&
+      event.timeStamp-pilotTouch.started < repeatTouchDelay*1000) {
+    const point = touchPoint(event);
+    if (Math.hypot(point.x-pilotTouch.startX,point.y-pilotTouch.startY) < 8) tapShot = point;
   }
+  pilotTouch = undefined;
 }
 for (const type of ['pointerup','pointercancel','lostpointercapture']) stage.addEventListener(type,endTouch);
 stage.addEventListener('contextmenu',event => {
