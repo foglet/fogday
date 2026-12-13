@@ -679,6 +679,24 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-ex .xz>.say{color:var(--accent)}
 @media (hover:hover){.tp-ex>button:hover .xz{color:var(--accent)}}
 .tp-ex>button:focus-visible .xz{color:var(--accent)}
+/* 彩 on the example sentences (2026-12-13): each character in its tone colour (when the pinyin splits cleanly), with the
+   tone gradient; no red. While a timed sentence plays: not yet spoken at 35%, spoken and being spoken at 100%. */
+body[data-tc="1"] .tp-ex .xz>span[data-t="1"]{color:var(--tc1);--tc-stops:#c42d42,#e23b4f,#f45d6b}
+body[data-tc="1"] .tp-ex .xz>span[data-t="2"]{color:var(--tc2);--tc-stops:#27834a,#30a35a,#55bc74}
+body[data-tc="1"] .tp-ex .xz>span[data-t="3"]{color:var(--tc3);--tc-stops:#2c59b9,#3672df,#598ef0}
+body[data-tc="1"] .tp-ex .xz>span[data-t="4"]{color:var(--tc4);--tc-stops:#7f38ac,#9b4cc8,#b86cdc}
+body[data-tc="1"] .tp-ex .xz>span[data-t="5"]{color:var(--tc5)}
+@supports ((background-clip:text) or (-webkit-background-clip:text)){
+  @media not (forced-colors:active){
+    body[data-tc="1"] .tp-ex .xz>span:is([data-t="1"],[data-t="2"],[data-t="3"],[data-t="4"]){
+      background-image:radial-gradient(circle farthest-side at center,var(--tc-stops));-webkit-background-clip:text;background-clip:text;color:transparent}
+  }
+}
+/* 彩, a sentence without timings: the characters stay in their tone colours at 100%; the pinyin line turns red while it plays. */
+body[data-tc="1"] .tp-ex>button.on .xz{color:var(--ink)}
+body[data-tc="1"] .tp-ex>button.on:not(.fol) .xp{color:var(--accent)}
+body[data-tc="1"] .tp-ex>button.fol .xz>span[data-t]{opacity:.35;transition:opacity .12s}
+body[data-tc="1"] .tp-ex>button.fol .xz>span[data-t]:is(.say,.done){opacity:1}
 .tp-flip svg{width:20px;height:20px;fill:currentColor;flex:none}
 .tp-flip .fw{font-size:var(--fs-lg);color:var(--ink)}
 .tp-flip .fp{font-size:var(--fs-sm, .9em)}
@@ -1698,7 +1716,7 @@ function playEx(line, b){
   const i = (exPos[line[0]] || 0) % list.length; exPos[line[0]] = i + 1;
   unlock(); token++;
   const f = list[i], sub = f.startsWith('px/') ? 'px/' + encodeURIComponent(f.slice(3)) : 'ox/' + encodeURIComponent(f);   // 句式 sentences live in px
-  const m = line[5] && line[5][i], end = () => { b.classList.remove('fol'); b.querySelectorAll('.xz>.say').forEach(x => x.classList.remove('say')); off(); };
+  const m = line[5] && line[5][i], end = () => { b.classList.remove('fol'); b.querySelectorAll('.xz>:is(.say,.done)').forEach(x => x.classList.remove('say', 'done')); off(); };
   playEl(BASE + sub, m ? end : off, m ? end : off);
   if(m) exFollow(b, m, BASE + sub, token);
 }
@@ -1708,9 +1726,9 @@ function exFollow(b, m, src, t){
   const cs = b.querySelectorAll('.xz>span'); b.classList.add('fol'); let last = -2;
   const tick = () => {
     const live = t === token && el && el.src && decodeURIComponent(el.src).endsWith(decodeURIComponent(src.split('/').slice(-2).join('/'))) && !el.ended && b.classList.contains('on');
-    if(!live){ b.classList.remove('fol'); cs.forEach(x => x.classList.remove('say')); return; }
+    if(!live){ b.classList.remove('fol'); cs.forEach(x => x.classList.remove('say', 'done')); return; }
     const s = el.paused ? -1 : el.currentTime; let j = -1; for(let k = 0; k < m.length; k++) if(s >= m[k] - .03) j = k;
-    if(j !== last){ last = j; cs.forEach((x, k) => x.classList.toggle('say', k === j)); }
+    if(j !== last){ last = j; cs.forEach((x, k) => { x.classList.toggle('say', k === j); x.classList.toggle('done', j >= 0 && k < j); }); }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -1911,7 +1929,8 @@ function render(dir){
   xb.replaceChildren(...xl.map(line => {
     const [zs, zt2, py, en] = line, b = document.createElement('button'); b.type = 'button'; b.lang = xt ? 'zh-Hant' : 'zh-Hans';
     const sp = (c, t, l) => { const x = document.createElement('span'); x.className = c; x.textContent = t; if(l) x.lang = l; return x; };
-    const xz = sp('xz', ''); [...(xt ? zt2 : zs)].forEach(ch => { if(/[\u3400-\u9fff]/.test(ch)){ const c = document.createElement('span'); c.textContent = ch; xz.append(c); } else xz.append(ch); });
+    const xz = sp('xz', ''), han = [...(xt ? zt2 : zs)].filter(ch => /[\u3400-\u9fff]/.test(ch)).length, tt = pyTones(py), tn = tt && tt.length === han ? tt : null; let hk = 0;
+    [...(xt ? zt2 : zs)].forEach(ch => { if(/[\u3400-\u9fff]/.test(ch)){ const c = document.createElement('span'); c.textContent = ch; if(tn) c.dataset.t = tn[hk]; hk++; xz.append(c); } else xz.append(ch); });
     b.append(xz, sp('xp', py, 'zh-Latn-pinyin'));
     if(!isZh()) b.append(sp('xe', en, 'en'));
     b.setAttribute('aria-label', 'Play: ' + (xt ? zt2 : zs) + ', ' + py + (isZh() ? '' : ', ' + en));
@@ -1978,6 +1997,26 @@ $('#def').addEventListener('click', ev => {
    Tap a word to open its card and play it; a chengyu or stratagem opens on the chengyu page. ---------- */
 const fold = s => s.normalize('NFD').replace(/ü/gi, 'v').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const flat = s => ' ' + s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '') + ' ';
+/* Tones of a pinyin line, one per syllable (1-4, 5 neutral), for 彩 on the example sentences: each word is split into
+   syllables against the pinyin syllable list (longest first, backing off), an erhua r taken as its own 儿. null when
+   it won't split cleanly; the caller then also checks the count against the characters. */
+const PYSYL = new Set('a ai an ang ao ba bai ban bang bao bei ben beng bi bian biao bie bin bing bo bu ca cai can cang cao ce cen ceng cha chai chan chang chao che chen cheng chi chong chou chu chua chuai chuan chuang chui chun chuo ci cong cou cu cuan cui cun cuo da dai dan dang dao de dei den deng di dia dian diao die ding diu dong dou du duan dui dun duo e ei en eng er fa fan fang fei fen feng fo fou fu ga gai gan gang gao ge gei gen geng gong gou gu gua guai guan guang gui gun guo ha hai han hang hao he hei hen heng hong hou hu hua huai huan huang hui hun huo ji jia jian jiang jiao jie jin jing jiong jiu ju juan jue jun ka kai kan kang kao ke kei ken keng kong kou ku kua kuai kuan kuang kui kun kuo la lai lan lang lao le lei leng li lia lian liang liao lie lin ling liu lo long lou lu lv luan lve lun luo ma mai man mang mao me mei men meng mi mian miao mie min ming miu mo mou mu na nai nan nang nao ne nei nen neng ni nian niang niao nie nin ning niu nong nou nu nv nuan nve nuo o ou pa pai pan pang pao pei pen peng pi pian piao pie pin ping po pou pu qi qia qian qiang qiao qie qin qing qiong qiu qu quan que qun ran rang rao re ren reng ri rong rou ru rua ruan rui run ruo sa sai san sang sao se sen seng sha shai shan shang shao she shei shen sheng shi shou shu shua shuai shuan shuang shui shun shuo si song sou su suan sui sun suo ta tai tan tang tao te teng ti tian tiao tie ting tong tou tu tuan tui tun tuo wa wai wan wang wei wen weng wo wu xi xia xian xiang xiao xie xin xing xiong xiu xu xuan xue xun ya yan yang yao ye yi yin ying yo yong you yu yuan yue yun za zai zan zang zao ze zei zen zeng zha zhai zhan zhang zhao zhe zhei zhen zheng zhi zhong zhou zhu zhua zhuai zhuan zhuang zhui zhun zhuo zi zong zou zu zuan zui zun zuo m n ng hm'.split(' '));
+function pyTones(py){
+  const out = [];
+  for(const tok of String(py).normalize('NFD').toLowerCase().split(/[^a-z̀-ͯ]+/).filter(Boolean)){
+    const t = [...tok], plain = t.filter(c => !/[̀-ͯ]/.test(c)).join('').replace(/ü/g, 'v');
+    const marks = []; let n = 0;   // the tone of each plain letter's position
+    t.forEach(c => { if(/[̀-ͯ]/.test(c)){ if(TONE_MARK[c]) marks[n - 1] = TONE_MARK[c]; } else n++; });
+    const P = plain, go = i => { if(i === P.length) return [];
+      for(let L = Math.min(6, P.length - i); L > 0; L--){ const y = P.slice(i, i + L);
+        if(!(PYSYL.has(y) || (y === 'r' && i + 1 === P.length && i > 0)) || (/^(m|n|ng|hm)$/.test(y) && L !== P.length)) continue;   // m n ng hm only as a whole word
+        const tm = marks.slice(i, i + L).filter(Boolean); if(tm.length > 1) continue;
+        const rest = go(i + L); if(rest) return [tm[0] || 5, ...rest]; }
+      return null; };
+    const r = go(0); if(!r) return null; out.push(...r);
+  }
+  return out;
+}
 /* Search index extras (Pleco-style matching): b = where each syllable starts in the folded pinyin and t = its tone (1-5),
    so pinyin matches at syllable starts only, typed spaces must fall between syllables (xi an ≠ xian 仙), and tone
    numbers filter (zhen1zhu1); mw = the meanings' words and mj = the meanings with spaces and hyphens taken out, for
