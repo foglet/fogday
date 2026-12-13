@@ -4,16 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta name="description" content="Quotation marks from Google Fonts swirl and gather into one big quote mark.">
+<meta name="description" content="Quotation marks from Google Fonts swirl around a pair of quote marks cut out of the dark. Drag to stir, swipe to split the pair.">
 <title>Quotes | fogday</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Archivo+Black&family=Bodoni+Moda:wght@800&family=Cormorant+Garamond:wght@700&family=DM+Serif+Display&family=Fraunces:wght@900&family=Lobster&family=Pacifico&family=Playfair+Display:wght@900&family=Rubik:wght@800&family=Young+Serif&display=block&text=%E2%80%9C%E2%80%9D%E2%80%9E%C2%AB%C2%BB">
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
-  body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+  body{touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
-  #next{position:fixed;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;background:transparent;cursor:pointer;color:transparent}
+  #next{position:fixed;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;background:transparent;cursor:grab;color:transparent;touch-action:none}
+  #next:active{cursor:grabbing}
   #next:focus-visible{outline:2px solid #fff;outline-offset:-6px}
   #cap{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));margin:0;text-align:center;
     font:500 13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.04em;color:#9a9a9a;pointer-events:none;
@@ -24,8 +25,8 @@
 <body>
 <h1 class="sr">Quotes</h1>
 <canvas id="c" aria-hidden="true"></canvas>
-<button id="next" type="button" aria-label="Show the next quote mark">Next</button>
-<p id="cap" aria-live="polite">tap for the next mark</p>
+<button id="next" type="button" aria-label="Quote marks. Drag to stir, swipe across a mark to split the pair, tap or press Enter for a new pair. Left and right arrows split the pair, up and down spin it.">Next</button>
+<p id="cap" aria-live="polite">drag to stir, swipe to split</p>
 <script>
 (() => {
 'use strict';
@@ -36,9 +37,11 @@ const FONTS = [
   ['Cormorant Garamond', 700], ['Fraunces', 900]
 ];
 const MARKS = ['“', '”', '„', '«', '»']; // double marks only
-const SHAPES = [
-  ['“”', 'Playfair Display'], ['„', 'Abril Fatface'], ['«', 'Bodoni Moda'],
-  ['”', 'Fraunces'], ['“', 'DM Serif Display'], ['»', 'Archivo Black'], ['”“', 'Lobster']
+// the knocked-out pair: [first, second, font]
+const PAIRS = [
+  ['“', '”', 'Playfair Display'], ['„', '“', 'Abril Fatface'], ['«', '»', 'Bodoni Moda'],
+  ['“', '”', 'Fraunces'], ['”', '”', 'DM Serif Display'], ['»', '«', 'Archivo Black'],
+  ['“', '”', 'Lobster'], ['“', '”', 'Young Serif']
 ];
 const weightOf = n => (FONTS.find(f => f[0] === n) || [n, 400])[1];
 const fontStr = (n, px, fb) => `${weightOf(n)} ${px}px "${n}"${fb ? ', ' + fb : ''}`;
@@ -50,10 +53,9 @@ const btn = document.getElementById('next');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SPEED = reduce ? 0.35 : 1;
 
-let W = 0, H = 0, DPR = 1, S0 = 0, size = 14, gap = 17;
-let sprites = [], P = [], shape = null, shapeIdx = 0;
-let phase = 'drift', pt = 0, phaseDur = 1.6, clock = 0, spin = 1;
-const DUR = { drift: 2.6, clear: 1.3, form: 3.4, hold: 2.8, release: 1.6 };
+let W = 0, H = 0, DPR = 1, S0 = 0, size = 14, gap = 17, CX = 0, CY = 0;
+let sprites = [], P = [], marks = [], pairIdx = 0, clock = 0, axis = 0;
+let phase = 'open', pt = 0, phaseDur = 1.5, idle = 0;
 
 // Glyph present in this font? Same width with two different fallbacks means the font drew it.
 const probe = document.createElement('canvas').getContext('2d');
@@ -73,11 +75,9 @@ function buildSprites() {
     g.font = fontStr(n, 100);
     const m = g.measureText(ch);
     const L = m.actualBoundingBoxLeft, R = m.actualBoundingBoxRight, A = m.actualBoundingBoxAscent, D = m.actualBoundingBoxDescent;
-    const bw = L + R, bh = A + D;
-    if (!(bw > 0 && bh > 0)) continue;
-    const k = S * 0.9 / Math.max(bw, bh);
-    g.fillStyle = '#fff';
-    g.translate(S / 2, S / 2); g.scale(k, k);
+    if (!(L + R > 0 && A + D > 0)) continue;
+    const k = S * 0.9 / Math.max(L + R, A + D);
+    g.fillStyle = '#fff'; g.translate(S / 2, S / 2); g.scale(k, k);
     g.fillText(ch, -(R - L) / 2, (A - D) / 2);
     sprites.push(c);
   }
@@ -90,9 +90,73 @@ function buildSprites() {
   }
 }
 
+// Signed distance field of one glyph (negative inside), on a grid of `cell` px, centred on the glyph's box.
+function glyphSDF(ch, font, k) {
+  probe.font = fontStr(font, 200, 'Georgia, serif');
+  const m = probe.measureText(ch);
+  const L = m.actualBoundingBoxLeft, R = m.actualBoundingBoxRight, A = m.actualBoundingBoxAscent, D = m.actualBoundingBoxDescent;
+  const cell = 2, pad = gap * 4, w = (L + R) * k, h = (A + D) * k;
+  const gw = Math.ceil((w + 2 * pad) / cell), gh = Math.ceil((h + 2 * pad) / cell);
+  const c = document.createElement('canvas'); c.width = gw; c.height = gh;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#fff'; g.translate(gw / 2, gh / 2); g.scale(k / cell, k / cell);
+  g.font = fontStr(font, 200, 'Georgia, serif');
+  g.fillText(ch, -(R - L) / 2, (A - D) / 2);
+  const px = g.getImageData(0, 0, gw, gh).data;
+  const n = gw * gh, inside = new Uint8Array(n);
+  for (let i = 0; i < n; i++) inside[i] = px[i * 4 + 3] > 127 ? 1 : 0;
+  const s2 = Math.SQRT2;
+  const dist = target => { // chamfer distance (in cells) to the nearest cell where inside == target
+    const d = new Float32Array(n).fill(1e6);
+    for (let i = 0; i < n; i++) if (inside[i] === target) d[i] = 0;
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      const i = y * gw + x; let v = d[i];
+      if (x > 0) v = Math.min(v, d[i - 1] + 1);
+      if (y > 0) { v = Math.min(v, d[i - gw] + 1); if (x > 0) v = Math.min(v, d[i - gw - 1] + s2); if (x < gw - 1) v = Math.min(v, d[i - gw + 1] + s2); }
+      d[i] = v;
+    }
+    for (let y = gh - 1; y >= 0; y--) for (let x = gw - 1; x >= 0; x--) {
+      const i = y * gw + x; let v = d[i];
+      if (x < gw - 1) v = Math.min(v, d[i + 1] + 1);
+      if (y < gh - 1) { v = Math.min(v, d[i + gw] + 1); if (x < gw - 1) v = Math.min(v, d[i + gw + 1] + s2); if (x > 0) v = Math.min(v, d[i + gw - 1] + s2); }
+      d[i] = v;
+    }
+    return d;
+  };
+  const dOut = dist(1), dIn = dist(0), sdf = new Float32Array(n);
+  for (let i = 0; i < n; i++) sdf[i] = (inside[i] ? -dIn[i] : dOut[i]) * cell;
+  return { sdf, gw, gh, cell, hw: gw * cell / 2, hh: gh * cell / 2, w, h };
+}
+
+// distance (px) and gradient in the glyph's own frame, or null when far outside it
+function sampleSDF(f, lx, ly) {
+  const gx = (lx + f.hw) / f.cell, gy = (ly + f.hh) / f.cell;
+  if (gx < 1 || gy < 1 || gx >= f.gw - 2 || gy >= f.gh - 2) return null;
+  const x = gx | 0, y = gy | 0, i = y * f.gw + x, s = f.sdf, fx = gx - x, fy = gy - y;
+  const d = (s[i] * (1 - fx) + s[i + 1] * fx) * (1 - fy) + (s[i + f.gw] * (1 - fx) + s[i + f.gw + 1] * fx) * fy;
+  return [d, s[i + 1] - s[i - 1], s[i + f.gw] - s[i - f.gw]];
+}
+
+function makePair(i) {
+  const [a, b, font] = PAIRS[i % PAIRS.length];
+  probe.font = fontStr(font, 200, 'Georgia, serif');
+  const box = ch => { const m = probe.measureText(ch); return [m.actualBoundingBoxLeft + m.actualBoundingBoxRight, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent]; };
+  const [aw, ah] = box(a), [bw, bh] = box(b);
+  const space = Math.max(ah, bh) * 0.3;
+  const totalW = aw + bw + space, totalH = Math.max(ah, bh);
+  const k = Math.min(S0 * 0.44, Math.max(W, H) * 0.3) / (Math.hypot(totalW, totalH) / 2); // fits at any angle
+  axis = Math.random() * TAU;
+  const ux = Math.cos(axis), uy = Math.sin(axis);
+  marks = [[a, (-totalW / 2 + aw / 2) * k], [b, (totalW / 2 - bw / 2) * k]].map(([ch, off]) => {
+    const x = CX + ux * off, y = CY + uy * off;
+    return { ch, off, f: glyphSDF(ch, font, k), x, y, a: axis, vx: 0, vy: 0, va: 0, s: 0 };
+  });
+  cap.textContent = `${a}${b}  ${font}`;
+}
+
 function layout() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
-  W = innerWidth; H = innerHeight; S0 = Math.min(W, H);
+  W = innerWidth; H = innerHeight; S0 = Math.min(W, H); CX = W / 2; CY = H * 0.47;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   size = Math.max(11, Math.min(24, Math.sqrt(W * H) / 38));
   gap = size * 1.2;
@@ -101,116 +165,42 @@ function layout() {
   P = [];
   for (let i = 0; i < N; i++) P.push({
     x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, a: Math.random() * TAU,
-    s: sprites[(Math.random() * sprites.length) | 0], k: 0.85 + Math.random() * 0.25,
-    t: false, tx: 0, ty: 0, delay: 0
+    s: sprites[(Math.random() * sprites.length) | 0], k: 0.85 + Math.random() * 0.25
   });
-  shapeIdx = Math.max(0, shapeIdx);
-  makeShape(shapeIdx);
-  phase = 'drift'; pt = 0; phaseDur = 1.2 / SPEED;
+  makePair(pairIdx);
+  setPhase('open');
 }
 
-function makeShape(i) {
-  let [txt, font] = SHAPES[i % SHAPES.length];
-  if (W < H * 0.9) txt = txt[0]; // portrait: one big mark reads better than a small pair
-  const m = document.createElement('canvas'); m.width = Math.ceil(W); m.height = Math.ceil(H);
-  const g = m.getContext('2d', { willReadFrequently: true });
-  g.font = fontStr(font, 200, 'Georgia, serif');
-  const mm = g.measureText(txt);
-  const L = mm.actualBoundingBoxLeft, R = mm.actualBoundingBoxRight, A = mm.actualBoundingBoxAscent, D = mm.actualBoundingBoxDescent;
-  const fw = W * 0.72, fh = H * (W < H ? 0.46 : 0.56);
-  const k = Math.min(fw / (L + R), fh / (A + D));
-  const cx = W / 2, cy = H * 0.47;
-  g.fillStyle = '#fff'; g.translate(cx, cy); g.scale(k, k);
-  g.fillText(txt, -(R - L) / 2, (A - D) / 2);
-  const data = g.getImageData(0, 0, m.width, m.height).data;
-  const inside = (x, y) => { x |= 0; y |= 0; return x >= 0 && y >= 0 && x < m.width && y < m.height && data[(y * m.width + x) * 4 + 3] > 140; };
-  let T = [], step = gap * 0.98;
-  for (let tries = 0; tries < 6; tries++) {
-    T = [];
-    const dy = step * 0.866;
-    for (let y = dy / 2, r = 0; y < H; y += dy, r++)
-      for (let x = (r & 1 ? step / 2 : 0) + step / 4; x < W; x += step)
-        if (inside(x, y)) T.push({ x, y });
-    if (T.length <= P.length * 0.45) break;
-    step *= 1.12;
-  }
-  const bw = (L + R) * k, bh = (A + D) * k;
-  shape = {
-    T, cx, cy, label: `${txt}  ${font}`,
-    rx: bw / 2 * (bw > bh * 1.6 ? 1.15 : 1.3) + gap * 1.6, ry: bh / 2 * 1.3 + gap * 1.6
-  };
-}
+function setPhase(p) { phase = p; pt = 0; phaseDur = { open: 1.6, hold: 11, close: 1.1 }[p] / SPEED; }
+function nextPair() { if (phase !== 'close') setPhase('close'); }
 
-function setPhase(p, dur) { phase = p; pt = 0; phaseDur = (dur != null ? dur : DUR[p]) / SPEED; onEnter(p); }
-
-function onEnter(p) {
-  if (p === 'clear') cap.textContent = shape.label;
-  if (p === 'form') assign();
-  if (p === 'release') {
-    for (const q of P) if (q.t) {
-      q.t = false;
-      const ang = Math.atan2(q.y - shape.cy, q.x - shape.cx) + spin * 0.6;
-      const v = S0 * (0.12 + Math.random() * 0.12) * SPEED;
-      q.vx = Math.cos(ang) * v; q.vy = Math.sin(ang) * v;
-    }
-  }
-  if (p === 'drift') { shapeIdx = (shapeIdx + 1) % SHAPES.length; }
-}
-
-function assign() {
-  const { cx, cy, rx, ry, T } = shape;
-  const ed = q => Math.hypot((q.x - cx) / rx, (q.y - cy) / ry);
-  const pool = P.slice().sort((a, b) => ed(a) - ed(b)).slice(0, T.length);
-  const ang = (x, y) => (Math.atan2(y - cy, x - cx) + TAU) % TAU;
-  pool.sort((a, b) => ang(a.x, a.y) - ang(b.x, b.y));
-  const tg = T.slice().sort((a, b) => ang(a.x, a.y) - ang(b.x, b.y));
-  const off = (Math.random() * tg.length) | 0;
-  pool.forEach((q, i) => {
-    const t = tg[(i + off) % tg.length];
-    q.t = true; q.tx = t.x; q.ty = t.y;
-    q.delay = (i / pool.length) * 1.4 / SPEED;
-  });
-}
-
-const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
-function clearAmount() {
-  const f = pt / phaseDur;
-  if (phase === 'clear') return smooth(f);
-  if (phase === 'form' || phase === 'hold') return 1;
-  if (phase === 'release') return 1 - smooth(f);
-  return 0;
-}
-
-// divergence-free (curl) flow, so the glyphs stay evenly spread
+// divergence-free (curl) flow plus a slow whirlpool, so the glyphs stay evenly spread
 function flow(x, y, t) {
   const u = x / S0, v = y / S0;
   const a = u * 2.1 + t * 0.07, b = v * 1.7 - t * 0.05, c = u * 3.3 - v * 2.7 + t * 0.11, e = u * 1.3 + v * 4.1 - t * 0.09;
   const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cc = Math.cos(c), se = Math.sin(e);
   const du = 2.1 * ca * cb + 1.65 * cc - 0.39 * se;
   const dv = -1.7 * sa * sb - 1.35 * cc - 1.23 * se;
-  // plus a slow whirlpool around the middle, like water round a drain
-  const cx = W / 2, cy = H * 0.47, rx = x - cx, ry = y - cy, r = Math.hypot(rx, ry) || 1;
+  const rx = x - CX, ry = y - CY, r = Math.hypot(rx, ry) || 1;
   const vt = 2.4 * Math.min(1, r / (0.25 * S0));
   return [dv * 0.45 - ry / r * vt, -du * 0.45 + rx / r * vt];
 }
 
-// spatial hash for spacing the free particles
-let head = new Int32Array(0), nxt = new Int32Array(0), gw = 0, gh = 0;
+// spatial hash for spacing the particles
+let head = new Int32Array(0), nxt = new Int32Array(0);
 function separate() {
-  gw = Math.ceil(W / gap) + 1; gh = Math.ceil(H / gap) + 1;
+  const gw = Math.ceil(W / gap) + 1, gh = Math.ceil(H / gap) + 1;
   if (head.length < gw * gh) head = new Int32Array(gw * gh);
   if (nxt.length < P.length) nxt = new Int32Array(P.length);
   head.fill(-1, 0, gw * gh);
   for (let i = 0; i < P.length; i++) {
-    const q = P[i]; if (q.t) { nxt[i] = -1; continue; }
-    const c = ((q.y / gap) | 0) * gw + ((q.x / gap) | 0);
-    if (c < 0 || c >= gw * gh) { nxt[i] = -1; continue; }
-    nxt[i] = head[c]; head[c] = i;
+    const q = P[i], cx = (q.x / gap) | 0, cy = (q.y / gap) | 0;
+    if (q.x < 0 || q.y < 0 || cx >= gw || cy >= gh) { nxt[i] = -1; continue; }
+    const c = cy * gw + cx; nxt[i] = head[c]; head[c] = i;
   }
-  const min = gap * 1.08, min2 = min * min;
+  const min = gap * 1.3, min2 = min * min;
   for (let i = 0; i < P.length; i++) {
-    const a = P[i]; if (a.t) continue;
-    const gx = (a.x / gap) | 0, gy = (a.y / gap) | 0;
+    const a = P[i], gx = Math.floor(a.x / gap), gy = Math.floor(a.y / gap);
     for (let yy = gy - 1; yy <= gy + 1; yy++) {
       if (yy < 0 || yy >= gh) continue;
       for (let xx = gx - 1; xx <= gx + 1; xx++) {
@@ -221,7 +211,7 @@ function separate() {
           let dx = b.x - a.x, dy = b.y - a.y; const d2 = dx * dx + dy * dy;
           if (d2 >= min2) continue;
           if (d2 < 1e-4) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; }
-          const d = Math.sqrt(dx * dx + dy * dy) || 1, push = (min - d) * 0.14 / d;
+          const d = Math.sqrt(dx * dx + dy * dy) || 1, push = (min - d) * 0.1 / d;
           a.x -= dx * push; a.y -= dy * push; b.x += dx * push; b.y += dy * push;
         }
       }
@@ -229,63 +219,133 @@ function separate() {
   }
 }
 
-function step(dt) {
-  clock += dt; pt += dt;
-  if (pt >= phaseDur) {
-    const order = { drift: 'clear', clear: 'form', form: 'hold', hold: 'release', release: 'drift' };
-    const n = order[phase];
-    if (n === 'clear') makeShape(shapeIdx);
-    setPhase(n);
+function markAt(m, x, y) {
+  if (m.s < 0.05) return null;
+  const dx = (x - m.x) / m.s, dy = (y - m.y) / m.s, c = Math.cos(m.a), s = Math.sin(m.a);
+  return sampleSDF(m.f, dx * c + dy * s, -dx * s + dy * c);
+}
+
+// pointer: a finger is a moving hole in the field; a stroke across a mark throws it
+const ptr = { on: false, x: 0, y: 0, vx: 0, vy: 0, t: 0, st: 0, moved: 0 };
+function throwMarks(px, py, vx, vy) {
+  for (const m of marks) {
+    const r = markAt(m, px, py);
+    if (!r || r[0] * m.s > gap * 1.5) continue;
+    m.vx += vx; m.vy += vy;
+    const rx = px - m.x, ry = py - m.y;                 // an off-centre hit spins the mark
+    m.va += (rx * vy - ry * vx) / (S0 * S0) * 4;
   }
-  const sp = S0 * 0.03 * SPEED;
-  const ca = clearAmount();
-  const { cx, cy } = shape;
-  const rx = shape.rx * ca, ry = shape.ry * ca;
-  const ease = 1 - Math.exp(-dt * 3);
-  const formT = phase === 'form' ? pt : (phase === 'hold' ? 1e9 : 0);
+}
+function stroke(x, y, now) {
+  const dt = Math.max(8, now - ptr.t) / 1000, dx = x - ptr.x, dy = y - ptr.y;
+  ptr.vx += (dx / dt - ptr.vx) * 0.5; ptr.vy += (dy / dt - ptr.vy) * 0.5;
+  const len = Math.hypot(dx, dy); ptr.moved += len;
+  const sp = Math.hypot(ptr.vx, ptr.vy), lim = S0 * 3.5, f = sp > lim ? lim / sp : 1;
+  if (sp > S0 * 0.3) { // sample along the stroke so a quick swipe can't skip a mark
+    const n = Math.max(1, Math.ceil(len / (gap * 0.8)));
+    for (let i = 1; i <= n; i++) throwMarks(ptr.x + dx * i / n, ptr.y + dy * i / n, ptr.vx * f * 0.5 / n, ptr.vy * f * 0.5 / n);
+  }
+  ptr.x = x; ptr.y = y; ptr.t = now; idle = 0;
+}
+btn.addEventListener('pointerdown', e => {
+  try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+  const now = performance.now();
+  Object.assign(ptr, { on: true, x: e.clientX, y: e.clientY, vx: 0, vy: 0, t: now, st: now, moved: 0 });
+  idle = 0;
+});
+btn.addEventListener('pointermove', e => { if (ptr.on) stroke(e.clientX, e.clientY, performance.now()); });
+btn.addEventListener('pointerup', () => {
+  if (ptr.on && ptr.moved < 10 && performance.now() - ptr.st < 350) nextPair(); // a tap
+  ptr.on = false;
+});
+btn.addEventListener('pointercancel', () => { ptr.on = false; });
+btn.addEventListener('click', e => { if (e.detail === 0) nextPair(); }); // keyboard Enter or Space
+btn.addEventListener('keydown', e => { // left/right split the pair apart, up/down spin it
+  if (!/^Arrow/.test(e.key) || marks.length < 2) return;
+  e.preventDefault(); idle = 0;
+  const [A, B] = marks;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1, v = S0 * 0.9;
+    A.vx -= dx / d * v; A.vy -= dy / d * v; B.vx += dx / d * v; B.vy += dy / d * v;
+  } else { const w = e.key === 'ArrowUp' ? 2 : -2; A.va += w; B.va += w; }
+});
+
+function stepMarks(dt) {
+  const t = phase === 'open' ? Math.min(1, pt / phaseDur) : phase === 'close' ? 1 - Math.min(1, pt / phaseDur) : 1;
+  const e = t * t * (3 - 2 * t);
+  axis += 0.04 * SPEED * dt; // the pair turns very slowly
+  const ux = Math.cos(axis), uy = Math.sin(axis);
+  for (const m of marks) {
+    m.s = e;
+    // a split pair floats slowly back together
+    const hx = CX + ux * m.off, hy = CY + uy * m.off, k = 0.3 * SPEED, damp = Math.exp(-dt * 0.9);
+    m.vx = (m.vx + (hx - m.x) * k * dt) * damp; m.vy = (m.vy + (hy - m.y) * k * dt) * damp;
+    const da = ((axis - m.a) % TAU + TAU + Math.PI) % TAU - Math.PI;
+    m.va = (m.va + da * 0.25 * dt) * Math.exp(-dt * 0.7);
+    m.x += m.vx * dt; m.y += m.vy * dt; m.a += m.va * dt;
+    const r = Math.min(m.f.w, m.f.h) * 0.45; // bounce off the screen edges, mostly on screen
+    if (m.x < r) { m.x = r; m.vx = Math.abs(m.vx) * 0.5; } else if (m.x > W - r) { m.x = W - r; m.vx = -Math.abs(m.vx) * 0.5; }
+    if (m.y < r) { m.y = r; m.vy = Math.abs(m.vy) * 0.5; } else if (m.y > H - r) { m.y = H - r; m.vy = -Math.abs(m.vy) * 0.5; }
+  }
+}
+
+function step(dt) {
+  clock += dt; pt += dt; idle += dt;
+  if (pt >= phaseDur) {
+    if (phase === 'open') setPhase('hold');
+    else if (phase === 'hold') { if (idle > 5) setPhase('close'); else pt = phaseDur - 1; } // wait while someone plays
+    else { pairIdx = (pairIdx + 1) % PAIRS.length; makePair(pairIdx); setPhase('open'); }
+  }
+  stepMarks(dt);
+  const sp = S0 * 0.03 * SPEED, ease = 1 - Math.exp(-dt * 3), shove = 1 - Math.exp(-dt * 9);
+  const band = gap * 3.5, margin = gap * 0.62, R = gap * 3, R2 = R * R;
   for (const q of P) {
-    let dvx, dvy;
-    if (q.t) {
-      const dx = q.tx - q.x, dy = q.ty - q.y, d = Math.hypot(dx, dy) || 1;
-      if (formT < q.delay) {
-        const f = flow(q.x, q.y, clock); dvx = f[0] * sp; dvy = f[1] * sp;
-      } else {
-        const vmax = S0 * 0.9 * SPEED;
-        const v = Math.min(d * 2.6, vmax), w = Math.min(d * 1.1, vmax * 0.5) * spin;
-        dvx = dx / d * v - dy / d * w; dvy = dy / d * v + dx / d * w;
-        if (d < gap * 0.6 || phase === 'hold') { q.x += dx * (1 - Math.exp(-dt * 8)); q.y += dy * (1 - Math.exp(-dt * 8)); dvx *= 0.2; dvy *= 0.2; }
+    const f = flow(q.x, q.y, clock);
+    let dvx = f[0] * sp, dvy = f[1] * sp;
+    for (const m of marks) {
+      const r = markAt(m, q.x, q.y);
+      if (!r) continue;
+      const d = r[0] * m.s;
+      if (d > margin + band) continue;
+      const gl = Math.hypot(r[1], r[2]) || 1, lx = r[1] / gl, ly = r[2] / gl, c = Math.cos(m.a), s = Math.sin(m.a);
+      const nx = lx * c - ly * s, ny = lx * s + ly * c; // outward normal, world space
+      if (d < margin) { // knocked out: push to the edge, and ride along with a moving mark
+        q.x += nx * (margin - d) * shove; q.y += ny * (margin - d) * shove;
+        dvx += m.vx; dvy += m.vy;
+      } else { // slide along the edge instead of piling up
+        const w = 1 - (d - margin) / band, vn = dvx * nx + dvy * ny;
+        if (vn < 0) { dvx -= vn * nx * w; dvy -= vn * ny * w; }
       }
-    } else {
-      const f = flow(q.x, q.y, clock);
-      dvx = f[0] * sp; dvy = f[1] * sp;
-      if (ca > 0.001) {
-        const ex = (q.x - cx) / rx, ey = (q.y - cy) / ry, d = Math.hypot(ex, ey) || 1e-3;
-        if (d < 1.8) { // slide around the empty space instead of piling up or leaving a wake
-          const nx0 = ex / d / rx, ny0 = ey / d / ry, nl = Math.hypot(nx0, ny0), nx = nx0 / nl, ny = ny0 / nl;
-          const w = Math.min(1, (1.8 - d) / 0.8), vn = dvx * nx + dvy * ny;
-          dvx -= vn * nx * w; dvy -= vn * ny * w;
-          dvx += -ny * spin * sp * 1.4 * w; dvy += nx * spin * sp * 1.4 * w;
-        }
-        if (d < 1) {
-          const bx = cx + ex / d * rx, by = cy + ey / d * ry, f = 1 - Math.exp(-dt * 7);
-          q.x += (bx - q.x) * f; q.y += (by - q.y) * f;
-        }
+    }
+    if (ptr.on) {
+      const dx = q.x - ptr.x, dy = q.y - ptr.y, d2 = dx * dx + dy * dy;
+      if (d2 < R2) {
+        const d = Math.sqrt(d2) || 1;
+        q.x += dx / d * (R - d) * shove; q.y += dy / d * (R - d) * shove;
+        dvx += ptr.vx * 0.4; dvy += ptr.vy * 0.4;
       }
     }
     q.vx += (dvx - q.vx) * ease; q.vy += (dvy - q.vy) * ease;
     q.x += q.vx * dt; q.y += q.vy * dt;
-    if (!q.t) {
-      const m = size;
-      if (q.x < -m) q.x += W + 2 * m; else if (q.x > W + m) q.x -= W + 2 * m;
-      if (q.y < -m) q.y += H + 2 * m; else if (q.y > H + m) q.y -= H + 2 * m;
-    }
-    let ta;
-    if (q.t && (phase === 'hold' || Math.hypot(q.tx - q.x, q.ty - q.y) < gap)) ta = Math.atan2(q.ty - cy, q.tx - cx) + Math.PI / 2 * spin;
-    else ta = Math.atan2(q.vy, q.vx) + Math.PI / 2;
-    let da = ((ta - q.a) % TAU + TAU + Math.PI) % TAU - Math.PI;
+    const mm = size;
+    if (q.x < -mm) q.x += W + 2 * mm; else if (q.x > W + mm) q.x -= W + 2 * mm;
+    if (q.y < -mm) q.y += H + 2 * mm; else if (q.y > H + mm) q.y -= H + 2 * mm;
+    const ta = Math.atan2(q.vy, q.vx) + Math.PI / 2;
+    const da = ((ta - q.a) % TAU + TAU + Math.PI) % TAU - Math.PI;
     q.a += da * (1 - Math.exp(-dt * 5));
   }
-  separate();
+  if (!ptr.on) { ptr.vx *= 0.9; ptr.vy *= 0.9; }
+  separate(); separate();
+  // hard edge: nothing stays inside the cut-out after spacing pushes things around
+  const hard = phase === 'hold' ? 1 : shove;
+  for (const q of P) for (const m of marks) {
+    const r = markAt(m, q.x, q.y);
+    if (!r) continue;
+    const d = r[0] * m.s;
+    if (d >= margin) continue;
+    const gl = Math.hypot(r[1], r[2]) || 1, lx = r[1] / gl, ly = r[2] / gl, c = Math.cos(m.a), s = Math.sin(m.a);
+    q.x += (lx * c - ly * s) * (margin - d) * hard; q.y += (lx * s + ly * c) * (margin - d) * hard;
+  }
 }
 
 function draw() {
@@ -305,13 +365,6 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-function next() {
-  if (phase === 'drift') { makeShape(shapeIdx); setPhase('clear'); }
-  else if (phase === 'release') { setPhase('drift', 0.3); }
-  else setPhase('release', 1.0);
-}
-btn.addEventListener('click', next);
-
 let rz;
 addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(layout, 200); });
 
@@ -319,8 +372,16 @@ const timeout = new Promise(r => setTimeout(r, 3500));
 const loads = Promise.all(FONTS.map(([n, w]) => document.fonts.load(`${w} 40px "${n}"`, MARKS.join('')).catch(() => {})));
 Promise.race([loads, timeout]).then(() => { layout(); requestAnimationFrame(t => { last = t; frame(t); }); });
 
-// test hook: step the clock without rAF
-window.__q = { step: (s, n) => { for (let i = 0; i < n; i++) step(s); draw(); }, state: () => ({ phase, n: P.length, t: shape && shape.T.length, sprites: sprites.length }) };
+// test hooks: step the clock by hand, and fake a finger stroke
+window.__q = {
+  step: (s, n) => { for (let i = 0; i < n; i++) step(s); draw(); },
+  state: () => ({ phase, n: P.length, sprites: sprites.length, marks: marks.map(m => [Math.round(m.x), Math.round(m.y), +m.a.toFixed(2)]) }),
+  swipe: (x0, y0, x1, y1, frames) => {
+    let now = 0; Object.assign(ptr, { on: true, x: x0, y: y0, vx: 0, vy: 0, t: 0, st: 0, moved: 0 });
+    for (let i = 1; i <= frames; i++) { now += 1000 / 60; stroke(x0 + (x1 - x0) * i / frames, y0 + (y1 - y0) * i / frames, now); step(1 / 60); }
+    ptr.on = false; draw();
+  }
+};
 })();
 </script>
 </body>
