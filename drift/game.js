@@ -189,7 +189,7 @@ const modes = [
 let width, height, unit, dpr, stars, displayRocks, ship;
 let rocks = [], shots = [], particles = [], scoreTargets = [], meteors = [];
 let state = 'ready', wave = 1, score = 0n, lives = 3, mode = modes[0];
-let best = null, contours = true, nextWave = 0, last = 0, nextSolid = 0;
+let best = null, nextWave = 0, last = 0, nextSolid = 0;
 const showerLeadTime = 2, showerDuration = 5;
 const sandColors = ['#d8e3dd', '#aabbbc', '#b9c59c', '#c99b83', '#8c9ba8'];
 const navigationRepairTime = 4;
@@ -242,12 +242,16 @@ function makeRock(x, y, tier, model) {
     ax: random(0, tau), ay: random(0, tau), az: random(0, tau), spin: random(.24, .65) };
 }
 
+function fieldRadius() {
+  return Math.hypot(width,height)/2;
+}
+
 function paintField() {
   fieldCanvas.width = Math.round(width*dpr);
   fieldCanvas.height = Math.round(height*dpr);
   fieldCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   fieldCtx.clearRect(0, 0, width, height);
-  const radius = Math.min(width, height)*.46;
+  const radius = fieldRadius();
   const cx = width/2, cy = height/2;
   fieldCtx.strokeStyle = '#8eb0eb2b';
   fieldCtx.lineWidth = 1;
@@ -419,7 +423,7 @@ function distance(a,b) {
 }
 
 function drift(rock, dt) {
-  const radius = Math.min(width,height)*.46;
+  const radius = fieldRadius();
   const x = (rock.x-width/2)/radius, y = (rock.y-height/2)/radius;
   const radiusSquared = x*x+y*y;
   if (radiusSquared < 1) {
@@ -949,7 +953,7 @@ function draw(time) {
     ctx.fillRect(x,y,size,size);
   }
   ctx.globalAlpha = 1;
-  if (contours) ctx.drawImage(fieldCanvas,0,0,width,height);
+  ctx.drawImage(fieldCanvas,0,0,width,height);
   for (const rock of state === 'ready' ? displayRocks : rocks) drawRock(rock);
   for (const target of scoreTargets) drawRock(target);
   for (const meteor of meteors) drawSandCloud(meteor);
@@ -990,10 +994,6 @@ function frame(time) {
 
 byId('start').addEventListener('click',begin);
 byId('pause').addEventListener('click',pause);
-byId('field').addEventListener('click',event => {
-  contours = !contours;
-  event.currentTarget.setAttribute('aria-pressed',String(contours));
-});
 const playKeys = ['ArrowLeft','ArrowRight','ArrowUp','KeyA','KeyD','KeyW','Space'];
 addEventListener('keydown',event => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -1003,7 +1003,7 @@ addEventListener('keydown',event => {
   }
   if (!playKeys.includes(event.code)) return;
   if (event.code === 'Space' && event.target instanceof HTMLButtonElement &&
-      (state !== 'play' || event.target === byId('field') || event.target === byId('pause'))) return;
+      (state !== 'play' || event.target === byId('pause'))) return;
   event.preventDefault();
   if (state === 'play') keys.add(event.code);
 });
