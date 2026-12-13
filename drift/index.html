@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a111f">
+<title>Driftless</title>
+<style>
+:root{color-scheme:dark;--ink:#eef9ff;--muted:#a4b4cc;--cyan:#8ef5e9;--line:#2a3a53;--bg:#0a111f;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}
+main{min-height:100svh;display:flex;flex-direction:column;padding:clamp(12px,3vw,42px);gap:14px;max-width:1680px;margin:auto}
+header,footer,.stats,.actions,.keys{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header,footer{justify-content:space-between}h1{margin:0;font-size:clamp(18px,3vw,27px);letter-spacing:.12em}
+.brand{display:flex;align-items:center;gap:12px}.brand b{color:var(--cyan);font-size:26px}
+.stats{margin:0;gap:clamp(12px,3vw,42px)}.stats div{display:grid;gap:4px}.stats dt,.eyebrow,.readout{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.stats dd{margin:0;font-size:18px;line-height:1.1;font-variant-numeric:tabular-nums}
+.score-rules{display:flex;gap:12px;flex-wrap:wrap}.bonus{color:#9dff81}.penalty{color:#ff777f}
+.stage{position:relative;flex:1;min-height:380px;display:grid;place-items:center;isolation:isolate;border:1px solid var(--line);overflow:hidden;background:#101b30}
+.stage::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 90px #080e1bd9;pointer-events:none;z-index:-1}
+canvas{width:100%;height:100%;position:absolute;inset:0;z-index:-2}
+.readout{position:absolute;top:18px;left:18px;color:#a8d8e6;pointer-events:none}.index{position:absolute;bottom:16px;right:16px;color:#a4b4cc;font-size:12px;pointer-events:none}
+.score-alert{position:absolute;left:12px;bottom:12px;max-width:54%;padding:5px 7px;background:#0a111f;pointer-events:none}
+.meteor-alert{position:absolute;right:12px;top:12px;max-width:58%;padding:5px 7px;color:#ffd39b;background:#0a111f;pointer-events:none}
+.ship-alert{position:absolute;top:48px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:5px 8px;color:#ffd39b;background:#0a111f;text-align:center;pointer-events:none}
+.overlay{text-align:center;padding:28px 24px 30px;width:min(94%,620px);background:radial-gradient(ellipse,#0a111fee 25%,#0a111fa8 66%,transparent 78%)}
+.overlay h2{font-size:clamp(44px,8.3vw,120px);line-height:.89;letter-spacing:-.085em;margin:12px 0 18px;font-family:system-ui,sans-serif;font-weight:850;text-transform:uppercase}
+.overlay h2 span{color:var(--cyan)}.overlay p{line-height:1.65;color:#c6d7ea;margin:0 auto 20px;max-width:36ch;font-size:clamp(14px,2vw,16px)}
+button{font:inherit;cursor:pointer;color:var(--ink);background:#101c30;border:1px solid #3e536f;padding:8px 12px;border-radius:4px}
+button:hover,button[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan)}button:focus-visible{outline:2px solid white;outline-offset:3px}
+.primary{background:var(--cyan);color:#071b21;border:1px solid var(--cyan);font-weight:800;padding:12px 24px}.primary:hover{background:#c4fff7;color:#071b21}
+footer{color:var(--muted);font-size:13px}.keys{gap:12px}kbd{color:var(--ink);background:#151f33;border:1px solid var(--line);border-radius:3px;padding:2px 5px}
+.actions{gap:8px}.touch{display:none;justify-content:space-between;gap:8px}.touch button{touch-action:none;min-height:44px;flex:1}.touch button:active{color:var(--cyan)}
+[hidden]{display:none!important}
+@media(pointer:coarse),(max-width:720px){.touch{display:flex}.keys{display:none}.stage{min-height:330px}.readout{top:10px;left:10px}.index{right:10px;bottom:10px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><b aria-hidden="true">◇</b><h1>DRIFTLESS</h1></div>
+  <dl class="stats">
+    <div><dt>Score</dt><dd id="score">000000</dd></div>
+    <div><dt>Lowest finish</dt><dd id="best">—</dd></div>
+    <div><dt>Wave</dt><dd id="wave">01</dd></div>
+    <div><dt>Lives</dt><dd id="lives">3</dd></div>
+  </dl>
+</header>
+<section class="stage" aria-label="Game arena">
+  <canvas id="arena" aria-label="Wireframe polyhedra drifting in a Zernike field"></canvas>
+  <div class="readout" id="readout">Field · Z₂²</div>
+  <div id="meteor-alert" class="meteor-alert eyebrow" role="status" hidden>Meteor shower incoming</div>
+  <div id="ship-alert" class="ship-alert eyebrow" role="status" hidden></div>
+  <div class="index" id="index">ASTIGMATISM</div>
+  <div id="score-alert" class="score-alert eyebrow penalty" role="status" hidden>Score draining <span id="drain-seconds" aria-hidden="true"></span> · Hit red to stop</div>
+  <div class="overlay" id="overlay">
+    <div class="eyebrow" id="status">Arcade / Vector field</div>
+    <h2 id="title">Drift<span>less</span></h2>
+    <p id="instructions">Finish with the lowest score. Shoot red to start the drain. Knock out every side of a solid to score.</p>
+    <button class="primary" id="start">Start flight</button>
+  </div>
+</section>
+<div class="touch" aria-label="Touch flight controls">
+  <button data-key="ArrowLeft" aria-label="Turn left">◀</button>
+  <button data-key="ArrowRight" aria-label="Turn right">▶</button>
+  <button data-key="ArrowUp">Thrust</button>
+  <button data-key="Space">Fire</button>
+</div>
+<footer>
+  <div class="keys"><span><kbd>←</kbd> <kbd>→</kbd> Steer</span><span><kbd>↑</kbd> Thrust</span><span><kbd>Space</kbd> Fire</span><span><kbd>P</kbd> Pause</span></div>
+  <div class="score-rules"><span class="bonus">Green +250</span><span class="penalty">Red −30/sec · 8s max</span><span>Solid −100</span><span>Truncated −300</span><span>Snub +200</span><span>Asteroid −20</span><span>Life lost +300</span></div>
+  <div class="actions"><button id="field" aria-pressed="true">Contours</button><button id="pause" disabled>Pause</button></div>
+</footer>
+</main>
+<script src="game.js"></script>
+</body>
+</html>
