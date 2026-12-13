@@ -244,7 +244,12 @@ async def main(deck, folder, labels, only=()):
         # over the card's span inside the sentence, so 还不还 stays huán and 不 stays light there too (2026-12-12).
         ph = {x["w"]: x.get("ph") for x in json.loads((ROOT / "zhcy/tone/_build/patterns.json").read_text(encoding="utf-8"))}
         words, seen = [], set()
-        for x in json.loads((ROOT / "zhcy/tone/_build/patterns_ex.json").read_text(encoding="utf-8")):
+        # 口语 example sentences (colloquial_ex.json, 2026-12-13) go the same way, into px.
+        exl = json.loads((ROOT / "zhcy/tone/_build/patterns_ex.json").read_text(encoding="utf-8"))
+        cx = ROOT / "zhcy/tone/_build/colloquial_ex.json"
+        if cx.exists():
+            exl += json.loads(cx.read_text(encoding="utf-8"))
+        for x in exl:
             for zh in (e[0] for e in x["ex"]):
                 k = re.sub(r"[^\u3400-\u9fff]", "", zh)
                 if k in seen:

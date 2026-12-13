@@ -19,7 +19,7 @@ ROOT = HERE.parent.parent.parent
 ZHCY = ROOT / "zhcy" / "_build" / "template.html"
 # Audio folders under assets/echo/. GitHub caps a folder at 1000 files, so recordings are split across folders.
 # zh22, zh23, zh24: the 反义 Opposites deck (opposites.json); its example sentences are in assets/echo/ox (not a word folder)
-AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh5", "zh6", "zh8", "zh9", "zh10", "zh11", "zh12", "zh13", "zh14", "zh15", "zh16", "zh17", "zh18", "zh19", "zh20", "zh21", "zh22", "zh23", "zh24", "zh25", "zh26", "zh27", "zh28", "zh29", "zh30", "zh31", "zh32", "zh33", "xx1", "q", "glossary", "nan"]   # zh26: 口语 overflow once zh19 fills   # zh20, zh21: the 叠词 deck (double.json)   # zh19: 口语 voices once zh18 filled (558)   # zh18: 口语 voices once zh13 filled (969)   # zh17: boba voices once zh15 filled (931)   # zh15: boba voices once zh14 filled (589)   # zh14: Azure voices for the boba deck   # zh13: 口语 voices once zh9 filled (959)   # zh12: Azure voices for the 50 deck   # zh10: the flip deck (⇄)   # zh9: Azure voices for the 口语 deck   # q: the 口语 deck's own uploads   # nan: Taiwanese (Hokkien) recordings, from the MOE Taigi dictionary (taigi_audio.py)   # zh11: Azure voices for the 词汇 glossary deck   # glossary: its own uploads
+AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh5", "zh6", "zh8", "zh9", "zh10", "zh11", "zh12", "zh13", "zh14", "zh15", "zh16", "zh17", "zh18", "zh19", "zh20", "zh21", "zh22", "zh23", "zh24", "zh25", "zh26", "zh27", "zh28", "zh29", "zh30", "zh31", "zh32", "zh33", "zh34", "xx1", "q", "glossary", "nan"]   # zh34: 口语 overflow once zh26 fills (2026-12-13)   # zh26: 口语 overflow once zh19 fills   # zh20, zh21: the 叠词 deck (double.json)   # zh19: 口语 voices once zh18 filled (558)   # zh18: 口语 voices once zh13 filled (969)   # zh17: boba voices once zh15 filled (931)   # zh15: boba voices once zh14 filled (589)   # zh14: Azure voices for the boba deck   # zh13: 口语 voices once zh9 filled (959)   # zh12: Azure voices for the 50 deck   # zh10: the flip deck (⇄)   # zh9: Azure voices for the 口语 deck   # q: the 口语 deck's own uploads   # nan: Taiwanese (Hokkien) recordings, from the MOE Taigi dictionary (taigi_audio.py)   # zh11: Azure voices for the 词汇 glossary deck   # glossary: its own uploads
 AUDIO = ROOT / "assets" / "echo"
 OUT = HERE.parent / "index.html"
 
@@ -736,7 +736,9 @@ def main():
             for n, v in json.loads(tf.read_text(encoding="utf-8")).items():
                 if not n.startswith("_") and isinstance(v, list):
                     xmarks[(d + "/" if d == "px" else "") + unicodedata.normalize("NFC", n)] = v
-    for x in json.loads((HERE / "patterns_ex.json").read_text(encoding="utf-8")):
+    # 口语 example sentences (colloquial_ex.json, 2026-12-13): same format, voices and folder (px) as Patterns.
+    exfiles = [HERE / "patterns_ex.json"] + ([HERE / "colloquial_ex.json"] if (HERE / "colloquial_ex.json").exists() else [])
+    for x in [y for f in exfiles for y in json.loads(f.read_text(encoding="utf-8"))]:
         for zh, py, en in x["ex"]:
             k = HZ(zh)
             if k not in pxclip: nox.append(k)
