@@ -1841,10 +1841,17 @@ function play(k, o){
     if(c.state !== 'running' && primed){ playEl(src, done, bad); return; }
     DBG('  webaudio ' + buf.duration.toFixed(2) + 's ctx=' + c.state);
     const n = c.createBufferSource(); n.buffer = buf; n.connect(c.destination); n.start(0); node = n; playing(true);
-    if(FOL && FOL.t === t){ FOL.node = n; FOL.c = c; FOL.t0 = c.currentTime; }   // follow along from the context's clock
+    const t0 = c.currentTime;
+    if(FOL && FOL.t === t){ FOL.node = n; FOL.c = c; FOL.t0 = t0; }   // follow along from the context's clock
     n.onended = () => { if(node === n){ node = null; playing(false); done(); } };
-    /* Safety net: if the context still is not running shortly after, it would be silent; use the <audio> player. */
-    setTimeout(() => { if(t === token && node === n && c.state !== 'running'){ try{ n.stop(); }catch(e){} node = null; if(FOL && FOL.t === t) FOL.node = null; playEl(src, done, bad); } }, 300);
+    /* Safety net: shortly after, the context must be running AND its clock moving. iPhone can leave a context reporting
+       'running' with a frozen clock (e.g. after an example sentence played through the <audio> player): silent, with the
+       first character stuck red. Then drop that context (the next tap makes a fresh one) and use the <audio> player. */
+    setTimeout(() => { if(t === token && node === n && (c.state !== 'running' || c.currentTime - t0 < .1)){
+      DBG('  webaudio stalled ctx=' + c.state + ' dt=' + (c.currentTime - t0).toFixed(3));
+      try{ n.stop(); }catch(e){} node = null; if(FOL && FOL.t === t) FOL.node = null;
+      if(c.state === 'running' && ctx === c){ try{ c.close(); }catch(e){} ctx = null; bufs.clear(); }
+      playEl(src, done, bad); } }, 300);
   });
   if(!o) prefetch(k == null ? cur : k);   // its next voice
 }
