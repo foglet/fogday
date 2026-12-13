@@ -809,7 +809,11 @@ body[data-deck="lion"]:not([data-vert="1"]) .tp-col>.tp-py{order:-1;margin:0 0 v
 /* Follow along: the line in grey, the character being spoken (and its pinyin) in the seal red. */
 .tp-tile.fol[aria-pressed] .lc>span{color:color-mix(in srgb,var(--ink) 55%,var(--surface))}
 .tp-tile.fol[aria-pressed] .lc.say>span{color:#c41e3a}
-.tp-word .tp-col.say>:is(.tp-g,.tp-py){color:#c41e3a!important}
+body:not([data-tc="1"]) .tp-word .tp-col.say>:is(.tp-g,.tp-py){color:#c41e3a!important}   /* 黑: the spoken character is red */
+/* 彩 (2026-12-13): red would hide the tone, so the reader spotlights instead: characters not yet spoken sit at 35% in their
+   tone colour; the one being spoken and those already spoken are at 100%, with the tone gradient. */
+body[data-tc="1"] .tp-word.fol .tp-col{opacity:.35;transition:opacity .12s}
+body[data-tc="1"] .tp-word.fol .tp-col:is(.say,.done){opacity:1}
 .tp-tile.fol .lc>span,body[data-deck="lion"] .tp-word .tp-col>:is(.tp-g,.tp-py){transition:none}   /* no fade: the red keeps up with the voice */
 /* 2026-12-10: on grid tiles the tone numbers (4-3) are set exactly like the pinyin: same font, weight and size. */
 .tp-tile .tn{font-family:inherit;font-weight:400;font-size:clamp(.625rem,2.9vw,.8125rem);letter-spacing:normal;font-variant-numeric:normal}
@@ -893,7 +897,7 @@ body[data-tc="1"] .tp-word .tp-col[data-t="3"]{--tc-stops:#2c59b9,#3672df,#598ef
 body[data-tc="1"] .tp-word .tp-col[data-t="4"]{--tc-stops:#7f38ac,#9b4cc8,#b86cdc}
 @supports ((background-clip:text) or (-webkit-background-clip:text)){
   @media not (forced-colors:active){
-    body[data-tc="1"] .tp-word .tp-col:is([data-t="1"],[data-t="2"],[data-t="3"],[data-t="4"]):not(body[data-deck="lion"] .say)
+    body[data-tc="1"] .tp-word .tp-col:is([data-t="1"],[data-t="2"],[data-t="3"],[data-t="4"])
       :is(.tp-g:not(.tp-bp .tp-g),.bp-h){
       background-image:radial-gradient(circle farthest-side at center,var(--tc-stops));
       -webkit-background-clip:text;
@@ -1719,10 +1723,12 @@ function folPaint(j, w){
   const key = j < 0 || !w ? -1 : w.w + ':' + j;   // the line and the character
   if(key === folJ && (key === -1 || document.querySelector('.say'))) return; folJ = key;   // a redrawn card or tile is painted again
   document.querySelectorAll('.tp-tile.fol').forEach(b => { if(j < 0 || !w || b.dataset.w !== w.w) b.classList.remove('fol'); });
-  document.querySelectorAll('.lc.say,.tp-col.say').forEach(x => x.classList.remove('say'));
+  document.querySelectorAll('.lc.say,.tp-col.say,.tp-col.done').forEach(x => x.classList.remove('say', 'done'));
+  const wd = $('#word'); if(wd) wd.classList.remove('fol');
   if(j < 0 || !w) return;
   document.querySelectorAll('.tp-tile').forEach(b => { if(b.dataset.w === w.w){ b.classList.add('fol'); const c = b.querySelectorAll('.lc')[j]; if(c) c.classList.add('say'); } });
-  if(VIEW === 'home' && W[cur] && W[cur].w === w.w){ const c = $('#word').querySelectorAll('.tp-col')[j]; if(c) c.classList.add('say'); }
+  if(VIEW === 'home' && W[cur] && W[cur].w === w.w){ const cs = $('#word').querySelectorAll('.tp-col'), c = cs[j];
+    if(c){ c.classList.add('say'); wd.classList.add('fol'); for(let k = 0; k < j; k++) cs[k].classList.add('done'); } }
 }
 function folTick(){
   const F = FOL; if(!F) return;
