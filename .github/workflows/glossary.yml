@@ -7,7 +7,7 @@ name: Rebuild 词汇
 on:
   push:
     branches: [main]
-    paths: ["assets/echo/glossary/**", "zhcy/tone/_build/glossary.txt"]
+    paths: ["assets/echo/glossary/**", "zhcy/tone/_build/glossary.txt", ".github/workflows/glossary.yml"]
   workflow_dispatch:
 
 permissions:
@@ -20,7 +20,7 @@ concurrency:
 jobs:
   rebuild:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,13 +41,16 @@ jobs:
         env:
           AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
           AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
-          TTS_MINUTES: "30"
+          TTS_MINUTES: "55"
         run: |
           python3 zhcy/tone/_build/build.py >/dev/null   # sync glossary.json from the list first
           only=$(python3 -c "import json; print(','.join(w['w'] for w in json.load(open('zhcy/tone/_build/glossary.json'))))")
-          python3 zhcy/tone/_build/tts.py tonepairs zh11 \
-            "Xiaoxiao,Xiaoyi,Xiaozhen,Xiaomeng,Xiaohan,Xiaoqiu,Xiaorui,Xiaoyou,Xiaochen,Yunxi,Yunjian,Yunyang,Yunze,Yunfeng,Yunhao,Yunye,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW" \
-            "$only"
+          # zh11 fills to 1,000 files, then the rest spill into zh35, then zh36 (TTS_FILL; 2026-12-13, #shopping list).
+          for f in zh11 zh35 zh36; do
+            TTS_FILL=1 python3 zhcy/tone/_build/tts.py tonepairs $f \
+              "Xiaoxiao,Xiaoyi,Xiaozhen,Xiaomeng,Xiaohan,Xiaoqiu,Xiaorui,Xiaoyou,Xiaochen,Yunxi,Yunjian,Yunyang,Yunze,Yunfeng,Yunhao,Yunye,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW" \
+              "$only"
+          done
           git checkout -- zhcy/tone/_build/lotus.json
 
       - name: Rebuild and push
@@ -55,7 +58,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add assets/echo/zh11 zhcy/tone/_build/glossary.json zhcy/tone/_build/glossary.txt
+          git add assets/echo/zh11 assets/echo/zh35 assets/echo/zh36 zhcy/tone/_build/glossary.json zhcy/tone/_build/glossary.txt
           git diff --cached --quiet || git commit -m "词汇: voices and cards for the glossary list"
           git reset -q --hard HEAD   # drop the first sync build's page edits, or the pull below refuses to run
           for i in 1 2 3 4 5; do
