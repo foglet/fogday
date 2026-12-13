@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="Quotation marks from Google Fonts swirl and gather into one big quote mark.">
+<title>Quotes | fogday</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Archivo+Black&family=Bodoni+Moda:wght@800&family=Cormorant+Garamond:wght@700&family=DM+Serif+Display&family=Fraunces:wght@900&family=Lobster&family=Pacifico&family=Playfair+Display:wght@900&family=Rubik:wght@800&family=Young+Serif&display=block&text=%E2%80%9C%E2%80%9D%E2%80%9E%C2%AB%C2%BB">
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
+  body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #next{position:fixed;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;background:transparent;cursor:pointer;color:transparent}
+  #next:focus-visible{outline:2px solid #fff;outline-offset:-6px}
+  #cap{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));margin:0;text-align:center;
+    font:500 13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.04em;color:#9a9a9a;pointer-events:none;
+    text-shadow:0 0 6px #000,0 0 12px #000}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<h1 class="sr">Quotes</h1>
+<canvas id="c" aria-hidden="true"></canvas>
+<button id="next" type="button" aria-label="Show the next quote mark">Next</button>
+<p id="cap" aria-live="polite">tap for the next mark</p>
+<script>
+(() => {
+'use strict';
+const TAU = Math.PI * 2;
+const FONTS = [
+  ['Playfair Display', 900], ['Abril Fatface', 400], ['Bodoni Moda', 800], ['DM Serif Display', 400],
+  ['Young Serif', 400], ['Rubik', 800], ['Lobster', 400], ['Pacifico', 400], ['Archivo Black', 400],
+  ['Cormorant Garamond', 700], ['Fraunces', 900]
+];
+const MARKS = ['“', '”', '„', '«', '»']; // double marks only
+const SHAPES = [
+  ['“”', 'Playfair Display'], ['„', 'Abril Fatface'], ['«', 'Bodoni Moda'],
+  ['”', 'Fraunces'], ['“', 'DM Serif Display'], ['»', 'Archivo Black'], ['”“', 'Lobster']
+];
+const weightOf = n => (FONTS.find(f => f[0] === n) || [n, 400])[1];
+const fontStr = (n, px, fb) => `${weightOf(n)} ${px}px "${n}"${fb ? ', ' + fb : ''}`;
+
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const cap = document.getElementById('cap');
+const btn = document.getElementById('next');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SPEED = reduce ? 0.35 : 1;
+
+let W = 0, H = 0, DPR = 1, S0 = 0, size = 14, gap = 17;
+let sprites = [], P = [], shape = null, shapeIdx = 0;
+let phase = 'drift', pt = 0, phaseDur = 1.6, clock = 0, spin = 1;
+const DUR = { drift: 2.6, clear: 1.3, form: 3.4, hold: 2.8, release: 1.6 };
+
+// Glyph present in this font? Same width with two different fallbacks means the font drew it.
+const probe = document.createElement('canvas').getContext('2d');
+function hasGlyph(n, ch) {
+  probe.font = fontStr(n, 40, 'monospace'); const a = probe.measureText(ch).width;
+  probe.font = fontStr(n, 40, 'serif'); const b = probe.measureText(ch).width;
+  return Math.abs(a - b) < 0.01;
+}
+
+function buildSprites() {
+  sprites = [];
+  const S = Math.max(8, Math.round(size * DPR));
+  for (const [n] of FONTS) for (const ch of MARKS) {
+    if (!hasGlyph(n, ch)) continue;
+    const c = document.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext('2d');
+    g.font = fontStr(n, 100);
+    const m = g.measureText(ch);
+    const L = m.actualBoundingBoxLeft, R = m.actualBoundingBoxRight, A = m.actualBoundingBoxAscent, D = m.actualBoundingBoxDescent;
+    const bw = L + R, bh = A + D;
+    if (!(bw > 0 && bh > 0)) continue;
+    const k = S * 0.9 / Math.max(bw, bh);
+    g.fillStyle = '#fff';
+    g.translate(S / 2, S / 2); g.scale(k, k);
+    g.fillText(ch, -(R - L) / 2, (A - D) / 2);
+    sprites.push(c);
+  }
+  if (!sprites.length) { // fonts failed: fall back to the system font
+    for (const ch of MARKS) {
+      const c = document.createElement('canvas'); c.width = c.height = S;
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.font = `bold ${S * 1.4}px Georgia, serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, S / 2, S * 0.75); sprites.push(c);
+    }
+  }
+}
+
+function layout() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight; S0 = Math.min(W, H);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  size = Math.max(11, Math.min(24, Math.sqrt(W * H) / 38));
+  gap = size * 1.2;
+  buildSprites();
+  const N = Math.min(3200, Math.floor(W * H / (gap * gap)));
+  P = [];
+  for (let i = 0; i < N; i++) P.push({
+    x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, a: Math.random() * TAU,
+    s: sprites[(Math.random() * sprites.length) | 0], k: 0.85 + Math.random() * 0.25,
+    t: false, tx: 0, ty: 0, delay: 0
+  });
+  shapeIdx = Math.max(0, shapeIdx);
+  makeShape(shapeIdx);
+  phase = 'drift'; pt = 0; phaseDur = 1.2 / SPEED;
+}
+
+function makeShape(i) {
+  let [txt, font] = SHAPES[i % SHAPES.length];
+  if (W < H * 0.9) txt = txt[0]; // portrait: one big mark reads better than a small pair
+  const m = document.createElement('canvas'); m.width = Math.ceil(W); m.height = Math.ceil(H);
+  const g = m.getContext('2d', { willReadFrequently: true });
+  g.font = fontStr(font, 200, 'Georgia, serif');
+  const mm = g.measureText(txt);
+  const L = mm.actualBoundingBoxLeft, R = mm.actualBoundingBoxRight, A = mm.actualBoundingBoxAscent, D = mm.actualBoundingBoxDescent;
+  const fw = W * 0.72, fh = H * (W < H ? 0.46 : 0.56);
+  const k = Math.min(fw / (L + R), fh / (A + D));
+  const cx = W / 2, cy = H * 0.47;
+  g.fillStyle = '#fff'; g.translate(cx, cy); g.scale(k, k);
+  g.fillText(txt, -(R - L) / 2, (A - D) / 2);
+  const data = g.getImageData(0, 0, m.width, m.height).data;
+  const inside = (x, y) => { x |= 0; y |= 0; return x >= 0 && y >= 0 && x < m.width && y < m.height && data[(y * m.width + x) * 4 + 3] > 140; };
+  let T = [], step = gap * 0.98;
+  for (let tries = 0; tries < 6; tries++) {
+    T = [];
+    const dy = step * 0.866;
+    for (let y = dy / 2, r = 0; y < H; y += dy, r++)
+      for (let x = (r & 1 ? step / 2 : 0) + step / 4; x < W; x += step)
+        if (inside(x, y)) T.push({ x, y });
+    if (T.length <= P.length * 0.45) break;
+    step *= 1.12;
+  }
+  const bw = (L + R) * k, bh = (A + D) * k;
+  shape = {
+    T, cx, cy, label: `${txt}  ${font}`,
+    rx: bw / 2 * (bw > bh * 1.6 ? 1.15 : 1.3) + gap * 1.6, ry: bh / 2 * 1.3 + gap * 1.6
+  };
+}
+
+function setPhase(p, dur) { phase = p; pt = 0; phaseDur = (dur != null ? dur : DUR[p]) / SPEED; onEnter(p); }
+
+function onEnter(p) {
+  if (p === 'clear') cap.textContent = shape.label;
+  if (p === 'form') assign();
+  if (p === 'release') {
+    for (const q of P) if (q.t) {
+      q.t = false;
+      const ang = Math.atan2(q.y - shape.cy, q.x - shape.cx) + spin * 0.6;
+      const v = S0 * (0.12 + Math.random() * 0.12) * SPEED;
+      q.vx = Math.cos(ang) * v; q.vy = Math.sin(ang) * v;
+    }
+  }
+  if (p === 'drift') { shapeIdx = (shapeIdx + 1) % SHAPES.length; }
+}
+
+function assign() {
+  const { cx, cy, rx, ry, T } = shape;
+  const ed = q => Math.hypot((q.x - cx) / rx, (q.y - cy) / ry);
+  const pool = P.slice().sort((a, b) => ed(a) - ed(b)).slice(0, T.length);
+  const ang = (x, y) => (Math.atan2(y - cy, x - cx) + TAU) % TAU;
+  pool.sort((a, b) => ang(a.x, a.y) - ang(b.x, b.y));
+  const tg = T.slice().sort((a, b) => ang(a.x, a.y) - ang(b.x, b.y));
+  const off = (Math.random() * tg.length) | 0;
+  pool.forEach((q, i) => {
+    const t = tg[(i + off) % tg.length];
+    q.t = true; q.tx = t.x; q.ty = t.y;
+    q.delay = (i / pool.length) * 1.4 / SPEED;
+  });
+}
+
+const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+function clearAmount() {
+  const f = pt / phaseDur;
+  if (phase === 'clear') return smooth(f);
+  if (phase === 'form' || phase === 'hold') return 1;
+  if (phase === 'release') return 1 - smooth(f);
+  return 0;
+}
+
+// divergence-free (curl) flow, so the glyphs stay evenly spread
+function flow(x, y, t) {
+  const u = x / S0, v = y / S0;
+  const a = u * 2.1 + t * 0.07, b = v * 1.7 - t * 0.05, c = u * 3.3 - v * 2.7 + t * 0.11, e = u * 1.3 + v * 4.1 - t * 0.09;
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cc = Math.cos(c), se = Math.sin(e);
+  const du = 2.1 * ca * cb + 1.65 * cc - 0.39 * se;
+  const dv = -1.7 * sa * sb - 1.35 * cc - 1.23 * se;
+  // plus a slow whirlpool around the middle, like water round a drain
+  const cx = W / 2, cy = H * 0.47, rx = x - cx, ry = y - cy, r = Math.hypot(rx, ry) || 1;
+  const vt = 2.4 * Math.min(1, r / (0.25 * S0));
+  return [dv * 0.45 - ry / r * vt, -du * 0.45 + rx / r * vt];
+}
+
+// spatial hash for spacing the free particles
+let head = new Int32Array(0), nxt = new Int32Array(0), gw = 0, gh = 0;
+function separate() {
+  gw = Math.ceil(W / gap) + 1; gh = Math.ceil(H / gap) + 1;
+  if (head.length < gw * gh) head = new Int32Array(gw * gh);
+  if (nxt.length < P.length) nxt = new Int32Array(P.length);
+  head.fill(-1, 0, gw * gh);
+  for (let i = 0; i < P.length; i++) {
+    const q = P[i]; if (q.t) { nxt[i] = -1; continue; }
+    const c = ((q.y / gap) | 0) * gw + ((q.x / gap) | 0);
+    if (c < 0 || c >= gw * gh) { nxt[i] = -1; continue; }
+    nxt[i] = head[c]; head[c] = i;
+  }
+  const min = gap * 1.08, min2 = min * min;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i]; if (a.t) continue;
+    const gx = (a.x / gap) | 0, gy = (a.y / gap) | 0;
+    for (let yy = gy - 1; yy <= gy + 1; yy++) {
+      if (yy < 0 || yy >= gh) continue;
+      for (let xx = gx - 1; xx <= gx + 1; xx++) {
+        if (xx < 0 || xx >= gw) continue;
+        for (let j = head[yy * gw + xx]; j !== -1; j = nxt[j]) {
+          if (j <= i) continue;
+          const b = P[j];
+          let dx = b.x - a.x, dy = b.y - a.y; const d2 = dx * dx + dy * dy;
+          if (d2 >= min2) continue;
+          if (d2 < 1e-4) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; }
+          const d = Math.sqrt(dx * dx + dy * dy) || 1, push = (min - d) * 0.14 / d;
+          a.x -= dx * push; a.y -= dy * push; b.x += dx * push; b.y += dy * push;
+        }
+      }
+    }
+  }
+}
+
+function step(dt) {
+  clock += dt; pt += dt;
+  if (pt >= phaseDur) {
+    const order = { drift: 'clear', clear: 'form', form: 'hold', hold: 'release', release: 'drift' };
+    const n = order[phase];
+    if (n === 'clear') makeShape(shapeIdx);
+    setPhase(n);
+  }
+  const sp = S0 * 0.03 * SPEED;
+  const ca = clearAmount();
+  const { cx, cy } = shape;
+  const rx = shape.rx * ca, ry = shape.ry * ca;
+  const ease = 1 - Math.exp(-dt * 3);
+  const formT = phase === 'form' ? pt : (phase === 'hold' ? 1e9 : 0);
+  for (const q of P) {
+    let dvx, dvy;
+    if (q.t) {
+      const dx = q.tx - q.x, dy = q.ty - q.y, d = Math.hypot(dx, dy) || 1;
+      if (formT < q.delay) {
+        const f = flow(q.x, q.y, clock); dvx = f[0] * sp; dvy = f[1] * sp;
+      } else {
+        const vmax = S0 * 0.9 * SPEED;
+        const v = Math.min(d * 2.6, vmax), w = Math.min(d * 1.1, vmax * 0.5) * spin;
+        dvx = dx / d * v - dy / d * w; dvy = dy / d * v + dx / d * w;
+        if (d < gap * 0.6 || phase === 'hold') { q.x += dx * (1 - Math.exp(-dt * 8)); q.y += dy * (1 - Math.exp(-dt * 8)); dvx *= 0.2; dvy *= 0.2; }
+      }
+    } else {
+      const f = flow(q.x, q.y, clock);
+      dvx = f[0] * sp; dvy = f[1] * sp;
+      if (ca > 0.001) {
+        const ex = (q.x - cx) / rx, ey = (q.y - cy) / ry, d = Math.hypot(ex, ey) || 1e-3;
+        if (d < 1.8) { // slide around the empty space instead of piling up or leaving a wake
+          const nx0 = ex / d / rx, ny0 = ey / d / ry, nl = Math.hypot(nx0, ny0), nx = nx0 / nl, ny = ny0 / nl;
+          const w = Math.min(1, (1.8 - d) / 0.8), vn = dvx * nx + dvy * ny;
+          dvx -= vn * nx * w; dvy -= vn * ny * w;
+          dvx += -ny * spin * sp * 1.4 * w; dvy += nx * spin * sp * 1.4 * w;
+        }
+        if (d < 1) {
+          const bx = cx + ex / d * rx, by = cy + ey / d * ry, f = 1 - Math.exp(-dt * 7);
+          q.x += (bx - q.x) * f; q.y += (by - q.y) * f;
+        }
+      }
+    }
+    q.vx += (dvx - q.vx) * ease; q.vy += (dvy - q.vy) * ease;
+    q.x += q.vx * dt; q.y += q.vy * dt;
+    if (!q.t) {
+      const m = size;
+      if (q.x < -m) q.x += W + 2 * m; else if (q.x > W + m) q.x -= W + 2 * m;
+      if (q.y < -m) q.y += H + 2 * m; else if (q.y > H + m) q.y -= H + 2 * m;
+    }
+    let ta;
+    if (q.t && (phase === 'hold' || Math.hypot(q.tx - q.x, q.ty - q.y) < gap)) ta = Math.atan2(q.ty - cy, q.tx - cx) + Math.PI / 2 * spin;
+    else ta = Math.atan2(q.vy, q.vx) + Math.PI / 2;
+    let da = ((ta - q.a) % TAU + TAU + Math.PI) % TAU - Math.PI;
+    q.a += da * (1 - Math.exp(-dt * 5));
+  }
+  separate();
+}
+
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+  for (const q of P) {
+    const img = q.s, h = img.width / 2, c = Math.cos(q.a) * q.k, s = Math.sin(q.a) * q.k;
+    ctx.setTransform(c, s, -s, c, q.x * DPR, q.y * DPR);
+    ctx.drawImage(img, -h, -h);
+  }
+}
+
+let last = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+  step(dt); draw();
+  requestAnimationFrame(frame);
+}
+
+function next() {
+  if (phase === 'drift') { makeShape(shapeIdx); setPhase('clear'); }
+  else if (phase === 'release') { setPhase('drift', 0.3); }
+  else setPhase('release', 1.0);
+}
+btn.addEventListener('click', next);
+
+let rz;
+addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(layout, 200); });
+
+const timeout = new Promise(r => setTimeout(r, 3500));
+const loads = Promise.all(FONTS.map(([n, w]) => document.fonts.load(`${w} 40px "${n}"`, MARKS.join('')).catch(() => {})));
+Promise.race([loads, timeout]).then(() => { layout(); requestAnimationFrame(t => { last = t; frame(t); }); });
+
+// test hook: step the clock without rAF
+window.__q = { step: (s, n) => { for (let i = 0; i < n; i++) step(s); draw(); }, state: () => ({ phase, n: P.length, t: shape && shape.T.length, sprites: sprites.length }) };
+})();
+</script>
+</body>
+</html>
