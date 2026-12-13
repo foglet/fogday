@@ -9,14 +9,11 @@ const tau = Math.PI * 2;
 const random = (min, max) => min + Math.random() * (max - min);
 const wrap = (n, span) => ((n % span) + span) % span;
 const keys = new Set();
-let pilotTouch, tapShot;
+let pilotTouch, tapShot, pauseTouch, resumeTouch;
+let touchFlight = matchMedia('(pointer: coarse)').matches;
+const touchDriftSpeed = 100;
 const repeatTouchDelay = .25;
 const pressed = (...codes) => codes.some(code => keys.has(code));
-
-function touchThrust() {
-  return pilotTouch && (pilotTouch.dragged || pilotTouch.held >= .14) &&
-    Math.hypot(pilotTouch.x-ship.x,pilotTouch.y-ship.y) > 20;
-}
 
 function aimAtTouch(touch) {
   if (!touch) return;
@@ -25,7 +22,7 @@ function aimAtTouch(touch) {
 }
 
 function clearTouches() {
-  pilotTouch = tapShot = undefined;
+  pilotTouch = tapShot = pauseTouch = resumeTouch = undefined;
 }
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -327,7 +324,8 @@ function resize() {
 }
 
 function resetShip() {
-  ship = { x: width/2, y: height/2, vx: 0, vy: 0, angle: -Math.PI/2, immune: 2.2, cooldown: 0,
+  ship = { x: width/2, y: height/2, vx: 0, vy: touchFlight ? -touchDriftSpeed*unit : 0,
+    angle: -Math.PI/2, immune: 2.2, cooldown: 0,
     navigationDamage: 0, tumbleRate: 0, weaponDamage: 0, contacts: new Set() };
   updateShipStatus();
 }
@@ -394,8 +392,8 @@ function showOverlay(kind) {
 }
 
 function begin() {
+  clearTouches();
   if (state !== 'paused') {
-    clearTouches();
     score = 0n; lives = 3; wave = 1; nextSolid = 0;
     rocks = []; shots = []; particles = []; scoreTargets = []; meteors = [];
     untilShower = 20;
@@ -750,22 +748,32 @@ function step(dt) {
   }
   const left = pressed('ArrowLeft','KeyA'), right = pressed('ArrowRight','KeyD');
   if (pilotTouch) pilotTouch.held += dt;
-  if (controlTime > 0) aimAtTouch(pilotTouch ?? tapShot);
+  const touchAim = pilotTouch ?? tapShot;
+  if (controlTime > 0) aimAtTouch(touchAim);
   ship.angle += (Number(right)-Number(left))*4.1*controlTime;
   const x = Math.cos(ship.angle), y = Math.sin(ship.angle);
-  const acceleration = touchThrust() ? 580 : pressed('ArrowUp','KeyW') ? 300 : 0;
-  if (controlTime > 0 && acceleration > 0) {
-    ship.vx += x*acceleration*unit*controlTime;
-    ship.vy += y*acceleration*unit*controlTime;
+  if (touchFlight) {
+    if (controlTime > 0 && (touchAim || left || right)) {
+      const heading = Math.atan2(ship.vy,ship.vx);
+      const turn = wrap(ship.angle-heading+Math.PI,tau)-Math.PI;
+      const angle = heading + Math.sign(turn)*Math.min(Math.abs(turn),8*controlTime);
+      ship.vx = Math.cos(angle)*touchDriftSpeed*unit;
+      ship.vy = Math.sin(angle)*touchDriftSpeed*unit;
+    }
+  } else {
+    if (controlTime > 0 && pressed('ArrowUp','KeyW')) {
+      ship.vx += x*300*unit*controlTime;
+      ship.vy += y*300*unit*controlTime;
+    }
+    const drag = Math.exp(-.78*dt);
+    ship.vx *= drag;
+    ship.vy *= drag;
   }
-  const drag = Math.exp(-.78*dt);
-  ship.vx *= drag;
-  ship.vy *= drag;
   move(ship,dt);
   ship.cooldown -= dt;
   ship.immune -= dt;
   if (ship.weaponDamage) tapShot = undefined;
-  const heldFire = (pilotTouch?.held ?? 0) >= repeatTouchDelay;
+  const heldFire = !pauseTouch && (pilotTouch?.held ?? 0) >= repeatTouchDelay;
   if (!ship.weaponDamage && (pressed('Space') || tapShot || heldFire) && ship.cooldown <= 0) {
     tapShot = undefined;
     shots.push({ x: wrap(ship.x+x*17*unit,width), y: wrap(ship.y+y*17*unit,height),
@@ -937,7 +945,7 @@ function drawShip(time) {
   ctx.lineTo(-10,-9);
   ctx.closePath();
   ctx.stroke();
-  if (state === 'play' && !ship.navigationDamage && (touchThrust() || pressed('ArrowUp','KeyW'))) {
+  if (state === 'play' && !touchFlight && !ship.navigationDamage && pressed('ArrowUp','KeyW')) {
     ctx.strokeStyle = '#78f5d8';
     ctx.beginPath();
     ctx.moveTo(-10,-4);
@@ -1023,26 +1031,49 @@ function touchPoint(event) {
 }
 
 stage.addEventListener('pointerdown',event => {
-  if (state !== 'play' || event.pointerType !== 'touch' || pilotTouch) return;
+  if (event.pointerType !== 'touch' || event.target?.closest?.('button')) return;
   const { x, y } = touchPoint(event);
-  pilotTouch = { id: event.pointerId, x, y, startX: x, startY: y, held: 0, started: event.timeStamp };
+  const touch = { id: event.pointerId, x, y, startX: x, startY: y, held: 0, started: event.timeStamp };
+  if (state === 'paused' && !resumeTouch) {
+    resumeTouch = touch;
+  } else if (state === 'play' && pilotTouch && !pauseTouch) {
+    pauseTouch = touch;
+    tapShot = undefined;
+  } else if (state === 'play' && !pilotTouch && !pauseTouch) {
+    if (!touchFlight) {
+      touchFlight = true;
+      ship.vx = Math.cos(ship.angle)*touchDriftSpeed*unit;
+      ship.vy = Math.sin(ship.angle)*touchDriftSpeed*unit;
+    }
+    pilotTouch = touch;
+  } else return;
   stage.setPointerCapture(event.pointerId);
 });
 stage.addEventListener('pointermove',event => {
-  if (event.pointerId !== pilotTouch?.id) return;
+  const touch = [pilotTouch,pauseTouch,resumeTouch].find(t => t?.id === event.pointerId);
+  if (!touch) return;
   const { x, y } = touchPoint(event);
-  pilotTouch.x = x;
-  pilotTouch.y = y;
-  if (Math.hypot(x-pilotTouch.startX,y-pilotTouch.startY) >= 8) pilotTouch.dragged = true;
+  touch.x = x;
+  touch.y = y;
+  if (Math.hypot(x-touch.startX,y-touch.startY) >= 8) touch.dragged = true;
 });
 function endTouch(event) {
-  if (event.pointerId !== pilotTouch?.id) return;
-  if (event.type === 'pointerup' && !pilotTouch.dragged && !ship.weaponDamage &&
-      event.timeStamp-pilotTouch.started < repeatTouchDelay*1000) {
-    const point = touchPoint(event);
-    if (Math.hypot(point.x-pilotTouch.startX,point.y-pilotTouch.startY) < 8) tapShot = point;
+  const touch = [pilotTouch,pauseTouch,resumeTouch].find(t => t?.id === event.pointerId);
+  if (!touch) return;
+  const point = touchPoint(event);
+  const tapped = event.type === 'pointerup' && !touch.dragged &&
+    Math.hypot(point.x-touch.startX,point.y-touch.startY) < 8 &&
+    event.timeStamp-touch.started < repeatTouchDelay*1000;
+  if (touch === pauseTouch) {
+    pauseTouch = undefined;
+    if (tapped && state === 'play') pause();
+  } else if (touch === resumeTouch) {
+    resumeTouch = undefined;
+    if (tapped && state === 'paused') begin();
+  } else {
+    pilotTouch = undefined;
+    if (tapped && !pauseTouch && !ship.weaponDamage) tapShot = point;
   }
-  pilotTouch = undefined;
 }
 for (const type of ['pointerup','pointercancel','lostpointercapture']) stage.addEventListener(type,endTouch);
 stage.addEventListener('contextmenu',event => {
