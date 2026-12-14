@@ -265,6 +265,11 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-ex .xp,.tp-ex .xe{display:block;font-size:var(--fs-sm, .9em);line-height:1.45;color:var(--ink-2)}
 .tp-ex>button.on .xz{color:var(--accent)}
 .tp-ex>button.on.fol .xz{color:var(--ink)}   /* a timed sentence: only the character being spoken is red */
+/* The card's word in its sentence (2026-12-14): pink, as in the user's Instagram reference (#c46898). Before .say in
+   order of the rules, so the character being spoken still turns red; with 彩 on, the word keeps its tone colours and
+   takes a pink underline instead. */
+.tp-ex .xz>.kw{color:var(--kw);font-style:normal}
+:root{--kw:#c46898}
 .tp-ex .xz>.say{color:var(--accent)}
 @media (hover:hover){.tp-ex>button:hover .xz{color:var(--accent)}}
 .tp-ex>button:focus-visible .xz{color:var(--accent)}
@@ -283,6 +288,7 @@ body[data-tc="1"] .tp-ex .xz>span[data-t="5"]{color:var(--tc5)}
 }
 /* 彩, a sentence without timings: the characters stay in their tone colours at 100%; the pinyin line turns red while it plays. */
 body[data-tc="1"] .tp-ex>button.on .xz{color:var(--ink)}
+body[data-tc="1"] .tp-ex .xz>.kw{text-decoration:underline;text-decoration-color:var(--kw);text-decoration-thickness:2px;text-underline-offset:.22em;text-decoration-skip-ink:none}
 body[data-tc="1"] .tp-ex>button.on:not(.fol) .xp{color:var(--accent)}
 body[data-tc="1"] .tp-ex>button.fol .xz>span[data-t]{opacity:.35;transition:opacity .12s}
 body[data-tc="1"] .tp-ex>button.fol .xz>span[data-t]:is(.say,.done){opacity:1}
@@ -1377,7 +1383,8 @@ function render(dir){
     const [zs, zt2, py, en] = line, b = document.createElement('button'); b.type = 'button'; b.lang = xt ? 'zh-Hant' : 'zh-Hans';
     const sp = (c, t, l) => { const x = document.createElement('span'); x.className = c; x.textContent = t; if(l) x.lang = l; return x; };
     const xz = sp('xz', ''), han = [...(xt ? zt2 : zs)].filter(ch => /[\u3400-\u9fff]/.test(ch)).length, tt = pyTones(py), tn = tt && tt.length === han ? tt : null; let hk = 0;
-    [...(xt ? zt2 : zs)].forEach(ch => { if(/[\u3400-\u9fff]/.test(ch)){ const c = document.createElement('span'); c.textContent = ch; if(tn) c.dataset.t = tn[hk]; hk++; xz.append(c); } else xz.append(ch); });
+    const kw = exKey(w, xt ? zt2 : zs, xt ? zs : zt2);   // the card's word in the sentence: pink
+    [...(xt ? zt2 : zs)].forEach((ch, ci) => { if(/[\u3400-\u9fff]/.test(ch)){ const c = document.createElement('span'); c.textContent = ch; if(tn) c.dataset.t = tn[hk]; if(kw.has(ci)) c.className = 'kw'; hk++; xz.append(c); } else if(kw.has(ci)){ const c = document.createElement('i'); c.className = 'kw'; c.textContent = ch; xz.append(c); } else xz.append(ch); });
     b.append(xz, sp('xp', py, 'zh-Latn-pinyin'));
     if(!isZh()) b.append(sp('xe', en, 'en'));
     b.setAttribute('aria-label', 'Play: ' + (xt ? zt2 : zs) + ', ' + py + (isZh() ? '' : ', ' + en));
@@ -1390,6 +1397,16 @@ function render(dir){
   else if(dir) sprinkle(rest, 380);
 }
 let cardIn = false;
+/* Where the card's word sits in an example sentence (2026-12-14): every place it occurs, by character index. Tries
+   the card's forms (as written, simplified, traditional) in the shown sentence, then in the other script's sentence
+   when the two line up character for character. */
+function exKey(w, shown, other){
+  const out = new Set(), a = [...shown], forms = [...new Set([w.w, w.hs, w.ht, w.zht].filter(Boolean))];
+  const scan = t => { const b = [...t]; forms.forEach(f => { const fl = [...f].length; for(let i = 0; i + fl <= b.length; i++) if(b.slice(i, i + fl).join('') === f) for(let k = 0; k < fl; k++) out.add(i + k); }); };
+  scan(shown);
+  if(!out.size && other && [...other].length === a.length) scan(other);
+  return out;
+}
 /* Cross-links: a run of Chinese in a meaning that is exactly a card somewhere on the site (simplified or traditional)
    becomes a link: "More decisive: 我决定了". A run that is no card stays plain (真的吗 does not link 真的). Meanings in
    other languages keep the links of the English one, after an arrow. */
