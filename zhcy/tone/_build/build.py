@@ -631,7 +631,8 @@ def main():
         ADDED.write_text(json.dumps(dict(sorted(fresh.items(), key=lambda kv: kv[1])), ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
     pos = {k: i for i, k in enumerate(entry)}
     # Lion (the poem's lines) is never in New.
-    newest = sorted((k for k in entry if seen.get(k) != "lion"), key=lambda k: (fresh[k], pos[k]), reverse=True)[:100]
+    order = sorted((k for k in entry if seen.get(k) != "lion"), key=lambda k: (fresh[k], pos[k]), reverse=True)
+    newest = order[:100]   # every card newest first (AGE: the 口语 and 词汇 search chips list their deck in this order)
     lost = [y for y in yoyo if seen.get(y) != "tone"]
     if lost:
         raise SystemExit("yoyo.json words must be words.json words: " + " ".join(lost))
@@ -795,7 +796,8 @@ def main():
                .replace("/*FIFTY*/[]", json.dumps(G(fifty), ensure_ascii=False, separators=(",", ":")))
                .replace("/*IN1015*/[]", json.dumps(in1015, ensure_ascii=False, separators=(",", ":")))
                .replace("/*GLOSSARY*/[]", json.dumps(G(glossary), ensure_ascii=False, separators=(",", ":")))
-               .replace("/*NEW*/[]", json.dumps(newest, ensure_ascii=False, separators=(",", ":")))
+               .replace("/*NEW*/[]", json.dumps(newest, ensure_ascii=False, separators=(",", ":"))) \
+               .replace("/*AGE*/[]", json.dumps(order, ensure_ascii=False, separators=(",", ":")))
                .replace("/*YOYO*/[]", json.dumps(yoyo, ensure_ascii=False, separators=(",", ":")))
                .replace("/*CLIPS*/{}", json.dumps(clip, ensure_ascii=False, separators=(",", ":")))
                .replace("/*GAPS*/{}", json.dumps({k: v for k, v in json.loads((HERE / "font_gaps.json").read_text(encoding="utf-8")).items()

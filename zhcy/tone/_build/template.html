@@ -1495,7 +1495,10 @@ function loadCy(){
 /* tags: "tw" = a term common in Taiwan (a #tw on its list line). Search 台, 臺, tw or #tw lists them. */
 const isTW = w => !!(w && w.tags && w.tags.includes('tw'));
 let FTW = false;   // 台 TW on: only terms common in Taiwan
-const QUICK = ['boba'];   // quick-search chips under the search field, one per deck, in this order
+const QUICK = ['boba', 'colloq', 'glossary'];   // quick-search chips under the search field, one per deck, in this order
+/* 口语 and 词汇 chips (2026-12-14): the whole deck, newest first (AGE: every card's rank, newest 0, from added.json). */
+const AGE = new Map(/*AGE*/[].map((k, i) => [k, i])), BYAGE = new Set(['colloq', 'glossary']);
+const byAge = L => L.slice().sort((a, b) => (AGE.has(a.w.w) ? AGE.get(a.w.w) : 1e9) - (AGE.has(b.w.w) ? AGE.get(b.w.w) : 1e9));
 let FDK = null;   // the deck whose chip is on: that deck only, as a list in deck order
 const inDeck = x => x.k === 'w' && DECKS[FDK].some(w => w.w === x.w.w);
 /* Hashtags: search by section. Each deck answers to its slug (#boba), its Chinese name (#口语) and the tags in
@@ -1534,7 +1537,9 @@ function find(q){
     return keep.map(w => FIDX.find(x => x.k === 'w' && x.w.w === w)).filter(Boolean);
   }
   if(/^\s*#/.test(q)) return [];   // a tag being typed: runFind lists the matching tags
-  if(FDK) return q.trim() ? findAll(q).filter(inDeck) : DECKS[FDK].map(w => FIDX.find(x => x.k === 'w' && x.w.w === w.w)).filter(Boolean);
+  if(FDK){ if(q.trim()) return findAll(q).filter(inDeck);
+    const L = DECKS[FDK].map(w => FIDX.find(x => x.k === 'w' && x.w.w === w.w)).filter(Boolean);
+    return BYAGE.has(FDK) ? byAge(L) : L; }
   if(FTW) return q.trim() ? findAll(q).filter(x => x.k === 'w' && isTW(x.w)) : FIDX.filter(x => x.k === 'w' && isTW(x.w));
   return findAll(q);
 }
@@ -1701,8 +1706,9 @@ function renderFind(qa, list){
   ['w', 's36', 'cy'].forEach(k => {
     const hits = all.filter(x => x.k === k);
     const boba = k === 'w' && hits.length && (FDK === 'boba' || FTAG && hits.every(x => BOBA_CAT.has(x.w.w)));
-    const gloss = !boba && k === 'w' && hits.length && (FDK === 'glossary' || FTAG && hits.every(x => GLOSS_CAT.has(x.w.w)));
-    const res = boba || gloss || FTAG && k === 'w' ? hits : hits.slice(0, MAX);   // the whole boba / 词汇 deck, every section; a #tag lists every card it covers (#tea: boba teas + the Tea deck)
+    const age = k === 'w' && BYAGE.has(FDK) && !q.trim();   // 口语 / 词汇 chip, nothing typed: one list, newest first
+    const gloss = !boba && !age && k === 'w' && hits.length && (FDK === 'glossary' || FTAG && hits.every(x => GLOSS_CAT.has(x.w.w)));
+    const res = boba || gloss || age || FTAG && k === 'w' ? hits : hits.slice(0, MAX);   // the whole boba / 词汇 deck, every section; a #tag lists every card it covers (#tea: boba teas + the Tea deck)
     if(!res.length) return;
     const head = (t, ic) => { const h = document.createElement('li'); h.className = 'fh'; h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '3'); h.textContent = t;
       if(ic){ h.insertAdjacentHTML('afterbegin', ic.startsWith('<svg') ? ic : '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="' + ic + '"/></svg>'); } out.push(h); };
