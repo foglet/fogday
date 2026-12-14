@@ -331,6 +331,7 @@ def colloq_line(k, rest):
     The third value is True when the line should be rewritten with tone marks (numbered, toneless or missing pinyin)."""
     from pypinyin import pinyin, Style
     bare = [x[0] for x in pinyin(k, style=Style.NORMAL)]
+    bare_r = [("r" if ch == "儿" and i else b) for i, (ch, b) in enumerate(zip(k, bare))]   # erhua mid-phrase: 今儿 jīn r
     rest = rest.strip().lstrip("？！。，、?!.,|/ ")
     parts = re.split(r"\s*\|\s*|\t+|\s{2,}|\s+[—–]\s+", rest, maxsplit=1)
     cands = [(parts[0], parts[1] if len(parts) > 1 else "")]
@@ -338,7 +339,7 @@ def colloq_line(k, rest):
     cands += [(" ".join(toks[:n]), " ".join(toks[n:])) for n in range(len(toks), 0, -1)]
     for raw, mean in cands:
         py = num_tones(raw.strip().strip("()（）").rstrip("?!.。？！"))
-        if PY_CHARS.match(py) and (colloq_split(py, bare) or (k.endswith("儿") and py.lower().rstrip().endswith("r"))):
+        if PY_CHARS.match(py) and (colloq_split(py, bare) or colloq_split(py, bare_r) or (k.endswith("儿") and py.lower().rstrip().endswith("r"))):
             toned = any(c in TONE_MARK for c in unicodedata.normalize("NFD", py))
             return (py if toned else ""), mean.strip(" |"), (not toned or re.search(r"[a-z][0-5]", raw, re.I) is not None)   # toneless ("Ni xi huan wo ma"): pypinyin's tones
     return "", rest.strip(" |"), True
