@@ -210,6 +210,9 @@ def zhcy_parts():
     actions = actions.replace(m.group(0), m.group(0) +
         '\n        <button class="ibtn robot" id="robot" type="button" aria-pressed="false" aria-label="Play all tone pairs">'
         '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="' + ROBOT + '"/></svg></button>')
+    # 讀 (2026-12-14): the reading-highlight toggle (amber or red), right of speed at the end of the row.
+    actions = actions.replace(m.group(0), m.group(0) +
+        '\n        <button class="ibtn hlc" id="hlc" type="button" aria-label="Reading highlight: amber, tap to change"><span lang="zh-Hant">讀</span></button>')
     # Tone pairs cannot be starred; the star's slot holds the tone menu button 聲 (shows the chosen pair).
     # Visible row: language, 拼注音, 單 or game controller, deck (中 / 20 / lotus / …), 聲.
     m = re.search(r'<button class="ibtn star" id="star".*?</button>', actions, re.S)
@@ -227,7 +230,7 @@ def zhcy_parts():
         box[0] = box[0].replace(m.group(0), "", 1)
         return m.group(0).strip()
     box = [actions]
-    order = ("lang", "robot", "bfc", "yoyo", "tnb", "fchev", "acc", "rd", "vrt", "spd")
+    order = ("lang", "robot", "bfc", "yoyo", "tnb", "fchev", "acc", "rd", "vrt", "spd", "hlc")
     btn = {k: take(k) for k in order}
     actions = box[0]
     btn["robot"] = btn["robot"].replace('class="ibtn robot"', 'class="ibtn copy robot"')
