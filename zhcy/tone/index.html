@@ -695,7 +695,7 @@ body:not([data-tc="1"]) .tp-word.fol .tp-col>:is(.tp-g,.tp-py,.tp-zy){color:var(
       background-image:var(--kw-gold);-webkit-background-clip:text;background-clip:text;color:transparent}
   }
 }
-/* Reading highlight toggle 讀 (2026-12-14, right of speed): the character being spoken on 黑 is amber (default, with the
+/* Reading highlight 讀 (2026-12-14, readings menu, under tone colours): the character being spoken on 黑 is amber (default, with the
    gold-leaf gradient) or red. body[data-hl] = "a" or "r", localStorage "tone:hl". */
 body{--hl:var(--kw)}body[data-hl="r"]{--hl:#c41e3a}
 body:not([data-tc="1"]) .tp-ex .xz>.say{color:var(--hl)}
@@ -704,7 +704,7 @@ body:not([data-tc="1"]) .tp-ex>button:not(.fol) :is(.xz,.xz>span,.xp,.xe){transi
 body:not([data-tc="1"]) .tp-word:not(.fol) .tp-col>:is(.tp-g,.tp-py,.tp-zy){transition:color .9s ease}
 @supports ((background-clip:text) or (-webkit-background-clip:text)){
   @media not (forced-colors:active){
-    body:not([data-tc="1"]):not([data-hl="r"]) .tp-ex .xz>.say,body:not([data-hl="r"]) .row10 .hlc span{
+    body:not([data-tc="1"]):not([data-hl="r"]) .tp-ex .xz>.say,body:not([data-hl="r"]) .rlist>button[data-k="hl"] .rm{
       background-image:var(--kw-gold);-webkit-background-clip:text;background-clip:text;color:transparent!important}
   }
 }
@@ -960,6 +960,8 @@ body[data-tc="1"] .tp-word .tp-col[data-t="4"]{--tc-stops:#7f38ac,#9b4cc8,#b86cd
   }
 }
 .rlist>button[data-k="tc"]>.rm{font-size:15px}
+.rlist>button[data-k="hl"]{color:var(--ink)}   /* a choice, never "off": its name stays dark */
+.rlist>button[data-k="hl"] .rm{font-size:15px;color:var(--hl)}   /* 讀 shows the highlight it gives: amber (gold leaf) or red */
 body[data-tc="1"] .rlist>button[data-k="tc"] .rm{background:linear-gradient(90deg,var(--tc1),var(--tc2),var(--tc3),var(--tc4));-webkit-background-clip:text;background-clip:text;color:transparent}
 .rlist>.rall>svg{grid-column:2;width:18px;height:18px;fill:currentColor}
 .tp-word .tp-zy{display:none}
@@ -992,7 +994,6 @@ html,body{overscroll-behavior-x:none}   /* a swipe right at the row's start is o
 .row10 .dan,.row10 .tnb,.row10 .dk-all,.row10 .acc span,.row10 .vrt span,.row10 .fchev span,.row10 .rd{font:400 20px/1 var(--hei)}
 .row10 .yoyo>.dk-yoyo{font:400 16px/1 var(--hei);font-variant-numeric:tabular-nums}   /* 20 and 1x: 16px regular, lighter than the characters */
 .row10 .spd span{font:400 16px/1 var(--hei);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.row10 .hlc span{font:400 20px/1 var(--hei);color:var(--hl)}   /* 讀 shows the highlight it gives: amber (gold leaf) or red */
 .row10 .robot svg{width:21px;height:21px}
 .row10 .lang span{font:400 16px/1 var(--hei);letter-spacing:0}   /* EN FR ES DE 简 繁: exactly as 20 (16px regular, no tracking) */
 .row10 .tnb[data-on]{font:400 16px/1 var(--hei);font-variant-numeric:tabular-nums}   /* a chosen pair (3-3): as 20; 聲 alone stays 20px */
@@ -1303,7 +1304,6 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
           <button class="n36 rd" id="rd" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="rpanel" aria-label="Readings" lang="zh-Hant">調</button>
           <button class="ibtn vrt" id="vrt" type="button" aria-pressed="false" aria-label="Vertical characters"><span lang="zh-Hant">直</span></button>
           <button class="ibtn spd" id="spd" type="button" aria-label="Speed 1x, tap to change" data-ta="spd"><span>1x</span></button>
-          <button class="ibtn hlc" id="hlc" type="button" aria-label="Reading highlight: amber, tap to change"><span lang="zh-Hant">讀</span></button>
       </div></div>
     </div>
   </div>
@@ -1566,6 +1566,9 @@ const rdBare = f => RDK.every(k => !f[k]);
 function rdBody(){ RDK.forEach(k => document.body.dataset[k] = rdf[k] ? '1' : '0'); document.body.dataset.bare = rdBare(rdf) ? '1' : '0'; }
 let tcOn = store.get('tone:tc', 0) ? 1 : 0;   // tone colours (彩 on / 黑 off), off by default
 document.body.dataset.tc = String(tcOn);
+/* Reading highlight 讀 (2026-12-14): amber (default) or red, the readings menu's second-to-last row, under tone colours. */
+let HL = store.get('tone:hl', 'a') === 'r' ? 'r' : 'a';
+document.body.dataset.hl = HL;
 rdBody();
 let bpmf = !!rdf.zy, rpOpen = false;   // rpOpen: the reading menu is open
 const sp = (cls, txt) => { const s = document.createElement('span'); s.className = cls; if(txt) s.textContent = txt; return s; };
@@ -3756,10 +3759,6 @@ function setTone(t){
 $('#tnb').addEventListener('click', () => { if(VIEW === 'find' && $('#fq').value.trim()) return; tonePanel(!tpOpen); });
 $('#fchev').addEventListener('click', () => tonePanel(false));
 paintRate(); $('#spd').addEventListener('click', () => { nextRate(); play(cur); });   // each tap replays at the new speed
-/* 讀, right of speed: the reading highlight, amber (default) or red. Each tap replays the word to show it. */
-let HL = store.get('tone:hl', 'a') === 'r' ? 'r' : 'a';
-function paintHl(){ document.body.dataset.hl = HL; const b = $('#hlc'); if(b) b.setAttribute('aria-label', 'Reading highlight: ' + (HL === 'r' ? 'red' : 'amber') + ', tap to change'); }
-paintHl(); if($('#hlc')) $('#hlc').addEventListener('click', () => { HL = HL === 'r' ? 'a' : 'r'; store.set('tone:hl', HL); paintHl(); play(cur); });
 { const a = $('#acc'); a.hidden = false; a.setAttribute('aria-pressed', String(ACCENT));
   a.addEventListener('click', () => { ACCENT = !ACCENT; try{ localStorage.setItem('tone:accent', ACCENT ? '1' : '0'); }catch(e){}
     a.setAttribute('aria-pressed', String(ACCENT)); pickClips(); render(); play(cur);
@@ -3806,6 +3805,8 @@ const RD_ROWS = [['tn', '3-1', 'Tone marks'], ['py', '拼', 'Pinyin'], ['zy', '�
 const RD_NAME = {en: {tn: 'Tone marks', py: 'Pinyin', zy: 'Zhuyin', df: 'Meaning'}, fr: {tn: 'Tons', py: 'Pinyin', zy: 'Zhuyin', df: 'Sens'},
   es: {tn: 'Tonos', py: 'Pinyin', zy: 'Zhuyin', df: 'Significado'}, de: {tn: 'Töne', py: 'Pinyin', zy: 'Zhuyin', df: 'Bedeutung'},
   zh: {tn: '声调', py: '拼音', zy: '注音', df: '释义'}, zht: {tn: '聲調', py: '拼音', zy: '注音', df: '釋義'}};
+const HL_NAME = {en: ['Amber highlight', 'Red highlight'], fr: ['Surlignage ambre', 'Surlignage rouge'], es: ['Resaltado ámbar', 'Resaltado rojo'],
+  de: ['Hervorhebung Bernstein', 'Hervorhebung Rot'], zh: ['琥珀色高亮', '红色高亮'], zht: ['琥珀色高亮', '紅色高亮']};
 const TC_NAME = {en: 'Tone colors', fr: 'Couleurs des tons', es: 'Colores de tono', de: 'Tonfarben', zh: '声调颜色', zht: '聲調顏色'};
 function paintRd(){
   rdBody(); bpmf = !!rdf.zy;
@@ -3821,7 +3822,12 @@ function paintRd(){
     const x = sp('rm', tcOn ? '彩' : '黑'); x.lang = 'zh-Hant'; const y = sp('rn', (TC_NAME[LANG] || TC_NAME.en)); if(zh) y.lang = LT();
     if(zh) y.prepend(x, ' '); else b.append(x); b.append(y); b.insertAdjacentHTML('beforeend', CK);
     b.setAttribute('aria-label', 'Tone colors'); b.setAttribute('aria-checked', String(!!tcOn)); }
-  $('#rlist').querySelectorAll('button[data-k]:not([data-k="tc"])').forEach(b => { const k = b.dataset.k, [, m, en] = RD_ROWS.find(r => r[0] === k), n = (RD_NAME[LANG] || RD_NAME.en)[k];
+  /* Reading highlight row: 讀 in the chosen colour, then its name (amber or red); a tap switches, no check. */
+  { const b = $('#rlist').querySelector('button[data-k="hl"]'); b.replaceChildren();
+    const x = sp('rm', '讀'); x.lang = 'zh-Hant'; const y = sp('rn', (HL_NAME[LANG] || HL_NAME.en)[HL === 'r' ? 1 : 0]); if(zh) y.lang = LT();
+    if(zh) y.prepend(x, ' '); else b.append(x); b.append(y);
+    b.setAttribute('aria-label', 'Reading highlight: ' + (HL === 'r' ? 'red' : 'amber') + ', tap to change'); }
+  $('#rlist').querySelectorAll('button[data-k]:not([data-k="tc"]):not([data-k="hl"])').forEach(b => { const k = b.dataset.k, [, m, en] = RD_ROWS.find(r => r[0] === k), n = (RD_NAME[LANG] || RD_NAME.en)[k];
     b.replaceChildren(); if(!zh){ const x = sp('rm', k === 'tn' ? '調' : m); x.lang = 'zh-Hant'; b.append(x); }
     const y = sp('rn', n); if(zh) y.lang = LT(); b.append(y);
     b.insertAdjacentHTML('beforeend', CK); b.setAttribute('aria-label', en);
@@ -3831,8 +3837,9 @@ function paintRd(){
   $('#rlist').replaceChildren(...RD_ROWS.map(([k, m]) => {
     const b = Object.assign(document.createElement('button'), {type: 'button'});
     b.dataset.k = k; b.setAttribute('role', 'menuitemcheckbox'); return b;
-  }), Object.assign(document.createElement('button'), {type: 'button'}), Object.assign(document.createElement('button'), {type: 'button', className: 'rall', innerHTML: '<span lang="zh-Hant">全部</span>' + ARROW_CW}));
+  }), Object.assign(document.createElement('button'), {type: 'button'}), Object.assign(document.createElement('button'), {type: 'button'}), Object.assign(document.createElement('button'), {type: 'button', className: 'rall', innerHTML: '<span lang="zh-Hant">全部</span>' + ARROW_CW}));
   const tc = $('#rlist').children[RD_ROWS.length]; tc.dataset.k = 'tc'; tc.setAttribute('role', 'menuitemcheckbox');
+  const hl = $('#rlist').children[RD_ROWS.length + 1]; hl.dataset.k = 'hl'; hl.setAttribute('role', 'menuitem');
   $('#rlist').lastChild.setAttribute('role', 'menuitem'); $('#rlist').lastChild.setAttribute('aria-label', 'Reset: all off, or all on');
 })();
 function rdSet(next){
@@ -3848,6 +3855,7 @@ function readPanel(open){
 }
 $('#rlist').addEventListener('click', ev => { const b = ev.target.closest('button'); if(!b) return;
   if(b.dataset.k === 'tc'){ tcOn = tcOn ? 0 : 1; store.set('tone:tc', tcOn); document.body.dataset.tc = String(tcOn); paintRd(); return; }
+  if(b.dataset.k === 'hl'){ HL = HL === 'r' ? 'a' : 'r'; store.set('tone:hl', HL); document.body.dataset.hl = HL; paintRd(); play(cur); return; }   // replays the word to show it
   if(b.dataset.k) rdSet({...rdf, [b.dataset.k]: rdf[b.dataset.k] ? 0 : 1}); else rdSet(rdBare(rdf) ? {...RD_ALL} : {tn: 0, py: 0, zy: 0, df: 0}); });   // reset: all off; from all off, all on
 /* Double tap (two taps within 320 ms): shortcut to characters only, or from there back to all; the menu closes. */
 let rdLast = 0;
