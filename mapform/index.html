@@ -43,18 +43,18 @@ a{color:inherit}
 <input id="query" aria-label="City or airport code" placeholder="City or airport code" autocomplete="off" hidden>
 <div id="matches"></div>
 </form>
-<button id="lidar" aria-pressed="true" aria-describedby="reliefInfo">LiDAR</button>
+<button id="terrain" aria-pressed="true" aria-describedby="reliefInfo">Terrain</button>
 <button id="styleSwitch" aria-label="Blue lines on white" aria-pressed="false">◐ Spy</button>
 </header>
 <div id="status" role="status"></div>
 <div id="reliefInfo" role="status" style="text-align:center"></div>
 <div id="map"></div>
-<footer>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://github.com/mwgg/Airports">Airports</a><span id="usgs"> · <a href="https://www.usgs.gov/3d-elevation-program">USGS 3DEP elevation</a></span></footer>
+<footer>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://github.com/mwgg/Airports">Airports</a><span id="credits"> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain</a> · <a href="https://www.usgs.gov/3d-elevation-program">USGS 3DEP elevation</a></span></footer>
 <script>
 const $=id=>document.getElementById(id)
 let blue=false
 const ink='#08449c'
-let lidar=true
+let terrain=true
 const elevationService='https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer'
 function reliefURL(z,x,y){
  const edge=20037508.342789244
@@ -113,7 +113,16 @@ function style(){
  }
  const width=(...stops)=>['interpolate',['exponential',1.5],['zoom'],...stops]
  if(!blue)fill('greenery','landcover','rgba(61,65,158,.26)')
- if(lidar){
+ if(terrain){
+  sources.world={type:'raster-dem',encoding:'terrarium',tileSize:256,maxzoom:14,
+   tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png']}
+  layers.push({id:'world',type:'hillshade',source:'world',paint:{
+   'hillshade-illumination-direction':315,'hillshade-illumination-anchor':'map',
+   'hillshade-exaggeration':0.55,
+   'hillshade-highlight-color':blue?'transparent':'rgba(131,230,213,0.25)',
+   'hillshade-shadow-color':blue?'rgba(8,68,156,0.15)':'rgba(0,0,12,0.25)',
+   'hillshade-accent-color':'transparent'
+  }})
   sources.relief={type:'raster',tileSize:256,minzoom:12,maxzoom:17,
    bounds:[-125,24,-66,50],tiles:['relief://'+(blue?'blue':'spy')+'/{z}/{x}/{y}']}
   layers.push({id:'relief',type:'raster',source:'relief',minzoom:11,
@@ -137,23 +146,16 @@ function style(){
 }
 const map=new maplibregl.Map({container:'map',style:style(),center:[-122.4194,37.7749],zoom:11.75,minZoom:3,maxZoom:18,maxPitch:0,dragRotate:false,attributionControl:false})
 map.touchZoomRotate.disableRotation()
-function reliefInfo(){
- const {lat,lng}=map.getCenter().wrap()
- $('reliefInfo').textContent=!lidar?'':map.getZoom()<11?'Zoom in to see LiDAR relief.':
-  lng < -125 || lng > -66 || lat < 24 || lat > 50 ? 'LiDAR is limited to the contiguous US.':
-  'USGS 3DEP · High-resolution relief where available'
-}
-reliefInfo()
-map.on('moveend',reliefInfo)
 map.on('error',event=>{
- if(lidar&&(event.sourceId==='relief'||event.source?.tiles?.[0]?.startsWith('relief://')))
-  $('reliefInfo').textContent='USGS relief unavailable. The base map is still active.'
+ if(terrain&&event.sourceId==='world')
+  $('reliefInfo').textContent='Some terrain tiles are unavailable.'
 })
-$('lidar').onclick=()=>{
- lidar=!lidar
- $('lidar').setAttribute('aria-pressed',lidar)
- $('usgs').hidden=!lidar
- reliefInfo()
+map.on('movestart',()=>{$('reliefInfo').textContent=''})
+$('terrain').onclick=()=>{
+ terrain=!terrain
+ $('terrain').setAttribute('aria-pressed',terrain)
+ $('credits').hidden=!terrain
+ $('reliefInfo').textContent=''
  map.setStyle(style())
 }
 function dms(n,a,b){
