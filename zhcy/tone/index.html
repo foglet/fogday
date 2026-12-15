@@ -3832,11 +3832,11 @@ function paintRd(){
     const x = sp('rm', tcOn ? '彩' : '黑'); x.lang = 'zh-Hant'; const y = sp('rn', (TC_NAME[LANG] || TC_NAME.en)); if(zh) y.lang = LT();
     if(zh) y.prepend(x, ' '); else b.append(x); b.append(y); b.insertAdjacentHTML('beforeend', CK);
     b.setAttribute('aria-label', 'Tone colors'); b.setAttribute('aria-checked', String(!!tcOn)); }
-  /* Reading highlight row: 讀 in the chosen colour, then its name (amber or red); a tap switches, no check. */
+  /* Reading highlight row: 讀 in the chosen colour, then its name (amber or red); a check when it is in use (tone colours off); a tap switches, or turns tone colours off. */
   { const b = $('#rlist').querySelector('button[data-k="hl"]'); b.replaceChildren();
     const x = sp('rm', '讀'); x.lang = 'zh-Hant'; const y = sp('rn', (HL_NAME[LANG] || HL_NAME.en)[HL === 'r' ? 1 : 0]); if(zh) y.lang = LT();
-    if(zh) y.prepend(x, ' '); else b.append(x); b.append(y);
-    b.setAttribute('aria-label', 'Reading highlight: ' + (HL === 'r' ? 'red' : 'amber') + ', tap to change'); }
+    if(zh) y.prepend(x, ' '); else b.append(x); b.append(y); b.insertAdjacentHTML('beforeend', CK);
+    b.setAttribute('aria-label', 'Reading highlight: ' + (HL === 'r' ? 'red' : 'amber') + ', tap to change'); b.setAttribute('aria-checked', String(!tcOn)); }   // checked when it is the one in use (tone colours off)
   $('#rlist').querySelectorAll('button[data-k]:not([data-k="tc"]):not([data-k="hl"])').forEach(b => { const k = b.dataset.k, [, m, en] = RD_ROWS.find(r => r[0] === k), n = (RD_NAME[LANG] || RD_NAME.en)[k];
     b.replaceChildren(); if(!zh){ const x = sp('rm', k === 'tn' ? '調' : m); x.lang = 'zh-Hant'; b.append(x); }
     const y = sp('rn', n); if(zh) y.lang = LT(); b.append(y);
@@ -3849,7 +3849,7 @@ function paintRd(){
     b.dataset.k = k; b.setAttribute('role', 'menuitemcheckbox'); return b;
   }), Object.assign(document.createElement('button'), {type: 'button'}), Object.assign(document.createElement('button'), {type: 'button'}), Object.assign(document.createElement('button'), {type: 'button', className: 'rall', innerHTML: '<span lang="zh-Hant">全部</span>' + ARROW_CW}));
   const tc = $('#rlist').children[RD_ROWS.length]; tc.dataset.k = 'tc'; tc.setAttribute('role', 'menuitemcheckbox');
-  const hl = $('#rlist').children[RD_ROWS.length + 1]; hl.dataset.k = 'hl'; hl.setAttribute('role', 'menuitem');
+  const hl = $('#rlist').children[RD_ROWS.length + 1]; hl.dataset.k = 'hl'; hl.setAttribute('role', 'menuitemcheckbox');
   $('#rlist').lastChild.setAttribute('role', 'menuitem'); $('#rlist').lastChild.setAttribute('aria-label', 'Reset: all off, or all on');
 })();
 function rdSet(next){
@@ -3864,8 +3864,12 @@ function readPanel(open){
   pgBump(open ? 0 : 5000);   // the row waits while the menu is open, then slides back
 }
 $('#rlist').addEventListener('click', ev => { const b = ev.target.closest('button'); if(!b) return;
-  if(b.dataset.k === 'tc'){ tcOn = tcOn ? 0 : 1; store.set('tone:tc', tcOn); document.body.dataset.tc = String(tcOn); paintRd(); return; }
-  if(b.dataset.k === 'hl'){ HL = HL === 'r' ? 'a' : 'r'; store.set('tone:hl', HL); document.body.dataset.hl = HL; paintRd(); play(cur); return; }   // replays the word to show it
+  /* 彩 and 讀 are one choice (2026-12-15): tone colours, or the reading highlight in amber or red. Turning tone colours
+     off goes to amber; picking 讀 while tone colours are on turns them off (keeping the colour shown), else it switches. */
+  const setHL = h => { HL = h; store.set('tone:hl', HL); document.body.dataset.hl = HL; };
+  const setTC = v => { tcOn = v; store.set('tone:tc', tcOn); document.body.dataset.tc = String(tcOn); };
+  if(b.dataset.k === 'tc'){ if(tcOn){ setTC(0); setHL('a'); } else setTC(1); paintRd(); return; }
+  if(b.dataset.k === 'hl'){ if(tcOn) setTC(0); else setHL(HL === 'r' ? 'a' : 'r'); paintRd(); play(cur); return; }   // replays the word to show it
   if(b.dataset.k) rdSet({...rdf, [b.dataset.k]: rdf[b.dataset.k] ? 0 : 1}); else rdSet(rdBare(rdf) ? {...RD_ALL} : {tn: 0, py: 0, zy: 0, df: 0}); });   // reset: all off; from all off, all on
 /* Double tap (two taps within 320 ms): shortcut to characters only, or from there back to all; the menu closes. */
 let rdLast = 0;
