@@ -523,11 +523,12 @@ main .actions{padding-bottom:env(safe-area-inset-bottom)}
 body.gcwide .tp-grid.strip>li:not(.feat):not([data-long]) .tp-tile .hz{font-size:min(calc(var(--cw) * .4),calc(var(--rh) * .5))}
 body.gcwide .tp-grid.strip>li[data-long]:not(.feat) .tp-tile .hz{font-size:min(calc(var(--rh) * .5),calc(var(--cw) * var(--sp, 1) / var(--n) * .85))}   /* longer words shrink to fit their cells */
 body.bars-off .actions{transform:translateY(calc(100% + 2px))}
-/* (2026-12-15) Full-screen viewing: once the menus have slid away they stop being sticky and go back to their place in
-   the page (top of the page, end of the grid), hidden. With nothing pinned to the screen edges, Safari has nothing to
-   tint its bars from, so the words pass behind its clear bars, as on /grid. Their place in the page is the same either
-   way, so nothing moves. */
-body.bars-gone header.top,body.bars-gone .actions{position:relative;visibility:hidden}
+/* (2026-12-15) Full-screen viewing: once the menus have slid away they are taken out of the page (display:none; the
+   /tone/bars test, way 2 — the only way Safari on iPhone let go of its paper-coloured bars). Two empty spacers hold
+   their places, so nothing on the page moves. The words then pass behind Safari's clear bars, as on /grid. */
+body.bars-gone header.top,body.bars-gone .actions{display:none}
+.bars-sp{display:none}
+body.bars-gone .bars-sp{display:block}
 @media (prefers-reduced-motion:reduce){header.top,.actions{transition:none}}
 /* Smooth scrolling: let Safari's own momentum and edge bounce finish a scroll here. With bounce off, a fling stopped
    dead at the end of the grid. */
@@ -3795,7 +3796,7 @@ function showPair(){
   const li = lit && lit.dataset.m === '1' ? lit : $('#list').querySelector('li[data-m="1"]'); if(!li) return;
   const r = li.getBoundingClientRect(), bar = $('.actions'), row = $('#trow');
   let bottom = innerHeight;
-  if(bar) bottom = Math.min(bottom, bar.getBoundingClientRect().top);
+  if(bar && bar.offsetParent !== null) bottom = Math.min(bottom, bar.getBoundingClientRect().top);   // a nav taken out of the page is no limit
   if(row && !row.hidden){ const t = row.getBoundingClientRect(); if(t.height) bottom = Math.min(bottom, t.top); }
   const pad = 8;
   if(r.top >= pad && r.bottom <= bottom - pad) return;   // already fully in view
@@ -3983,10 +3984,18 @@ function rdEnter(was, now){
   let y0 = scrollY, acc = 0;
   const panel = () => (typeof dpOpen !== 'undefined' && dpOpen) || (typeof fpOpen !== 'undefined' && fpOpen) || (typeof rpOpen !== 'undefined' && rpOpen);
   const b = document.body; let tm = 0;
+  const hd = document.querySelector('header.top'), ft = document.querySelector('.actions');
+  const spacer = (el, where) => { if(!el) return null; const d = document.createElement('div'); d.className = 'bars-sp'; d.setAttribute('aria-hidden', 'true'); el.insertAdjacentElement(where, d); return d; };
+  const sp = [[hd, spacer(hd, 'beforebegin')], [ft, spacer(ft, 'afterend')]];
+  const gone = () => {   // the menus out of the page, each leaving an empty space its own size
+    if(!b.classList.contains('bars-off')) return;
+    sp.forEach(([el, d]) => { if(el && d){ const c = getComputedStyle(el); d.style.height = el.offsetHeight + 'px'; d.style.margin = c.marginTop + ' 0 ' + c.marginBottom; } });
+    b.classList.add('bars-gone');
+  };
   const bars = off => {
     if(off === b.classList.contains('bars-off')) return;
     clearTimeout(tm);
-    if(off){ b.classList.add('bars-off'); tm = setTimeout(() => { if(b.classList.contains('bars-off')) b.classList.add('bars-gone'); }, 300); }   // after the 280ms slide
+    if(off){ b.classList.add('bars-off'); tm = setTimeout(gone, 300); }   // after the 280ms slide
     else { b.classList.remove('bars-gone'); void b.offsetHeight; b.classList.remove('bars-off'); }   // shown first, then they slide back in
   };
   addEventListener('scroll', () => {
