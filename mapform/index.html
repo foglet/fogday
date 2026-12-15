@@ -94,7 +94,7 @@ body.plan{background:#f7f6f2}
 <div id="reliefInfo" role="status" style="text-align:center"></div>
 <div id="map"></div><canvas id="flow" aria-hidden="true"></canvas><div id="flowNote" role="status"></div>
 <footer><div class="location"><b id="place">San Francisco,</b><output id="gps"></output></div><details id="info"><summary>INFO</summary><div id="attribution" role="region" aria-label="Map sources" tabindex="0">
-<div><b>Base map</b> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a></div>
+<div><b>Base map &amp; buildings</b> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a></div>
 <div><b>Tidal currents</b> <a href="https://tidesandcurrents.noaa.gov/">NOAA Tides &amp; Currents</a> · <a href="https://api.tidesandcurrents.noaa.gov/api/prod/">Prediction API</a></div>
 <div><b>Ocean currents</b> <a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo Marine</a> · <a href="https://marine.copernicus.eu/">Copernicus Marine</a></div>
 <div><b>Relief &amp; depth</b> <a href="https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer">USGS 3DEP</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain</a> · <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a></div>
@@ -258,14 +258,23 @@ function style(){
  const width=(...stops)=>['interpolate',['exponential',1.5],['zoom'],...stops]
  if(plan){
   layers[0].paint['background-color']='#f7f6f2'
-  fill('greenery','landcover','#e1e8d9')
-  fill('parks','park','#d6e1cc')
-  fill('water','water','#c6dce5')
-  line('shore','water',null,'#7399ad',.8)
+  layers.push({id:'districts',type:'fill',source:'osm','source-layer':'landuse',paint:{
+   'fill-color':['match',['get','class'],['school','college','university','hospital'],'#eddcc4',['retail','commercial'],'#e9dfd5',['industrial','railway'],'#dddcd8',['pitch','stadium','zoo'],'#c4d8b8','transparent']
+  }})
+  fill('greenery','landcover',['match',['get','class'],'sand','#eddbb9','wood','#97b996','#bcd4ac'])
+  fill('parks','park','#b3cda7')
+  fill('water','water','#9ecbda')
+  line('shore','water',null,'#427d97',.8)
   line('streams','waterway',null,'#719bb1',width(8,.5,16,2))
   line('taxiways','aeroway',['taxiway'],'#c6c6c1',width(10,.5,16,4))
   line('runways','aeroway',['runway'],'#b5b6b2',width(10,2,16,12))
-  line('local','transportation',['minor','residential','unclassified','living_street'],'#525450',width(10,.35,12,.7,16,1.5),.85).source='streets'
+  // OpenFreeMap provides generalized footprints at z13 and individual buildings at z14.
+  layers.push({id:'footprints',type:'fill',source:'osm','source-layer':'building',minzoom:13,
+   paint:{'fill-color':['interpolate',['linear'],['coalesce',['get','render_height'],0],0,'#b4a99b',15,'#998e81',60,'#736b63'],
+    'fill-opacity':width(13,.6,14,.88,16,1)}})
+  line('building-edge','building',null,'#645b52',width(14,.2,17,.7),.7).minzoom=14
+  line('street-paper','transportation',['minor','residential','unclassified','living_street','primary','secondary','tertiary','trunk','motorway'],'#fffdf6',width(11,1,14,3,17,7)).source='streets'
+  line('local','transportation',['minor','residential','unclassified','living_street'],'#514d47',width(10,.4,12,.8,16,1.4),.84).source='streets'
   line('secondary','transportation',['secondary','tertiary'],'#383a38',width(10,.65,12,1,16,2))
   line('primary','transportation',['primary','trunk'],'#252724',width(10,.9,12,1.4,16,3))
   line('freeway','transportation',['motorway'],'#171916',width(10,1.3,12,2,16,4))
@@ -490,6 +499,7 @@ $('styleSwitch').onchange=()=>{
  const choice=$('styleSwitch').value
  blue=choice==='blue'
  plan=choice==='plan'
+ if(plan&&Math.abs(map.getZoom()-11.75)<.01)map.easeTo({zoom:14,duration:650})
  document.body.classList.toggle('blue',blue||plan)
  document.body.classList.toggle('plan',plan)
  for(const [id,on] of [['terrain',terrain],['depth',depth]]){
@@ -527,7 +537,7 @@ input.oninput=()=>{sequence++;results.replaceChildren();$('status').textContent=
 function select({name,lat,lon}){
  closeSearch()
  $('place').textContent=name+','
- map.flyTo({center:[lon,lat],zoom:11.75,duration:1100})
+ map.flyTo({center:[lon,lat],zoom:plan?14:11.75,duration:1100})
 }
 $('search').onsubmit=async e=>{
  e.preventDefault()
