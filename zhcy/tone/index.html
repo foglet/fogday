@@ -523,6 +523,10 @@ main .actions{padding-bottom:env(safe-area-inset-bottom)}
 body.gcwide .tp-grid.strip>li:not(.feat):not([data-long]) .tp-tile .hz{font-size:min(calc(var(--cw) * .4),calc(var(--rh) * .5))}
 body.gcwide .tp-grid.strip>li[data-long]:not(.feat) .tp-tile .hz{font-size:min(calc(var(--rh) * .5),calc(var(--cw) * var(--sp, 1) / var(--n) * .85))}   /* longer words shrink to fit their cells */
 body.bars-off .actions{transform:translateY(calc(100% + 2px))}
+/* (2026-12-15) Full-screen viewing: once the menus have slid away they are hidden outright, so nothing sits at the screen
+   edges for Safari to tint its bars from; the words then pass behind Safari's clear bars, as on /grid. They keep their
+   space (visibility, not display), so nothing that measures them moves. */
+body.bars-gone header.top,body.bars-gone .actions{visibility:hidden}
 @media (prefers-reduced-motion:reduce){header.top,.actions{transition:none}}
 /* Smooth scrolling: let Safari's own momentum and edge bounce finish a scroll here. With bounce off, a fling stopped
    dead at the end of the grid. */
@@ -3972,44 +3976,18 @@ function rdEnter(was, now){
   /* Lifting the fingers is not a tap on a tile. */
   document.addEventListener('click', e => { if(eatClick && Date.now() - eatClick < 400 && e.target.closest('#list,#tp')){ e.preventDefault(); e.stopPropagation(); } }, true);
 })();
-/* Two-finger tap (both fingers down and up together, without moving): opens the full-screen grid prototype
-   (/zhcy/tone/grid/); a two-finger tap there comes back here. A pinch (fingers moving) is still the pinch. */
-(() => {
-  let tt = null;
-  document.addEventListener('touchstart', e => {
-    if(e.touches.length === 2 && !tt){ const t = e.touches;
-      tt = {t0: performance.now(), d0: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, ok: true}; }
-    else if(e.touches.length > 2 && tt) tt.ok = false;
-  }, {passive: true});
-  document.addEventListener('touchmove', e => {
-    if(!tt || e.touches.length < 2) return; const t = e.touches;
-    const d = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), x = (t[0].clientX + t[1].clientX) / 2, y = (t[0].clientY + t[1].clientY) / 2;
-    if(Math.abs(d - tt.d0) > 12 || Math.hypot(x - tt.x, y - tt.y) > 12) tt.ok = false;
-  }, {passive: true});
-  document.addEventListener('touchend', e => { if(!tt || e.touches.length) return; const t = tt; tt = null;
-    if(t.ok && performance.now() - t.t0 < 400){ handoff(); location.href = '/zhcy/tone/grid/'; } }, {passive: true});
-  /* The grid prototype takes this grid's words (with their voices, accent mode included, and whether they are in the
-     tone pair picked); it reads the other settings (font, readings, tone colours, language, speed) itself. */
-  function handoff(){ try{
-    const tiles = [...$('#list').querySelectorAll(':scope>li')].sort((x, y) => (+x.dataset.r - +y.dataset.r) || (+x.dataset.c - +y.dataset.c));
-    const shown = [...tiles.map(li => +li.dataset.k), ...(FIELD.order || []), ...W.map((_, i) => i)].map(i => W[i]);   // the order on screen (then any word not laid out)
-    const laid = tiles.length, seen = new Set(), words = shown.filter((w, n) => w && (n < laid || !seen.has(w.w)) && seen.add(w.w)).map(w => {   // what is on screen exactly (the 20 can deal a word twice); then each other word once
-      const o = {k: w.w, p: w.g || w.p, s: isNan(w) ? [] : w.s, d: {en: w.en, fr: w.fr, es: w.es, de: w.de}, c: CLIPS[w.w] || []};
-      if(w.hs && w.hs !== w.w) o.hs = w.hs; if(w.ht && w.ht !== w.w) o.ht = w.ht; if(TONE && !inSel(w)) o.m = 0;
-      return o; });
-    const j = JSON.stringify({deck: DECK, ordered: 1, words});
-    sessionStorage.setItem('tone:order', JSON.stringify({deck: DECK, words: words.map(o => o.k)}));   // back from the grid: the same order
-    sessionStorage.setItem('grid:from', j);
-    try{ localStorage.setItem('grid:from', j); }catch(e){ try{ localStorage.removeItem('grid:from'); }catch(e2){} }   // the grid opened on its own shows the last section too
-  }catch(e){} }
-  document.addEventListener('touchcancel', () => { tt = null; }, {passive: true});
-})();
 /* Menus that hide themselves (2026-12-11, from the grid3 prototype): scrolling down slides the header up and the bottom
    nav down, out of sight; the smallest scroll up (or reaching the top) brings them back. Never while a menu panel is open. */
 (() => {
   let y0 = scrollY, acc = 0;
   const panel = () => (typeof dpOpen !== 'undefined' && dpOpen) || (typeof fpOpen !== 'undefined' && fpOpen) || (typeof rpOpen !== 'undefined' && rpOpen);
-  const bars = off => document.body.classList.toggle('bars-off', off);
+  const b = document.body; let tm = 0;
+  const bars = off => {
+    if(off === b.classList.contains('bars-off')) return;
+    clearTimeout(tm);
+    if(off){ b.classList.add('bars-off'); tm = setTimeout(() => { if(b.classList.contains('bars-off')) b.classList.add('bars-gone'); }, 300); }   // after the 280ms slide
+    else { b.classList.remove('bars-gone'); void b.offsetHeight; b.classList.remove('bars-off'); }   // shown first, then they slide back in
+  };
   addEventListener('scroll', () => {
     const y = scrollY, dy = y - y0; y0 = y;
     if(y < 40 || panel()){ bars(false); acc = 0; return; }
