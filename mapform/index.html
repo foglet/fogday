@@ -90,6 +90,7 @@ a{color:inherit}
 <button id="waves" aria-pressed="false">Wave direction</button>
 <button id="currents" aria-pressed="false">Currents</button>
 <button id="overlay" aria-pressed="false" title="Show building footprints on Spy">Planimetric overlay</button>
+<button id="watersheds" aria-pressed="false">SF watersheds</button>
 <button id="cisterns" aria-pressed="false">SF cisterns</button>
 <button id="transit" aria-pressed="true" title="Rail, subway, tram, busway and ferry corridors">Transit</button>
 <button id="depth" aria-pressed="true" title="Show underwater depth shading">Depth</button>
@@ -105,6 +106,7 @@ a{color:inherit}
 <div class="info-panel"><details id="info"><summary>INFO</summary><div id="attribution" role="region" aria-label="Map sources" tabindex="0">
 <div><b>Bathymetry</b> <a href="https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_all/ImageServer">NOAA NCEI</a> · <a href="https://data.chs-shc.ca/">Canadian Hydrographic Service NONNA</a> · For illustration only. Not for navigation.</div>
 <div><b>Transit corridors</b> <a href="https://openmaptiles.org/schema/#transportation">OpenMapTiles transportation</a> · OpenStreetMap</div>
+<div><b>SF watersheds</b> <a href="https://www.arcgis.com/home/item.html?id=7fac281d73c74ba1a3ef6bac947a2ea6">SFPUC · Past and Present Watersheds</a> · Major drainage areas, historical creeks and sloughs. Tap to identify. Historical courses may differ from current flows. Further reading · <a href="https://grist.org/cities/this-amazing-map-is-a-guide-to-san-franciscos-hidden-waterways/">Seep City by Joel Pomerantz</a></div>
 <div><b>SF cisterns</b> <a href="https://github.com/scottkildall/cistern_map">Scott Kildall · WaterWorks</a> · 14 approximate locations from <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/Active_Streets_CNNs_from_DataSF_pulled_nightly_/FeatureServer">DataSF streets</a></div>
 <div><b>Base map &amp; buildings</b> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a></div>
 <div><b>Tidal currents</b> <a href="https://tidesandcurrents.noaa.gov/">NOAA Tides &amp; Currents</a> · <a href="https://api.tidesandcurrents.noaa.gov/api/prod/">Prediction API</a></div>
@@ -321,6 +323,8 @@ function openCistern(index){
    cisternPopup?.remove()
    cisternPopup=new maplibregl.Popup({offset:20}).setLngLat([lng,lat]).setDOMContent(box).addTo(map)
 }
+let watersheds=new URLSearchParams(location.search).has('watersheds'),waterPopup
+$('watersheds').setAttribute('aria-pressed',watersheds)
 function style(){
  const layers=[{id:'background',type:'background',paint:{'background-color':blue?'#ffffff':'#161733'}}]
  const sources={streets:{type:'vector',url:'https://tiles.openfreemap.org/planet',maxzoom:13},osm:{type:'vector',url:'https://tiles.openfreemap.org/planet'}}
@@ -380,6 +384,17 @@ function style(){
  }
  line('taxiways','aeroway',['taxiway'],'#d0d1cf',width(10,.25,11.5,1,20,8),.4)
  line('runways','aeroway',['runway'],'#d0d1cf',width(11,2,11.5,3,20,32),.4)
+ if(watersheds){
+  sources.sfWater={type:'geojson',data:'./sf-water.geojson',tolerance:0.1}
+  const color=blue?'#0045ac':'#59f4ff'
+  function waterLayer(id,kind,type,paint){
+   layers.push({id,type,source:'sfWater',filter:['==',['get','kind'],kind],paint})
+  }
+  waterLayer('sfBasins','basin','fill',{'fill-color':color,'fill-opacity':0.035})
+  waterLayer('sfDivides','basin','line',{'line-color':blue?ink:'#ffffff','line-dasharray':[4,4],'line-width':1,'line-opacity':0.7})
+  waterLayer('sfSloughs','slough','fill',{'fill-color':color,'fill-opacity':0.55})
+  waterLayer('sfCreeks','creek','line',{'line-color':color,'line-width':['interpolate',['linear'],['zoom'],10,1.4,16,4]})
+ }
  if(cisterns){
   sources.cisterns={type:'geojson',data:{type:'FeatureCollection',features:cisternRows.map(([lng,lat],index)=>({
    type:'Feature',geometry:{type:'Point',coordinates:[lng,lat]},properties:{index}
@@ -456,6 +471,13 @@ async function tidalPoint([id,latitude,longitude,bin,depth,name],now,signal){
  return {latitude,longitude,name,id,depth,phase:v===0?'Slack':v<0?'Ebb':'Flood',
   current:{time:row.Time,ocean_current_velocity:Math.abs(v)*1.852,ocean_current_direction:angle}}
 }
+$('watersheds').onclick=()=>{
+ watersheds=!watersheds
+ $('watersheds').setAttribute('aria-pressed',watersheds)
+ waterPopup?.remove()
+ map.setStyle(style())
+ if(watersheds&&!map.getBounds().contains([-122.4194,37.7749]))select({name:'San Francisco',lat:37.7749,lon:-122.4194})
+}
 $('cisterns').onclick=()=>{
  cisterns=!cisterns
  $('cisterns').setAttribute('aria-pressed',cisterns)
@@ -471,6 +493,29 @@ map.on('click',e=>{
   const hit=matches.sort((a,b)=>distance(a)-distance(b))[0]
   if(hit){
    openCistern(hit.properties.index)
+   return
+  }
+ }
+ if(watersheds&&map.getLayer('sfBasins')){
+  const {x,y}=e.point
+  const basin=map.queryRenderedFeatures(e.point,{layers:['sfBasins']})[0]?.properties
+  const water=map.queryRenderedFeatures([[x-4,y-4],[x+4,y+4]],{layers:['sfCreeks','sfSloughs']})[0]?.properties
+  if(water||basin){
+   const box=document.createElement('div')
+   box.style.color='#102338'
+   function row(value,tag='div'){
+    const el=document.createElement(tag)
+    el.textContent=value
+    box.append(el)
+   }
+   if(water){
+    row(water.name||'Unnamed '+water.kind,'strong')
+    row('Historical '+water.kind+(water.accuracy?' · '+water.accuracy:''))
+    if(water.source)row(water.source,'small')
+   }
+   if(basin)row(basin.name+' drainage area',water?'div':'strong')
+   waterPopup?.remove()
+   waterPopup=new maplibregl.Popup().setLngLat(e.lngLat).setDOMContent(box).addTo(map)
    return
   }
  }
