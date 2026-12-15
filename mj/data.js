@@ -39,6 +39,7 @@ window.MJ_VENUES = {
   sjwc:    {n:"San Jose Woman's Club", a:"75 S 11th St, San Jose (Tea Room)", ll:[37.3390,-121.8789], w:"https://sjwomansclub.org"},
   boichik: {n:"Boichik Bagels Concord", a:"2980 Treat Blvd, Concord (Oak Grove Plaza)", ll:[37.9283,-122.0279], w:"https://www.boichikbagels.com"},
   stjoseph:{n:"Saint Joseph's Arts Society", a:"1401 Howard St, San Francisco", ll:[37.7738,-122.4148], w:"https://saintjosephsartssociety.com"},
+  anina:   {n:"ANINA", a:"482 Hayes St, San Francisco (Hayes Valley)", ll:[37.7769,-122.4244], w:"https://www.aninasf.com"},
 };
 
 // Events. Times are 24h decimals; end:null = end time not listed.
@@ -71,4 +72,5 @@ window.MJ_EVENTS = [
   {d:6,v:["mrmj"],t:"",s:19.5,e:23.5,st:"chinese",notes:"With drinks and DJs.",url:"https://www.mrmahjongs.com"},
   {d:0,v:["sportsb","bapt","chisholm"],g:"Play Mahjong SF (rotating venues)",t:"Monthly Meet & Learn",s:13.5,e:16.5,st:"chinese",notes:"Lessons and play. Venue rotates between Sports Basement Stonestown, 19th Avenue Baptist Church and Shirley Chisholm Village. Some months fall on Saturday.",freq:"One weekend a month",cost:"Free",url:"https://www.playmahjongsf.com/events"},
   {d:0,v:["aam"],t:"",s:10.5,e:16,st:"chinese",notes:"A lesson, then play all day. In Bogart Court.",freq:"Most Sundays",cost:"Included with museum admission",url:"https://calendar.asianart.org/"},
+  {d:0,v:["anina"],t:"",s:16,e:null,st:"american",notes:"Open play."},
 ];
