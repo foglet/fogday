@@ -74,6 +74,8 @@ a{color:inherit}
 #featurePanel button[hidden]{display:none}
 .maplibregl-popup-close-button{min-height:24px;width:24px;padding:0;justify-content:center;color:#182935}
 .maplibregl-popup-close-button:hover{color:white}
+#markerKey{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:1;background:#0c2233ed;color:white;padding:7px 11px;font:12px/1.6 system-ui;border-radius:9px;pointer-events:none}
+#markerKey i{display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:50%}
 </style>
 </head>
 <body>
@@ -90,6 +92,9 @@ a{color:inherit}
 <button id="waves" aria-pressed="false">Wave direction</button>
 <button id="currents" aria-pressed="false">Currents</button>
 <button id="overlay" aria-pressed="false" title="Show building footprints on Spy">Planimetric overlay</button>
+<button id="hydrants" aria-pressed="false">SF fire hydrants</button>
+<button id="benchmarks" aria-pressed="false">SF benchmarks</button>
+<button id="trail" aria-pressed="false">Barbary Coast Trail</button>
 <button id="watersheds" aria-pressed="false">SF watersheds</button>
 <button id="cisterns" aria-pressed="false">SF cisterns</button>
 <button id="transit" aria-pressed="true" title="Rail, subway, tram, busway and ferry corridors">Transit</button>
@@ -98,6 +103,7 @@ a{color:inherit}
 <label class="stylePicker">Style<select id="styleSwitch"><option value="spy">Spy</option><option value="blue">Blue</option></select></label>
 </div></div>
 </header>
+<div id="markerKey" hidden></div>
 <div id="status" role="status"></div>
 <div id="reliefInfo" role="status" style="text-align:center"></div>
 <div id="map"></div><canvas id="flow" aria-hidden="true"></canvas><div id="flowNote" role="status"></div>
@@ -106,6 +112,9 @@ a{color:inherit}
 <div class="info-panel"><details id="info"><summary>INFO</summary><div id="attribution" role="region" aria-label="Map sources" tabindex="0">
 <div><b>Bathymetry</b> <a href="https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_all/ImageServer">NOAA NCEI</a> · <a href="https://data.chs-shc.ca/">Canadian Hydrographic Service NONNA</a> · For illustration only. Not for navigation.</div>
 <div><b>Transit corridors</b> <a href="https://openmaptiles.org/schema/#transportation">OpenMapTiles transportation</a> · OpenStreetMap</div>
+<div><b>SF hydrants</b> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors · ODbL</a> via <a href="https://download.bbbike.org/osm/bbbike/SanFrancisco/">BBBike</a>. Partial inventory by physical type, not pressure.</div>
+<div><b>Elevation benchmarks</b> · <a href="https://geodesy.noaa.gov/">NOAA National Geodetic Survey</a> · NAVD 88 heights. Some positions are approximate. Marks may no longer exist.</div>
+<div><b>Barbary Coast Trail</b> · <a href="https://www.arcgis.com/home/item.html?id=d2b0ad120c8547f88ee0aec810e7b226">SF Public Works · marker street segments</a> and one OpenStreetMap plaque. <a href="https://barbarycoasttrail.org/">Trail guide</a></div>
 <div><b>SF watersheds</b> <a href="https://www.arcgis.com/home/item.html?id=7fac281d73c74ba1a3ef6bac947a2ea6">SFPUC · Past and Present Watersheds</a> · Major drainage areas, historical creeks and sloughs. Tap to identify. Historical courses may differ from current flows. Further reading · <a href="https://grist.org/cities/this-amazing-map-is-a-guide-to-san-franciscos-hidden-waterways/">Seep City by Joel Pomerantz</a></div>
 <div><b>SF cisterns</b> <a href="https://github.com/scottkildall/cistern_map">Scott Kildall · WaterWorks</a> · 14 approximate locations from <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/Active_Streets_CNNs_from_DataSF_pulled_nightly_/FeatureServer">DataSF streets</a></div>
 <div><b>Base map &amp; buildings</b> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a></div>
@@ -323,6 +332,35 @@ function openCistern(index){
    cisternPopup?.remove()
    cisternPopup=new maplibregl.Popup({offset:20}).setLngLat([lng,lat]).setDOMContent(box).addTo(map)
 }
+const markerOptions=['hydrants','benchmarks','trail']
+const markers=new Set(markerOptions.filter(id=>new URLSearchParams(location.search).has(id)))
+const hydrantColors={pillar:'#ff6058',wall:'#39dfff',pipe:'#ffcd42',unknown:'#a6abba'}
+let markerPopup
+function syncMarkers(){
+ const key=$('markerKey')
+ key.replaceChildren()
+ key.hidden=!markers.size
+ function item(label,color,line=false){
+  const row=document.createElement('div'),dot=document.createElement('i')
+  dot.style.background=color
+  if(line)dot.style.cssText+=';height:3px;vertical-align:middle'
+  row.append(dot,label)
+  key.append(row)
+ }
+ for(const id of markerOptions)$(id).setAttribute('aria-pressed',markers.has(id))
+ if(markers.has('hydrants')){
+  const title=document.createElement('strong')
+  title.textContent='Fire hydrants'
+  key.append(title)
+  for(const [type,color] of Object.entries(hydrantColors))item(type[0].toUpperCase()+type.slice(1),color)
+ }
+ if(markers.has('benchmarks'))item('Benchmark','#48edab')
+ if(markers.has('trail')){
+  item('Marker streets','#ff913d',true)
+  item('Trail plaque','#ff913d')
+ }
+}
+syncMarkers()
 let watersheds=new URLSearchParams(location.search).has('watersheds'),waterPopup
 $('watersheds').setAttribute('aria-pressed',watersheds)
 function style(){
@@ -403,6 +441,21 @@ function style(){
    'circle-radius':width(9,2,12,5,16,13),'circle-color':blue?'#fff':'#031523',
    'circle-opacity':.35
   }})
+ }
+ if(markers.size){
+  sources.sfMarkers={type:'geojson',data:'./sf-markers.geojson'}
+  function marker(id,type,paint){
+   layers.push({id,source:'sfMarkers',type,filter:['==',['get','kind'],id],paint})
+  }
+  function point(id,color,size){
+   marker(id,'circle',{'circle-color':color,'circle-radius':['interpolate',['linear'],['zoom'],10,size*0.38,14,size,18,size+2],'circle-stroke-color':'#101b2a','circle-stroke-width':0.8})
+  }
+  if(markers.has('trail')){
+   marker('trail','line',{'line-color':'#ff913d','line-width':3,'line-opacity':0.86})
+   point('plaque','#ff913d',8)
+  }
+  if(markers.has('hydrants'))point('hydrants',['match',['get','form'],...Object.entries(hydrantColors).flat(),hydrantColors.unknown],4)
+  if(markers.has('benchmarks'))point('benchmarks','#48edab',5)
  }
  return {version:8,sources,layers}
 }
@@ -485,7 +538,36 @@ $('cisterns').onclick=()=>{
  map.setStyle(style())
  if(cisterns&&!cisternRows.some(([lng,lat])=>map.getBounds().contains([lng,lat])))select({name:'San Francisco',lat:37.7749,lon:-122.4194})
 }
+for(const id of markerOptions)$(id).onclick=()=>{
+ if(markers.has(id))markers.delete(id)
+ else markers.add(id)
+ markerPopup?.remove()
+ syncMarkers()
+ map.setStyle(style())
+ const center=id==='trail'?[-122.412,37.797]:[-122.4194,37.7749]
+ if(markers.has(id)&&(!map.getBounds().contains(center)||map.getZoom()<10))select({name:'San Francisco',lat:center[1],lon:center[0]})
+}
 map.on('click',e=>{
+ if(markers.size){
+  const layers=['benchmarks','hydrants','plaque','trail'].filter(id=>map.getLayer(id))
+  const {x,y}=e.point
+  const distance=f=>f.geometry.type==='Point'?map.project(f.geometry.coordinates).dist(e.point):Infinity
+  const hit=layers.length&&map.queryRenderedFeatures([[x-4,y-4],[x+4,y+4]],{layers}).sort((a,b)=>distance(a)-distance(b))[0]
+  if(hit){
+   const p=hit.properties,box=document.createElement('div')
+   box.style.cssText='color:#102338;white-space:pre-line;padding:4px'
+   const title=document.createElement('strong')
+   title.textContent={hydrants:'Fire hydrant',benchmarks:p.name+' · '+p.pid,trail:'Barbary Coast Trail',plaque:'Barbary Coast Trail plaque'}[p.kind]
+   box.append(title,document.createElement('br'))
+   if(p.kind==='hydrants')box.append('Type · '+p.form+(p.position?' · '+p.position:''))
+   if(p.kind==='benchmarks')box.append(p.m+' m / '+(p.m/0.3048).toFixed(1)+' ft · NAVD 88\n'+p.method+' · Position: '+p.position+(String(p.year).trim()?'\nLast recovered '+String(p.year).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3'):''))
+   if(p.kind==='trail')box.append(p.name+' · Marker street segment')
+   if(p.kind==='plaque')box.append('Mapped plaque · OpenStreetMap')
+   markerPopup?.remove()
+   markerPopup=new maplibregl.Popup().setLngLat(hit.geometry.type==='Point'?hit.geometry.coordinates:e.lngLat).setDOMContent(box).addTo(map)
+   return
+  }
+ }
  if(cisterns&&map.getLayer('cisterns')){
   const {x,y}=e.point
   const matches=map.queryRenderedFeatures([[x-6,y-6],[x+6,y+6]],{layers:['cisterns']})
