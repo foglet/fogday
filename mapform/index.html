@@ -54,13 +54,14 @@ a{color:inherit}
 <input id="query" aria-label="City or airport code" placeholder="City or airport code" autocomplete="off" hidden>
 <div id="matches"></div>
 </form>
+<button id="depth" aria-pressed="true" title="Show underwater depth shading">Depth</button>
 <button id="terrain" aria-pressed="true" aria-describedby="reliefInfo">Terrain</button>
 <button id="styleSwitch" aria-label="Blue lines on white" aria-pressed="false">◐ Spy</button>
 </header>
 <div id="status" role="status"></div>
 <div id="reliefInfo" role="status" style="text-align:center"></div>
 <div id="map"></div>
-<footer><div class="location"><b id="place">San Francisco,</b><output id="gps"></output></div><details id="info"><summary>INFO</summary><div id="attribution">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://github.com/mwgg/Airports">Airports</a><span id="credits"> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain</a> · <a href="https://www.usgs.gov/3d-elevation-program">USGS</a></span></div></details></footer>
+<footer><div class="location"><b id="place">San Francisco,</b><output id="gps"></output></div><details id="info"><summary>INFO</summary><div id="attribution">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://github.com/mwgg/Airports">Airports</a><span id="demCredit"> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain</a></span><span id="credits"> · <a href="https://www.usgs.gov/3d-elevation-program">USGS</a></span></div></details></footer>
 <script>
 const $=id=>document.getElementById(id)
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('footer'))$('info').open=false})
@@ -69,7 +70,60 @@ document.addEventListener('keydown',e=>{
 })
 let blue=false
 const ink='#08449c'
-let terrain=true
+let terrain=true,depth=true
+let waterTools
+async function waterMask(z,x,y,signal){
+ waterTools??=Promise.all([
+  import('https://esm.sh/@mapbox/vector-tile@2.0.4'),
+  import('https://esm.sh/pbf@4.0.1'),
+  fetch('https://tiles.openfreemap.org/planet').then(r=>r.json())
+ ]).catch(error=>{waterTools=null;throw error})
+ const [{VectorTile},{default:Pbf},metadata]=await waterTools
+ const url=metadata.tiles[0].replace('{z}',z).replace('{x}',x).replace('{y}',y)
+ const response=await fetch(url,{signal})
+ if(!response.ok)throw Error('Water mask unavailable')
+ const layer=new VectorTile(new Pbf(await response.arrayBuffer())).layers.water
+ if(!layer)return null
+ const path=new Path2D()
+ for(let i=0;i<layer?.length;i++){
+  const feature=layer.feature(i)
+  if(feature.type!==3)continue
+  for(const ring of feature.loadGeometry()){
+   ring.forEach((point,j)=>path[j?'lineTo':'moveTo'](point.x*256/layer.extent,point.y*256/layer.extent))
+   path.closePath()
+  }
+ }
+ return path
+}
+maplibregl.addProtocol('depth',async({url},{signal})=>{
+ const [mode,z,x,y]=url.slice('depth://'.length).split('/')
+ const canvas=document.createElement('canvas')
+ canvas.width=canvas.height=256
+ const ctx=canvas.getContext('2d')
+ const mask=await waterMask(z,x,y,signal)
+ if(!mask)return {data:await (await new Promise(resolve=>canvas.toBlob(resolve))).arrayBuffer()}
+ const r=await fetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+x+'/'+y+'.png',{signal})
+ if(!r.ok)throw Error('Depth unavailable')
+ const image=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none'})
+ ctx.clip(mask)
+ ctx.drawImage(image,0,0)
+ image.close()
+ const pixels=ctx.getImageData(0,0,256,256),p=pixels.data
+ for(let i=0;i<p.length;i+=4){
+  if(!p[i+3])continue
+  const meters=32768-p[i]*256-p[i+1]-p[i+2]/256
+  if(meters<=0||meters>12000){p[i+3]=0;continue}
+  const t=Math.log1p(meters/5)/Math.log1p(12000/5)
+  if(mode==='blue'){
+   p[i]=8;p[i+1]=68;p[i+2]=156;p[i+3]*=0.04+0.43*t
+  }else{
+   const shallow=Math.exp(-4*t)
+   p[i]=4+13*shallow;p[i+1]=15+72*shallow;p[i+2]=37+74*shallow
+  }
+ }
+ ctx.putImageData(pixels,0,0)
+ return {data:await (await new Promise(resolve=>canvas.toBlob(resolve))).arrayBuffer()}
+})
 const elevationService='https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer'
 function reliefURL(z,x,y){
  const edge=20037508.342789244
@@ -144,6 +198,10 @@ function style(){
    paint:{'raster-opacity':blue ? 0.15 : 0.25,'raster-fade-duration':180}})
  }
  fill('water','water',blue?'#ffffff':'#072238')
+ if(depth){
+  sources.depth={type:'raster',tileSize:256,maxzoom:12,tiles:['depth://'+(blue?'blue':'spy')+'/{z}/{x}/{y}']}
+  layers.push({id:'depth',source:'depth',type:'raster',paint:{'raster-fade-duration':150}})
+ }
  if(blue)line('shore','water',null,ink,.8)
  line('streams','waterway',null,'#56e5ff',width(8,.4,16,2))
  line('local','transportation',['minor','residential','unclassified','living_street'],'#000000',width(12.5,blue ? .65:.3,14,2,18,8),.2).source='streets'
@@ -162,12 +220,21 @@ function style(){
 const map=new maplibregl.Map({container:'map',style:style(),center:[-122.4194,37.7749],zoom:11.75,minZoom:3,maxZoom:18,maxPitch:0,dragRotate:false,attributionControl:false})
 map.touchZoomRotate.disableRotation()
 map.on('error',event=>{
+ if(depth&&event.sourceId==='depth')$('reliefInfo').textContent='Some depth data is unavailable.'
  if(terrain&&event.sourceId==='world')
   $('reliefInfo').textContent='Some terrain tiles are unavailable.'
 })
 map.on('movestart',()=>{$('reliefInfo').textContent=''})
+$('depth').onclick=()=>{
+ depth=!depth
+ $('depth').setAttribute('aria-pressed',depth)
+ $('demCredit').hidden=!depth&&!terrain
+ $('reliefInfo').textContent=''
+ map.setStyle(style())
+}
 $('terrain').onclick=()=>{
  terrain=!terrain
+ $('demCredit').hidden=!depth&&!terrain
  $('terrain').setAttribute('aria-pressed',terrain)
  $('credits').hidden=!terrain
  $('reliefInfo').textContent=''
