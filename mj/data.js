@@ -72,5 +72,5 @@ window.MJ_EVENTS = [
   {d:6,v:["mrmj"],t:"",s:19.5,e:23.5,st:"chinese",notes:"With drinks and DJs.",url:"https://www.mrmahjongs.com"},
   {d:0,v:["sportsb","bapt","chisholm"],g:"Play Mahjong SF (rotating venues)",t:"Monthly Meet & Learn",s:13.5,e:16.5,st:"chinese",notes:"Lessons and play. Venue rotates between Sports Basement Stonestown, 19th Avenue Baptist Church and Shirley Chisholm Village. Some months fall on Saturday.",freq:"One weekend a month",cost:"Free",url:"https://www.playmahjongsf.com/events"},
   {d:0,v:["aam"],t:"",s:10.5,e:16,st:"chinese",notes:"A lesson, then play all day. In Bogart Court.",freq:"Most Sundays",cost:"Included with museum admission",url:"https://calendar.asianart.org/"},
-  {d:0,v:["anina"],t:"",s:16,e:null,st:"american",notes:"Open play."},
+  {d:0,v:["anina"],t:"",s:16,e:null,st:"american",notes:"Open play. Experienced and newer players welcome."},
 ];
