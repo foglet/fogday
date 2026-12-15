@@ -23,7 +23,7 @@ input{border-bottom:1px solid #52627a;width:min(230px,55vw)}
 form{position:relative}
 #matches{position:absolute;top:100%;right:0;width:min(310px,92vw);z-index:4;background:#0c2233;border-radius:10px;max-height:48vh;overflow:auto}
 #matches button{width:100%;text-align:left;padding:10px}
-#map{overflow:hidden;position:absolute;inset:0;width:100%;height:100vh;height:100dvh;mask-image:radial-gradient(circle closest-side,#000 85%,rgba(0,0,0,.97) 88%,rgba(0,0,0,.85) 90%,rgba(0,0,0,.73) 93%,rgba(0,0,0,.7) 95%)}
+#map{overflow:hidden;position:absolute;inset:0;width:100%;height:100vh;height:100dvh}
 body.blue{background:white;color:#08449c}
 footer,#status,#reliefInfo{position:relative;z-index:1;text-align:center;background:#031523e6}
 body.blue :is(footer,#status,#reliefInfo){background:#fffffff0}
@@ -44,6 +44,10 @@ details[open] summary:after{content:' ▴'}
 details{background:inherit;border-radius:inherit}
 a{color:inherit}
 @media(max-width:720px){header{justify-content:flex-end}form:has(input:not([hidden])){width:100%}#query{flex:1}#matches{width:100%}}
+#flow{position:absolute;inset:0;pointer-events:none;z-index:1}
+#flowNote{position:relative;align-self:center;z-index:2;font-size:12px;background:#031523ed;color:#eaeaea;padding:5px 9px;text-align:center;border-radius:5px}
+#flowNote:empty{display:none}
+@media(max-width:540px){header{gap:3px}header button{padding-inline:5px}footer{--space:96px}}
 </style>
 </head>
 <body>
@@ -54,14 +58,15 @@ a{color:inherit}
 <input id="query" aria-label="City or airport code" placeholder="City or airport code" autocomplete="off" hidden>
 <div id="matches"></div>
 </form>
+<button id="currents" aria-pressed="false">Currents</button>
 <button id="depth" aria-pressed="true" title="Show underwater depth shading">Depth</button>
 <button id="terrain" aria-pressed="true" aria-describedby="reliefInfo">Terrain</button>
-<button id="styleSwitch" aria-label="Blue lines on white" aria-pressed="false">◐ Spy</button>
+<button id="styleSwitch" aria-label="Blue lines on white" aria-pressed="false">Spy</button>
 </header>
 <div id="status" role="status"></div>
 <div id="reliefInfo" role="status" style="text-align:center"></div>
-<div id="map"></div>
-<footer><div class="location"><b id="place">San Francisco,</b><output id="gps"></output></div><details id="info"><summary>INFO</summary><div id="attribution">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://github.com/mwgg/Airports">Airports</a><span id="demCredit"> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain</a></span><span id="credits"> · <a href="https://www.usgs.gov/3d-elevation-program">USGS</a></span></div></details></footer>
+<div id="map"></div><canvas id="flow" aria-hidden="true"></canvas><div id="flowNote" role="status"></div>
+<footer><div class="location"><b id="place">San Francisco,</b><output id="gps"></output></div><details id="info"><summary>INFO</summary><div id="attribution">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://github.com/mwgg/Airports">Airports</a><span id="demCredit"> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain</a></span><span id="credits"> · <a href="https://www.usgs.gov/3d-elevation-program">USGS</a></span><span id="marineCredit" hidden> · Currents from <a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo</a> / Copernicus Marine</span></div></details></footer>
 <script>
 const $=id=>document.getElementById(id)
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('footer'))$('info').open=false})
@@ -219,6 +224,87 @@ function style(){
 }
 const map=new maplibregl.Map({container:'map',style:style(),center:[-122.4194,37.7749],zoom:11.75,minZoom:3,maxZoom:18,maxPitch:0,dragRotate:false,attributionControl:false})
 map.touchZoomRotate.disableRotation()
+const flow=$('flow'),note=$('flowNote')
+let currents=false,arrows=[],request,timer
+function overWater(x,y){
+ return map.getLayer('water')&&map.queryRenderedFeatures([x,y],{layers:['water']}).length>0
+}
+function paintFlow(){
+ const w=map.getContainer().clientWidth,h=map.getContainer().clientHeight
+ const ratio=Math.min(devicePixelRatio,2)
+ if(flow.width!==Math.round(w*ratio)||flow.height!==Math.round(h*ratio)){
+  flow.width=Math.round(w*ratio);flow.height=Math.round(h*ratio)
+  flow.style.width=w+'px';flow.style.height=h+'px'
+ }
+ const ctx=flow.getContext('2d')
+ ctx.setTransform(ratio,0,0,ratio,0,0)
+ ctx.clearRect(0,0,w,h)
+ if(!currents)return
+ const used=[]
+ for(const point of arrows){
+  const {x,y}=map.project([point.longitude,point.latitude])
+  if(x<18||x>w-18||y<65||y>h-28||used.some(p=>Math.hypot(x-p.x,y-p.y)<60)||!overWater(x,y))continue
+  used.push({x,y})
+  const {ocean_current_direction:angle,ocean_current_velocity:speed}=point.current
+  ctx.save()
+  ctx.translate(x,y)
+  ctx.strokeStyle=blue?'#003776':'#abffec'
+  ctx.fillStyle=ctx.strokeStyle
+  ctx.shadowColor=blue?'white':'#031523';ctx.shadowBlur=3
+  ctx.lineWidth=2;ctx.lineJoin=ctx.lineCap='round'
+  ctx.save()
+  ctx.rotate((angle-map.getBearing())*Math.PI/180)
+  ctx.beginPath();ctx.moveTo(0,10);ctx.lineTo(0,-10);ctx.moveTo(-5,-4);ctx.lineTo(0,-10);ctx.lineTo(5,-4);ctx.stroke()
+  ctx.restore()
+  ctx.font='bold 11px Arial';ctx.textAlign='center'
+  ctx.fillText(speed.toFixed(1),0,24)
+  ctx.restore()
+ }
+ return used.length
+}
+function refreshFlow(){
+ clearTimeout(timer)
+ request?.abort()
+ if(!currents)return
+ timer=setTimeout(async()=>{
+  if(!map.getLayer('water'))return
+  const controller=new AbortController()
+  request=controller
+  const {clientWidth:w,clientHeight:h}=map.getContainer()
+  const points=[]
+  for(let i=0;i<6;i++)for(let j=0;j<4;j++){
+   const x=(i+.5)*w/6,y=(j+.5)*h/4
+   if(!overWater(x,y))continue
+   const p=map.unproject([x,y]).wrap()
+   if(!points.some(q=>Math.abs(q.lng-p.lng)<.04&&Math.abs(q.lat-p.lat)<.04))points.push(p)
+  }
+  const empty='No current samples here. Zoom out or move offshore.'
+  if(!points.length){arrows=[];paintFlow();note.textContent=empty;return}
+  note.textContent='Loading ocean currents…'
+  const params=new URLSearchParams({latitude:points.map(p=>p.lat.toFixed(4)).join(','),longitude:points.map(p=>p.lng.toFixed(4)).join(','),cell_selection:'sea',current:'ocean_current_velocity,ocean_current_direction'})
+  try{
+   const r=await fetch('https://marine-api.open-meteo.com/v1/marine?'+params,{signal:controller.signal})
+   if(!r.ok)throw Error()
+   const data=await r.json()
+   if(controller.signal.aborted)return
+   arrows=[data].flat().filter(p=>Number.isFinite(p.current?.ocean_current_direction)&&p.current.ocean_current_velocity>0)
+   note.textContent=paintFlow()?'Modeled flow · km/h · '+arrows[0].current.time.replace('T',' ')+' UTC · ~8 km grid · Not for navigation':empty
+  }catch{
+   if(!controller.signal.aborted){arrows=[];paintFlow();note.textContent='Ocean current data unavailable.'}
+  }
+ },500)
+}
+$('currents').onclick=()=>{
+ currents=!currents
+ $('currents').setAttribute('aria-pressed',currents)
+ $('marineCredit').hidden=!currents
+ arrows=[];note.textContent=''
+ paintFlow();refreshFlow()
+}
+map.on('move',()=>{if(currents)paintFlow()})
+map.on('moveend',refreshFlow)
+map.on('style.load',()=>map.once('idle',refreshFlow))
+setInterval(refreshFlow,900000)
 map.on('error',event=>{
  if(depth&&event.sourceId==='depth')$('reliefInfo').textContent='Some depth data is unavailable.'
  if(terrain&&event.sourceId==='world')
@@ -254,7 +340,7 @@ $('styleSwitch').onclick=()=>{
  blue=!blue
  document.body.classList.toggle('blue',blue)
  $('styleSwitch').setAttribute('aria-pressed',blue)
- $('styleSwitch').textContent=blue?'◐ Blue':'◐ Spy'
+ $('styleSwitch').textContent=blue?'Blue':'Spy'
  map.setStyle(style())
 }
 const codes=new Map()
