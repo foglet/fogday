@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>/mapform</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#031523;color:#eaeaea;font:14px Arial,sans-serif}
+header,.location,form,button{display:flex;align-items:center;gap:8px}
+header{padding:14px 3%;flex-wrap:wrap;background:#031523;color:#eaeaea}
+.location{flex:1;flex-wrap:wrap}
+strong{color:#ff4040}
+output{color:#83e6d5;font-variant-numeric:tabular-nums;white-space:nowrap}
+button,input{color:inherit;background:none;border:none;font:inherit;padding:8px;min-height:44px}
+button{cursor:pointer;border-radius:8px}
+button:hover,button[aria-pressed=true]{color:#83e6d5;background:#153246}
+input{border-bottom:1px solid #52627a;width:min(230px,55vw)}
+form{position:relative}
+#matches{position:absolute;top:100%;right:0;width:min(310px,92vw);z-index:4;background:#0c2233;border-radius:10px;max-height:48vh;overflow:auto}
+#matches button{width:100%;text-align:left;padding:10px}
+#map{width:100%;height:100vw;mask-image:radial-gradient(circle closest-side,#000 85%,rgba(0,0,0,.97) 88%,rgba(0,0,0,.85) 90%,rgba(0,0,0,.73) 93%,rgba(0,0,0,.7) 95%)}
+body.blue{background:white;color:#08449c}
+footer,#status{text-align:center}
+footer{font-size:11px;padding:16px}
+a{color:inherit}
+@media(max-width:720px){.location{flex-basis:100%}header{justify-content:flex-end}form:has(input:not([hidden])){width:100%}#query{flex:1}#matches{width:100%}}
+</style>
+</head>
+<body>
+<header>
+<div class="location"><strong>/mapform</strong><b id="place">San Francisco,</b><output id="gps"></output></div>
+<form id="search">
+<button type="button" id="find" aria-label="Search city or airport" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#eaeaea" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15L22 22"/></svg></button>
+<input id="query" aria-label="City or airport code" placeholder="City or airport code" autocomplete="off" hidden>
+<div id="matches"></div>
+</form>
+<button id="terrain" aria-pressed="false">Contours</button>
+<button id="styleSwitch" aria-label="Blue lines on white" aria-pressed="false">◐ Spy</button>
+</header>
+<div id="status" role="status"></div>
+<div id="map"></div>
+<footer>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://github.com/mwgg/Airports">Airports</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain</a></footer>
+<script>
+const $=id=>document.getElementById(id)
+let blue=false,terrain=false,dem
+const ink='#08449c'
+function style(){
+ const layers=[{id:'background',type:'background',paint:{'background-color':blue?'#ffffff':'#161733'}}]
+ const sources={streets:{type:'vector',url:'https://tiles.openfreemap.org/planet',maxzoom:13},osm:{type:'vector',url:'https://tiles.openfreemap.org/planet'}}
+ function fill(id,layer,color){
+  layers.push({id,type:'fill',source:'osm','source-layer':layer,paint:{'fill-color':color}})
+ }
+ function line(id,layer,classes,color,width,opacity=1){
+  const l={id,type:'line',source:'osm','source-layer':layer,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':blue?ink:color,'line-width':width,'line-opacity':blue ? .85:opacity}}
+  if(classes)l.filter=['in',['get','class'],['literal',classes]]
+  layers.push(l)
+  return l
+ }
+ const width=(...stops)=>['interpolate',['exponential',1.5],['zoom'],...stops]
+ if(!blue)fill('greenery','landcover','rgba(61,65,158,.26)')
+ if(terrain){
+  sources.contours={type:'vector',tiles:[dem.contourProtocolUrl({thresholds:{0:[20,100]},contourLayer:'contours',levelKey:'level'})],maxzoom:12}
+  layers.push({id:'elevation',type:'line',source:'contours','source-layer':'contours',paint:{'line-color':blue?ink:'#83e6d5','line-opacity':blue ? .25:.2,'line-width':['case',['==',['get','level'],1],1.6,.8]}})
+ }
+ fill('water','water',blue?'#ffffff':'#072238')
+ if(blue)line('shore','water',null,ink,.8)
+ line('streams','waterway',null,'#56e5ff',width(8,.4,16,2))
+ line('local','transportation',['minor','residential','unclassified','living_street'],'#000000',width(12.5,blue ? .65:.3,14,2,18,8),.2).source='streets'
+ line('secondary','transportation',['secondary','tertiary'],'rgba(86,229,255,.59)',width(10,1,20,24),.2)
+ line('primary','transportation',['primary','trunk'],'#56e5ff',width(10,1,18,7),.45)
+ line('freeway','transportation',['motorway'],'#56e5ff',width(10,1.6,18,9),.65)
+ line('rail','transportation',['rail','transit'],'#31ad90',.9,.8)
+ for(const [type,color] of [['bridge','#8c65de'],['tunnel','#cf414c']]){
+  const l=line(type,'transportation',null,color,1.2,.8)
+  l.filter=['all',['==',['get','brunnel'],type],['in',['get','class'],['literal',['minor','primary','secondary','tertiary','trunk','motorway','rail','transit']]]]
+ }
+ line('taxiways','aeroway',['taxiway'],'#d0d1cf',width(10,.25,11.5,1,20,8),.4)
+ line('runways','aeroway',['runway'],'#d0d1cf',width(11,2,11.5,3,20,32),.4)
+ return {version:8,sources,layers}
+}
+const map=new maplibregl.Map({container:'map',style:style(),center:[-122.4194,37.7749],zoom:11.75,minZoom:3,maxZoom:18,maxPitch:0,dragRotate:false,attributionControl:false})
+map.touchZoomRotate.disableRotation()
+function dms(n,a,b){
+ const s=Math.round(Math.abs(n)*3600),pad=v=>String(v).padStart(2,'0')
+ return Math.floor(s/3600)+'°'+pad(Math.floor(s/60)%60)+'′'+pad(s%60)+'″'+(n<0?b:a)
+}
+function gps(){
+ const {lat,lng}=map.getCenter().wrap()
+ $('gps').textContent=dms(lat,'N','S')+' • '+dms(lng,'E','W')
+}
+gps()
+map.on('move',gps)
+$('styleSwitch').onclick=()=>{
+ blue=!blue
+ document.body.classList.toggle('blue',blue)
+ $('styleSwitch').setAttribute('aria-pressed',blue)
+ $('styleSwitch').textContent=blue?'◐ Blue':'◐ Spy'
+ map.setStyle(style())
+}
+$('terrain').onclick=()=>{
+ if(!window.mlcontour){$('status').textContent='Elevation data unavailable.';return}
+ if(!dem){
+  dem=new mlcontour.DemSource({url:'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',encoding:'terrarium',maxzoom:12,worker:true})
+  dem.setupMaplibre(maplibregl)
+ }
+ terrain=!terrain
+ $('terrain').setAttribute('aria-pressed',terrain)
+ map.setStyle(style())
+}
+const codes=new Map()
+function addAirport({iata,icao,name,lat,lon}){
+ if(!Number.isFinite(+lat)||!Number.isFinite(+lon))return
+ for(const code of [iata,icao])if(code)codes.set(code,{name:code+' · '+name,lat:+lat,lon:+lon})
+}
+addAirport({iata:'SFO',icao:'KSFO',name:'San Francisco International',lat:37.6213,lon:-122.379})
+let database,sequence=0
+const input=$('query'),results=$('matches')
+function closeSearch(){
+ sequence++
+ input.hidden=true
+ results.replaceChildren()
+ $('find').setAttribute('aria-expanded','false')
+ $('status').textContent=''
+}
+$('find').onclick=()=>{
+ if(!input.hidden)return closeSearch()
+ input.hidden=false
+ $('find').setAttribute('aria-expanded','true')
+ input.focus()
+ input.select()
+}
+document.addEventListener('pointerdown',e=>{if(!input.hidden&&!e.target.closest('form'))closeSearch()})
+input.onkeydown=e=>{if(e.key==='Escape')closeSearch()}
+input.oninput=()=>{sequence++;results.replaceChildren();$('status').textContent=''}
+function select({name,lat,lon}){
+ closeSearch()
+ $('place').textContent=name+','
+ map.flyTo({center:[lon,lat],zoom:11.75,duration:1100})
+}
+$('search').onsubmit=async e=>{
+ e.preventDefault()
+ const q=input.value.trim(),code=q.toUpperCase(),id=++sequence
+ if(!q)return
+ results.replaceChildren()
+ $('status').textContent='Searching…'
+ if(/^[A-Z]{3,4}$/.test(code)){
+  if(!codes.has(code)){
+   database??=fetch('https://raw.githubusercontent.com/mwgg/Airports/master/airports.json')
+    .then(r=>r.json()).then(data=>Object.values(data).forEach(addAirport))
+    .catch(()=>{database=null})
+   await database
+  }
+  if(id!==sequence)return
+  if(codes.has(code))return select(codes.get(code))
+ }
+ try{
+  const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name='+encodeURIComponent(q))
+  if(!r.ok)throw Error()
+  const {results:list=[]}=await r.json()
+  if(id!==sequence)return
+  $('status').textContent=list.length?'':'No match found.'
+  for(const city of list){
+   const b=document.createElement('button')
+   b.type='button'
+   b.textContent=[city.name,city.admin1,city.country].filter(Boolean).join(', ')
+   b.onclick=()=>select({name:city.name,lat:city.latitude,lon:city.longitude})
+   results.append(b)
+  }
+  if(list.length===1)results.firstChild.click()
+ }catch{if(id===sequence)$('status').textContent='Search unavailable. Please retry.'}
+}
+</script>
+</body>
+</html>
