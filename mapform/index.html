@@ -32,13 +32,16 @@ body.blue :is(footer,#status,#reliefInfo){background:#fffffff0}
 #matches{max-height:50dvh}
 footer{position:absolute;bottom:calc(var(--space) + max(10px,env(safe-area-inset-bottom)));left:12px;z-index:2;border-radius:8px;max-width:calc(100% - 24px)}
 @media(max-height:460px){header{padding-block:0;gap:2px}#matches{max-height:40dvh}}
-footer{font-size:12px;text-align:left;--space:52px}
-@media(max-width:540px){footer{--space:78px}}
+footer{font-size:12px;text-align:left;--space:min(146px,24dvh)}
+@media(max-width:540px){footer{--space:min(154px,24dvh)}}
 summary{cursor:pointer;list-style:none;font-weight:600;letter-spacing:.06em;padding:12px}
 summary::-webkit-details-marker{display:none}
 details[open] summary{color:#83e6d5}
 body.blue details[open] summary{color:#08449c}
 #attribution{position:absolute;top:100%;left:0;background:inherit;width:min(510px,calc(100vw - 24px));height:auto;max-height:var(--space);overflow:auto;padding:6px 12px;line-height:1.5;border-radius:0 8px 8px 8px}
+#attribution b{margin-right:5px}
+#attribution a{text-underline-offset:2px}
+#attribution{overscroll-behavior:contain}
 summary:after{content:' ▾'}
 details[open] summary:after{content:' ▴'}
 details{background:inherit;border-radius:inherit}
@@ -47,7 +50,7 @@ a{color:inherit}
 #flow{position:absolute;inset:0;pointer-events:none;z-index:1}
 #flowNote{position:relative;align-self:center;z-index:2;font-size:12px;background:#031523ed;color:#eaeaea;padding:5px 9px;text-align:center;border-radius:5px}
 #flowNote:empty{display:none}
-@media(max-width:540px){header{gap:3px}header button{padding-inline:5px}footer{--space:96px}}
+@media(max-width:540px){header{gap:3px}header button{padding-inline:5px}footer{--space:min(154px,24dvh)}}
 </style>
 </head>
 <body>
@@ -66,13 +69,40 @@ a{color:inherit}
 <div id="status" role="status"></div>
 <div id="reliefInfo" role="status" style="text-align:center"></div>
 <div id="map"></div><canvas id="flow" aria-hidden="true"></canvas><div id="flowNote" role="status"></div>
-<footer><div class="location"><b id="place">San Francisco,</b><output id="gps"></output></div><details id="info"><summary>INFO</summary><div id="attribution">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://github.com/mwgg/Airports">Airports</a><span id="demCredit"> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain</a></span><span id="credits"> · <a href="https://www.usgs.gov/3d-elevation-program">USGS</a></span><span id="marineCredit" hidden> · <a href="https://tidesandcurrents.noaa.gov/noaacurrents/Regions">NOAA tidal predictions</a> · Currents from <a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo</a> / Copernicus Marine</span></div></details></footer>
+<footer><div class="location"><b id="place">San Francisco,</b><output id="gps"></output></div><details id="info"><summary>INFO</summary><div id="attribution" role="region" aria-label="Map sources" tabindex="0">
+<div><b>Base map</b> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a></div>
+<div><b>Tidal currents</b> <a href="https://tidesandcurrents.noaa.gov/">NOAA Tides &amp; Currents</a> · <a href="https://api.tidesandcurrents.noaa.gov/api/prod/">Prediction API</a></div>
+<div><b>Ocean currents</b> <a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo Marine</a> · <a href="https://marine.copernicus.eu/">Copernicus Marine</a></div>
+<div><b>Relief &amp; depth</b> <a href="https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer">USGS 3DEP</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain</a> · <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a></div>
+<div><b>City search</b> <a href="https://open-meteo.com/en/docs/geocoding-api">Open-Meteo Geocoding</a> · <a href="https://www.geonames.org/">GeoNames</a></div>
+<div><b>Airport codes</b> <a href="https://github.com/mwgg/Airports">mwgg/Airports</a></div>
+<div><b>Rendering</b> <a href="https://maplibre.org/maplibre-gl-js/docs/">MapLibre GL JS</a> · <a href="https://github.com/mapbox/vector-tile-js">Vector Tile JS</a> · <a href="https://github.com/mapbox/pbf">Pbf</a></div>
+</div></details></footer>
 <script>
 const $=id=>document.getElementById(id)
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('footer'))$('info').open=false})
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&$('info').open){$('info').open=false;$('info').querySelector('summary').focus()}
 })
+// Register new providers here with their preferred attribution and license links.
+// Unlisted data hosts are automatically credited by origin, never by query URL.
+const sourceHosts=new Set([...document.querySelectorAll('#attribution a')].map(a=>a.hostname))
+for(const host of ['raw.githubusercontent.com','s3.amazonaws.com','tiles.openfreemap.org','marine-api.open-meteo.com','geocoding-api.open-meteo.com'])sourceHosts.add(host)
+function creditSource(resource){
+ let url
+ try{url=new URL(resource,location.href)}catch{return}
+ if(!['http:','https:'].includes(url.protocol)||url.origin===location.origin||sourceHosts.has(url.hostname))return
+ sourceHosts.add(url.hostname)
+ const row=document.createElement('div'),link=document.createElement('a')
+ link.href=url.origin
+ link.textContent=url.hostname
+ row.append('Additional source · ',link)
+ $('attribution').append(row)
+}
+function fetchSource(resource,options){
+ creditSource(resource instanceof Request?resource.url:resource)
+ return window.fetch(resource,options)
+}
 let blue=false
 const ink='#08449c'
 let terrain=true,depth=true
@@ -81,11 +111,11 @@ async function waterMask(z,x,y,signal){
  waterTools??=Promise.all([
   import('https://esm.sh/@mapbox/vector-tile@2.0.4'),
   import('https://esm.sh/pbf@4.0.1'),
-  fetch('https://tiles.openfreemap.org/planet').then(r=>r.json())
+  fetchSource('https://tiles.openfreemap.org/planet').then(r=>r.json())
  ]).catch(error=>{waterTools=null;throw error})
  const [{VectorTile},{default:Pbf},metadata]=await waterTools
  const url=metadata.tiles[0].replace('{z}',z).replace('{x}',x).replace('{y}',y)
- const response=await fetch(url,{signal})
+ const response=await fetchSource(url,{signal})
  if(!response.ok)throw Error('Water mask unavailable')
  const layer=new VectorTile(new Pbf(await response.arrayBuffer())).layers.water
  if(!layer)return null
@@ -107,7 +137,7 @@ maplibregl.addProtocol('depth',async({url},{signal})=>{
  const ctx=canvas.getContext('2d')
  const mask=await waterMask(z,x,y,signal)
  if(!mask)return {data:await (await new Promise(resolve=>canvas.toBlob(resolve))).arrayBuffer()}
- const r=await fetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+x+'/'+y+'.png',{signal})
+ const r=await fetchSource('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+x+'/'+y+'.png',{signal})
  if(!r.ok)throw Error('Depth unavailable')
  const image=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none'})
  ctx.clip(mask)
@@ -159,7 +189,7 @@ function tint(data,light){
 }
 maplibregl.addProtocol('relief',async({url},{signal})=>{
  const [mode,z,x,y]=url.slice('relief://'.length).split('/')
- const response=await fetch(reliefURL(+z,+x,+y),{signal})
+ const response=await fetchSource(reliefURL(+z,+x,+y),{signal})
  if(!response.ok)throw Error('USGS elevation request failed')
  const image=await createImageBitmap(await response.blob())
  const canvas=document.createElement('canvas')
@@ -222,7 +252,7 @@ function style(){
  line('runways','aeroway',['runway'],'#d0d1cf',width(11,2,11.5,3,20,32),.4)
  return {version:8,sources,layers}
 }
-const map=new maplibregl.Map({container:'map',style:style(),center:[-122.4194,37.7749],zoom:11.75,minZoom:3,maxZoom:18,maxPitch:0,dragRotate:false,attributionControl:false})
+const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:[-122.4194,37.7749],zoom:11.75,minZoom:3,maxZoom:18,maxPitch:0,dragRotate:false,attributionControl:false})
 map.touchZoomRotate.disableRotation()
 const flow=$('flow'),note=$('flowNote')
 let currents=false,arrows=[],request,timer
@@ -235,7 +265,7 @@ async function tidalPoint([id,latitude,longitude,bin,depth,name],now,signal){
  let series=days.get(id)
  if(series?.day!==day){
   const query=new URLSearchParams({product:'currents_predictions',station:id,bin,begin_date:day,end_date:day,time_zone:'gmt',units:'english',interval:6,format:'json',application:'Mapform'})
-  const r=await fetch('https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?'+query,{signal})
+  const r=await fetchSource('https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?'+query,{signal})
   if(!r.ok)return
   const rows=(await r.json()).current_predictions?.cp
   if(!rows?.length)return
@@ -349,7 +379,7 @@ function refreshFlow(){
   if(!local.length)note.textContent='Loading ocean currents…'
   const params=new URLSearchParams({latitude:points.map(p=>p.lat.toFixed(4)).join(','),longitude:points.map(p=>p.lng.toFixed(4)).join(','),cell_selection:'sea',current:'ocean_current_velocity,ocean_current_direction'})
   try{
-   const r=await fetch('https://marine-api.open-meteo.com/v1/marine?'+params,{signal:controller.signal})
+   const r=await fetchSource('https://marine-api.open-meteo.com/v1/marine?'+params,{signal:controller.signal})
    if(!r.ok)throw Error()
    const data=await r.json()
    if(controller.signal.aborted)return
@@ -363,7 +393,6 @@ function refreshFlow(){
 $('currents').onclick=()=>{
  currents=!currents
  $('currents').setAttribute('aria-pressed',currents)
- $('marineCredit').hidden=!currents
  arrows=[];targets=[];note.textContent=''
  paintFlow();refreshFlow()
 }
@@ -380,15 +409,12 @@ map.on('movestart',()=>{$('reliefInfo').textContent=''})
 $('depth').onclick=()=>{
  depth=!depth
  $('depth').setAttribute('aria-pressed',depth)
- $('demCredit').hidden=!depth&&!terrain
  $('reliefInfo').textContent=''
  map.setStyle(style())
 }
 $('terrain').onclick=()=>{
  terrain=!terrain
- $('demCredit').hidden=!depth&&!terrain
  $('terrain').setAttribute('aria-pressed',terrain)
- $('credits').hidden=!terrain
  $('reliefInfo').textContent=''
  map.setStyle(style())
 }
@@ -447,7 +473,7 @@ $('search').onsubmit=async e=>{
  $('status').textContent='Searching…'
  if(/^[A-Z]{3,4}$/.test(code)){
   if(!codes.has(code)){
-   database??=fetch('https://raw.githubusercontent.com/mwgg/Airports/master/airports.json')
+   database??=fetchSource('https://raw.githubusercontent.com/mwgg/Airports/master/airports.json')
     .then(r=>r.json()).then(data=>Object.values(data).forEach(addAirport))
     .catch(()=>{database=null})
    await database
@@ -456,7 +482,7 @@ $('search').onsubmit=async e=>{
   if(codes.has(code))return select(codes.get(code))
  }
  try{
-  const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name='+encodeURIComponent(q))
+  const r=await fetchSource('https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name='+encodeURIComponent(q))
   if(!r.ok)throw Error()
   const {results:list=[]}=await r.json()
   if(id!==sequence)return
