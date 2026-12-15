@@ -386,13 +386,49 @@ function style(){
   }))}}
   layers.push({id:'cisterns',type:'circle',source:'cisterns',paint:{
    'circle-radius':width(9,2,12,5,16,13),'circle-color':blue?'#fff':'#031523',
-   'circle-opacity':.35,'circle-stroke-width':0.5,'circle-stroke-opacity':0.5,'circle-stroke-color':blue?'#af382a':'#ff725d'
+   'circle-opacity':.35
   }})
  }
  return {version:8,sources,layers}
 }
 const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4194,37.7749],zoom:cisterns?16:11.75,minZoom:3,maxZoom:18,maxPitch:0,dragRotate:false,attributionControl:false})
 map.touchZoomRotate.disableRotation()
+// MapLibre circle strokes are solid. Keep the fill for taps and draw dots above it.
+const rings=document.createElement('canvas')
+rings.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
+rings.setAttribute('aria-hidden','true')
+map.getCanvasContainer().append(rings)
+const ringPen=rings.getContext('2d')
+map.on('render',()=>{
+ rings.hidden=!cisterns
+ if(!cisterns)return
+ const {width:w,height:h}=map.getCanvas()
+ if(rings.width!==w||rings.height!==h){rings.width=w;rings.height=h}
+ const ctx=ringPen
+ ctx.setTransform(w/rings.clientWidth,0,0,h/rings.clientHeight,0,0)
+ ctx.clearRect(0,0,rings.clientWidth,rings.clientHeight)
+ if(!map.getLayer('cisterns'))return
+ const z=Math.max(9,Math.min(16,map.getZoom()))
+ const [start,end,r,delta]=z<12?[9,12,2,3]:[12,16,5,8]
+ const radius=r+delta*(1.5**(z-start)-1)/(1.5**(end-start)-1)
+ const length=2*Math.PI*radius
+ const spacing=length/Math.max(6,Math.round(length/2.5))
+ ctx.strokeStyle=blue?'#af382a':'#ff725d'
+ ctx.globalAlpha=.5
+ ctx.lineWidth=.5
+ ctx.lineCap='round'
+ ctx.setLineDash([.45,spacing-.45])
+ const seen=new Set()
+ for(const f of map.queryRenderedFeatures({layers:['cisterns']})){
+  const i=f.properties.index
+  if(seen.has(i))continue
+  seen.add(i)
+  const {x,y}=map.project(cisternRows[i].slice(0,2))
+  ctx.beginPath()
+  ctx.arc(x,y,radius,0,2*Math.PI)
+  ctx.stroke()
+ }
+})
 if(cisterns)openCistern(selectedCistern)
 const flow=$('flow'),note=$('flowNote')
 let waves=false,currents=false,arrows=[],request,timer
