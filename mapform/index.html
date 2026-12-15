@@ -62,7 +62,7 @@ a{color:inherit}
 #featureButton:after{content:'▾'}
 #featureButton[aria-expanded=true]{color:#83e6d5}
 #featureButton[aria-expanded=true]:after{content:'▴'}
-#featurePanel{position:absolute;right:0;top:calc(100% + 6px);width:228px;max-height:65dvh;overflow:auto;padding:6px;background:#0c2233;border:1px solid #284153;border-radius:12px;box-shadow:0 10px 30px #0005}
+#featurePanel{position:absolute;right:0;top:calc(100% + 6px);width:250px;max-height:65dvh;overflow:auto;padding:6px;background:#0c2233;border:1px solid #284153;border-radius:12px;box-shadow:0 10px 30px #0005}
 #featurePanel button{width:100%;justify-content:space-between;padding:0 12px}
 #featurePanel button[aria-pressed=true]:not(:hover){background:transparent}
 #featurePanel button:after{content:'';width:32px;height:18px;border-radius:12px;background:radial-gradient(circle at 9px 50%,white 6px,transparent 7px),#506577}
@@ -72,6 +72,7 @@ a{color:inherit}
 #featurePanel button:disabled{opacity:.46;cursor:default}
 body.plan{background:#f7f6f2}
 @media(max-width:720px){header:has(#query:not([hidden])) #features{display:none}}
+#featurePanel button[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -87,10 +88,11 @@ body.plan{background:#f7f6f2}
 <div id="featurePanel" role="group" aria-label="Map features" hidden>
 <button id="waves" aria-pressed="false">Wave direction</button>
 <button id="currents" aria-pressed="false">Currents</button>
+<button id="overlay" aria-pressed="false" title="Show building footprints on Spy">Planimetric overlay</button>
 <button id="transit" aria-pressed="true" title="Rail, subway, tram, busway and ferry corridors">Transit</button>
 <button id="depth" aria-pressed="true" title="Show underwater depth shading">Depth</button>
 <button id="terrain" aria-pressed="true" aria-describedby="reliefInfo">Terrain</button>
-<label class="stylePicker">Style<select id="styleSwitch"><option value="spy">Spy</option><option value="blue">Blue</option><option value="plan">Planimetric</option></select></label>
+<label class="stylePicker">Style<select id="styleSwitch"><option value="spy">Spy</option><option value="blue">Blue</option><option value="plan">Planimetric</option><option value="plan-dark">Planimetric Dark</option></select></label>
 </div></div>
 </header>
 <div id="status" role="status"></div>
@@ -151,7 +153,7 @@ document.addEventListener('keydown',e=>{
   $('featureButton').focus()
  }
 })
-let blue=false,plan=false
+let blue=false,plan=false,darkPlan=false,overlay=false
 const ink='#08449c'
 let terrain=true,depth=true,transit=true
 let waterTools
@@ -314,33 +316,38 @@ function style(){
   return l
  }
  const width=(...stops)=>['interpolate',['exponential',1.5],['zoom'],...stops]
- if(plan){
-  layers[0].paint['background-color']='#f7f6f2'
-  layers.push({id:'districts',type:'fill',source:'osm','source-layer':'landuse',paint:{
-   'fill-color':['match',['get','class'],['school','college','university','hospital'],'#eddcc4',['retail','commercial'],'#e9dfd5',['industrial','railway'],'#dddcd8',['pitch','stadium','zoo'],'#c4d8b8','transparent']
-  }})
-  fill('greenery','landcover',['match',['get','class'],'sand','#eddbb9','wood','#97b996','#bcd4ac'])
-  fill('parks','park','#b3cda7')
-  fill('water','water','#9ecbda')
-  line('shore','water',null,'#427d97',.8)
-  line('streams','waterway',null,'#719bb1',width(8,.5,16,2))
-  line('taxiways','aeroway',['taxiway'],'#c6c6c1',width(10,.5,16,4))
-  line('runways','aeroway',['runway'],'#b5b6b2',width(10,2,16,12))
+ function footprints(night){
+  const color=(light,dark)=>night?dark:light
   // OpenFreeMap provides generalized footprints at z13 and individual buildings at z14.
   layers.push({id:'footprints',type:'fill',source:'osm','source-layer':'building',minzoom:13,
-   paint:{'fill-color':['interpolate',['linear'],['coalesce',['get','render_height'],0],0,'#b4a99b',15,'#998e81',60,'#736b63'],
-    'fill-opacity':width(13,.6,14,.88,16,1)}})
-  line('building-edge','building',null,'#645b52',width(14,.2,17,.7),.7).minzoom=14
-  line('street-paper','transportation',['minor','residential','unclassified','living_street','primary','secondary','tertiary','trunk','motorway'],'#fffdf6',width(11,1,14,3,17,7)).source='streets'
-  line('local','transportation',['minor','residential','unclassified','living_street'],'#514d47',width(10,.4,12,.8,16,1.4),.84).source='streets'
-  line('secondary','transportation',['secondary','tertiary'],'#383a38',width(10,.65,12,1,16,2))
-  line('primary','transportation',['primary','trunk'],'#252724',width(10,.9,12,1.4,16,3))
-  line('freeway','transportation',['motorway'],'#171916',width(10,1.3,12,2,16,4))
+   paint:{'fill-color':['interpolate',['linear'],['coalesce',['get','render_height'],0],0,color('#b4a99b','#102638'),15,color('#998e81','#091625'),60,color('#736b63','#030713')],
+    'fill-opacity':plan ? width(13,.6,14,.88,16,1) : 0.5}})
+  line('building-edge','building',null,color('#645b52','#435587'),width(14,.2,17,.7),.7).minzoom=14
+ }
+ if(plan){
+  const color=(day,night)=>darkPlan?night:day
+  layers[0].paint['background-color']=color('#f7f6f2','#161733')
+  layers.push({id:'districts',type:'fill',source:'osm','source-layer':'landuse',paint:{
+   'fill-color':['match',['get','class'],['school','college','university','hospital'],color('#eddcc4','#24264b'),['retail','commercial'],color('#e9dfd5','#1c203f'),['industrial','railway'],color('#dddcd8','#21213b'),['pitch','stadium','zoo'],color('#c4d8b8','#173c39'),'transparent']
+  }})
+  fill('greenery','landcover',['match',['get','class'],'sand',color('#eddbb9','#38334b'),'wood',color('#97b996','#143e39'),color('#bcd4ac','#213945')])
+  fill('parks','park',color('#b3cda7','#183b38'))
+  fill('water','water',color('#9ecbda','#072238'))
+  line('shore','water',null,color('#427d97','#56e5ff'),.8)
+  line('streams','waterway',null,color('#719bb1','#56e5ff'),width(8,.5,16,2))
+  line('taxiways','aeroway',['taxiway'],color('#c6c6c1','#647282'),width(10,.5,16,4))
+  line('runways','aeroway',['runway'],color('#b5b6b2','#a5b0b7'),width(10,2,16,12))
+  footprints(darkPlan)
+  line('street-paper','transportation',['minor','residential','unclassified','living_street','primary','secondary','tertiary','trunk','motorway'],color('#fffdf6','#10112a'),width(11,1,14,3,17,7)).source='streets'
+  line('local','transportation',['minor','residential','unclassified','living_street'],color('#514d47','#465779'),width(10,.4,12,.8,16,1.4),.84).source='streets'
+  line('secondary','transportation',['secondary','tertiary'],color('#383a38','#438fa9'),width(10,.65,12,1,16,2))
+  line('primary','transportation',['primary','trunk'],color('#252724','#56cde2'),width(10,.9,12,1.4,16,3))
+  line('freeway','transportation',['motorway'],color('#171916','#56e5ff'),width(10,1.3,12,2,16,4))
   if(transit){
-  const rail=line('rail','transportation',['rail','transit','busway'],'#5b5c59',1,.85)
+  const rail=line('rail','transportation',['rail','transit','busway'],color('#5b5c59','#31ad90'),1,.85)
   rail.paint['line-dasharray']=[4,3]
   rail.layout['line-cap']='butt'
-  line('ferry','transportation',['ferry'],'#36667a',1,.9).paint['line-dasharray']=[3,4]
+  line('ferry','transportation',['ferry'],color('#36667a','#83e6d5'),1,.9).paint['line-dasharray']=[3,4]
   }
   return {version:8,sources,layers}
  }
@@ -365,6 +372,7 @@ function style(){
   sources.depth={type:'raster',tileSize:256,maxzoom:14,tiles:['depth://'+(blue?'blue':'spy')+'/{z}/{x}/{y}']}
   layers.push({id:'depth',source:'depth',type:'raster',paint:{'raster-fade-duration':150}})
  }
+ if(!blue&&overlay)footprints(true)
  if(blue)line('shore','water',null,ink,.8)
  line('streams','waterway',null,'#56e5ff',width(8,.4,16,2))
  line('local','transportation',['minor','residential','unclassified','living_street'],'#000000',width(12.5,blue ? .65:.3,14,2,18,8),.2).source='streets'
@@ -446,9 +454,9 @@ function paintFlow(){
   const speed=waves?point.current.wave_height:point.current.ocean_current_velocity
   ctx.save()
   ctx.translate(x,y)
-  ctx.strokeStyle=blue||plan?'#003776':'#abffec'
+  ctx.strokeStyle=blue||(plan&&!darkPlan)?'#003776':'#abffec'
   ctx.fillStyle=ctx.strokeStyle
-  ctx.shadowColor=blue||plan?'white':'#031523';ctx.shadowBlur=3
+  ctx.shadowColor=blue||(plan&&!darkPlan)?'white':'#031523';ctx.shadowBlur=3
   ctx.lineWidth=2;ctx.lineJoin=ctx.lineCap='round'
   ctx.save()
   ctx.rotate((angle-map.getBearing())*Math.PI/180)
@@ -558,6 +566,12 @@ map.on('error',event=>{
   $('reliefInfo').textContent='Some terrain tiles are unavailable.'
 })
 map.on('movestart',()=>{$('reliefInfo').textContent=''})
+$('overlay').onclick=()=>{
+ overlay=!overlay
+ $('overlay').setAttribute('aria-pressed',overlay)
+ map.setStyle(style())
+ if(overlay&&map.getZoom()<13)map.easeTo({zoom:14,duration:650})
+}
 $('transit').onclick=()=>{
  transit=!transit
  $('transit').setAttribute('aria-pressed',transit)
@@ -588,10 +602,12 @@ map.on('move',gps)
 $('styleSwitch').onchange=()=>{
  const choice=$('styleSwitch').value
  blue=choice==='blue'
- plan=choice==='plan'
- if(plan&&Math.abs(map.getZoom()-11.75)<.01)map.easeTo({zoom:14,duration:650})
- document.body.classList.toggle('blue',blue||plan)
- document.body.classList.toggle('plan',plan)
+ darkPlan=choice==='plan-dark'
+ plan=choice==='plan'||darkPlan
+ $('overlay').hidden=plan||blue
+ if((plan||(!blue&&overlay))&&Math.abs(map.getZoom()-11.75)<.01)map.easeTo({zoom:14,duration:650})
+ document.body.classList.toggle('blue',blue||(plan&&!darkPlan))
+ document.body.classList.toggle('plan',plan&&!darkPlan)
  for(const [id,on] of [['terrain',terrain],['depth',depth]]){
   $(id).disabled=plan
   $(id).setAttribute('aria-pressed',on&&!plan)
@@ -627,7 +643,7 @@ input.oninput=()=>{sequence++;results.replaceChildren();$('status').textContent=
 function select({name,lat,lon}){
  closeSearch()
  $('place').textContent=name+','
- map.flyTo({center:[lon,lat],zoom:plan?14:11.75,duration:1100})
+ map.flyTo({center:[lon,lat],zoom:plan||(!blue&&overlay)?14:11.75,duration:1100})
 }
 $('search').onsubmit=async e=>{
  e.preventDefault()
