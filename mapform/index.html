@@ -114,6 +114,8 @@ a{color:inherit}
 <button id="ridge" aria-pressed="false">Bay Area Ridge Trail</button>
 <button id="coastal" aria-pressed="false">California Coastal Trail</button>
 <button id="trail" aria-pressed="false">Barbary Coast Trail</button>
+<button id="historic" aria-pressed="false">Cable cars · 1903</button>
+<button id="current" aria-pressed="false">Cable cars · Current</button>
 <button id="transit" aria-pressed="true" title="Rail, subway, tram, busway and ferry corridors">Transit</button>
 
 <h3>Fire safety</h3>
@@ -139,6 +141,7 @@ a{color:inherit}
 <div><b>Elevation benchmarks</b> · <a href="https://geodesy.noaa.gov/">NOAA National Geodetic Survey</a> · 299 NAVD 88 elevation records, including estimates and marks reported missing. Some positions are approximate. Marks may no longer exist.</div>
 <div><b>Barbary Coast Trail</b> · <a href="https://www.arcgis.com/home/item.html?id=d2b0ad120c8547f88ee0aec810e7b226">SF Public Works · marker street segments</a> and one OpenStreetMap plaque. <a href="https://barbarycoasttrail.org/">Trail guide</a></div>
 <div><b>Historic geography</b> · <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/SF_Watershed_Current/FeatureServer/5">SFPUC Bay Fill</a>. Hatching shows reclaimed land. The dashed line estimates former shoreline along selected inland edges of fill. Partial reconstruction, no specific survey year. Compare <a href="https://data.sf.gov/d/txuc-3kzm">DataSF’s modern shoreline</a>.</div>
+<div><b>Cable cars</b> · Historic lines approximate outbound corridors from the <a href="https://www.cable-car-guy.com/html/ccsf1903.html">1903 Official Street Railway Directory</a> on modern OpenStreetMap intersections. Current routes from <a href="https://data.sf.gov/d/9exe-acju">DataSF · Muni Simple Routes</a>. Tap a line for names.</div>
 <div><b>SF routes</b> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors · ODbL</a> via BBBike. Mapped SF segments only. The traditional <a href="https://www.openstreetmap.org/relation/109668">49-Mile Scenic Drive</a> follows the mapped alignment, which has changed since 1938.</div>
 <div><b>SF watersheds</b> <a href="https://www.arcgis.com/home/item.html?id=7fac281d73c74ba1a3ef6bac947a2ea6">SFPUC · Past and Present Watersheds</a> · Major drainage areas, historical creeks and sloughs. Tap to identify. Historical courses may differ from current flows. Further reading · <a href="https://grist.org/cities/this-amazing-map-is-a-guide-to-san-franciscos-hidden-waterways/">Seep City by Joel Pomerantz</a></div>
 <div><b>SF cisterns</b> <a href="https://github.com/scottkildall/cistern_map">Scott Kildall · WaterWorks</a> · 14 approximate locations from <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/Active_Streets_CNNs_from_DataSF_pulled_nightly_/FeatureServer">DataSF streets</a></div>
@@ -364,18 +367,27 @@ const hydrantColors={'low pressure':'#ff6058','high pressure':'#39dfff',unclassi
 const hydrantData={type:'FeatureCollection',features:sfHydrants.map(([x,y,form,count,physical,position])=>({
  type:'Feature',geometry:{type:'Point',coordinates:[x,y]},properties:{kind:'hydrants',form,count,physical,position}
 }))}
+const cableColors={historic:'#ff9959',current:'#52eedb'}
+const cableQuery=new URLSearchParams(location.search)
+const cable=new Set(Object.keys(cableColors).filter(id=>cableQuery.has(id)))
+let cablePopup
 let markerPopup
 function syncMarkers(){
  const key=$('markerKey')
  key.replaceChildren()
- key.hidden=!markers.size
+ key.hidden=!markers.size&&!cable.size
  function item(label,color,line=false){
   const row=document.createElement('div'),dot=document.createElement('i')
   dot.style.background=color
   if(line)dot.style.cssText+=';height:3px;vertical-align:middle'
+  if(line==='historic'||line==='current'){
+   dot.style.cssText='width:24px;height:0;border-radius:0;vertical-align:middle;border-top:3px '+(line==='historic'?'dashed ':'solid ')+color
+  }
   row.append(dot,label)
   key.append(row)
  }
+ if(cable.has('historic'))item('Historic · 1903',cableColors.historic,'historic')
+ if(cable.has('current'))item('Current · Muni',cableColors.current,'current')
  for(const id of markerOptions)$(id).setAttribute('aria-pressed',markers.has(id))
  if(markers.has('hydrants')){
   const title=document.createElement('strong')
@@ -465,6 +477,17 @@ function style(){
  }
  line('taxiways','aeroway',['taxiway'],'#d0d1cf',width(10,.25,11.5,1,20,8),.4)
  line('runways','aeroway',['runway'],'#d0d1cf',width(11,2,11.5,3,20,32),.4)
+ if(cable.size){
+  sources.cable={type:'geojson',data:'./sf-cable.geojson'}
+  for(const era of ['historic','current']){
+   if(!cable.has(era))continue
+   const historic=era==='historic'
+   const paint={'line-color':blue?(historic?'#aa4200':'#025cb4'):cableColors[era],'line-width':historic?2.6:3.4,'line-opacity':featureOpacity}
+   if(historic)paint['line-dasharray']=[3,2]
+   if(cable.size===2)paint['line-offset']=historic?-2:2
+   layers.push({id:'cable-'+era,type:'line',source:'cable',filter:['==',['get','era'],era],paint})
+  }
+ }
  if(routes.size){
   sources.sfRoutes={type:'geojson',data:'./sf-routes.geojson',tolerance:0.1}
   for(const [id,color] of Object.entries(routeColors)){
@@ -538,6 +561,23 @@ for(const id of Object.keys(routeColors)){
   }
  }
 }
+for(const era of Object.keys(cableColors)){
+ const button=$(era)
+ button.setAttribute('aria-pressed',cable.has(era))
+ button.onclick=()=>{
+  if(cable.has(era))cable.delete(era)
+  else cable.add(era)
+  button.setAttribute('aria-pressed',cable.has(era))
+  cablePopup?.remove()
+  syncMarkers()
+  map.setStyle(style())
+  if(cable.has(era)&&(!map.getBounds().contains([-122.41,37.792])||map.getZoom()<10))fitCable()
+ }
+}
+function fitCable(){
+ map.fitBounds(cable.has('historic')?[[-122.47,37.744],[-122.392,37.809]]:[[-122.424,37.783],[-122.395,37.808]],{padding:58,duration:0})
+}
+if(cable.size&&!cisterns&&!markers.size&&!routes.size&&!watersheds)fitCable()
 function showAllHydrants(){
  map.fitBounds([[-122.514,37.707],[-122.364,37.832]],{padding:{top:64,bottom:70,left:24,right:24},duration:0})
 }
@@ -669,6 +709,30 @@ map.on('click',e=>{
   const hit=matches.sort((a,b)=>distance(a)-distance(b))[0]
   if(hit){
    openCistern(hit.properties.index)
+   return
+  }
+ }
+ if(cable.size){
+  const layers=Array.from(cable,era=>'cable-'+era).filter(id=>map.getLayer(id))
+  const {x,y}=e.point
+  const hits=layers.length?map.queryRenderedFeatures([[x-4,y-4],[x+4,y+4]],{layers}):[]
+  if(hits.length){
+   const box=document.createElement('div')
+   box.style.cssText='color:#102338;padding:3px 8px 3px 2px;max-height:40vh;overflow:auto'
+   for(const era of ['historic','current']){
+    const names=new Set(hits.filter(f=>f.properties.era===era).map(f=>f.properties.name))
+    if(!names.size)continue
+    const label=document.createElement('strong')
+    label.textContent=era==='historic'?'Historic · 1903 (approx.)':'Current · Muni'
+    box.append(label)
+    for(const name of names){
+     const row=document.createElement('div')
+     row.textContent=name
+     box.append(row)
+    }
+   }
+   cablePopup?.remove()
+   cablePopup=new maplibregl.Popup().setLngLat(e.lngLat).setDOMContent(box).addTo(map)
    return
   }
  }
