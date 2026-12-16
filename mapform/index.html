@@ -882,9 +882,9 @@ function arrangeBase(layers){
 }
 
 function style(){
- const baseLayers=liberty?libertyLayers:bright?brightLayers:positronLayers
+ const baseLayers=(liberty?libertyLayers:bright?brightLayers:positronLayers).map(l=>l.source==='openmaptiles'?{...l,source:'osm'}:l)
  const layers=[{id:'background',type:'background',paint:{'background-color':blue?'#ffffff':'#161733'}}]
- const sources={streets:{type:'vector',url:'https://tiles.openfreemap.org/planet',maxzoom:13},osm:{type:'vector',url:'https://tiles.openfreemap.org/planet'}}
+ const sources={osm:{type:'vector',url:'https://tiles.openfreemap.org/planet'}}
  function fill(id,layer,color){
   layers.push({id,type:'fill',source:'osm','source-layer':layer,paint:{'fill-color':color}})
  }
@@ -906,7 +906,6 @@ function style(){
  if(positron||bright||liberty){
   if(liberty)sources.ne2_shaded={"maxzoom": 6, "tileSize": 256, "tiles": ["https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png"], "type": "raster"}
   layers.length=0
-  sources.openmaptiles={type:'vector',url:'https://tiles.openfreemap.org/planet'}
   layers.push(...baseLayers.filter(l=>l.id==='background'||l.id==='park'||l.id.startsWith('land')))
  }
  if(!blue)fill('greenery','landcover','rgba(61,65,158,.26)')
@@ -949,7 +948,7 @@ function style(){
  }else{
  if(blue)line('shore','water',null,ink,.8)
  line('streams','waterway',null,'#56e5ff',width(8,.4,16,2))
- line('local','transportation',['minor','residential','unclassified','living_street'],'#000000',width(12.5,blue ? .65:.3,14,2,18,8),.2).source='streets'
+ line('local','transportation',['minor','residential','unclassified','living_street'],'#000000',width(12.5,blue ? .65:.3,14,2,18,8),.2)
  line('secondary','transportation',['secondary','tertiary'],'rgba(86,229,255,.59)',width(10,1,20,24),.2)
  line('primary','transportation',['primary','trunk'],'#56e5ff',width(10,1,18,7),.45)
  line('freeway','transportation',['motorway'],'#56e5ff',width(10,1.6,18,9),.65)
@@ -967,14 +966,6 @@ function style(){
  line('taxiways','aeroway',['taxiway'],'#d0d1cf',width(10,.25,11.5,1,20,8),.4)
  line('runways','aeroway',['runway'],'#d0d1cf',width(11,2,11.5,3,20,32),.4)
  }
- if(view3d){
-  layers.push({id:'building-volume',type:'fill-extrusion',source:'osm','source-layer':'building',minzoom:14,
-   filter:['!',['has','hide_3d']],paint:{
-    'fill-extrusion-color':liberty?'hsl(35,8%,85%)':blue?'#aac4d9':'#415d85',
-    'fill-extrusion-height':['coalesce',['get','render_height'],4],
-    'fill-extrusion-base':['coalesce',['get','render_min_height'],0],
-    'fill-extrusion-opacity':0.65}})
- }
  arrangeBase(layers)
  if(cable.size){
   sources.cable={type:'geojson',data:'./sf-cable.geojson'}
@@ -983,7 +974,7 @@ function style(){
    const historic=era==='historic'
    const paint={'line-color':blue?(historic?'#aa4200':'#025cb4'):cableColors[era],'line-width':historic?2.6:3.4,'line-opacity':featureOpacity}
    if(historic)paint['line-dasharray']=[3,2]
-   if(cable.size===2)paint['line-offset']=historic?-2:2
+   if(cable.size===2&&!historic)paint['line-width']=1.8
    layers.push({id:'cable-'+era,type:'line',source:'cable',filter:['==',['get','era'],era],paint})
   }
  }
@@ -1076,6 +1067,16 @@ function style(){
    'circle-color':'#ff851b','circle-radius':['interpolate',['linear'],['zoom'],9,1.5,12,3,16,6],
    'circle-stroke-width':0.7,'circle-stroke-color':blue?'#994100':'#392314'
   }})
+ }
+ // Share one tile pyramid so roads, transit and footprints refine together.
+ // Draw elevated faces after ground lines even when the footprint layer is reordered.
+ if(view3d){
+  layers.push({id:'building-volume',type:'fill-extrusion',source:'osm','source-layer':'building',minzoom:14,
+   filter:['!',['has','hide_3d']],paint:{
+    'fill-extrusion-color':liberty?'hsl(35,8%,85%)':blue?'#aac4d9':'#415d85',
+    'fill-extrusion-height':['coalesce',['get','render_height'],4],
+    'fill-extrusion-base':['coalesce',['get','render_min_height'],0],
+    'fill-extrusion-opacity':0.65}})
  }
  return {version:8,sources,layers,...(liberty?{sprite:'https://tiles.openfreemap.org/sprites/ofm_f384/ofm'}:{})}
 }
