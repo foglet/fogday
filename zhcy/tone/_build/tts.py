@@ -49,6 +49,16 @@ def voice_id(label):
     return f"zh-CN-{label}Neural"
 
 
+def short_p(w, l):
+    """The pinyin part of a file name, cut short when the whole name would pass 240 bytes (Linux allows 255): a whole
+    绕口令 twister (39 characters) made an OSError (2026-12-16). The build finds clips by the word before the dot."""
+    room = 240 - len(f"{w['w']}._20000101-000000_{l}.mp3".encode("utf-8"))
+    p = w["p"]
+    while p and len(p.encode("utf-8")) > room:
+        p = p[:-1]
+    return p
+
+
 def per_char(text, ph, label):
     """Split text into escaped pieces, one per character; a character with a hint in ph (a list, one entry per Han
     character: "bu 5", "huan 2" or None) is wrapped in its own sapi phoneme. zh-CN voices only: Taiwan voices get the
@@ -337,7 +347,7 @@ async def main(deck, folder, labels, only=()):
             counts[n] += 1
         # The chengyu page's files: word.pinyin.Voice.mp3. Tone Pairs keeps word.pinyin_<time>_Voice.mp3 (its build expects it).
         f = out / (f"{w['w']}.{w['p']}.{l}.mp3" if deck in ("stratagems", "chengyu")
-                   else f"{w['w']}.{w['p']}_{time.strftime('%Y%m%d-%H%M%S')}_{l}.mp3")
+                   else f"{w['w']}.{short_p(w, l)}_{time.strftime('%Y%m%d-%H%M%S')}_{l}.mp3")
         if key and region and deck == "lion":
             try:
                 marks[f"{f.parent.name}/{f.name}"] = azure_say_marks(w.get("say", w["w"]), l, f, key, region)
