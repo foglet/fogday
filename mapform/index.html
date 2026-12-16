@@ -103,7 +103,16 @@ a{color:inherit}
 <button id="waves" aria-pressed="false">Wave direction</button>
 <button id="watersheds" aria-pressed="false">SF watersheds</button>
 
-<h3>Trails & transit</h3>
+<h3>Historic geography</h3>
+<button id="shoreline" aria-pressed="false" title="Estimated from inland edges of SFPUC Bay Fill">Original shoreline (est.)</button>
+<button id="landfill" aria-pressed="false">Landfill</button>
+<h3>Trails &amp; transit</h3>
+<button id="crosstown" aria-pressed="false">Crosstown Trail</button>
+<button id="doublecross" aria-pressed="false">Double Cross Trail</button>
+<button id="scenic" aria-pressed="false">49-Mile Scenic Drive</button>
+<button id="baytrail" aria-pressed="false">Bay Trail</button>
+<button id="ridge" aria-pressed="false">Bay Area Ridge Trail</button>
+<button id="coastal" aria-pressed="false">California Coastal Trail</button>
 <button id="trail" aria-pressed="false">Barbary Coast Trail</button>
 <button id="transit" aria-pressed="true" title="Rail, subway, tram, busway and ferry corridors">Transit</button>
 
@@ -129,6 +138,8 @@ a{color:inherit}
 <div><b>SF hydrants</b> · <a href="https://www.arcgis.com/home/item.html?id=240cc7a6afd747b4988b5a46659bd46f">SF Firefighting ESF 4</a> · 2018 snapshot. Shared coordinates grouped by pressure. 272 additional points over 10 m from city records · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors · ODbL</a> via <a href="https://download.bbbike.org/osm/bbbike/SanFrancisco/">BBBike</a>. Coverage and operating status unverified.</div>
 <div><b>Elevation benchmarks</b> · <a href="https://geodesy.noaa.gov/">NOAA National Geodetic Survey</a> · 299 NAVD 88 elevation records, including estimates and marks reported missing. Some positions are approximate. Marks may no longer exist.</div>
 <div><b>Barbary Coast Trail</b> · <a href="https://www.arcgis.com/home/item.html?id=d2b0ad120c8547f88ee0aec810e7b226">SF Public Works · marker street segments</a> and one OpenStreetMap plaque. <a href="https://barbarycoasttrail.org/">Trail guide</a></div>
+<div><b>Historic geography</b> · <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/SF_Watershed_Current/FeatureServer/5">SFPUC Bay Fill</a>. Hatching shows reclaimed land. The dashed line estimates former shoreline along selected inland edges of fill. Partial reconstruction, no specific survey year. Compare <a href="https://data.sf.gov/d/txuc-3kzm">DataSF’s modern shoreline</a>.</div>
+<div><b>SF routes</b> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors · ODbL</a> via BBBike. Mapped SF segments only. The traditional <a href="https://www.openstreetmap.org/relation/109668">49-Mile Scenic Drive</a> follows the mapped alignment, which has changed since 1938.</div>
 <div><b>SF watersheds</b> <a href="https://www.arcgis.com/home/item.html?id=7fac281d73c74ba1a3ef6bac947a2ea6">SFPUC · Past and Present Watersheds</a> · Major drainage areas, historical creeks and sloughs. Tap to identify. Historical courses may differ from current flows. Further reading · <a href="https://grist.org/cities/this-amazing-map-is-a-guide-to-san-franciscos-hidden-waterways/">Seep City by Joel Pomerantz</a></div>
 <div><b>SF cisterns</b> <a href="https://github.com/scottkildall/cistern_map">Scott Kildall · WaterWorks</a> · 14 approximate locations from <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/Active_Streets_CNNs_from_DataSF_pulled_nightly_/FeatureServer">DataSF streets</a></div>
 <div><b>Base map &amp; buildings</b> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a></div>
@@ -389,6 +400,9 @@ function syncMarkers(){
 syncMarkers()
 let watersheds=new URLSearchParams(location.search).has('watersheds'),waterPopup
 $('watersheds').setAttribute('aria-pressed',watersheds)
+const routeColors={landfill:'#ffbb85',shoreline:'#30ffdc',crosstown:'#ff8371',doublecross:'#ffda6a',scenic:'#f787ea',baytrail:'#55f3ff',ridge:'#aaff70',coastal:'#bbaaff'}
+const routeParams=new URLSearchParams(location.search)
+const routes=new Set(Object.keys(routeColors).filter(id=>routeParams.has(id)))
 const featureOpacity=0.3
 $('flow').style.opacity=featureOpacity
 function style(){
@@ -451,6 +465,17 @@ function style(){
  }
  line('taxiways','aeroway',['taxiway'],'#d0d1cf',width(10,.25,11.5,1,20,8),.4)
  line('runways','aeroway',['runway'],'#d0d1cf',width(11,2,11.5,3,20,32),.4)
+ if(routes.size){
+  sources.sfRoutes={type:'geojson',data:'./sf-routes.geojson',tolerance:0.1}
+  for(const [id,color] of Object.entries(routeColors)){
+   if(!routes.has(id))continue
+   const fill=id==='landfill'
+   const paint=fill?{'fill-pattern':blue?'hatchBlue':'hatchSpy','fill-opacity':featureOpacity}:
+    {'line-color':id==='shoreline'?(blue?'#00847c':color):(blue?ink:color),'line-opacity':featureOpacity,'line-width':id==='shoreline'?1.8:3}
+   if(id==='shoreline')paint['line-dasharray']=[4,2]
+   layers.push({id,type:fill?'fill':'line',source:'sfRoutes',filter:['==',['get','route'],id],paint})
+  }
+ }
  if(watersheds){
   sources.sfWater={type:'geojson',data:'./sf-water.geojson',tolerance:0.1}
   const color=blue?'#0045ac':'#59f4ff'
@@ -490,6 +515,29 @@ function style(){
  return {version:8,sources,layers}
 }
 const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4194,37.7749],zoom:cisterns?16:11.75,minZoom:3,maxZoom:18,maxPitch:0,dragRotate:false,attributionControl:false})
+map.on('styleimagemissing',({id})=>{
+ if(id!=='hatchSpy'&&id!=='hatchBlue')return
+ const canvas=document.createElement('canvas')
+ canvas.width=canvas.height=8
+ const ctx=canvas.getContext('2d')
+ ctx.fillStyle=id==='hatchBlue'?ink:routeColors.landfill
+ for(let x=0;x<8;x++)for(let d=0;d<2;d++)ctx.fillRect(x,(8+d-x)%8,1,1)
+ map.addImage(id,ctx.getImageData(0,0,8,8))
+})
+for(const id of Object.keys(routeColors)){
+ const button=$(id)
+ button.setAttribute('aria-pressed',routes.has(id))
+ button.onclick=()=>{
+  if(routes.has(id))routes.delete(id)
+  else routes.add(id)
+  button.setAttribute('aria-pressed',routes.has(id))
+  map.setStyle(style())
+  if(routes.has(id)&&(!map.getBounds().contains([-122.42,37.77])&&
+   !map.getBounds().intersects([[-122.515,37.708],[-122.355,37.832]])||map.getZoom()<10)){
+   select({name:'San Francisco',lat:37.7749,lon:-122.4194})
+  }
+ }
+}
 function showAllHydrants(){
  map.fitBounds([[-122.514,37.707],[-122.364,37.832]],{padding:{top:64,bottom:70,left:24,right:24},duration:0})
 }
