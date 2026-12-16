@@ -90,6 +90,9 @@ a{color:inherit}
 .dozenTools input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 .dozenTools label:focus-within{outline:1px solid #83e6d5}
 #dozenStatus{padding:0 12px 5px;font-size:11px;color:#bdd1dc}
+#trailName[hidden]{display:none}
+#trailName{font-weight:600;color:#83e6d5}
+body.blue #trailName{color:#08449c}
 </style>
 </head>
 <body>
@@ -153,6 +156,7 @@ a{color:inherit}
 <div id="reliefInfo" role="status" style="text-align:center"></div>
 <div id="map"></div><canvas id="flow" aria-hidden="true"></canvas><div id="flowNote" role="status"></div>
 <footer>
+<div id="trailName" class="location" aria-live="polite" hidden></div>
 <div id="location-panel" class="location"><b id="place">San Francisco,</b><output id="gps"></output></div>
 <div class="info-panel"><details id="info"><summary>INFO</summary><div id="attribution" role="region" aria-label="Map sources" tabindex="0">
 <div><b>Bathymetry</b> <a href="https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_all/ImageServer">NOAA NCEI</a> · <a href="https://data.chs-shc.ca/">Canadian Hydrographic Service NONNA</a> · For illustration only. Not for navigation.</div>
@@ -512,6 +516,7 @@ let watersheds=new URLSearchParams(location.search).has('watersheds'),waterPopup
 $('watersheds').setAttribute('aria-pressed',watersheds)
 let dozenTrack
 try{dozenTrack=JSON.parse(localStorage.getItem('mapform.dozen'))}catch{}
+let selectedTrail=null
 const routeColors={dozen:'#ff9b57',landfill:'#ffbb85',shoreline:'#30ffdc',crosstown:'#ff8371',doublecross:'#ffda6a',scenic:'#f787ea',baytrail:'#55f3ff',ridge:'#aaff70',coastal:'#bbaaff'}
 const routeParams=new URLSearchParams(location.search)
 const routes=new Set(Object.keys(routeColors).filter(id=>routeParams.has(id)&&(id!=='dozen'||dozenTrack)))
@@ -623,6 +628,10 @@ function style(){
    const paint=fill?{'fill-pattern':blue?'hatchBlue':'hatchSpy','fill-opacity':featureOpacity}:
     {'line-color':id==='shoreline'?(blue?'#00847c':color):(blue?ink:color),'line-opacity':featureOpacity,'line-width':id==='shoreline'?1.8:3}
    if(id==='shoreline')paint['line-dasharray']=[4,2]
+   else if(!fill){
+    paint['line-opacity']=positron?1:featureOpacity
+    paint['line-width']=selectedTrail===id?4:3
+   }
    layers.push({id,type:fill?'fill':'line',source:id==='dozen'?'dozen':'sfRoutes',filter:['==',['get','route'],id],paint})
   }
  }
@@ -655,7 +664,7 @@ function style(){
    marker(id,'circle',{'circle-opacity':opacity,'circle-stroke-opacity':opacity,'circle-color':color,'circle-radius':['interpolate',['linear'],['zoom'],10,size*0.38,14,size,18,size+2],'circle-stroke-color':'#101b2a','circle-stroke-width':0.8})
   }
   if(markers.has('trail')){
-   marker('trail','line',{'line-color':'#ff913d','line-width':3,'line-opacity':featureOpacity})
+   marker('trail','line',{'line-color':'#ff913d','line-width':selectedTrail==='trail'?4:3,'line-opacity':positron?1:featureOpacity})
    point('plaque','#ff913d',8)
   }
   if(markers.has('hydrants'))sources.sfHydrants={type:'geojson',data:hydrantData}
@@ -703,7 +712,17 @@ $('dozenFile').onchange=async e=>{
  }catch{$('dozenStatus').textContent='Choose a GPX with a valid track or route.'}
  e.target.value=''
 }
+function selectTrail(id){
+ const active=Object.keys(trailBounds).filter(k=>k==='trail'?markers.has(k):routes.has(k))
+ selectedTrail=[id,selectedTrail,...active].find(k=>active.includes(k))||null
+ const label=$('trailName')
+ label.hidden=!selectedTrail
+ label.textContent=selectedTrail?$(selectedTrail).textContent:''
+ for(const k of active)if(map.getLayer(k))map.setPaintProperty(k,'line-width',k===selectedTrail?4:3)
+}
+selectTrail()
 function frameTrail(id){
+ selectTrail(id)
  const bounds=trailBounds[id]
  $('place').textContent='San Francisco,'
  map.fitBounds(bounds,{padding:{top:110,bottom:95,left:30,right:30},duration:450})
@@ -717,7 +736,7 @@ for(const id of Object.keys(routeColors)){
   button.setAttribute('aria-pressed',routes.has(id))
   map.setStyle(style())
   markerPopup?.remove()
-  if(trailBounds[id]&&routes.has(id))return frameTrail(id)
+  if(trailBounds[id])return routes.has(id)?frameTrail(id):selectTrail()
   if(routes.has(id)&&(!map.getBounds().contains([-122.42,37.77])&&
    !map.getBounds().intersects([[-122.515,37.708],[-122.355,37.832]])||map.getZoom()<10)){
    select({name:'San Francisco',lat:37.7749,lon:-122.4194})
@@ -829,14 +848,14 @@ for(const id of markerOptions)$(id).onclick=()=>{
  markerPopup?.remove()
  syncMarkers()
  map.setStyle(style())
- if(id==='trail'&&markers.has(id))return frameTrail(id)
+ if(id==='trail')return markers.has(id)?frameTrail(id):selectTrail()
  if(id==='hydrants'&&markers.has(id)&&!map.getBounds().contains([-122.4194,37.7749]))return showAllHydrants()
  const center=id==='trail'?[-122.412,37.797]:[-122.4194,37.7749]
  if(markers.has(id)&&(!map.getBounds().contains(center)||map.getZoom()<10))select({name:'San Francisco',lat:center[1],lon:center[0]})
 }
 map.on('click',e=>{
  if(markers.size){
-  const layers=['benchmarks','plaque','trail'].filter(id=>map.getLayer(id))
+  const layers=['benchmarks','plaque'].filter(id=>map.getLayer(id))
   const {x,y}=e.point
   const distance=f=>f.geometry.type==='Point'?map.project(f.geometry.coordinates).dist(e.point):Infinity
   const hit=layers.length&&map.queryRenderedFeatures([[x-4,y-4],[x+4,y+4]],{layers}).sort((a,b)=>distance(a)-distance(b))[0]
@@ -844,7 +863,7 @@ map.on('click',e=>{
    const p=hit.properties,box=document.createElement('div')
    box.style.cssText='color:#102338;white-space:pre-line;padding:4px'
    const title=document.createElement('strong')
-   title.textContent={benchmarks:p.name+' · '+p.pid,trail:'Barbary Coast Trail',plaque:'Barbary Coast Trail plaque'}[p.kind]
+   title.textContent={benchmarks:p.name+' · '+p.pid,plaque:'Barbary Coast Trail plaque'}[p.kind]
    box.append(title,document.createElement('br'))
    if(p.kind==='benchmarks'){
     box.style.maxHeight='38dvh'
@@ -859,27 +878,20 @@ map.on('click',e=>{
      box.append((b.method==='SCALED'?'Estimated · ':'')+b.m+' m / '+(b.m/0.3048).toFixed(1)+' ft · NAVD 88\n'+b.method+' · Position: '+b.position+'\n'+b.condition+' '+String(b.year).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3'))
     }
    }
-   if(p.kind==='trail')box.append(p.name+' · Marker street segment')
    if(p.kind==='plaque')box.append('Mapped plaque · OpenStreetMap')
    markerPopup?.remove()
    markerPopup=new maplibregl.Popup().setLngLat(hit.geometry.type==='Point'?hit.geometry.coordinates:e.lngLat).setDOMContent(box).addTo(map)
    return
   }
  }
- const trails=Object.keys(trailBounds).filter(id=>id!=='trail'&&routes.has(id)&&map.getLayer(id))
+ const trails=Object.keys(trailBounds).filter(id=>(id==='trail'?markers.has(id):routes.has(id))&&map.getLayer(id))
  if(trails.length){
   const {x,y}=e.point
   const hits=map.queryRenderedFeatures([[x-5,y-5],[x+5,y+5]],{layers:trails})
   if(hits.length){
-   const box=document.createElement('div')
-   box.style.cssText='color:#102338;padding:4px 12px 4px 2px'
-   for(const id of new Set(hits.map(f=>f.layer.id))){
-    const row=document.createElement('div')
-    row.textContent=$(id).textContent
-    box.append(row)
-   }
+   const ids=[...new Set(hits.map(f=>f.layer.id))]
+   selectTrail(ids[(ids.indexOf(selectedTrail)+1)%ids.length])
    markerPopup?.remove()
-   markerPopup=new maplibregl.Popup().setLngLat(e.lngLat).setDOMContent(box).addTo(map)
    return
   }
  }
@@ -1160,6 +1172,7 @@ document.addEventListener('pointerdown',e=>{if(!input.hidden&&!e.target.closest(
 input.onkeydown=e=>{if(e.key==='Escape')closeSearch()}
 input.oninput=()=>{sequence++;results.replaceChildren();$('status').textContent=''}
 function select({name,lat,lon}){
+ if(lon< -122.54||lon> -122.34||lat<37.69||lat>37.85)$('trailName').hidden=true
  closeSearch()
  $('place').textContent=name+','
  map.flyTo({center:[lon,lat],zoom:(!blue&&overlay)?14:11.75,duration:1100})
