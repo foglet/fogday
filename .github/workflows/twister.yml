@@ -1,0 +1,73 @@
+# The 绕口令 Tongue Twisters deck (fogday.com/zhcy/tone/#twister, Phosphor tornado): one card per line, each twister's
+# lines in order; list in zhcy/tone/_build/twister.json. Saving it makes six Azure voices per line (Xiaoxiao, Xiaorui,
+# Xiaochen, Yunxi, Yunze, HsiaoChen-TW) into assets/echo/zh38, every character timed (SSML bookmarks, zh38/_timing.json),
+# re-cuts the fonts, and rebuilds and pushes the page. Pages redeploys after it. Safe to rerun from the Actions tab.
+name: Rebuild 绕口令
+
+on:
+  push:
+    branches: [main]
+    paths: ["zhcy/tone/_build/twister.json", ".github/workflows/twister.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: twister
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          pip install opencc pypinyin fonttools brotli jieba azure-cognitiveservices-speech
+          mkdir -p /tmp/fnt && cd /tmp/fnt && npm i -s lxgw-wenkai-webfont @fontsource/liu-jian-mao-cao@5.3.0 @fontsource/zhi-mang-xing@5.3.0 \
+            @fontsource/ma-shan-zheng@5.3.1 @fontsource/zcool-kuaile@5.3.0 @fontsource/bpmf-zihi-kai-std
+
+      - name: Voices
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+          TTS_MINUTES: "30"
+        run: |
+          python3 zhcy/tone/_build/tts.py twister zh38 \
+            "Xiaoxiao,Xiaorui,Xiaochen,Yunxi,Yunze,HsiaoChen-TW" \
+            ""
+
+      - name: Rebuild and push
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          mkdir -p assets/echo/zh38; git add assets/echo/zh38
+          git diff --cached --quiet || git commit -m "绕口令: Azure voices"
+          git reset -q --hard HEAD
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main
+            # The webfont pieces lack 蟶 and 鱒: the current tone font (which has them) stands in for the full .ttf.
+            cp zhcy/tone/fonts/lxgw-wenkai-tone.woff2 /tmp/old-tone.woff2
+            python3 zhcy/tone/_build/fonts.py /tmp/fnt/node_modules /tmp/old-tone.woff2
+            python3 zhcy/tone/_build/bpmf_font.py /tmp/fnt/node_modules/@fontsource/bpmf-zihi-kai-std/files/bpmf-zihi-kai-std-chinese-traditional-400-normal.woff2
+            python3 zhcy/_build/build.py   # chengyu page: related terms link back
+            python3 zhcy/tone/_build/build.py
+            git checkout -- zhcy/tone/_build/lotus.json
+            git add zhcy/index.html zhcy/tone
+            rebuilt=0
+            if ! git diff --cached --quiet; then git commit -m "绕口令: rebuild"; rebuilt=1; fi
+            git push origin HEAD:main && exit 0
+            [ "$rebuilt" = 1 ] && git reset --hard HEAD~1
+            sleep $((i * 5))
+          done
+          exit 1
