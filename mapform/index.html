@@ -517,6 +517,10 @@ $('watersheds').setAttribute('aria-pressed',watersheds)
 let dozenTrack
 try{dozenTrack=JSON.parse(localStorage.getItem('mapform.dozen'))}catch{}
 let selectedTrail=null
+function trailOpacity(id){
+ if(selectedTrail&&selectedTrail!==id)return 0.12
+ return blue?1:featureOpacity
+}
 const routeColors={dozen:'#ff9b57',landfill:'#ffbb85',shoreline:'#30ffdc',crosstown:'#ff8371',doublecross:'#ffda6a',scenic:'#f787ea',baytrail:'#55f3ff',ridge:'#aaff70',coastal:'#bbaaff'}
 const routeParams=new URLSearchParams(location.search)
 const routes=new Set(Object.keys(routeColors).filter(id=>routeParams.has(id)&&(id!=='dozen'||dozenTrack)))
@@ -629,7 +633,7 @@ function style(){
     {'line-color':id==='shoreline'?(blue?'#00847c':color):(blue?ink:color),'line-opacity':featureOpacity,'line-width':id==='shoreline'?1.8:3}
    if(id==='shoreline')paint['line-dasharray']=[4,2]
    else if(!fill){
-    paint['line-opacity']=blue?1:featureOpacity
+    paint['line-opacity']=trailOpacity(id)
     paint['line-width']=selectedTrail===id?4:3
    }
    layers.push({id,type:fill?'fill':'line',source:id==='dozen'?'dozen':'sfRoutes',filter:['==',['get','route'],id],paint})
@@ -664,7 +668,7 @@ function style(){
    marker(id,'circle',{'circle-opacity':opacity,'circle-stroke-opacity':opacity,'circle-color':color,'circle-radius':['interpolate',['linear'],['zoom'],10,size*0.38,14,size,18,size+2],'circle-stroke-color':'#101b2a','circle-stroke-width':0.8})
   }
   if(markers.has('trail')){
-   marker('trail','line',{'line-color':'#ff913d','line-width':selectedTrail==='trail'?4:3,'line-opacity':blue?1:featureOpacity})
+   marker('trail','line',{'line-color':'#ff913d','line-width':selectedTrail==='trail'?4:3,'line-opacity':trailOpacity('trail')})
    point('plaque','#ff913d',8)
   }
   if(markers.has('hydrants'))sources.sfHydrants={type:'geojson',data:hydrantData}
@@ -718,7 +722,10 @@ function selectTrail(id){
  const label=$('trailName')
  label.hidden=!selectedTrail
  label.textContent=selectedTrail?$(selectedTrail).textContent:''
- for(const k of active)if(map.getLayer(k))map.setPaintProperty(k,'line-width',k===selectedTrail?4:3)
+ for(const k of active)if(map.getLayer(k)){
+  map.setPaintProperty(k,'line-width',k===selectedTrail?4:3)
+  map.setPaintProperty(k,'line-opacity',trailOpacity(k))
+ }
 }
 selectTrail()
 function frameTrail(id){
