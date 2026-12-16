@@ -93,6 +93,13 @@ a{color:inherit}
 #trailName[hidden]{display:none}
 #trailName{font-weight:600;color:#83e6d5}
 body.blue #trailName{color:#08449c}
+#recChoices button{gap:6px;text-align:left;font-size:13px;justify-content:flex-start}
+#recChoices button:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--dot);flex:none}
+#recChoices button:after{margin-left:auto;flex:none}
+#hikes{background:#153246;color:white;width:calc(100% - 20px);margin:6px 10px;padding:6px;border:1px solid #365064;border-radius:6px;font:inherit}
+#hikeDetails:not(:empty){padding:5px 12px 10px;color:#eaeaea;line-height:1.5;font-size:12px}
+#hikeDetails a,#trailName a{color:inherit;text-decoration:underline}
+#trailName a{font-size:12px;font-weight:400}
 </style>
 </head>
 <body>
@@ -128,6 +135,12 @@ body.blue #trailName{color:#08449c}
 <h3>Park boundaries</h3>
 <button id="ggnraBoundary" aria-pressed="false">GGNRA</button>
 <button id="presidioBoundary" aria-pressed="false">Presidio</button>
+<h3>SF Rec &amp; Park</h3>
+<button id="recpark" aria-pressed="false">All 12 listings</button>
+<div id="recChoices"></div>
+<h3>Twin Peaks &amp; Mount Sutro</h3>
+<select id="hikes" aria-label="Hike guide"><option value="">Choose a hike…</option></select>
+<div id="hikeDetails" aria-live="polite"></div>
 <h3>Trails</h3>
 <button id="ggnra" aria-pressed="false">GGNRA trails</button>
 <button id="presidio" aria-pressed="false">Presidio trails</button>
@@ -173,6 +186,7 @@ body.blue #trailName{color:#08449c}
 <div><b>Cable cars</b> · Historic lines approximate outbound corridors from the <a href="https://www.cable-car-guy.com/html/ccsf1903.html">1903 Official Street Railway Directory</a> on modern OpenStreetMap intersections. Current routes from <a href="https://data.sf.gov/d/9exe-acju">DataSF · Muni Simple Routes</a>. Tap a line for names.</div>
 <div><b>Golden Gate Dozen</b> · <a href="https://www.alltrails.com/trail/us/california/golden-gate-dozen">AllTrails guide</a> · Route geometry from your local GPX file.</div>
 <div><b>Golden Gate &amp; Presidio</b> · <a href="https://www.arcgis.com/home/item.html?id=a2848257cf5541338bab9b656440bd0c">NPS Land Resources Division</a> · <a href="https://www.arcgis.com/home/item.html?id=8fafed26af5748d9b34c0a14241ba354">SFMTA Presidio boundary</a> · <a href="https://www.arcgis.com/home/item.html?id=20a491133a8a4c87ba528f21791d9642">Golden Gate National Parks Conservancy trails, 2017</a>. Public-display segments only. Check current access with <a href="https://www.nps.gov/goga/planyourvisit/conditions.htm">NPS</a>. Tap a park trail for approximate AWS Terrain Tiles elevation. Use Terrain and Contours for relief and elevation lines.</div>
+<div><b>SF Rec &amp; Park</b> · <a href="https://recpark.sf.gov/448/Trails-Hikes">Trails &amp; Hikes</a>. <a href="https://www.arcgis.com/home/item.html?id=3f4d7cf2443c4c7eb9f63044fccbb3fa">City GIS routes</a> for Creeks to Peaks, Phil Arnold and Philosopher’s Way. Other lines use OpenStreetMap paths and <a href="https://www.arcgis.com/home/item.html?id=dc9d799bcf86401eb1801cce84437360">city park boundaries</a>. Golden Gate Park multi-use route approximated from the <a href="https://recpark.sf.gov/DocumentCenter/View/14148">pilot map</a>. Check closures before hiking. Hike guide distances and gains describe suggested outings, not total network lengths.</div>
 <div><b>SF routes</b> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors · ODbL</a> via BBBike. Mapped SF segments only. The traditional <a href="https://www.openstreetmap.org/relation/109668">49-Mile Scenic Drive</a> follows the mapped alignment, which has changed since 1938.</div>
 <div><b>SF watersheds</b> <a href="https://www.arcgis.com/home/item.html?id=7fac281d73c74ba1a3ef6bac947a2ea6">SFPUC · Past and Present Watersheds</a> · Major drainage areas, historical creeks and sloughs. Tap to identify. Historical courses may differ from current flows. Further reading · <a href="https://grist.org/cities/this-amazing-map-is-a-guide-to-san-franciscos-hidden-waterways/">Seep City by Joel Pomerantz</a></div>
 <div><b>SF cisterns</b> <a href="https://github.com/scottkildall/cistern_map">Scott Kildall · WaterWorks</a> · 14 approximate locations from <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/Active_Streets_CNNs_from_DataSF_pulled_nightly_/FeatureServer">DataSF streets</a></div>
@@ -530,9 +544,25 @@ function trailOpacity(id){
  if(selectedTrail)return selectedTrail===id?1:0.12
  return blue?1:featureOpacity
 }
-const routeColors={dozen:'#ff9b57',landfill:'#ffbb85',shoreline:'#30ffdc',crosstown:'#ff8371',doublecross:'#ffda6a',scenic:'#f787ea',baytrail:'#55f3ff',ridge:'#aaff70',coastal:'#bbaaff'}
+const recCatalog={"billy":{"name":"Billy Goat Hill Trail","color":"#d056ad","bounds":[[-122.43379609130096,37.740959281748516],[-122.4323555,37.7417059]],"link":"https://recpark.sf.gov/Facilities/Facility/Details/Billy-Goat-Hill-Trail-397","note":"Park paths"},"corona":{"name":"Corona Heights Trail","color":"#e94b39","bounds":[[-122.44104483368493,37.76391056424409],[-122.43702348053235,37.765862940611974]],"link":"https://recpark.sf.gov/Facilities/Facility/Details/Corona-Heights-Trail-398","note":"Park paths \u00b7 North and Peak trails listed closed"},"glen":{"name":"Glen Canyon Trails","color":"#159977","bounds":[[-122.44625337196901,37.7358041],[-122.43978742447823,37.74435471529745]],"link":"https://recpark.sf.gov/Facilities/Facility/Details/Glen-Canyon-Trails-399","note":"Park paths"},"grand":{"name":"Grandview Park Trail","color":"#8a5ee4","bounds":[[-122.4720882,37.75567851692558],[-122.47105420586661,37.7565222]],"link":"https://recpark.sf.gov/Facilities/Facility/Details/Grandview-Park-Trail-400","note":"Park paths"},"greenbelt":{"name":"Interior Greenbelt Trail","color":"#189abb","bounds":[[-122.45877054892722,37.756776305427636],[-122.45202161517267,37.76130927346149]],"link":"https://recpark.sf.gov/Facilities/Facility/Details/Interior-Greenbelt-Trail-403","note":"Park paths"},"mclaren":{"name":"McLaren Park Trails","color":"#e89724","bounds":[[-122.42718509811536,37.710856351024006],[-122.40832986148278,37.7246131945355]],"link":"https://recpark.sf.gov/Facilities/Facility/Details/McLaren-Park-Trails-401","note":"Park paths"},"twin":{"name":"Twin Peaks Trail","color":"#d34270","bounds":[[-122.4507023,37.7460325],[-122.44434504594595,37.755940977691395]],"link":"https://recpark.sf.gov/Facilities/Facility/Details/Twin-Peaks-Trail-402","note":"Park paths"},"merced":{"name":"Lake Merced Trails","color":"#3983db","bounds":[[-122.5028817,37.7084911],[-122.4837877,37.7313724]],"link":"https://recpark.sf.gov/Facilities/Facility/Details/Lake-Merced-Trail-58","note":"Perimeter paths"},"dunes":{"name":"Sunset Dunes","color":"#ca6913","bounds":[[-122.5104509,37.7355688],[-122.5066939,37.7639471]],"link":"https://recpark.sf.gov/1555/Sunset-Dunes","note":""},"creeks":{"name":"Creeks to Peaks Trail","color":"#06af99","bounds":[[-122.450697,37.736255],[-122.439914,37.753988]],"link":"https://recpark.sf.gov/Facilities/Facility/Details/Creeks-to-Peaks-Trail-396","note":""},"arnold":{"name":"Phil Arnold Trail","color":"#89ab27","bounds":[[-122.463659,37.771179],[-122.455308,37.774066]],"link":"https://recpark.sf.gov/Facilities/Facility/Details/Phil-Arnold-Trail-Oak-Woodlands-404","note":""},"philosophers":{"name":"Philosopher\u2019s Way","color":"#b353dd","bounds":[[-122.424546,37.71696],[-122.409086,37.723499]],"link":"https://recpark.sf.gov/Facilities/Facility/Details/McLaren-Park-Trails-401","note":""},"sutro":{"name":"Mount Sutro trails","color":"#359e4c","bounds":[[-122.4608177,37.7508528],[-122.4519469,37.7636055]],"link":"https://www.alltrails.com/trail/us/california/mount-sutro-loop","note":"Named paths \u00b7 area view"},"ggpmulti":{"name":"Golden Gate Park Multi-Use Trail","color":"#ec518c","bounds":[[-122.5098762,37.7643249],[-122.4719642,37.7730452]],"link":"https://recpark.sf.gov/Facilities/Facility/Details/Golden-Gate-Park-MultiUse-Trail-431","note":"Approximate \u00b7 pilot alignment"}}
+const recIds=Object.keys(recCatalog).filter(id=>!['sutro','philosophers'].includes(id))
+for(const [id,entry] of Object.entries(recCatalog).sort((a,b)=>a[1].name.localeCompare(b[1].name))){
+ const button=document.createElement('button')
+ button.id=id
+ button.textContent=entry.name
+ button.style.setProperty('--dot',entry.color)
+ button.title=entry.note||entry.name
+ $('recChoices').append(button)
+}
+const routeColors={...Object.fromEntries(Object.entries(recCatalog).map(([k,v])=>[k,v.color])),dozen:'#ff9b57',landfill:'#ffbb85',shoreline:'#30ffdc',crosstown:'#ff8371',doublecross:'#ffda6a',scenic:'#f787ea',baytrail:'#55f3ff',ridge:'#aaff70',coastal:'#bbaaff'}
 const routeParams=new URLSearchParams(location.search)
 const routes=new Set(Object.keys(routeColors).filter(id=>routeParams.has(id)&&(id!=='dozen'||dozenTrack)))
+if(routeParams.has('recpark'))recIds.forEach(id=>routes.add(id))
+function syncRec(){
+ $('recpark').setAttribute('aria-pressed',recIds.every(id=>routes.has(id)))
+ for(const id of Object.keys(recCatalog))$(id).setAttribute('aria-pressed',routes.has(id))
+}
+syncRec()
 const parkOptions=['ggnra','presidio','ggnraBoundary','presidioBoundary']
 const parks=new Set(parkOptions.filter(k=>routeParams.has(k)))
 const parkBounds={ggnra:[[-122.94,37.433],[-122.276,38.222]],presidio:[[-122.486,37.786],[-122.446,37.812]]}
@@ -657,6 +687,7 @@ function style(){
  }
  if(routes.size){
   if(routes.has('dozen'))sources.dozen={type:'geojson',data:dozenTrack}
+  if(Object.keys(recCatalog).some(id=>routes.has(id)))sources.recTrails={type:'geojson',data:'./rec-trails.geojson',tolerance:0.1}
   sources.sfRoutes={type:'geojson',data:'./sf-routes.geojson',tolerance:0.1}
   for(const [id,color] of Object.entries(routeColors)){
    if(!routes.has(id))continue
@@ -668,7 +699,7 @@ function style(){
     paint['line-opacity']=trailOpacity(id)
     paint['line-width']=trailWidth(id)
    }
-   layers.push({id,type:fill?'fill':'line',source:id==='dozen'?'dozen':'sfRoutes',filter:['==',['get','route'],id],paint})
+   layers.push({id,type:fill?'fill':'line',source:recCatalog[id]?'recTrails':id==='dozen'?'dozen':'sfRoutes',filter:['==',['get','route'],id],paint})
   }
  }
  if(watersheds){
@@ -719,7 +750,7 @@ map.on('styleimagemissing',({id})=>{
  for(let x=0;x<8;x++)for(let d=0;d<2;d++)ctx.fillRect(x,(8+d-x)%8,1,1)
  map.addImage(id,ctx.getImageData(0,0,8,8))
 })
-const trailBounds={"crosstown": [[-122.511969, 37.708524], [-122.374612, 37.790276]], "doublecross": [[-122.503618, 37.714125], [-122.400802, 37.803342]], "scenic": [[-122.513642, 37.708335], [-122.387686, 37.810516]], "baytrail": [[-122.479452, 37.708338], [-122.355053, 37.826994]], "ridge": [[-122.502882, 37.708399], [-122.438358, 37.817434]], "coastal": [[-122.513876, 37.744018], [-122.476016, 37.82559]], "trail": [[-122.427, 37.781], [-122.398, 37.809]]}
+const trailBounds={...Object.fromEntries(Object.entries(recCatalog).map(([k,v])=>[k,v.bounds])),"crosstown": [[-122.511969, 37.708524], [-122.374612, 37.790276]], "doublecross": [[-122.503618, 37.714125], [-122.400802, 37.803342]], "scenic": [[-122.513642, 37.708335], [-122.387686, 37.810516]], "baytrail": [[-122.479452, 37.708338], [-122.355053, 37.826994]], "ridge": [[-122.502882, 37.708399], [-122.438358, 37.817434]], "coastal": [[-122.513876, 37.744018], [-122.476016, 37.82559]], "trail": [[-122.427, 37.781], [-122.398, 37.809]]}
 function prepareDozen(){
  const bounds=new maplibregl.LngLatBounds()
  for(const line of dozenTrack.geometry.coordinates)for(const coord of line)bounds.extend(coord)
@@ -755,6 +786,15 @@ function selectTrail(id){
  const label=$('trailName')
  label.hidden=!selectedTrail
  label.textContent=selectedTrail?.startsWith('park:')?selectedTrail.slice(5):selectedTrail?$(selectedTrail).textContent:''
+ const rec=recCatalog[selectedTrail]
+ if(rec){
+  const guide=document.createElement('a')
+  guide.href=rec.link
+  guide.target='_blank'
+  guide.rel='noopener'
+  guide.textContent=(rec.note||'Trail guide')+' ↗'
+  label.append(guide)
+ }
  if(map.getLayer('parkTrails'))for(const [prop,value] of Object.entries(parkPaint()))map.setPaintProperty('parkTrails',prop,value)
  for(const k of active)if(!k.startsWith('park:')&&map.getLayer(k)){
   map.setPaintProperty(k,'line-width',trailWidth(k))
@@ -815,6 +855,7 @@ for(const id of Object.keys(routeColors)){
   if(routes.has(id))routes.delete(id)
   else routes.add(id)
   button.setAttribute('aria-pressed',routes.has(id))
+  syncRec()
   map.setStyle(style())
   markerPopup?.remove()
   if(trailBounds[id])return routes.has(id)?frameTrail(id):selectTrail()
@@ -824,6 +865,49 @@ for(const id of Object.keys(routeColors)){
   }
  }
 }
+function recView(ids){
+ const bounds=new maplibregl.LngLatBounds()
+ ids.forEach(id=>bounds.extend(trailBounds[id]))
+ $('place').textContent='San Francisco,'
+ map.fitBounds(bounds,{padding:65,maxZoom:17,duration:0})
+}
+$('recpark').onclick=()=>{
+ const on=!recIds.every(id=>routes.has(id))
+ for(const id of recIds)on?routes.add(id):routes.delete(id)
+ syncRec()
+ map.setStyle(style())
+ selectTrail(null)
+ if(on)recView(recIds)
+}
+const hikes=[
+ ['Eureka Peak & Noe Peak','0.8 mi · 121 ft gain · Moderate','Summit stairs and panoramas',['twin'],'twin-peaks-eureka-peak-and-noe-peak'],
+ ['Twin Peaks Loop','2.0 mi · 269 ft gain · Moderate','Coastal scrub and summit stairs',['twin'],'twin-peaks-loop'],
+ ['Mount Sutro Loop','2.3 mi · 498 ft gain · Moderate','Shaded eucalyptus forest',['sutro'],'mount-sutro-loop'],
+ ['Creeks to Peaks','3.6–3.9 mi · 729–738 ft gain · Moderate–difficult','Glen Canyon to Twin Peaks',['creeks'],'creeks-to-peaks-trail'],
+ ['Mount Sutro to Twin Peaks','4.0 mi · 856 ft gain · Moderate','Forest to summit',['sutro','twin'],'mount-sutro-to-twin-peak'],
+ ['Twin Peaks & Mount Sutro Loop','','Combined area',['sutro','twin'],'mount-sutro-twin-peaks-laguna-loop']
+]
+hikes.forEach(([name],i)=>$('hikes').add(new Option(name,String(i))))
+$('hikes').onchange=()=>{
+ const panel=$('hikeDetails')
+ panel.replaceChildren()
+ const hike=hikes[$('hikes').value]
+ if(!hike)return
+ const [name,stats,desc,ids,slug]=hike
+ for(const id of ids)routes.add(id)
+ syncRec()
+ map.setStyle(style())
+ selectTrail(ids[0]==='creeks'?'creeks':null)
+ recView(ids)
+ const link=document.createElement('a')
+ link.href='https://www.alltrails.com/trail/us/california/'+slug
+ link.target='_blank'
+ link.rel='noopener'
+ link.textContent='AllTrails ↗'
+ panel.append(stats,document.createElement('br'),desc,document.createElement('br'),ids[0]==='creeks'?'City route · ':'Area paths only · ',link)
+}
+if(routeParams.has('recpark')){selectTrail(null);recView(recIds)}
+else if(recCatalog[selectedTrail])recView([selectedTrail])
 for(const era of Object.keys(cableColors)){
  const button=$(era)
  button.setAttribute('aria-pressed',cable.has(era))
