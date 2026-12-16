@@ -112,7 +112,7 @@ a{color:inherit}
 <div class="info-panel"><details id="info"><summary>INFO</summary><div id="attribution" role="region" aria-label="Map sources" tabindex="0">
 <div><b>Bathymetry</b> <a href="https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_all/ImageServer">NOAA NCEI</a> · <a href="https://data.chs-shc.ca/">Canadian Hydrographic Service NONNA</a> · For illustration only. Not for navigation.</div>
 <div><b>Transit corridors</b> <a href="https://openmaptiles.org/schema/#transportation">OpenMapTiles transportation</a> · OpenStreetMap</div>
-<div><b>SF hydrants</b> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors · ODbL</a> via <a href="https://download.bbbike.org/osm/bbbike/SanFrancisco/">BBBike</a>. Partial inventory by physical type, not pressure.</div>
+<div><b>SF hydrants</b> · <a href="https://www.arcgis.com/home/item.html?id=240cc7a6afd747b4988b5a46659bd46f">SF Firefighting ESF 4</a> · 2018 snapshot. Shared coordinates grouped by pressure. 272 additional points over 10 m from city records · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors · ODbL</a> via <a href="https://download.bbbike.org/osm/bbbike/SanFrancisco/">BBBike</a>. Coverage and operating status unverified.</div>
 <div><b>Elevation benchmarks</b> · <a href="https://geodesy.noaa.gov/">NOAA National Geodetic Survey</a> · NAVD 88 heights. Some positions are approximate. Marks may no longer exist.</div>
 <div><b>Barbary Coast Trail</b> · <a href="https://www.arcgis.com/home/item.html?id=d2b0ad120c8547f88ee0aec810e7b226">SF Public Works · marker street segments</a> and one OpenStreetMap plaque. <a href="https://barbarycoasttrail.org/">Trail guide</a></div>
 <div><b>SF watersheds</b> <a href="https://www.arcgis.com/home/item.html?id=7fac281d73c74ba1a3ef6bac947a2ea6">SFPUC · Past and Present Watersheds</a> · Major drainage areas, historical creeks and sloughs. Tap to identify. Historical courses may differ from current flows. Further reading · <a href="https://grist.org/cities/this-amazing-map-is-a-guide-to-san-franciscos-hidden-waterways/">Seep City by Joel Pomerantz</a></div>
@@ -126,6 +126,7 @@ a{color:inherit}
 <div><b>Rendering</b> <a href="https://maplibre.org/maplibre-gl-js/docs/">MapLibre GL JS</a> · <a href="https://github.com/mapbox/vector-tile-js">Vector Tile JS</a> · <a href="https://github.com/mapbox/pbf">Pbf</a></div>
 </div></details></div>
 </footer>
+<script src="./sf-hydrants.js"></script>
 <script>
 const $=id=>document.getElementById(id)
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('footer'))$('info').open=false})
@@ -334,7 +335,10 @@ function openCistern(index){
 }
 const markerOptions=['hydrants','benchmarks','trail']
 const markers=new Set(markerOptions.filter(id=>new URLSearchParams(location.search).has(id)))
-const hydrantColors={pillar:'#ff6058',wall:'#39dfff',pipe:'#ffcd42',unknown:'#a6abba'}
+const hydrantColors={'low pressure':'#ff6058','high pressure':'#39dfff',unclassified:'#a6abba'}
+const hydrantData={type:'FeatureCollection',features:sfHydrants.map(([x,y,form,count,physical,position])=>({
+ type:'Feature',geometry:{type:'Point',coordinates:[x,y]},properties:{kind:'hydrants',form,count,physical,position}
+}))}
 let markerPopup
 function syncMarkers(){
  const key=$('markerKey')
@@ -350,7 +354,7 @@ function syncMarkers(){
  for(const id of markerOptions)$(id).setAttribute('aria-pressed',markers.has(id))
  if(markers.has('hydrants')){
   const title=document.createElement('strong')
-  title.textContent='Fire hydrants'
+  title.textContent='Hydrants · 10,221 sites'
   key.append(title)
   for(const [type,color] of Object.entries(hydrantColors))item(type[0].toUpperCase()+type.slice(1),color)
  }
@@ -445,7 +449,7 @@ function style(){
  if(markers.size){
   sources.sfMarkers={type:'geojson',data:'./sf-markers.geojson'}
   function marker(id,type,paint){
-   layers.push({id,source:'sfMarkers',type,filter:['==',['get','kind'],id],paint})
+   layers.push({id,source:id==='hydrants'?'sfHydrants':'sfMarkers',type,filter:['==',['get','kind'],id],paint})
   }
   function point(id,color,size,opacity=1){
    marker(id,'circle',{'circle-opacity':opacity,'circle-stroke-opacity':opacity,'circle-color':color,'circle-radius':['interpolate',['linear'],['zoom'],10,size*0.38,14,size,18,size+2],'circle-stroke-color':'#101b2a','circle-stroke-width':0.8})
@@ -454,12 +458,17 @@ function style(){
    marker('trail','line',{'line-color':'#ff913d','line-width':3,'line-opacity':0.5})
    point('plaque','#ff913d',8)
   }
-  if(markers.has('hydrants'))point('hydrants',['match',['get','form'],...Object.entries(hydrantColors).flat(),hydrantColors.unknown],4,0.5)
+  if(markers.has('hydrants'))sources.sfHydrants={type:'geojson',data:hydrantData}
+  if(markers.has('hydrants'))point('hydrants',['match',['get','form'],...Object.entries(hydrantColors).flat(),hydrantColors.unclassified],4,0.5)
   if(markers.has('benchmarks'))point('benchmarks','#48edab',5)
  }
  return {version:8,sources,layers}
 }
 const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4194,37.7749],zoom:cisterns?16:11.75,minZoom:3,maxZoom:18,maxPitch:0,dragRotate:false,attributionControl:false})
+function showAllHydrants(){
+ map.fitBounds([[-122.514,37.707],[-122.364,37.832]],{padding:{top:64,bottom:70,left:24,right:24},duration:0})
+}
+if(markers.has('hydrants')&&!cisterns)showAllHydrants()
 map.touchZoomRotate.disableRotation()
 // MapLibre circle strokes are solid. Keep the fill for taps and draw dots above it.
 const rings=document.createElement('canvas')
@@ -544,6 +553,7 @@ for(const id of markerOptions)$(id).onclick=()=>{
  markerPopup?.remove()
  syncMarkers()
  map.setStyle(style())
+ if(id==='hydrants'&&markers.has(id)&&!map.getBounds().contains([-122.4194,37.7749]))return showAllHydrants()
  const center=id==='trail'?[-122.412,37.797]:[-122.4194,37.7749]
  if(markers.has(id)&&(!map.getBounds().contains(center)||map.getZoom()<10))select({name:'San Francisco',lat:center[1],lon:center[0]})
 }
@@ -559,7 +569,9 @@ map.on('click',e=>{
    const title=document.createElement('strong')
    title.textContent={hydrants:'Fire hydrant',benchmarks:p.name+' · '+p.pid,trail:'Barbary Coast Trail',plaque:'Barbary Coast Trail plaque'}[p.kind]
    box.append(title,document.createElement('br'))
-   if(p.kind==='hydrants')box.append('Type · '+p.form+(p.position?' · '+p.position:''))
+   if(p.kind==='hydrants')box.append(p.form==='unclassified'
+    ? 'Pressure unknown · OpenStreetMap'+(p.physical!=='unknown'?' · '+p.physical:'')+(p.position?' · '+p.position:'')
+    : p.form[0].toUpperCase()+p.form.slice(1)+' · SF 2018'+(p.count>1?' · '+p.count+' records':''))
    if(p.kind==='benchmarks')box.append(p.m+' m / '+(p.m/0.3048).toFixed(1)+' ft · NAVD 88\n'+p.method+' · Position: '+p.position+(String(p.year).trim()?'\nLast recovered '+String(p.year).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3'):''))
    if(p.kind==='trail')box.append(p.name+' · Marker street segment')
    if(p.kind==='plaque')box.append('Mapped plaque · OpenStreetMap')
