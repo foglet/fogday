@@ -84,6 +84,12 @@ a{color:inherit}
 #featurePanel button{color:#eaeaea}
 @media(pointer:coarse){#featurePanel button{min-height:36px}}
 #markerKey button{pointer-events:auto;color:#83e6d5;font-size:12px;min-height:28px;padding:0}
+.dozenTools{display:flex;gap:16px;padding:0 12px;font-size:12px}
+.dozenTools a,.dozenTools label{color:#83e6d5;cursor:pointer;padding:5px 0}
+.dozenTools label{position:relative;overflow:hidden}
+.dozenTools input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.dozenTools label:focus-within{outline:1px solid #83e6d5}
+#dozenStatus{padding:0 12px 5px;font-size:11px;color:#bdd1dc}
 </style>
 </head>
 <body>
@@ -119,6 +125,9 @@ a{color:inherit}
 <h3>Trails</h3>
 <button id="crosstown" aria-pressed="false">Crosstown Trail</button>
 <button id="doublecross" aria-pressed="false">Double Cross Trail</button>
+<button id="dozen" aria-pressed="false" disabled>Golden Gate Dozen</button>
+<div class="dozenTools"><a href="https://www.alltrails.com/trail/us/california/golden-gate-dozen" target="_blank" rel="noopener">AllTrails ↗</a><label>Import GPX<input id="dozenFile" type="file" accept=".gpx,application/gpx+xml"></label></div>
+<div id="dozenStatus" role="status">Import this route to enable it.</div>
 <button id="scenic" aria-pressed="false">49-Mile Scenic Drive</button>
 <button id="baytrail" aria-pressed="false">Bay Trail</button>
 <button id="ridge" aria-pressed="false">Bay Area Ridge Trail</button>
@@ -153,6 +162,7 @@ a{color:inherit}
 <div><b>Barbary Coast Trail</b> · <a href="https://www.arcgis.com/home/item.html?id=d2b0ad120c8547f88ee0aec810e7b226">SF Public Works · marker street segments</a> and one OpenStreetMap plaque. <a href="https://barbarycoasttrail.org/">Trail guide</a></div>
 <div><b>Historic geography</b> · <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/SF_Watershed_Current/FeatureServer/5">SFPUC Bay Fill</a>. Hatching shows reclaimed land. The dashed line estimates former shoreline along selected inland edges of fill. Partial reconstruction, no specific survey year. Compare <a href="https://data.sf.gov/d/txuc-3kzm">DataSF’s modern shoreline</a>.</div>
 <div><b>Cable cars</b> · Historic lines approximate outbound corridors from the <a href="https://www.cable-car-guy.com/html/ccsf1903.html">1903 Official Street Railway Directory</a> on modern OpenStreetMap intersections. Current routes from <a href="https://data.sf.gov/d/9exe-acju">DataSF · Muni Simple Routes</a>. Tap a line for names.</div>
+<div><b>Golden Gate Dozen</b> · <a href="https://www.alltrails.com/trail/us/california/golden-gate-dozen">AllTrails guide</a> · Route geometry from your local GPX file.</div>
 <div><b>SF routes</b> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors · ODbL</a> via BBBike. Mapped SF segments only. The traditional <a href="https://www.openstreetmap.org/relation/109668">49-Mile Scenic Drive</a> follows the mapped alignment, which has changed since 1938.</div>
 <div><b>SF watersheds</b> <a href="https://www.arcgis.com/home/item.html?id=7fac281d73c74ba1a3ef6bac947a2ea6">SFPUC · Past and Present Watersheds</a> · Major drainage areas, historical creeks and sloughs. Tap to identify. Historical courses may differ from current flows. Further reading · <a href="https://grist.org/cities/this-amazing-map-is-a-guide-to-san-franciscos-hidden-waterways/">Seep City by Joel Pomerantz</a></div>
 <div><b>SF cisterns</b> <a href="https://github.com/scottkildall/cistern_map">Scott Kildall · WaterWorks</a> · 14 approximate locations from <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/Active_Streets_CNNs_from_DataSF_pulled_nightly_/FeatureServer">DataSF streets</a></div>
@@ -500,9 +510,11 @@ function syncMarkers(){
 syncMarkers()
 let watersheds=new URLSearchParams(location.search).has('watersheds'),waterPopup
 $('watersheds').setAttribute('aria-pressed',watersheds)
-const routeColors={landfill:'#ffbb85',shoreline:'#30ffdc',crosstown:'#ff8371',doublecross:'#ffda6a',scenic:'#f787ea',baytrail:'#55f3ff',ridge:'#aaff70',coastal:'#bbaaff'}
+let dozenTrack
+try{dozenTrack=JSON.parse(localStorage.getItem('mapform.dozen'))}catch{}
+const routeColors={dozen:'#ff9b57',landfill:'#ffbb85',shoreline:'#30ffdc',crosstown:'#ff8371',doublecross:'#ffda6a',scenic:'#f787ea',baytrail:'#55f3ff',ridge:'#aaff70',coastal:'#bbaaff'}
 const routeParams=new URLSearchParams(location.search)
-const routes=new Set(Object.keys(routeColors).filter(id=>routeParams.has(id)))
+const routes=new Set(Object.keys(routeColors).filter(id=>routeParams.has(id)&&(id!=='dozen'||dozenTrack)))
 const featureOpacity=0.3
 $('flow').style.opacity=featureOpacity
 function style(){
@@ -603,6 +615,7 @@ function style(){
   }
  }
  if(routes.size){
+  if(routes.has('dozen'))sources.dozen={type:'geojson',data:dozenTrack}
   sources.sfRoutes={type:'geojson',data:'./sf-routes.geojson',tolerance:0.1}
   for(const [id,color] of Object.entries(routeColors)){
    if(!routes.has(id))continue
@@ -610,7 +623,7 @@ function style(){
    const paint=fill?{'fill-pattern':blue?'hatchBlue':'hatchSpy','fill-opacity':featureOpacity}:
     {'line-color':id==='shoreline'?(blue?'#00847c':color):(blue?ink:color),'line-opacity':featureOpacity,'line-width':id==='shoreline'?1.8:3}
    if(id==='shoreline')paint['line-dasharray']=[4,2]
-   layers.push({id,type:fill?'fill':'line',source:'sfRoutes',filter:['==',['get','route'],id],paint})
+   layers.push({id,type:fill?'fill':'line',source:id==='dozen'?'dozen':'sfRoutes',filter:['==',['get','route'],id],paint})
   }
  }
  if(watersheds){
@@ -662,6 +675,34 @@ map.on('styleimagemissing',({id})=>{
  map.addImage(id,ctx.getImageData(0,0,8,8))
 })
 const trailBounds={"crosstown": [[-122.511969, 37.708524], [-122.374612, 37.790276]], "doublecross": [[-122.503618, 37.714125], [-122.400802, 37.803342]], "scenic": [[-122.513642, 37.708335], [-122.387686, 37.810516]], "baytrail": [[-122.479452, 37.708338], [-122.355053, 37.826994]], "ridge": [[-122.502882, 37.708399], [-122.438358, 37.817434]], "coastal": [[-122.513876, 37.744018], [-122.476016, 37.82559]], "trail": [[-122.427, 37.781], [-122.398, 37.809]]}
+function prepareDozen(){
+ const bounds=new maplibregl.LngLatBounds()
+ for(const line of dozenTrack.geometry.coordinates)for(const coord of line)bounds.extend(coord)
+ trailBounds.dozen=bounds.toArray()
+ $('dozen').disabled=false
+ $('dozenStatus').textContent='Local track · Replace with Import GPX'
+}
+if(dozenTrack)prepareDozen()
+$('dozenFile').onchange=async e=>{
+ const file=e.target.files[0]
+ if(!file)return
+ try{
+  const doc=new DOMParser().parseFromString(await file.text(),'application/xml')
+  const lines=Array.from(doc.querySelectorAll('trkseg,rte'),segment=>
+   Array.from(segment.querySelectorAll('trkpt,rtept'),pt=>[parseFloat(pt.getAttribute('lon')),parseFloat(pt.getAttribute('lat'))])
+  ).filter(l=>l.length>1)
+  if(!lines.length||!lines.every(l=>l.every(([x,y])=>Math.abs(x)<=180&&Math.abs(y)<=90)))throw Error()
+  dozenTrack={type:'Feature',properties:{route:'dozen'},geometry:{type:'MultiLineString',coordinates:lines}}
+  prepareDozen()
+  try{localStorage.setItem('mapform.dozen',JSON.stringify(dozenTrack))}catch{$('dozenStatus').textContent='Loaded for this session only.'}
+  routes.add('dozen')
+  $('dozen').setAttribute('aria-pressed',true)
+  map.setStyle(style())
+  frameTrail('dozen')
+  showFeatures(false)
+ }catch{$('dozenStatus').textContent='Choose a GPX with a valid track or route.'}
+ e.target.value=''
+}
 function frameTrail(id){
  const bounds=trailBounds[id]
  $('place').textContent='San Francisco,'
