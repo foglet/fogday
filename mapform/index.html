@@ -391,6 +391,8 @@ function syncMarkers(){
 syncMarkers()
 let watersheds=new URLSearchParams(location.search).has('watersheds'),waterPopup
 $('watersheds').setAttribute('aria-pressed',watersheds)
+const featureOpacity=0.3
+$('flow').style.opacity=featureOpacity
 function style(){
  const layers=[{id:'background',type:'background',paint:{'background-color':blue?'#ffffff':'#161733'}}]
  const sources={streets:{type:'vector',url:'https://tiles.openfreemap.org/planet',maxzoom:13},osm:{type:'vector',url:'https://tiles.openfreemap.org/planet'}}
@@ -398,7 +400,7 @@ function style(){
   layers.push({id,type:'fill',source:'osm','source-layer':layer,paint:{'fill-color':color}})
  }
  function line(id,layer,classes,color,width,opacity=1){
-  const l={id,type:'line',source:'osm','source-layer':layer,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':blue?ink:color,'line-width':width,'line-opacity':blue ? .85:opacity}}
+  const l={id,type:'line',source:'osm','source-layer':layer,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':blue?ink:color,'line-width':width,'line-opacity':blue && !['rail','ferry'].includes(id) ? .85:opacity}}
   if(classes)l.filter=['in',['get','class'],['literal',classes]]
   layers.push(l)
   return l
@@ -408,8 +410,8 @@ function style(){
   // OpenFreeMap provides generalized footprints at z13 and individual buildings at z14.
   layers.push({id:'footprints',type:'fill',source:'osm','source-layer':'building',minzoom:13,
    paint:{'fill-color':['interpolate',['linear'],['coalesce',['get','render_height'],0],0,'#102638',15,'#091625',60,'#030713'],
-    'fill-opacity':0.5}})
-  line('building-edge','building',null,'#435587',width(14,.2,17,.7),.7).minzoom=14
+    'fill-opacity':featureOpacity}})
+  line('building-edge','building',null,'#435587',width(14,.2,17,.7),featureOpacity).minzoom=14
  }
 
  if(!blue)fill('greenery','landcover','rgba(61,65,158,.26)')
@@ -419,19 +421,19 @@ function style(){
   layers.push({id:'world',type:'hillshade',source:'world',paint:{
    'hillshade-illumination-direction':315,'hillshade-illumination-anchor':'map',
    'hillshade-exaggeration':0.55,
-   'hillshade-highlight-color':blue?'transparent':'rgba(131,230,213,0.25)',
-   'hillshade-shadow-color':blue?'rgba(8,68,156,0.15)':'rgba(0,0,12,0.25)',
+   'hillshade-highlight-color':blue?'transparent':'rgba(131,230,213,0.3)',
+   'hillshade-shadow-color':blue?'rgba(8,68,156,0.3)':'rgba(0,0,12,0.3)',
    'hillshade-accent-color':'transparent'
   }})
   sources.relief={type:'raster',tileSize:256,minzoom:12,maxzoom:17,
    bounds:[-125,24,-66,50],tiles:['relief://'+(blue?'blue':'spy')+'/{z}/{x}/{y}']}
   layers.push({id:'relief',type:'raster',source:'relief',minzoom:11,
-   paint:{'raster-opacity':blue ? 0.15 : 0.25,'raster-fade-duration':180}})
+   paint:{'raster-opacity':featureOpacity,'raster-fade-duration':180}})
  }
  fill('water','water',blue?'#ffffff':'#072238')
  if(depth){
   sources.depth={type:'raster',tileSize:256,maxzoom:14,tiles:['depth://'+(blue?'blue':'spy')+'/{z}/{x}/{y}']}
-  layers.push({id:'depth',source:'depth',type:'raster',paint:{'raster-fade-duration':150}})
+  layers.push({id:'depth',source:'depth',type:'raster',paint:{'raster-opacity':featureOpacity,'raster-fade-duration':150}})
  }
  if(!blue&&overlay)footprints()
  if(blue)line('shore','water',null,ink,.8)
@@ -441,11 +443,12 @@ function style(){
  line('primary','transportation',['primary','trunk'],'#56e5ff',width(10,1,18,7),.45)
  line('freeway','transportation',['motorway'],'#56e5ff',width(10,1.6,18,9),.65)
  if(transit){
-  line('rail','transportation',['rail','transit','busway'],'#31ad90',1.2,.9)
-  line('ferry','transportation',['ferry'],'#83e6d5',1,.9).paint['line-dasharray']=[3,4]
+  line('rail','transportation',['rail','transit','busway'],'#31ad90',1.2,featureOpacity)
+  line('ferry','transportation',['ferry'],'#83e6d5',1,featureOpacity).paint['line-dasharray']=[3,4]
  }
  for(const [type,color] of [['bridge','#8c65de'],['tunnel','#cf414c']]){
   const l=line(type,'transportation',null,color,1.2,.8)
+  if(transit)l.paint['line-opacity']=['match',['get','class'],['rail','transit','busway'],featureOpacity,l.paint['line-opacity']]
   l.filter=['all',['==',['get','brunnel'],type],['in',['get','class'],['literal',['minor','primary','secondary','tertiary','trunk','motorway',...(transit?['rail','transit','busway']:[])]]]]
  }
  line('taxiways','aeroway',['taxiway'],'#d0d1cf',width(10,.25,11.5,1,20,8),.4)
@@ -456,10 +459,10 @@ function style(){
   function waterLayer(id,kind,type,paint){
    layers.push({id,type,source:'sfWater',filter:['==',['get','kind'],kind],paint})
   }
-  waterLayer('sfBasins','basin','fill',{'fill-color':color,'fill-opacity':0.035})
-  waterLayer('sfDivides','basin','line',{'line-color':blue?ink:'#ffffff','line-dasharray':[4,4],'line-width':1,'line-opacity':0.7})
-  waterLayer('sfSloughs','slough','fill',{'fill-color':color,'fill-opacity':0.55})
-  waterLayer('sfCreeks','creek','line',{'line-color':color,'line-width':['interpolate',['linear'],['zoom'],10,1.4,16,4]})
+  waterLayer('sfBasins','basin','fill',{'fill-color':color,'fill-opacity':featureOpacity})
+  waterLayer('sfDivides','basin','line',{'line-color':blue?ink:'#ffffff','line-dasharray':[4,4],'line-width':1,'line-opacity':featureOpacity})
+  waterLayer('sfSloughs','slough','fill',{'fill-color':color,'fill-opacity':featureOpacity})
+  waterLayer('sfCreeks','creek','line',{'line-opacity':featureOpacity,'line-color':color,'line-width':['interpolate',['linear'],['zoom'],10,1.4,16,4]})
  }
  if(cisterns){
   sources.cisterns={type:'geojson',data:{type:'FeatureCollection',features:cisternRows.map(([lng,lat],index)=>({
@@ -475,15 +478,15 @@ function style(){
   function marker(id,type,paint){
    layers.push({id,source:id==='hydrants'?'sfHydrants':'sfMarkers',type,filter:['==',['get','kind'],id],paint})
   }
-  function point(id,color,size,opacity=1){
+  function point(id,color,size,opacity=featureOpacity){
    marker(id,'circle',{'circle-opacity':opacity,'circle-stroke-opacity':opacity,'circle-color':color,'circle-radius':['interpolate',['linear'],['zoom'],10,size*0.38,14,size,18,size+2],'circle-stroke-color':'#101b2a','circle-stroke-width':0.8})
   }
   if(markers.has('trail')){
-   marker('trail','line',{'line-color':'#ff913d','line-width':3,'line-opacity':0.5})
+   marker('trail','line',{'line-color':'#ff913d','line-width':3,'line-opacity':featureOpacity})
    point('plaque','#ff913d',8)
   }
   if(markers.has('hydrants'))sources.sfHydrants={type:'geojson',data:hydrantData}
-  if(markers.has('hydrants'))point('hydrants',['match',['get','form'],...Object.entries(hydrantColors).flat(),hydrantColors.unclassified],4,0.3)
+  if(markers.has('hydrants'))point('hydrants',['match',['get','form'],...Object.entries(hydrantColors).flat(),hydrantColors.unclassified],4)
   if(markers.has('benchmarks'))point('benchmarks',['case',['==',['get','condition'],'MARK NOT FOUND'],'#a6abba',['==',['get','method'],'SCALED'],'#ffca67','#48edab'],5)
  }
  return {version:8,sources,layers}
