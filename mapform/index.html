@@ -120,13 +120,17 @@ body.blue #trailName{color:#08449c}
 #stack{padding:0 12px;font-size:13px}
 #stack summary{cursor:pointer;padding:7px 0}
 #stack small,#stack span{opacity:.7}
-#stackList div{display:flex;align-items:center;gap:4px;cursor:grab;border-bottom:1px solid #7895a433}
-#stackList span{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;display:grid;place-items:center;width:36px;height:40px;font-size:21px;margin-left:-6px}
-#stackList .moving{position:relative;z-index:1;background:#214659;box-shadow:0 4px 12px #0006}
-#stackList strong{flex:1;font-weight:400}
-#stackList .target{background:#83e6d533}
+:is(#stackList,#baseRows) div{display:flex;align-items:center;gap:4px;cursor:grab;border-bottom:1px solid #7895a433}
+:is(#stackList,#baseRows) span{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;display:grid;place-items:center;width:36px;height:40px;font-size:21px;margin-left:-6px}
+:is(#stackList,#baseRows) .moving{position:relative;z-index:1;background:#214659;box-shadow:0 4px 12px #0006}
+:is(#stackList,#baseRows) strong{flex:1;font-weight:400}
+:is(#stackList,#baseRows) .target{background:#83e6d533}
 #featurePanel #stack button{width:auto;min-width:32px;padding:0;justify-content:center;color:#83e6d5}
 #featurePanel #stack button:after{display:none}
+#baseRows{padding-left:10px}
+#baseRows span{color:#adc4ce;flex:none}
+#featurePanel #baseRows button{flex:1;padding-left:0;font-size:13px;text-align:left}
+#baseRows button:after{flex:none}
 </style>
 </head>
 <body>
@@ -148,6 +152,7 @@ body.blue #trailName{color:#08449c}
 <small>Top layer first · Drag or use arrows</small>
 <div id="stackList"></div><button id="resetStack">Reset layer order</button></details>
 <h3>Base map</h3>
+<div id="baseRows"></div>
 <button id="contours" aria-pressed="false">Contours</button>
 <button id="terrain" aria-pressed="true" aria-describedby="reliefInfo">Terrain</button>
 <button id="overlay" aria-pressed="false" title="Show building footprints on Spy">Planimetric overlay</button>
@@ -748,17 +753,22 @@ function arrangeBase(layers){
   savedStacks.set(key,Array.isArray(stored)&&stored.length===defaults.length&&defaults.every(g=>stored.includes(g))?stored:defaults)
  }
  const order=savedStacks.get(key)
- const visible=order.filter(g=>layers.some(l=>group(l)===g))
+ const controls={Contours:$('contours'),Terrain:$('terrain'),Buildings:$('overlay')}
  const rank=l=>l.id==='background'?Infinity:order.indexOf(group(l))
  layers.sort((a,b)=>rank(b)-rank(a))
- const list=$('stackList')
- list.replaceChildren()
+
  function update(next){
   savedStacks.set(key,next)
   try{localStorage.setItem(key,JSON.stringify(next))}catch{}
   map.setStyle(style())
  }
  $('resetStack').onclick=()=>update(defaults)
+ renderRows($('stackList'),order.filter(g=>layers.some(l=>group(l)===g)),false)
+ if(blue)$('baseRows').after(controls.Buildings)
+ renderRows($('baseRows'),order.filter(g=>controls[g]&&!controls[g].hidden),true)
+ function renderRows(list,visible,base){
+ const focused=document.activeElement
+ list.replaceChildren()
  function move(from,to){
   if(from===to||to<0||to>=visible.length)return
   const next=visible.slice()
@@ -772,8 +782,21 @@ function arrangeBase(layers){
   row.tabIndex=-1
   row.draggable=true
   row.innerHTML='<span>⠿</span><strong></strong>'
-  row.querySelector('strong').textContent=name
+  if(base)row.querySelector('strong').replaceWith(controls[name])
+  else row.querySelector('strong').textContent=name
   const grip=row.querySelector('span')
+  if(base){
+   grip.tabIndex=0
+   grip.title='Drag or use up and down arrows to move '+controls[name].textContent
+   grip.setAttribute('aria-label',grip.title)
+   grip.onkeydown=e=>{
+    if(!['ArrowUp','ArrowDown'].includes(e.key))return
+    e.preventDefault()
+    const to=i+(e.key==='ArrowUp'?-1:1)
+    move(i,to)
+    list.children[to]?.firstElementChild.focus()
+   }
+  }
   grip.onpointerdown=e=>{
    if(e.pointerType==='mouse'||!e.isPrimary)return
    e.preventDefault()
@@ -820,7 +843,7 @@ function arrangeBase(layers){
    const from=visible.indexOf(e.dataTransfer.getData('text/plain'))
    if(from>=0)move(from,i)
   }
-  for(const d of [-1,1]){
+  if(!base)for(const d of [-1,1]){
    const button=document.createElement('button')
    button.textContent=d<0?'↑':'↓'
    button.setAttribute('aria-label','Move '+name+(d<0?' up':' down'))
@@ -830,6 +853,8 @@ function arrangeBase(layers){
   }
   list.append(row)
  })
+ if(list.contains(focused))focused.focus({preventScroll:true})
+ }
 }
 
 function style(){
