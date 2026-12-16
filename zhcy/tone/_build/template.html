@@ -394,7 +394,6 @@ body[data-tc="1"] .tp-ex>button.fol .xz>span[data-t].say{opacity:1}   /* 2026-12
    3 across, every word of the section top to bottom. */
 #list.strip{overflow:visible;touch-action:pan-y;height:auto!important}
 html,body{overscroll-behavior-y:auto}   /* tiles moving (the 2 x 2) must never shift the scroll */
-.tp-grid>.tw-head{display:flex;align-items:flex-end;padding:0 var(--s2) var(--s1);color:var(--ink-2);font-size:clamp(.8125rem,3.6vw,1rem);letter-spacing:.08em;border-bottom:.5px solid var(--line);pointer-events:none}
 .tp-grid>.tp-end{visibility:hidden;pointer-events:none;width:1px;height:1px}   /* the field's own scrolling (one direction at a time); taps still click */
 .tp-grid:not(.wall)>li[data-wide]{grid-column:1 / -1}   /* 7+ characters (我要一杯珍珠奶茶) overflow two columns: a row of their own */
 /* 口语's stone wall (see render): rows of mixed widths, each stretched to the full width; the chosen phrase takes a row. */
@@ -614,6 +613,10 @@ html,body{overscroll-behavior-x:none}   /* a swipe right at the row's start is o
    characters): two rows, half the phrase each (the first row takes the extra one), sized so a row fits across the screen. */
 .tp-word.tp-long.tp-wrap{flex-wrap:wrap;row-gap:.45em;font-size:clamp(2rem,calc((100vw - 3rem) / (var(--nr) * 1.15)),5.5rem)}
 .tp-word.tp-wrap>.tp-br{flex-basis:100%;height:0}
+body[data-deck="twister"] .tp-def{white-space:pre-line}
+/* 绕口令 card: the whole twister, a row per line, set small enough that its translation sits close below. */
+body[data-deck="twister"] .tp-word.tp-long.tp-wrap{font-size:clamp(1.5rem,calc((100vw - 3rem) / (var(--nr) * 1.45)),3rem);row-gap:.2em}
+body[data-deck="twister"] .tp-word.tp-long.tp-wrap.tp-bp{font-size:clamp(1.4rem,calc((100vw - 3rem) / (var(--nr) * 1.75)),2.6rem)}   /* 绕口令: the translation, one line per line of the twister */
 body[data-vert="1"] .tp-word.tp-wrap{flex-wrap:nowrap;row-gap:0}body[data-vert="1"] .tp-word>.tp-br{display:none}   /* 直: one column as before */
 .tp-word.tp-long.tp-wrap.tp-bp{font-size:clamp(1.8rem,calc((100vw - 3rem) / (var(--nr) * 1.5)),4.5rem)}
 .tp-grid>li.big .hz.tp-bp{font-size:clamp(2rem,12vw,3.6rem)}
@@ -819,7 +822,7 @@ DECKS.sandhi = DECKS.all.filter(w => Array.isArray(w.sandhi) && w.sandhi.length)
 /* Decks kept in their file's order, never shuffled: New (newest first) and Lion (施氏食狮史, the poem's order). */
 const INORDER = () => DECK === 'new' || DECK === 'lion' || DECK === 'twister';
 /* Decks of lines (Lion, 绕口令): left aligned, pinyin over each character, a whole row per line, in the file's order. */
-const LINES = () => DECK === 'lion' || DECK === 'twister';
+const LINES = () => DECK === 'lion' || DECK === 'twister';   // 绕口令: each twister's title takes a whole row
 const hashDeck = () => { const h = location.hash.slice(1); return h !== 'yoyo' && DECKS[h] && DECKS[h].length ? h : null; };   // an empty deck (a new list) opens Yoyo 20
 const CLIPS_ALL = /*CLIPS*/{};
 /* Regional voices (Sichuan, Henan, Shandong, Liaoning, Shaanxi; Cantonese -hk) don't use standard Mandarin tones, so
@@ -1254,7 +1257,7 @@ function folTick(){
 const POEM = /*POEM*/{};
 const POEMIDX = DECKS.lion.flatMap((w, k) => [...w.w].map((_, j) => [k, j]));   // poem character -> [line, character]
 let RD = null, poemTurn = 0;
-const hasReader = () => (DECK === 'lion' && POEM.src && POEM.src.length > 0) || (DECK === 'twister' && TWV.length > 0);
+const hasReader = () => DECK === 'lion' && POEM.src && POEM.src.length > 0;
 function rdPaint(){
   const [k, j] = POEMIDX[RD.g] || [0, 0], w = DECKS.lion[k];
   folPaint(j, w);
@@ -1274,8 +1277,6 @@ function rdTick(){
 function rdEnd(){ RD = null; folPaint(-1); robotPaint(false); }
 function rdPause(){ if(!RD) return; RD.playing = false; if(el) el.pause(); robotPaint(false); }
 function rdStart(g){
-  if(DECK === 'twister') return twStart(g);
-  if(RD && RD.tw) RD = null;
   robotStop(); token++; FOL = null; stopAll(); try{ speechSynthesis.cancel(); }catch(e){}
   if(!RD){ const f = POEM.src[poemTurn++ % POEM.src.length]; RD = {file: f.split('/').pop(), path: f, m: POEM.m[f], g: 0, k: null}; }
   unlock(); if(!el) el = makeEl();
@@ -1291,62 +1292,8 @@ function rdStart(g){
 }
 function rdTap(k, j){   // a tap on a character of the poem
   if(RD && RD.playing){ rdPause(); return; }
-  if(DECK === 'twister'){ const kk = DECKS.twister.findIndex(x => W[k] && x.w === W[k].w), g = twG(kk, j); twStart(g < 0 ? 0 : g, true); return; }
   const g = POEMIDX.findIndex(([a, b]) => a === k && b === j);
   rdStart(g < 0 ? 0 : g);
-}
-/* 绕口令 reader (2026-12-16): no extra recordings. It chains the line clips of one voice, each timed per character
-   (MARKS), so the red follows the voice as on Lion. The play button in the 绕口令 grid reads from the top (or where it
-   paused) to the end of the deck: a short breath between lines, a longer one between twisters. A tap while it reads
-   pauses on that character; a tap on any character goes on from there. One voice per reading; voices take turns. */
-const twVoice = f => (f.match(/_([A-Za-z]+(?:-TW)?)\.mp3$/) || [])[1];
-const TWV = (() => { const L = DECKS.twister; if(!L.length) return [];
-  return [...new Set((CLIPS_ALL[L[0].w] || []).map(twVoice).filter(Boolean))]
-    .filter(v => L.every(w => (CLIPS_ALL[w.w] || []).some(f => twVoice(f) === v && MARKS[f]))); })();
-const TWIDX = DECKS.twister.flatMap((w, k) => [...w.w].map((_, j) => [k, j]));   // deck character -> [line, character]
-const twG = (k, j) => TWIDX.findIndex(([a, b]) => a === k && b === j);
-let twTurn = 0;
-function twStart(g, tap){
-  robotStop(); token++; FOL = null; stopAll(); try{ speechSynthesis.cancel(); }catch(e){}
-  if(!RD || !RD.tw){ if(RD && !tap) g = 0; RD = {tw: 1, v: TWV[twTurn++ % TWV.length], g: 0, k: null}; }
-  const [k, j] = TWIDX[g] || [0, 0]; twLine(k, j);
-}
-function twLine(k, j){
-  const f = (CLIPS_ALL[DECKS.twister[k].w] || []).find(x => twVoice(x) === RD.v && MARKS[x]); if(!f){ rdEnd(); return; }
-  unlock(); if(!el) el = makeEl();
-  RD.path = f; RD.file = f.split('/').pop(); RD.m = MARKS[f]; RD.line = k; RD.waiting = false;
-  const at = j ? Math.max(0, (RD.m[j] || 0) - .02) : 0, same = decodeURIComponent(el.src).endsWith(RD.file);
-  if(!same) el.src = BASE + f.split('/').map(encodeURIComponent).join('/');
-  elDone = twNext; el.preservesPitch = true; el.defaultPlaybackRate = el.playbackRate = RATE;
-  RD.g = twG(k, j); RD.playing = true; RD.started = false; twPaint(); robotPaint(true);
-  const go = () => { try{ el.currentTime = at; }catch(e){} };
-  if(same && el.readyState >= 1) go(); else if(at) el.addEventListener('loadedmetadata', go, {once: true});   // a new src: its old readyState lingers, so wait
-  el.addEventListener('playing', () => { if(RD) RD.started = true; }, {once: true});
-  const my = RD, p = el.play(); if(p && p.catch) p.catch(() => { if(RD === my){ RD.playing = false; robotPaint(false); } });
-  requestAnimationFrame(twTick);
-}
-function twNext(){   // a line ended: a breath, then the next line in the same voice
-  if(!RD || !RD.tw || !RD.playing) return;
-  const k = RD.line + 1; if(k >= DECKS.twister.length){ rdEnd(); return; }
-  const my = RD, gap = DECKS.twister[k].head ? 1000 : 250;
-  folPaint(-1); RD.g = twG(k, 0); RD.waiting = true;
-  setTimeout(() => { if(RD === my && RD.playing && RD.waiting && DECK === 'twister') twLine(k, 0); }, gap / RATE);
-}
-function twTick(){
-  if(!RD || !RD.tw || !RD.playing || RD.waiting) return;
-  if(!el || !decodeURIComponent(el.src).endsWith(RD.file)){ rdEnd(); return; }   // another clip took over
-  if(el.paused && RD.started){ if(!el.ended){ RD.playing = false; robotPaint(false); } return; }   // paused from elsewhere; ended: twNext
-  let j = (TWIDX[RD.g] || [0, 0])[1];
-  if(RD.started){ const t = el.currentTime; for(j = 0; j + 1 < RD.m.length && t >= RD.m[j + 1] - .03; j++); }
-  const g = twG(RD.line, j); if(g !== RD.g || RD.k == null){ RD.g = g; twPaint(); }
-  requestAnimationFrame(twTick);
-}
-function twPaint(){
-  const [k, j] = TWIDX[RD.g] || [0, 0], w = DECKS.twister[k];
-  folPaint(j, w);
-  if(k !== RD.k){ RD.k = k; const i = W.findIndex(x => x.w === w.w); if(i >= 0){ cur = i; store.set(CK(), cur); }
-    const li = [...document.querySelectorAll('#list>li')].find(x => x.firstChild && x.firstChild.dataset.w === w.w);
-    if(li){ fieldShow(li, true); keepInView(li); } }   // the line being read stays in view
 }
 /* play(k): a tap, the next voice in turn (stops the robot). play(k, {idx, onEnd}): the robot, a chosen voice, onEnd when it finishes. */
 function play(k, o){
@@ -1406,7 +1353,7 @@ function play(k, o){
 function render(dir){
   const w = W[cur], b = $('#word');
   b.lang = bpmf ? 'zh-Hant' : LT(); fontFor(b, form(w)); b.classList.toggle('tp-bp', bpmf); b.classList.toggle('tp-long', [...w.w].length > 2); b.style.setProperty('--n', [...w.w].length);
-  { const n = [...w.w].length, wrap = n >= 7; b.classList.toggle('tp-wrap', wrap); b.style.setProperty('--nr', wrap ? Math.ceil(n / 2) : n); }   // 7+ characters: two rows
+  { const n = [...w.w].length, wrap = n >= 7 || !!w.br; b.classList.toggle('tp-wrap', wrap); b.style.setProperty('--nr', w.br ? Math.max(...w.br) : wrap ? Math.ceil(n / 2) : n); }   // 7+ characters: two rows (绕口令: one row per line)
   b.setAttribute('aria-label', 'Play ' + form(w) + ', ' + w.p); b.classList.toggle('heard', allHeard(w));
   const chars = Array.from(bpmf ? w.ht : form(w));
   const cols = chars.map((ch, i) => {
@@ -1421,7 +1368,8 @@ function render(dir){
     col.append(g, z, p); return col;
   });
   b.replaceChildren(...cols);
-  if(b.classList.contains('tp-wrap')){ const br = document.createElement('span'); br.className = 'tp-br'; br.setAttribute('aria-hidden', 'true'); cols[Math.ceil(cols.length / 2) - 1].after(br); }   // an even split: half the phrase per row
+  if(w.br){ let e = 0; w.br.slice(0, -1).forEach(n => { e += n; const br = document.createElement('span'); br.className = 'tp-br'; br.setAttribute('aria-hidden', 'true'); cols[e - 1].after(br); }); }   // 绕口令: a break after each line
+  else if(b.classList.contains('tp-wrap')){ const br = document.createElement('span'); br.className = 'tp-br'; br.setAttribute('aria-hidden', 'true'); cols[Math.ceil(cols.length / 2) - 1].after(br); }   // an even split: half the phrase per row
   paintToneMarks($('#tn'),w); $('#tn').style.visibility = hasTones(w) ? '' : 'hidden';   // every word of 2+ characters shows its tones
   /* Four characters: each pair's marks sit over its own two characters (3-1 over the first two, 4-2 over the last two);
      #tn keeps its line (hidden by CSS), and still shows the pairs side by side when the characters are vertical (直). */
@@ -2279,7 +2227,10 @@ function tileFor(i){ const w = W[i];
     const h = document.createElement('span'); h.className = 'hz'; h.lang = LT(); h.textContent = form(w); fontFor(h, form(w));
     const p = document.createElement('span'); p.className = 'py'; p.lang = 'zh-Latn-pinyin'; p.textContent = w.g || w.p;   // pinyin as textbooks write it: words joined, words spaced; a tone pair always joined (build.py, pinyin_words.txt)
     /* Lion (the poem): each syllable's pinyin sits over its own character, and the line is left aligned. */
-    if(LINES()){ li.dataset.lion = '1'; p.hidden = true;
+    /* 绕口令: the tile shows the twister's title (tt = [simplified, traditional, pinyin]); the card shows the whole twister. */
+    if(w.tt){ const tt = LANG === 'zht' ? w.tt[1] : w.tt[0]; h.textContent = tt; fontFor(h, tt); p.textContent = w.tt[2]; t.style.visibility = 'hidden';
+      b.setAttribute('aria-label', tt + ', ' + w.tt[2] + ', play'); li.style.setProperty('--n', [...tt].length); if([...tt].length <= 2) delete li.dataset.long; delete li.dataset.wide; }
+    else if(LINES()){ li.dataset.lion = '1'; p.hidden = true;
       h.replaceChildren(...[...form(w)].map((ch, j) => { const c = document.createElement('span'); c.className = 'lc';
         const y = document.createElement('span'); y.className = 'py lp'; y.lang = 'zh-Latn-pinyin'; y.textContent = w.s[j] || '';
         const g = document.createElement('span'); g.textContent = ch; c.append(y, g); return c; })); }
@@ -2330,11 +2281,8 @@ function place(li, r, c, sp){ sp = sp || 1; li.style.gridRow = r + 1; li.style.g
 /* Lay out indices row by row in C columns: a two-wide word that won't fit (end of a row, or across a screen edge) pulls
    the next one-wide word forward to fill the gap, else leaves the cell empty. Returns [i, r, c, span]. */
 function packField(order, C, r0){
-  const q = order.slice(), out = []; let r = r0 || 0, c = 0, hdDone = null;
+  const q = order.slice(), out = []; let r = r0 || 0, c = 0;
   while(q.length){
-    /* 绕口令: each twister opens with a header row (its name), so the twisters stand apart. [-1, r, 0, C, head] */
-    const hd = DECK === 'twister' && W[q[0]] && W[q[0]].head;
-    if(hd && hdDone !== q[0]){ if(c){ r++; c = 0; } out.push([-1, r, 0, C, hd]); r++; hdDone = q[0]; }
     let k = 0, sp = Math.min(C, spanOf(W[q[0]]));
     /* A two-wide word never crosses a screen edge (every 3 columns), so a whole screen never cuts one. */
     if(sp === 2 && c + 2 > C){   // grid3: one long column of rows; a phrase only needs two free cells in its row k = q.findIndex(i => spanOf(W[i]) === 1);
@@ -2344,13 +2292,6 @@ function packField(order, C, r0){
     out.push([q.splice(k, 1)[0], r, c, sp]); c += sp; if(c >= C){ r++; c = 0; }
   }
   return {cells: out, rows: c ? r + 1 : r};
-}
-/* 绕口令 header row: the twister's name in small grey characters at the foot of an otherwise empty row (a div, not a
-   tile: the grid's tile code only looks at li). hd = [simplified, traditional]. */
-function twHead(hd, r, sp){
-  const d = document.createElement('div'), s = document.createElement('span'); d.className = 'tw-head';
-  d.style.gridRow = r + 1; d.style.gridColumn = '1 / span ' + sp;
-  s.lang = LT(); s.textContent = LANG === 'zht' ? hd[1] : hd[0]; d.append(s); return d;
 }
 function yoyoNext(){ if(!FIELD.queue.length) FIELD.queue.push(...moreYoyo()); const w = FIELD.queue.shift(); W.push(w); return W.length - 1; }
 function fieldAdd(i, r, c, sp){ const li = tileFor(i); place(li, r, c, sp); navOrder.push(i); return li; }
@@ -2691,7 +2632,7 @@ function list(keep){   // keep: same words, same order (a zoom), no reshuffle
     FIELD.C = 3; FIELD.queue = []; LAT.B = 0;
     if(true){   // grid2: every deck packed 3 across, top to bottom
       const pk = packField(order, GC); FIELD.cols = Math.min(GC, order.length); FIELD.rows = pk.rows;
-      $('#list').replaceChildren(...pk.cells.map(([i, r, c, sp, hd]) => { if(i < 0) return twHead(hd, r, sp); const li = tileFor(i); place(li, r, c, sp); if(i === cur) start = li; return li; }));
+      $('#list').replaceChildren(...pk.cells.map(([i, r, c, sp]) => { const li = tileFor(i); place(li, r, c, sp); if(i === cur) start = li; return li; }));
     } else {
       latBuild(order.filter(i => !(TONE === '1-2-3-4' && W[i].last)));
       /* An invisible end marker gives the field its full size before the far screens are made. */
