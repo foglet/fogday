@@ -523,8 +523,11 @@ $('watersheds').setAttribute('aria-pressed',watersheds)
 let dozenTrack
 try{dozenTrack=JSON.parse(localStorage.getItem('mapform.dozen'))}catch{}
 let selectedTrail=null
+function trailWidth(id){
+ return !selectedTrail?3:selectedTrail===id?5:1.8
+}
 function trailOpacity(id){
- if(selectedTrail&&selectedTrail!==id)return 0.12
+ if(selectedTrail)return selectedTrail===id?1:0.12
  return blue?1:featureOpacity
 }
 const routeColors={dozen:'#ff9b57',landfill:'#ffbb85',shoreline:'#30ffdc',crosstown:'#ff8371',doublecross:'#ffda6a',scenic:'#f787ea',baytrail:'#55f3ff',ridge:'#aaff70',coastal:'#bbaaff'}
@@ -534,11 +537,11 @@ const parkOptions=['ggnra','presidio','ggnraBoundary','presidioBoundary']
 const parks=new Set(parkOptions.filter(k=>routeParams.has(k)))
 const parkBounds={ggnra:[[-122.94,37.433],[-122.276,38.222]],presidio:[[-122.486,37.786],[-122.446,37.812]]}
 function parkPaint(){
- const chosen=['==',['get','name'],selectedTrail?.slice(5)||'']
+ const chosen=['==',['get','name'],selectedTrail?.startsWith('park:')?selectedTrail.slice(5):'']
  return {
   'line-color':['get','color'],
-  'line-width':['case',chosen,4,2.5],
-  'line-opacity':selectedTrail?['case',chosen,blue?1:featureOpacity,0.12]:blue?1:featureOpacity
+  'line-width':['case',chosen,5,selectedTrail?1.8:2.5],
+  'line-opacity':selectedTrail?['case',chosen,1,0.12]:blue?1:featureOpacity
  }
 }
 const featureOpacity=0.3
@@ -663,7 +666,7 @@ function style(){
    if(id==='shoreline')paint['line-dasharray']=[4,2]
    else if(!fill){
     paint['line-opacity']=trailOpacity(id)
-    paint['line-width']=selectedTrail===id?4:3
+    paint['line-width']=trailWidth(id)
    }
    layers.push({id,type:fill?'fill':'line',source:id==='dozen'?'dozen':'sfRoutes',filter:['==',['get','route'],id],paint})
   }
@@ -697,7 +700,7 @@ function style(){
    marker(id,'circle',{'circle-opacity':opacity,'circle-stroke-opacity':opacity,'circle-color':color,'circle-radius':['interpolate',['linear'],['zoom'],10,size*0.38,14,size,18,size+2],'circle-stroke-color':'#101b2a','circle-stroke-width':0.8})
   }
   if(markers.has('trail')){
-   marker('trail','line',{'line-color':'#ff913d','line-width':selectedTrail==='trail'?4:3,'line-opacity':trailOpacity('trail')})
+   marker('trail','line',{'line-color':'#ff913d','line-width':trailWidth('trail'),'line-opacity':trailOpacity('trail')})
    point('plaque','#ff913d',8)
   }
   if(markers.has('hydrants'))sources.sfHydrants={type:'geojson',data:hydrantData}
@@ -748,17 +751,17 @@ $('dozenFile').onchange=async e=>{
 function selectTrail(id){
  const active=Object.keys(trailBounds).filter(k=>k==='trail'?markers.has(k):routes.has(k))
  if(id?.startsWith('park:'))active.push(id)
- selectedTrail=[id,selectedTrail,...active].find(k=>active.includes(k))||null
+ selectedTrail=id===null?null:[id,selectedTrail,...active].find(k=>active.includes(k))||null
  const label=$('trailName')
  label.hidden=!selectedTrail
  label.textContent=selectedTrail?.startsWith('park:')?selectedTrail.slice(5):selectedTrail?$(selectedTrail).textContent:''
  if(map.getLayer('parkTrails'))for(const [prop,value] of Object.entries(parkPaint()))map.setPaintProperty('parkTrails',prop,value)
  for(const k of active)if(!k.startsWith('park:')&&map.getLayer(k)){
-  map.setPaintProperty(k,'line-width',k===selectedTrail?4:3)
+  map.setPaintProperty(k,'line-width',trailWidth(k))
   map.setPaintProperty(k,'line-opacity',trailOpacity(k))
  }
 }
-selectTrail()
+if(!parks.has('ggnra')&&!parks.has('presidio'))selectTrail()
 function framePark(id){
  const area=id.replace('Boundary','')
  $('place').textContent=area==='presidio'?'Presidio,':'GGNRA,'
@@ -771,7 +774,7 @@ for(const id of parkOptions){
   if(parks.has(id))parks.delete(id)
   else parks.add(id)
   button.setAttribute('aria-pressed',parks.has(id))
-  if(!id.endsWith('Boundary'))selectedTrail=null
+  if(!id.endsWith('Boundary'))selectTrail(null)
   map.setStyle(style())
   if(!id.endsWith('Boundary')){
    if(parks.has(id))$('trailName').hidden=true
@@ -969,12 +972,13 @@ map.on('click',e=>{
   const hits=map.queryRenderedFeatures([[x-5,y-5],[x+5,y+5]],{layers:trails})
   if(hits.length){
    const ids=[...new Set(hits.map(f=>f.layer.id==='parkTrails'?'park:'+f.properties.name:f.layer.id))]
-   selectTrail(ids[(ids.indexOf(selectedTrail)+1)%ids.length])
-   if(selectedTrail.startsWith('park:'))parkElevation(selectedTrail,e.lngLat)
+   selectTrail(ids.length===1&&ids[0]===selectedTrail?null:ids[(ids.indexOf(selectedTrail)+1)%ids.length])
+   if(selectedTrail?.startsWith('park:'))parkElevation(selectedTrail,e.lngLat)
    markerPopup?.remove()
    return
   }
  }
+ if(selectedTrail)selectTrail(null)
  if(cisterns&&map.getLayer('cisterns')){
   const {x,y}=e.point
   const matches=map.queryRenderedFeatures([[x-6,y-6],[x+6,y+6]],{layers:['cisterns']})
