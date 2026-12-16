@@ -125,7 +125,12 @@ body.blue #trailName{color:#08449c}
 <h3>Historic geography</h3>
 <button id="shoreline" aria-pressed="false" title="Estimated from inland edges of SFPUC Bay Fill">Original shoreline (est.)</button>
 <button id="landfill" aria-pressed="false">Landfill</button>
+<h3>Park boundaries</h3>
+<button id="ggnraBoundary" aria-pressed="false">GGNRA</button>
+<button id="presidioBoundary" aria-pressed="false">Presidio</button>
 <h3>Trails</h3>
+<button id="ggnra" aria-pressed="false">GGNRA trails</button>
+<button id="presidio" aria-pressed="false">Presidio trails</button>
 <button id="crosstown" aria-pressed="false">Crosstown Trail</button>
 <button id="doublecross" aria-pressed="false">Double Cross Trail</button>
 <button id="dozen" aria-pressed="false" disabled>Golden Gate Dozen</button>
@@ -167,6 +172,7 @@ body.blue #trailName{color:#08449c}
 <div><b>Historic geography</b> · <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/SF_Watershed_Current/FeatureServer/5">SFPUC Bay Fill</a>. Hatching shows reclaimed land. The dashed line estimates former shoreline along selected inland edges of fill. Partial reconstruction, no specific survey year. Compare <a href="https://data.sf.gov/d/txuc-3kzm">DataSF’s modern shoreline</a>.</div>
 <div><b>Cable cars</b> · Historic lines approximate outbound corridors from the <a href="https://www.cable-car-guy.com/html/ccsf1903.html">1903 Official Street Railway Directory</a> on modern OpenStreetMap intersections. Current routes from <a href="https://data.sf.gov/d/9exe-acju">DataSF · Muni Simple Routes</a>. Tap a line for names.</div>
 <div><b>Golden Gate Dozen</b> · <a href="https://www.alltrails.com/trail/us/california/golden-gate-dozen">AllTrails guide</a> · Route geometry from your local GPX file.</div>
+<div><b>Golden Gate &amp; Presidio</b> · <a href="https://www.arcgis.com/home/item.html?id=a2848257cf5541338bab9b656440bd0c">NPS Land Resources Division</a> · <a href="https://www.arcgis.com/home/item.html?id=8fafed26af5748d9b34c0a14241ba354">SFMTA Presidio boundary</a> · <a href="https://www.arcgis.com/home/item.html?id=20a491133a8a4c87ba528f21791d9642">Golden Gate National Parks Conservancy trails, 2017</a>. Public-display segments only. Check current access with <a href="https://www.nps.gov/goga/planyourvisit/conditions.htm">NPS</a>. Tap a park trail for approximate AWS Terrain Tiles elevation. Use Terrain and Contours for relief and elevation lines.</div>
 <div><b>SF routes</b> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors · ODbL</a> via BBBike. Mapped SF segments only. The traditional <a href="https://www.openstreetmap.org/relation/109668">49-Mile Scenic Drive</a> follows the mapped alignment, which has changed since 1938.</div>
 <div><b>SF watersheds</b> <a href="https://www.arcgis.com/home/item.html?id=7fac281d73c74ba1a3ef6bac947a2ea6">SFPUC · Past and Present Watersheds</a> · Major drainage areas, historical creeks and sloughs. Tap to identify. Historical courses may differ from current flows. Further reading · <a href="https://grist.org/cities/this-amazing-map-is-a-guide-to-san-franciscos-hidden-waterways/">Seep City by Joel Pomerantz</a></div>
 <div><b>SF cisterns</b> <a href="https://github.com/scottkildall/cistern_map">Scott Kildall · WaterWorks</a> · 14 approximate locations from <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/Active_Streets_CNNs_from_DataSF_pulled_nightly_/FeatureServer">DataSF streets</a></div>
@@ -261,7 +267,7 @@ async function loadSFContours(){
 }
 function inSF(){
  const {lng,lat}=map.getCenter().wrap()
- return lng>=-122.52&&lng<=-122.35&&lat>=37.70&&lat<=37.835&&map.getZoom()>=9
+ return lng>=-122.52&&lng<=-122.35&&lat>=37.70&&lat<=37.835&&map.getZoom()>=(parks.has('ggnra')||parks.has('ggnraBoundary')?11:9)
 }
 async function setContours(enabled){
  const button=$('contours'),request=++contourRequest
@@ -524,6 +530,17 @@ function trailOpacity(id){
 const routeColors={dozen:'#ff9b57',landfill:'#ffbb85',shoreline:'#30ffdc',crosstown:'#ff8371',doublecross:'#ffda6a',scenic:'#f787ea',baytrail:'#55f3ff',ridge:'#aaff70',coastal:'#bbaaff'}
 const routeParams=new URLSearchParams(location.search)
 const routes=new Set(Object.keys(routeColors).filter(id=>routeParams.has(id)&&(id!=='dozen'||dozenTrack)))
+const parkOptions=['ggnra','presidio','ggnraBoundary','presidioBoundary']
+const parks=new Set(parkOptions.filter(k=>routeParams.has(k)))
+const parkBounds={ggnra:[[-122.94,37.433],[-122.276,38.222]],presidio:[[-122.486,37.786],[-122.446,37.812]]}
+function parkPaint(){
+ const chosen=['==',['get','name'],selectedTrail?.slice(5)||'']
+ return {
+  'line-color':['get','color'],
+  'line-width':['case',chosen,4,2.5],
+  'line-opacity':selectedTrail?['case',chosen,blue?1:featureOpacity,0.12]:blue?1:featureOpacity
+ }
+}
 const featureOpacity=0.3
 $('flow').style.opacity=featureOpacity
 function style(){
@@ -576,7 +593,7 @@ function style(){
    'line-width':['case',['==',['%',['get','feet'],50],0],1.2,0.65]}})
  }else if(contours&&contourDem){
   sources.contours={type:'vector',maxzoom:15,tiles:[contourDem.contourProtocolUrl({
-   thresholds:{3:[1000,5000],6:[500,2000],8:[200,1000],10:[50,250],11:[20,100],13:[10,50],15:[5,25]}
+   thresholds:{3:[1000,5000],6:[500,2000],8:[100,500],9:[50,250],10:[50,250],11:[20,100],13:[10,50],15:[5,25]}
   })]}
   layers.push({id:'contours',type:'line',source:'contours','source-layer':'contours',
    filter:['>', ['get','ele'],0],paint:{'line-color':positron?'#55473a':blue?ink:'#e6f7d6',
@@ -623,6 +640,18 @@ function style(){
    layers.push({id:'cable-'+era,type:'line',source:'cable',filter:['==',['get','era'],era],paint})
   }
  }
+ if(parks.size){
+  sources.parks={type:'geojson',data:'./parks.geojson',tolerance:0.15}
+  for(const k of ['ggnra','presidio'])if(parks.has(k+'Boundary')){
+   layers.push({id:k+'Boundary',source:'parks',type:'line',filter:['==',['get','kind'],k],
+    paint:{'line-color':blue?'#136047':'#afffd6','line-width':2,'line-opacity':featureOpacity,'line-dasharray':[5,3]}})
+  }
+  if(parks.has('ggnra')||parks.has('presidio')){
+   layers.push({id:'parkTrails',source:'parks',type:'line',
+    filter:parks.has('ggnra')?['==',['get','kind'],'trail']:['==',['get','zone'],'inside'],
+    paint:parkPaint()})
+  }
+ }
  if(routes.size){
   if(routes.has('dozen'))sources.dozen={type:'geojson',data:dozenTrack}
   sources.sfRoutes={type:'geojson',data:'./sf-routes.geojson',tolerance:0.1}
@@ -630,7 +659,7 @@ function style(){
    if(!routes.has(id))continue
    const fill=id==='landfill'
    const paint=fill?{'fill-pattern':blue?'hatchBlue':'hatchSpy','fill-opacity':featureOpacity}:
-    {'line-color':id==='shoreline'?(blue?'#00847c':color):(blue?ink:color),'line-opacity':featureOpacity,'line-width':id==='shoreline'?1.8:3}
+    {'line-color':id==='shoreline'?(blue?'#00847c':color):color,'line-opacity':featureOpacity,'line-width':id==='shoreline'?1.8:3}
    if(id==='shoreline')paint['line-dasharray']=[4,2]
    else if(!fill){
     paint['line-opacity']=trailOpacity(id)
@@ -718,16 +747,58 @@ $('dozenFile').onchange=async e=>{
 }
 function selectTrail(id){
  const active=Object.keys(trailBounds).filter(k=>k==='trail'?markers.has(k):routes.has(k))
+ if(id?.startsWith('park:'))active.push(id)
  selectedTrail=[id,selectedTrail,...active].find(k=>active.includes(k))||null
  const label=$('trailName')
  label.hidden=!selectedTrail
- label.textContent=selectedTrail?$(selectedTrail).textContent:''
- for(const k of active)if(map.getLayer(k)){
+ label.textContent=selectedTrail?.startsWith('park:')?selectedTrail.slice(5):selectedTrail?$(selectedTrail).textContent:''
+ if(map.getLayer('parkTrails'))for(const [prop,value] of Object.entries(parkPaint()))map.setPaintProperty('parkTrails',prop,value)
+ for(const k of active)if(!k.startsWith('park:')&&map.getLayer(k)){
   map.setPaintProperty(k,'line-width',k===selectedTrail?4:3)
   map.setPaintProperty(k,'line-opacity',trailOpacity(k))
  }
 }
 selectTrail()
+function framePark(id){
+ const area=id.replace('Boundary','')
+ $('place').textContent=area==='presidio'?'Presidio,':'GGNRA,'
+ map.fitBounds(parkBounds[area],{padding:56,duration:0})
+}
+for(const id of parkOptions){
+ const button=$(id)
+ button.setAttribute('aria-pressed',parks.has(id))
+ button.onclick=()=>{
+  if(parks.has(id))parks.delete(id)
+  else parks.add(id)
+  button.setAttribute('aria-pressed',parks.has(id))
+  if(!id.endsWith('Boundary'))selectedTrail=null
+  map.setStyle(style())
+  if(!id.endsWith('Boundary')){
+   if(parks.has(id))$('trailName').hidden=true
+   else selectTrail()
+  }
+  if(parks.has(id))framePark(id)
+  else if(!parks.size)$('place').textContent='San Francisco,'
+  if(contours&&inSF()!==requestedLocal)setContours(true)
+ }
+}
+if(parks.size&&!cisterns)framePark([...parks][0])
+let sampleNumber=0
+async function parkElevation(id,{lat,lng}){
+ const seq=++sampleNumber
+ const x=(lng+180)/360*16384,y=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*8192
+ try{
+  const r=await fetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/14/'+Math.floor(x)+'/'+Math.floor(y)+'.png')
+  if(!r.ok)return
+  const img=await createImageBitmap(await r.blob())
+  const ctx=document.createElement('canvas').getContext('2d')
+  ctx.drawImage(img,Math.floor(x%1*256),Math.floor(y%1*256),1,1,0,0,1,1)
+  img.close()
+  const [red,green,blueChannel,alpha]=ctx.getImageData(0,0,1,1).data
+  const height=red*256+green+blueChannel/256-32768
+  if(alpha&&seq===sampleNumber&&selectedTrail===id)$('trailName').textContent=id.slice(5)+' · ≈ '+Math.round(height/0.3048)+' ft / '+Math.round(height)+' m'
+ }catch{}
+}
 function frameTrail(id){
  selectTrail(id)
  const bounds=trailBounds[id]
@@ -892,12 +963,14 @@ map.on('click',e=>{
   }
  }
  const trails=Object.keys(trailBounds).filter(id=>(id==='trail'?markers.has(id):routes.has(id))&&map.getLayer(id))
+ if(map.getLayer('parkTrails'))trails.push('parkTrails')
  if(trails.length){
   const {x,y}=e.point
   const hits=map.queryRenderedFeatures([[x-5,y-5],[x+5,y+5]],{layers:trails})
   if(hits.length){
-   const ids=[...new Set(hits.map(f=>f.layer.id))]
+   const ids=[...new Set(hits.map(f=>f.layer.id==='parkTrails'?'park:'+f.properties.name:f.layer.id))]
    selectTrail(ids[(ids.indexOf(selectedTrail)+1)%ids.length])
+   if(selectedTrail.startsWith('park:'))parkElevation(selectedTrail,e.lngLat)
    markerPopup?.remove()
    return
   }
@@ -1018,7 +1091,7 @@ function refreshFlow(){
   request=controller
   const {clientWidth:w,clientHeight:h}=map.getContainer()
   const sites=[]
-  if(currents&&map.getZoom()>=9){
+  if(currents&&map.getZoom()>=(parks.has('ggnra')||parks.has('ggnraBoundary')?11:9)){
    for(const site of tidalSites){
     const {x,y}=map.project([site[2],site[1]])
     if(x<18||x>w-18||y<65||y>h-28||sites.some(p=>Math.abs(p.x-x)<53&&Math.abs(p.y-y)<43))continue
