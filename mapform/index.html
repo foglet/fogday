@@ -185,7 +185,9 @@ body.light footer{--card:#edf1f2cc;--text:#1c2830}
 <button id="currents" aria-pressed="false">Currents</button>
 <button id="waves" aria-pressed="false">Wave direction</button>
 
-<h3>Geology</h3>
+<h3>Ground</h3>
+<button id="geology" aria-pressed="false">Geology</button>
+<button id="soils" aria-pressed="false">Soils</button>
 <button id="seismic" aria-pressed="false" aria-controls="seismicKey">SF seismic hazard zones</button>
 <div id="seismicKey" hidden style="padding:3px 12px 8px;font-size:12px;line-height:1.4"><span style="color:#ff7861">■</span> Liquefaction, earthquake-induced landslides, or both. Tap a zone for details.</div>
 <h3>Historic geography</h3>
@@ -263,7 +265,7 @@ body.light footer{--card:#edf1f2cc;--text:#1c2830}
 <div id="featureDetails" aria-live="polite"></div>
 <div id="trailName" aria-live="polite" hidden></div>
 </div>
-<div id="location-panel"><div id="hoodName" hidden></div><div id="basinName" hidden></div><b id="place">San Francisco, CA</b><output id="gps"></output></div>
+<div id="location-panel"><div id="hoodName" hidden></div><div id="geologyName" hidden></div><div id="soilsName" hidden></div><div id="basinName" hidden></div><b id="place">San Francisco, CA</b><output id="gps"></output></div>
 <div class="info-panel"><details id="info"><summary>INFO</summary><div id="attribution" role="region" aria-label="Map sources" tabindex="0">
 <div><b>Bathymetry</b> · Depth contours in meters from zoom 10. Numeric depths from NOAA and Terrarium elevation tiles. Canadian NONNA imagery adds shading. <a href="https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_all/ImageServer">NOAA NCEI</a> · <a href="https://data.chs-shc.ca/">Canadian Hydrographic Service NONNA</a> · For illustration only. Not for navigation.</div>
 <div><b>Transit corridors</b> <a href="https://openmaptiles.org/schema/#transportation">OpenMapTiles transportation</a> · OpenStreetMap</div>
@@ -283,6 +285,7 @@ body.light footer{--card:#edf1f2cc;--text:#1c2830}
 <div><b>SF Rec &amp; Park</b> · <a href="https://recpark.sf.gov/448/Trails-Hikes">Trails &amp; Hikes</a>. <a href="https://www.arcgis.com/home/item.html?id=3f4d7cf2443c4c7eb9f63044fccbb3fa">City GIS routes</a> for Creeks to Peaks, Phil Arnold and Philosopher’s Way. Other lines use OpenStreetMap paths and <a href="https://www.arcgis.com/home/item.html?id=dc9d799bcf86401eb1801cce84437360">city park boundaries</a>. Golden Gate Park multi-use route approximated from the <a href="https://recpark.sf.gov/DocumentCenter/View/14148">pilot map</a>. Check closures before hiking. Hike guide distances and gains describe suggested outings, not total network lengths.</div>
 <div><b>The Wiggle</b> · Green bike route from Market to the Panhandle. Fell westbound, Oak eastbound. <a href="https://ridewithgps.com/routes/2640125">Ride with GPS</a> · <a href="https://en.wikipedia.org/wiki/The_Wiggle">Route description</a> · DataSF intersections and OpenStreetMap.</div>
 <div><b>SF routes</b> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors · ODbL</a> via BBBike. Mapped SF segments only. The traditional <a href="https://www.openstreetmap.org/relation/109668">49-Mile Scenic Drive</a> follows the mapped alignment, which has changed since 1938.</div>
+<div><b>Geology</b> · <a href="https://irma.nps.gov/DataStore/Reference/Profile/1048295">NPS Geologic Resources Inventory / USGS, 2009</a> · Solid boundaries. <b>Soils</b> · <a href="https://websoilsurvey.nrcs.usda.gov/">USDA NRCS SSURGO, CA689</a> · Dashed boundaries. Names describe mapped units at the map center in mainland San Francisco. Regional survey data may differ from site conditions.</div>
 <div><b>San Francisco Seismic Hazard Zones</b> · DataSF <a href="https://data.sf.gov/-/San-Francisco-Seismic-Hazard-Zones/7ahv-68ap">map</a> · <a href="https://data.sf.gov/d/re79-p8j5">zone polygons</a></div>
 <div><b>Radius mapper</b> · <a href="https://valhalla.github.io/valhalla/api/isochrone/api-reference/">Valhalla</a> · <a href="https://routing.openstreetmap.de/">FOSSGIS</a> · © OpenStreetMap contributors. SF walking estimates use <a href="http://hillmapper.com/">Hill Mapper</a> (Sam Maurer, 2013) and OSM via BBBike. Matched slopes use a modified Tobler walking function. Unmatched streets assume 4.8 km/h. Stairs are capped at 2.2 km/h. The shaded area includes a roughly 40 m buffer. Crossing delays and closures are excluded. For other modes or missing coverage, Calculate sends the starting point, travel mode and minutes to the routing service. Areas are estimates.</div>
 <div><b>Neighborhoods</b> · <a href="https://data.sf.gov/-/SF-Find-Neighborhoods/pty2-tcw4">DataSF · SF Find Neighborhoods</a></div>
@@ -830,6 +833,20 @@ function parkPaint(){
   'line-opacity':selectedTrail?['case',chosen,1,0.12]:light?1:featureOpacity
  }
 }
+const groundLayers=['geology','soils']
+const groundEnabled=new Set(groundLayers.filter(id=>routeParams.has(id)))
+for(const id of groundLayers){
+ const button=$(id)
+ button.setAttribute('aria-pressed',groundEnabled.has(id))
+ button.onclick=()=>{
+  if(groundEnabled.has(id))groundEnabled.delete(id)
+  else groundEnabled.add(id)
+  button.setAttribute('aria-pressed',groundEnabled.has(id))
+  $(id+'Name').hidden=true
+  basinDirty=true
+  map.setStyle(style())
+ }
+}
 let seismic=new URLSearchParams(location.search).has('seismic')
 function syncSeismic(){
  $('seismic').setAttribute('aria-pressed',seismic)
@@ -1175,6 +1192,20 @@ function arrangeBase(layers){
  }
 }
 
+let wiggleOpacity=.2,wiggleFrame
+function highlightWiggle(){
+ cancelAnimationFrame(wiggleFrame)
+ const start=performance.now()
+ function fade(){
+  const progress=Math.min(1,(performance.now()-start)/15000)
+  wiggleOpacity=progress===1 ? .2 : 1-.8*progress
+  for(const id of ['wiggle','wiggle-outline']){
+   if(map.getLayer(id))map.setPaintProperty(id,'line-opacity',wiggleOpacity)
+  }
+  if(progress<1)wiggleFrame=requestAnimationFrame(fade)
+ }
+ fade()
+}
 function style(){
  const baseLayers=lightLayers
  const layers=[{id:'background',type:'background',paint:{'background-color':light?'#ffffff':'#161733'}}]
@@ -1269,6 +1300,16 @@ function style(){
  const travelColor=light?'#007568':'#57f5ca'
  layers.push({id:'travelArea',type:'fill',source:'travel',filter:['==','$type','Polygon'],paint:{'fill-color':travelColor,'fill-opacity':0.2}},
   {id:'travelEdge',type:'line',source:'travel',filter:['==','$type','Polygon'],paint:{'line-color':travelColor,'line-width':2}})
+ for(const id of groundEnabled){
+  sources[id]={type:'geojson',data:'./sf-'+id+'.geojson',tolerance:0,maxzoom:17}
+  const soil=id==='soils'
+  layers.push({id,type:'fill',source:id,paint:{'fill-opacity':0}},
+   {id:id+'Edge',type:'line',source:id,paint:{
+    'line-width':1,'line-opacity':featureOpacity,
+    'line-color':soil?(light?'#007467':'#63ffe3'):(light?'#932f67':'#ffafcf'),
+    ...(soil?{'line-dasharray':[4,2]}:{})
+   }})
+ }
  if(seismic){
   sources.sfSeismic={type:'geojson',data:'./sf-seismic.geojson',tolerance:0.1,maxzoom:17}
   const color=light?'#c63b24':'#ff7861'
@@ -1376,7 +1417,7 @@ function style(){
   const extra=casing?2:0
   layers.push({id:casing?'wiggle-outline':'wiggle',source:'wiggle',type:'line',
    layout:{'line-cap':'round','line-join':'round'},
-   paint:{'line-color':casing?(light?'#ffffff':'#073528'):(light?'#00844e':'#52ff9f'),
+   paint:{'line-opacity':wiggleOpacity,'line-opacity-transition':{duration:0,delay:0},'line-color':casing?(light?'#ffffff':'#073528'):(light?'#00844e':'#52ff9f'),
     'line-width':['interpolate',['linear'],['zoom'],8,0.6,12,2+extra,16,4+extra]}})
  }
  if(showPopos){
@@ -1737,6 +1778,8 @@ for(const id of markerOptions)$(id).onclick=()=>{
  if(markers.has(id)&&(!map.getBounds().contains(center)||map.getZoom()<10))select({name:'San Francisco',lat:center[1],lon:center[0]})
 }
 map.on('click',e=>{
+ const {x:wx,y:wy}=e.point
+ if(map.getLayer('wiggle')&&map.queryRenderedFeatures([[wx-8,wy-8],[wx+8,wy+8]],{layers:['wiggle']}).length)highlightWiggle()
  if(!$('travelPanel').hidden){resetTravel(e.lngLat.wrap().toArray());return}
  if(travelOrigin&&map.queryRenderedFeatures(e.point,{layers:['travelStart']}).length){openTravel();return}
  clearFeature()
@@ -2045,10 +2088,17 @@ function dms(n,a,b){
 }
 let basinDirty=true
 map.on('move',()=>{basinDirty=true})
-map.on('sourcedata',e=>{if(e.sourceId==='sfWater')basinDirty=true})
+map.on('sourcedata',e=>{if(e.sourceId==='sfWater'||groundEnabled.has(e.sourceId))basinDirty=true})
 map.on('render',()=>{
  if(!basinDirty||!map.getLayer('sfBasins'))return
  basinDirty=false
+ for(const id of groundEnabled){
+  const unit=map.getLayer(id)&&map.queryRenderedFeatures(map.project(map.getCenter()),{layers:[id]})[0]
+  const el=$(id+'Name')
+  const text=unit?$(id).textContent+' · '+unit.properties.name:''
+  if(el.textContent!==text)el.textContent=text
+  el.hidden=!text
+ }
  const hit=map.queryRenderedFeatures(map.project(map.getCenter()),{layers:['sfBasins']})[0]
  const label=$('basinName')
  const title=hit?hit.properties.name+' Watershed':''
