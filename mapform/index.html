@@ -190,6 +190,16 @@ body.light .geo{--c:#ff7fb3}body.light .soil{--c:#3fc9b6}body.light .wsDivide{--
 #trailPanel button.boundary{font-size:12px;color:#bdd1dc}
 #trailPanel button.boundary:before{content:'';width:9px;flex:none}
 #trailPanel #recpark{border-top:1px solid #365064;margin-top:6px}
+.t-subway{--c:#edeff5}.t-rail{--c:#d92020}.t-light{--c:#31ad90}.t-bus{--c:#9a7fc0}.t-funi{--c:#d95520}.t-mono{--c:#c945af}.t-ferry{--c:#8f91b5}
+body.light .t-subway{--c:#3d4256}body.light .t-rail{--c:#b31515}body.light .t-light{--c:#1d7a64}body.light .t-bus{--c:#5d4680}body.light .t-funi{--c:#b84413}body.light .t-mono{--c:#a0308a}body.light .t-ferry{--c:#5b5d85}
+.layerRow{display:flex;align-items:center}
+#featurePanel .layerRow>button[aria-pressed]{flex:1;width:auto;min-width:0}
+#featurePanel button.expander{width:30px;flex:none;justify-content:center;padding:0;color:#9fb6c3;font-size:11px}
+#featurePanel button.expander:after{content:'▸';content:'▸'/'';width:auto;height:auto;background:none;border-radius:0}
+#featurePanel button.expander[aria-expanded=true]:after{content:'▾';content:'▾'/''}
+#featurePanel .subList.collapsed{display:none}
+#featurePanel .subList button{padding-left:24px;font-size:12px;min-height:28px}
+#featurePanel .subList button:after{transform:scale(.8)}
 @media(max-width:560px){#brand{display:none}#modeSwitch{margin-right:auto}#modeSwitch button{padding:0 9px}}
 </style>
 </head>
@@ -243,10 +253,11 @@ body.light .geo{--c:#ff7fb3}body.light .soil{--c:#3fc9b6}body.light .wsDivide{--
 <h3>Historic</h3>
 <button id="shoreline" aria-pressed="false" title="Estimated from inland edges of SFPUC Bay Fill">Original shoreline (est.)</button>
 <button id="landfill" aria-pressed="false">Landfill</button>
-<button id="historic" aria-pressed="false">Cable cars · 1903</button>
+<div class="layerRow"><button id="historic" aria-pressed="false">Cable cars · 1903</button><button class="expander" id="cableExpander" aria-expanded="false" aria-controls="cableLines" aria-label="Choose 1903 cable car lines"></button></div>
+<div id="cableLines" class="subList collapsed" role="group" aria-label="1903 cable car lines"></div>
 <h3>Transit</h3>
 <button id="transit" aria-pressed="true" title="Rail, subway, tram, busway and ferry corridors">Transit</button>
-<div class="key" data-for="transit" hidden><i class="ln rail"></i>Rail, subway, tram, busway <i class="ln dash ferry"></i>Ferry</div>
+<div class="key" data-for="transit" hidden><i class="ln t-subway"></i>Subway <i class="ln t-rail"></i>Rail<br><i class="ln t-light"></i>Light rail / tram <i class="ln t-bus"></i>Busway<br><i class="ln t-funi"></i>Cable car / funicular <i class="ln t-mono"></i>Monorail<br><i class="ln dash t-ferry"></i>Ferry</div>
 <button id="current" aria-pressed="false">Cable cars</button>
 <button id="wiggle" aria-pressed="true" title="Green bike route from Market to the Panhandle">The Wiggle bike route</button>
 <h3>City points</h3>
@@ -743,6 +754,8 @@ const hydrantData={type:'FeatureCollection',features:sfHydrants.map(([x,y,form,c
 const cableColors={historic:'#ff9959',current:'#52eedb'}
 const cableQuery=new URLSearchParams(location.search)
 const cable=new Set(Object.keys(cableColors).filter(id=>cableQuery.has(id)))
+const cableBounds={"California Street":[[-122.44681,37.78727],[-122.39648,37.79366]],"O’Farrell–Jones–Hyde":[[-122.42056,37.78581],[-122.40461,37.80667]],"Jones shuttle":[[-122.41299,37.78098],[-122.412,37.78581]],"Geary Street":[[-122.46912,37.77326],[-122.40311,37.78801]],"Union Street":[[-122.44718,37.79553],[-122.40333,37.80031]],"Castro Street":[[-122.4352,37.7481],[-122.39425,37.79492]],"Haight Street":[[-122.45355,37.76917],[-122.39425,37.79492]],"Hayes Street":[[-122.4543,37.7729],[-122.39425,37.79492]],"Jackson via Sacramento–Clay":[[-122.44753,37.78727],[-122.39483,37.79608]],"Jackson via Powell":[[-122.44753,37.78441],[-122.40765,37.79562]],"McAllister":[[-122.46912,37.77326],[-122.39425,37.79492]],"Polk–Larkin":[[-122.44135,37.77007],[-122.407,37.79503]],"Powell Street":[[-122.41526,37.78441],[-122.40765,37.80542]],"Sutter Street":[[-122.44626,37.78444],[-122.40059,37.79025]],"Valencia Street":[[-122.42266,37.7456],[-122.39425,37.79492]]}
+const cableLines=new Set()
 function syncMarkers(){
  const key=$('markerKey')
  key.replaceChildren()
@@ -1386,8 +1399,13 @@ function style(){
  line('freeway','transportation',['motorway'],'#56e5ff',width(10,1.6,18,9),.65)
  }
  if(transit){
-  line('rail','transportation',['rail','transit','busway'],'#31ad90',1.2,featureOpacity)
-  line('ferry','transportation',['ferry'],'#83e6d5',1,featureOpacity).paint['line-dasharray']=[3,4]
+  const rail=line('rail','transportation',['rail','transit','busway'],'#31ad90',width(10,1,16,2.6),.8)
+  rail.paint['line-color']=['match',['get','class'],'busway',light?'#5d4680':'#9a7fc0',
+   ['match',['get','subclass'],'subway',light?'#3d4256':'#edeff5',['light_rail','tram'],light?'#1d7a64':'#31ad90',
+    'monorail',light?'#a0308a':'#c945af','funicular',light?'#b84413':'#d95520',light?'#b31515':'#d92020']]
+  const ferry=line('ferry','transportation',['ferry'],'#8f91b5',1.2,.8)
+  ferry.paint['line-color']=light?'#5b5d85':'#8f91b5'
+  ferry.paint['line-dasharray']=[3,4]
  }
  if(!light){
  for(const [type,color] of [['bridge','#8c65de'],['tunnel','#cf414c']]){
@@ -1438,7 +1456,8 @@ function style(){
    const paint={'line-color':light?(historic?'#aa4200':'#025cb4'):cableColors[era],'line-width':historic?2.6:3.4,'line-opacity':featureOpacity}
    if(historic)paint['line-dasharray']=[3,2]
    if(cable.size===2&&!historic)paint['line-width']=1.8
-   layers.push({id:'cable-'+era,type:'line',source:'cable',filter:['==',['get','era'],era],paint})
+   const lineFilter=historic&&cableLines.size?[['in',['get','name'],['literal',[...cableLines]]]]:[]
+   layers.push({id:'cable-'+era,type:'line',source:'cable',filter:['all',['==',['get','era'],era],...lineFilter],paint})
   }
  }
  if(parks.size||[...routes].some(id=>isParkSegment(id))){
@@ -1821,11 +1840,37 @@ for(const era of Object.keys(cableColors)){
   if(cable.has(era))cable.delete(era)
   else cable.add(era)
   button.setAttribute('aria-pressed',cable.has(era))
+  if(era==='historic')syncCableLines()
   clearFeature('cable')
   syncMarkers()
   map.setStyle(style())
   if(cable.has(era)&&(!map.getBounds().contains([-122.41,37.792])||map.getZoom()<10))fitCable()
  }
+}
+{
+ const list=$('cableLines'),expander=$('cableExpander')
+ expander.onclick=()=>expander.setAttribute('aria-expanded',!list.classList.toggle('collapsed'))
+ for(const name of Object.keys(cableBounds).sort()){
+  const b=document.createElement('button')
+  b.textContent=name
+  b.dataset.line=name
+  b.setAttribute('aria-pressed','false')
+  b.onclick=()=>{
+   cableLines.has(name)?cableLines.delete(name):cableLines.add(name)
+   if(cableLines.size&&!cable.has('historic'))cable.add('historic')
+   syncCableLines()
+   clearFeature('cable')
+   syncMarkers()
+   map.setStyle(style())
+   if(cableLines.has(name))map.fitBounds(cableBounds[name],{padding:70,maxZoom:16,duration:450})
+  }
+  list.append(b)
+ }
+}
+function syncCableLines(){
+ if(!cable.has('historic'))cableLines.clear()
+ $('historic').setAttribute('aria-pressed',cable.has('historic'))
+ for(const b of $('cableLines').children)b.setAttribute('aria-pressed',cableLines.has(b.dataset.line))
 }
 function fitCable(){
  map.fitBounds(cable.has('historic')?[[-122.47,37.744],[-122.392,37.809]]:[[-122.424,37.783],[-122.395,37.808]],{padding:58,duration:0})
