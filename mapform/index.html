@@ -147,11 +147,12 @@ body.light footer{--card:#edf1f2cc;--text:#1c2830}
 #trailName a{margin-left:8px}
 #closeFeature{position:absolute;right:0;top:0;width:30px;min-height:30px;padding:0;justify-content:center;color:inherit;font-size:18px}
 #travelWrap{position:relative}
-#travelPanel{position:fixed;width:min(320px,94vw);z-index:5;background:#0c2233f5;color:#eaeaea;border:1px solid #284153;border-radius:12px;padding:6px 10px;box-shadow:0 10px 30px #0006;display:block}
+#travelPanel{position:fixed;width:min(280px,94vw);z-index:5;background:#0c2233f5;color:#eaeaea;border:1px solid #284153;border-radius:12px;padding:6px 10px;box-shadow:0 10px 30px #0006;display:block}
 #travelPanel[hidden]{display:none}
 #travelPanel :is(form,div){display:flex;align-items:center;gap:6px;justify-content:space-between}
 #travelPanel form{justify-content:flex-start}
-#travelMode{flex:1}
+#travelMode{flex:none;width:auto;padding-right:2px}
+#travelGradeKey{padding:0 0 4px;color:#bdd1dc;font-size:12px;line-height:1.5}
 #travelPanel button{min-height:34px;padding:4px 7px;color:#83e6d5;font-size:13px}
 #travelPanel :is(input,select){background:#17354a;color:white;font-size:16px;border:1px solid #456172;border-radius:6px;padding:5px;min-height:36px;min-width:0}
 #travelTime{width:58px}
@@ -225,6 +226,7 @@ body.light .t-subway{--c:#3d4256}body.light .t-rail{--c:#b31515}body.light .t-li
 <input type="number" id="travelTime" min="1" max="60" value="15" inputmode="numeric" required aria-label="Travel time in minutes"><label for="travelTime">min</label>
 </form>
 <output id="travelMessage" role="status"></output>
+<div id="travelGradeKey" hidden><span aria-hidden="true" style="color:#ffae81">■</span> 5–&lt;10%　<span aria-hidden="true" style="color:#f34c39">■</span> 10–18%　<span aria-hidden="true" style="color:#a11037">■</span> &gt;18% · Street slopes in this area</div>
 </section>
 </div>
 <div id="modeSwitch" role="tablist" aria-label="Map mode">
@@ -1123,7 +1125,7 @@ async function sfReach(lon,lat,minutes,signal){
 }
 
 const travelData={type:'FeatureCollection',features:[]}
-let travelOrigin,travelRequest,travelTimer
+let travelOrigin,travelRequest,travelTimer,travelCosting=''
 function resetTravel(origin){
  travelRequest?.abort()
  travelRequest=null
@@ -1131,6 +1133,8 @@ function resetTravel(origin){
  travelOrigin=origin
  travelData.features=origin?[{type:'Feature',properties:{},geometry:{type:'Point',coordinates:origin}}]:[]
  map.getSource('travel')?.setData(travelData)
+ $('travelGradeKey').hidden=true
+ if(map.getLayer?.('travelGrades'))map.setStyle(style())
  $('travelMessage').textContent=''
  if(origin&&!$('travelPanel').hidden)travelTimer=setTimeout(calculateTravel,3000)
 }
@@ -1194,6 +1198,10 @@ $('travelForm').onsubmit=async e=>{
   if(bounds.isEmpty())throw Error()
   travelData.features=[travelData.features[0],...polygons]
   map.getSource('travel').setData(travelData)
+  travelCosting=query.costing
+  const slopes=['pedestrian','bicycle'].includes(travelCosting)
+  $('travelGradeKey').hidden=!slopes
+  if(slopes)map.setStyle(style())
   $('travelMessage').textContent=minutes+' min · '+$('travelMode').selectedOptions[0].text+(local?' · Hill-adjusted estimate':' · Routing estimate')
   bounds.extend([lon,lat])
   const h=map.getContainer().clientHeight
@@ -1569,6 +1577,16 @@ function style(){
    'line-color':['case',['>', ['get','grade'],18],'#a11037',['>=',['get','grade'],10],'#f34c39','#ffae81'],
    'line-width':['interpolate',['linear'],['zoom'],10,1,13,3,17,7],
    'line-opacity':featureOpacity
+  }})
+ }
+ const travelPolygons=travelData.features.slice(1).filter(f=>['Polygon','MultiPolygon'].includes(f.geometry?.type))
+ if(travelPolygons.length&&['pedestrian','bicycle'].includes(travelCosting)){
+  sources.grades??={type:'geojson',data:'./sf-grades.geojson',tolerance:0,maxzoom:17}
+  const area={type:'MultiPolygon',coordinates:travelPolygons.flatMap(f=>f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates)}
+  layers.push({id:'travelGrades',type:'line',source:'grades',filter:['within',area],layout:{'line-cap':'round','line-join':'round'},paint:{
+   'line-color':['case',['>', ['get','grade'],18],'#a11037',['>=',['get','grade'],10],'#f34c39','#ffae81'],
+   'line-width':['interpolate',['linear'],['zoom'],10,1.5,13,3.5,17,8],
+   'line-opacity':0.9
   }})
  }
  sources.wiggle={type:'geojson',tolerance:0,data:{type:'Feature',properties:{name:'The Wiggle'},geometry:{type:'MultiLineString',coordinates:[[[-122.44101, 37.77363], [-122.44091, 37.77364], [-122.44082, 37.7732], [-122.44073, 37.77272], [-122.43909, 37.77293], [-122.437909, 37.77308], [-122.437459, 37.77313], [-122.437369, 37.77314], [-122.435839, 37.77334], [-122.435749, 37.77335], [-122.43568, 37.77299], [-122.43556, 37.772419], [-122.43554, 37.77235], [-122.43547, 37.77197], [-122.43537, 37.77149], [-122.43409, 37.77165], [-122.43376, 37.77169], [-122.43353, 37.77077], [-122.43271, 37.77087], [-122.4319, 37.77098], [-122.43178, 37.77052], [-122.43169, 37.77005], [-122.43167, 37.769979], [-122.43155, 37.769329], [-122.429942, 37.769481], [-122.42929, 37.769527], [-122.42917, 37.769534], [-122.429077, 37.769405], [-122.426711, 37.769542], [-122.426539, 37.769652], [-122.426302, 37.76972]], [[-122.435749, 37.77335], [-122.43594, 37.774277], [-122.44091, 37.77364]]]}}}
@@ -2095,10 +2113,11 @@ map.on('click',e=>{
    return
   }
  }
- if(grades&&map.getLayer('grades')){
+ const gradeLayers=['grades','travelGrades'].filter(id=>map.getLayer(id))
+ if(gradeLayers.length){
   const {x,y}=e.point
-  const hit=map.queryRenderedFeatures(e.point,{layers:['grades']})[0]||
-   map.queryRenderedFeatures([[x-4,y-4],[x+4,y+4]],{layers:['grades']})[0]
+  const hit=map.queryRenderedFeatures(e.point,{layers:gradeLayers})[0]||
+   map.queryRenderedFeatures([[x-4,y-4],[x+4,y+4]],{layers:gradeLayers})[0]
   if(hit){
    showFeature('grades','Street grade · '+hit.properties.grade+'%')
    return
