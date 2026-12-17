@@ -151,7 +151,9 @@ body.light footer{--card:#edf1f2cc;--text:#1c2830}
 #travelPanel[hidden]{display:none}
 #travelPanel :is(form,div){display:flex;align-items:center;gap:6px;justify-content:space-between}
 #travelPanel form{justify-content:flex-start}
-#travelMode{flex:none;width:auto;padding-right:2px}
+#travelPanel #travelMode{display:flex;gap:0;flex:none;border:1px solid #456172;border-radius:18px;padding:2px}
+#travelPanel #travelMode button{min-height:30px;padding:0 11px;border-radius:16px;color:#bdd1dc;font-size:13px}
+#travelPanel #travelMode button[aria-checked=true]{background:#83e6d5;color:#031523;font-weight:600}
 #travelPanel #travelGradeKey{display:block}
 #travelPanel #travelGradeKey[hidden]{display:none}
 #travelGradeKey{padding:0 0 4px;color:#bdd1dc;font-size:12px;line-height:1.5}
@@ -224,7 +226,7 @@ body.light .t-subway{--c:#3d4256}body.light .t-rail{--c:#b31515}body.light .t-li
 <section id="travelPanel" aria-label="Radius mapper" hidden>
 <div><b>Radius mapper</b><button id="travelClose" aria-label="Close radius mapper">×</button></div>
 <form id="travelForm">
-<select id="travelMode" aria-label="Travel mode"><option value="pedestrian">Walking</option><option value="bicycle">Cycling</option><option value="auto">Driving</option></select>
+<div id="travelMode" role="radiogroup" aria-label="Travel mode"><button type="button" role="radio" data-costing="pedestrian" aria-checked="true">Walking</button><button type="button" role="radio" data-costing="bicycle" aria-checked="false">Cycling</button></div>
 <input type="number" id="travelTime" min="1" max="60" value="15" inputmode="numeric" required aria-label="Travel time in minutes"><label for="travelTime">min</label>
 </form>
 <output id="travelMessage" role="status"></output>
@@ -1145,8 +1147,10 @@ function openTravel(origin){
  $('travelPanel').hidden=false
  placeTravel()
  $('travelButton').setAttribute('aria-expanded','true')
- if(origin||!travelOrigin)resetTravel(origin||map.getCenter().wrap().toArray())
- if(travelData.features.length<2)calculateTravel()
+ for(const o of $('travelMode').children)o.setAttribute('aria-checked',o.dataset.costing==='pedestrian')
+ $('travelTime').value=15
+ resetTravel(origin||map.getCenter().wrap().toArray())
+ calculateTravel()
 }
 function calculateTravel(){
  clearTimeout(travelTimer)
@@ -1171,12 +1175,18 @@ $('travelClose').onclick=()=>{
  hideTravel()
 }
 $('travelTime').oninput=()=>resetTravel(travelOrigin)
-$('travelMode').onchange=()=>{resetTravel(travelOrigin);calculateTravel()}
+function travelModeButton(){return $('travelMode').querySelector('[aria-checked=true]')}
+for(const b of $('travelMode').children)b.onclick=()=>{
+ if(b===travelModeButton())return
+ for(const o of $('travelMode').children)o.setAttribute('aria-checked',o===b)
+ resetTravel(travelOrigin)
+ calculateTravel()
+}
 $('travelForm').onsubmit=async e=>{
  e.preventDefault()
  if(!travelOrigin||travelRequest)return
  const [lon,lat]=travelOrigin,minutes=Number($('travelTime').value)
- const query={locations:[{lat,lon}],costing:$('travelMode').value,contours:[{time:minutes}],polygons:true}
+ const query={locations:[{lat,lon}],costing:travelModeButton().dataset.costing,contours:[{time:minutes}],polygons:true}
  const request=new AbortController()
  travelRequest=request
  $('travelMessage').textContent='Calculating travel area…'
@@ -1204,7 +1214,7 @@ $('travelForm').onsubmit=async e=>{
   const slopes=['pedestrian','bicycle'].includes(travelCosting)
   $('travelGradeKey').hidden=!slopes
   if(slopes)map.setStyle(style())
-  $('travelMessage').textContent=minutes+' min · '+$('travelMode').selectedOptions[0].text+(local?' · Hill-adjusted estimate':' · Routing estimate')
+  $('travelMessage').textContent=minutes+' min · '+travelModeButton().textContent+(local?' · Hill-adjusted estimate':' · Routing estimate')
   bounds.extend([lon,lat])
   const h=map.getContainer().clientHeight
   map.fitBounds(bounds,{padding:{left:32,right:32,top:Math.min(215,h*.35),bottom:Math.min(170,h*.29)},duration:700,maxZoom:17})
@@ -1452,7 +1462,7 @@ function style(){
     'line-opacity-transition':{duration:0},'line-width':['interpolate',['linear'],['zoom'],11,2,15,3]}})
  sources.travel={type:'geojson',data:travelData,tolerance:0.1,maxzoom:18}
  const travelColor=light?'#007568':'#57f5ca'
- layers.push({id:'travelArea',type:'fill',source:'travel',filter:['==','$type','Polygon'],paint:{'fill-color':travelColor,'fill-opacity':0.2}},
+ layers.push({id:'travelArea',type:'fill',source:'travel',filter:['==','$type','Polygon'],paint:{'fill-color':travelColor,'fill-opacity':['pedestrian','bicycle'].includes(travelCosting)?0.04:0.2}},
   {id:'travelEdge',type:'line',source:'travel',filter:['==','$type','Polygon'],paint:{'line-color':travelColor,'line-width':2}})
  for(const id of groundEnabled){
   sources[id]={type:'geojson',data:'./sf-'+id+'.geojson',tolerance:0,maxzoom:17}
@@ -2032,7 +2042,7 @@ map.on('click',e=>{
  const {x:wx,y:wy}=e.point
  if(map.getLayer('wiggle')&&map.queryRenderedFeatures([[wx-8,wy-8],[wx+8,wy+8]],{layers:['wiggle']}).length)highlightWiggle()
  if(!$('travelPanel').hidden){resetTravel(e.lngLat.wrap().toArray());return}
- if(travelOrigin&&map.queryRenderedFeatures(e.point,{layers:['travelStart']}).length){openTravel();return}
+ if(travelOrigin&&map.queryRenderedFeatures(e.point,{layers:['travelStart']}).length){openTravel(travelOrigin);return}
  clearFeature()
  const hood=map.queryRenderedFeatures(e.point,{layers:['hoodArea']})[0]
  highlightHood(hood?.properties.name||'')
