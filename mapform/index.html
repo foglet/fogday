@@ -146,12 +146,15 @@ body.light footer{--card:#edf1f2cc;--text:#1c2830}
 #trailName{font-weight:700}
 #trailName a{margin-left:8px}
 #closeFeature{position:absolute;right:0;top:0;width:30px;min-height:30px;padding:0;justify-content:center;color:inherit;font-size:18px}
-#travelPanel{position:relative;align-self:center;width:min(365px,96vw);z-index:2;background:#0c2233f5;color:#eaeaea;border-radius:12px;padding:6px 10px;margin-top:6px;box-shadow:0 4px 15px #0003}
+#travelWrap{position:relative}
+#travelPanel{position:fixed;width:min(320px,94vw);z-index:5;background:#0c2233f5;color:#eaeaea;border:1px solid #284153;border-radius:12px;padding:6px 10px;box-shadow:0 10px 30px #0006;display:block}
+#travelPanel[hidden]{display:none}
 #travelPanel :is(form,div){display:flex;align-items:center;gap:6px;justify-content:space-between}
+#travelPanel form{justify-content:flex-start}
+#travelMode{flex:1}
 #travelPanel button{min-height:34px;padding:4px 7px;color:#83e6d5;font-size:13px}
 #travelPanel :is(input,select){background:#17354a;color:white;font-size:16px;border:1px solid #456172;border-radius:6px;padding:5px;min-height:36px;min-width:0}
 #travelTime{width:58px}
-#travelPanel #travelGo{background:#83e6d5;color:#031523;border-radius:6px;font-weight:bold}
 #travelMessage{display:block;font-size:12px;line-height:1.4;margin:7px 0 3px}
 #travelPanel button[hidden]{display:none}
 #travelPanel button:disabled{opacity:.5}
@@ -214,7 +217,16 @@ body.light .t-subway{--c:#3d4256}body.light .t-rail{--c:#b31515}body.light .t-li
 <input id="query" aria-label="City or airport code" placeholder="City or airport code" autocomplete="off" hidden>
 <div id="matches"></div>
 </form>
-<button type="button" id="travelButton" class="iconButton" aria-expanded="false" aria-controls="travelPanel" aria-label="Radius mapper" title="Radius mapper"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#eaeaea" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3 2.4"/><circle cx="12" cy="12" r="2.5" fill="#eaeaea" stroke="none"/></svg></button>
+<div id="travelWrap"><button type="button" id="travelButton" class="iconButton" aria-expanded="false" aria-controls="travelPanel" aria-label="Radius mapper" title="Radius mapper"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#eaeaea" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3 2.4"/><circle cx="12" cy="12" r="2.5" fill="#eaeaea" stroke="none"/></svg></button>
+<section id="travelPanel" aria-label="Radius mapper" hidden>
+<div><b>Radius mapper</b><button id="travelClose" aria-label="Close radius mapper">×</button></div>
+<form id="travelForm">
+<select id="travelMode" aria-label="Travel mode"><option value="pedestrian">Walking</option><option value="bicycle">Cycling</option><option value="auto">Driving</option></select>
+<input type="number" id="travelTime" min="1" max="60" value="15" inputmode="numeric" required aria-label="Travel time in minutes"><label for="travelTime">min</label>
+</form>
+<output id="travelMessage" role="status"></output>
+</section>
+</div>
 <div id="features">
 <button id="featureButton" aria-expanded="false" aria-controls="featurePanel">Map</button>
 <div id="featurePanel" role="group" aria-label="Map features" hidden>
@@ -310,15 +322,6 @@ body.light .t-subway{--c:#3d4256}body.light .t-rail{--c:#b31515}body.light .t-li
 </div></div>
 </header>
 <div id="markerKey" hidden></div>
-<section id="travelPanel" aria-label="Radius mapper" hidden>
-<div><b>Radius mapper</b><button id="travelCenter">Use center</button><button id="travelClose" aria-label="Close radius mapper">×</button></div>
-<form id="travelForm">
-<select id="travelMode" aria-label="Travel mode"><option value="pedestrian">Walking</option><option value="bicycle">Cycling</option><option value="auto">Driving</option></select>
-<input type="number" id="travelTime" min="1" max="60" value="15" inputmode="numeric" required aria-label="Travel time in minutes"><label for="travelTime">min</label>
-<button id="travelGo">Calculate</button>
-</form>
-<output id="travelMessage" role="status"></output>
-</section>
 <div id="status"  role="status"></div>
 <div id="reliefInfo" role="status" style="text-align:center"></div>
 <div id="map"></div><canvas id="flow" aria-hidden="true"></canvas><div id="flowNote" role="status"></div>
@@ -1117,25 +1120,39 @@ async function sfReach(lon,lat,minutes,signal){
 }
 
 const travelData={type:'FeatureCollection',features:[]}
-let travelOrigin,travelRequest
+let travelOrigin,travelRequest,travelTimer
 function resetTravel(origin){
  travelRequest?.abort()
  travelRequest=null
- $('travelGo').disabled=false
+ clearTimeout(travelTimer)
  travelOrigin=origin
  travelData.features=origin?[{type:'Feature',properties:{},geometry:{type:'Point',coordinates:origin}}]:[]
  map.getSource('travel')?.setData(travelData)
  $('travelMessage').textContent=''
+ if(origin&&!$('travelPanel').hidden)travelTimer=setTimeout(calculateTravel,3000)
 }
 function openTravel(origin){
  closeMenus()
  $('travelPanel').hidden=false
+ placeTravel()
  $('travelButton').setAttribute('aria-expanded','true')
  if(origin||!travelOrigin)resetTravel(origin||map.getCenter().wrap().toArray())
  if(travelData.features.length<2)calculateTravel()
 }
-function calculateTravel(){$('travelForm').requestSubmit()}
+function calculateTravel(){
+ clearTimeout(travelTimer)
+ if($('travelPanel').hidden||!$('travelForm').checkValidity())return
+ $('travelForm').requestSubmit()
+}
+function placeTravel(){
+ const panel=$('travelPanel'),button=$('travelButton').getBoundingClientRect()
+ const width=panel.offsetWidth
+ panel.style.top=(button.bottom+6)+'px'
+ panel.style.left=Math.max(8,Math.min(button.left+button.width/2-width/2,innerWidth-width-8))+'px'
+}
+addEventListener('resize',()=>{if(!$('travelPanel').hidden)placeTravel()})
 function hideTravel(){
+ clearTimeout(travelTimer)
  $('travelPanel').hidden=true
  $('travelButton').setAttribute('aria-expanded','false')
 }
@@ -1144,7 +1161,6 @@ $('travelClose').onclick=()=>{
  if(travelData.features.length<2)resetTravel()
  hideTravel()
 }
-$('travelCenter').onclick=()=>resetTravel(map.getCenter().wrap().toArray())
 $('travelTime').oninput=()=>resetTravel(travelOrigin)
 $('travelMode').onchange=()=>{resetTravel(travelOrigin);calculateTravel()}
 $('travelForm').onsubmit=async e=>{
@@ -1154,7 +1170,6 @@ $('travelForm').onsubmit=async e=>{
  const query={locations:[{lat,lon}],costing:$('travelMode').value,contours:[{time:minutes}],polygons:true}
  const request=new AbortController()
  travelRequest=request
- $('travelGo').disabled=true
  $('travelMessage').textContent='Calculating travel area…'
  const timer=setTimeout(()=>request.abort(),20000)
  try{
@@ -1184,7 +1199,7 @@ $('travelForm').onsubmit=async e=>{
   if(travelRequest===request)$('travelMessage').textContent='No area returned. Try a nearby street or a shorter time.'
  }finally{
   clearTimeout(timer)
-  if(travelRequest===request){travelRequest=null;$('travelGo').disabled=false}
+  if(travelRequest===request)travelRequest=null
  }
 }
 
