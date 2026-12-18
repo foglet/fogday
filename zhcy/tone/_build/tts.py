@@ -272,13 +272,13 @@ async def main(deck, folder, labels, only=()):
                 if k not in seen:
                     seen.add(k); words.append({"w": k, "p": "ex", "say": zh})
     elif deck == "psentences":
-        # The 句式 Patterns deck's example sentences (patterns_ex.json), keyed like "sentences" and played from
-        # assets/echo/px. The card's per-character hints (patterns.json "ph": 不 bu 5, 一 yi 5, 还 huan 2) are laid
+        # The 格式 Frames deck's example sentences (frames_ex.json; the deck was 句式 Patterns until 2026-12-18), keyed like "sentences" and played from
+        # assets/echo/px. The card's per-character hints (frames.json "ph": 不 bu 5, 一 yi 5, 还 huan 2) are laid
         # over the card's span inside the sentence, so 还不还 stays huán and 不 stays light there too (2026-12-12).
-        ph = {x["w"]: x.get("ph") for x in json.loads((ROOT / "zhcy/tone/_build/patterns.json").read_text(encoding="utf-8"))}
+        ph = {x["w"]: x.get("ph") for x in json.loads((ROOT / "zhcy/tone/_build/frames.json").read_text(encoding="utf-8"))}
         words, seen = [], set()
         # 口语 example sentences (colloquial_ex.json, 2026-12-13) go the same way, into px.
-        exl = json.loads((ROOT / "zhcy/tone/_build/patterns_ex.json").read_text(encoding="utf-8"))
+        exl = json.loads((ROOT / "zhcy/tone/_build/frames_ex.json").read_text(encoding="utf-8"))
         for cx in (ROOT / "zhcy/tone/_build/colloquial_ex.json", ROOT / "zhcy/tone/_build/glossary_ex.json"):   # 口语, 词汇
             if cx.exists():
                 exl += json.loads(cx.read_text(encoding="utf-8"))
@@ -296,7 +296,7 @@ async def main(deck, folder, labels, only=()):
     elif deck == "tonepairs":   # every Tone Pairs deck at once (use with "only" to top up words across decks).
         # Not lion: its lines keep exactly two voices, Xiaoxiao and Yunxi (lion.yml).
         words, seen = [], set()
-        for d in ("words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "fifty", "health", "tea", "double", "opposites", "patterns"):
+        for d in ("words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "fifty", "health", "tea", "double", "opposites", "frames", "patterns"):
             for x in json.loads((ROOT / "zhcy/tone/_build" / f"{d}.json").read_text(encoding="utf-8")):
                 if isinstance(x, dict) and x["w"] not in seen:
                     seen.add(x["w"]); words.append(x)

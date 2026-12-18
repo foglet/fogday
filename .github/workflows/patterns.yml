@@ -1,16 +1,15 @@
-# The 句式 Patterns deck (fogday.com/zhcy/tone/#patterns, Phosphor list icon): A不A, A没A, A一A and ABA, in
-# zhcy/tone/_build/patterns.json, plus example sentences in patterns_ex.json.
-# Saving either makes the standard Azure voices any card lacks (19 voices a card, 50 cards a folder = 950 files:
-# zh29, zh30, zh31, zh32; voices a card already has in any folder are skipped) and two voices (Xiaoxiao, Yunxi) for
-# each example sentence (into px). Every clip goes through the SDK with a bookmark per character; cards carry per-
-# character "ph" hints (不 bu 5, 一 yi 5, 还 huan 2) for the zh-CN voices. Then fonts, both builds, push.
-# Pages redeploys after it. Rerun by saving this file (a rerun only fills gaps).
+# The 句式 Patterns deck (fogday.com/zhcy/tone/#patterns, Phosphor puzzle-piece, 2026-12-18): everyday sentence
+# patterns, one sentence a card, in teaching order; list in zhcy/tone/_build/patterns.json (never in New). Saving it
+# makes six Azure voices per sentence (Xiaoxiao, Xiaorui, Xiaochen, Yunxi, Yunze, HsiaoChen-TW) into assets/echo/zh39,
+# every character timed (SSML bookmarks, zh39/_timing.json; "say" adds the punctuation pauses, "ph" the neutral 不 and
+# 还 hái hints), re-cuts the fonts, and rebuilds and pushes the page. Sentences already on the site (口语) keep their
+# voices. Pages redeploys after it. Safe to rerun from the Actions tab.
 name: Rebuild patterns
 
 on:
   push:
     branches: [main]
-    paths: ["zhcy/tone/_build/patterns.json", "zhcy/tone/_build/patterns_ex.json", "zhcy/tone/_build/colloquial_ex.json", "zhcy/tone/_build/glossary_ex.json", ".github/workflows/patterns.yml"]
+    paths: ["zhcy/tone/_build/patterns.json", ".github/workflows/patterns.yml"]
   workflow_dispatch:
 
 permissions:
@@ -23,7 +22,7 @@ concurrency:
 jobs:
   rebuild:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,27 +42,23 @@ jobs:
         env:
           AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
           AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
-          TTS_MINUTES: "70"
+          TTS_MINUTES: "30"
         run: |
-          set -o pipefail
-          V="Xiaoxiao,Xiaoyi,Xiaozhen,Xiaomeng,Xiaohan,Xiaoqiu,Xiaorui,Xiaoyou,Xiaochen,Yunxi,Yunjian,Yunyang,Yunze,Yunfeng,Yunhao,Yunye,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW"
-          python3 zhcy/tone/_build/tts.py psentences px "Xiaoxiao,Yunxi" 2>&1 | tee -a /tmp/tts.log
-          for i in 0 1 2 3; do
-            ONLY=$(python3 -c "import json; d=json.load(open('zhcy/tone/_build/patterns.json')); print(','.join([w['w'] for w in d][50*$i:50*($i+1)]))")
-            python3 zhcy/tone/_build/tts.py patterns zh$((29+i)) "$V" "$ONLY" 2>&1 | tee -a /tmp/tts.log
-          done
+          python3 zhcy/tone/_build/tts.py patterns zh39 \
+            "Xiaoxiao,Xiaorui,Xiaochen,Yunxi,Yunze,HsiaoChen-TW" \
+            ""
 
       - name: Rebuild and push
         if: ${{ !cancelled() }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          mkdir -p assets/echo/zh29 assets/echo/zh30 assets/echo/zh31 assets/echo/zh32 assets/echo/px
-          git add assets/echo/zh29 assets/echo/zh30 assets/echo/zh31 assets/echo/zh32 assets/echo/px
+          mkdir -p assets/echo/zh39; git add assets/echo/zh39
           git diff --cached --quiet || git commit -m "patterns: Azure voices"
           git reset -q --hard HEAD
           for i in 1 2 3 4 5; do
             git pull --rebase origin main
+            # The webfont pieces lack 蟶 and 鱒: the current tone font (which has them) stands in for the full .ttf.
             cp zhcy/tone/fonts/lxgw-wenkai-tone.woff2 /tmp/old-tone.woff2
             python3 zhcy/tone/_build/fonts.py /tmp/fnt/node_modules /tmp/old-tone.woff2
             python3 zhcy/tone/_build/bpmf_font.py /tmp/fnt/node_modules/@fontsource/bpmf-zihi-kai-std/files/bpmf-zihi-kai-std-chinese-traditional-400-normal.woff2
