@@ -338,7 +338,7 @@ body.light .t-subway{--c:#3d4256}body.light .t-rail{--c:#b31515}body.light .t-li
 <div><b>Bay sea level rise</b> · <a href="https://data.bayareametro.gov/d/ten6-78mj">BCDC Adapting to Rising Tides / MTC, 2017</a> · Bayside land inundated at 36 inches above mean higher high water. Scenario only. No depth data for SF.</div>
 <div><b>Seismic hazard zones</b> · DataSF <a href="https://data.sf.gov/-/San-Francisco-Seismic-Hazard-Zones/7ahv-68ap">map</a> · <a href="https://data.sf.gov/d/re79-p8j5">zone polygons</a></div>
 <h4>Ground</h4>
-<div><b>Street slopes</b> · Estimated segment grades from <a href="http://hillmapper.com/">Hill Mapper, Sam Maurer (2013)</a>. Grade bands follow the <a href="https://www.sfbike.org/wp-content/uploads/2014/03/SF_Bike_Map_and_Walking_Guide_2014.pdf">2014 SF Bike Map &amp; Walking Guide</a>. Coverage starts at 5%.</div>
+<div><b>Street slopes</b> · Estimated segment grades from <a href="http://hillmapper.com/">Hill Mapper, Sam Maurer (2013)</a>. Grade bands follow the <a href="https://www.sfbike.org/wp-content/uploads/2014/03/SF_Bike_Map_and_Walking_Guide_2014.pdf">2014 SF Bike Map &amp; Walking Guide</a>. Coverage starts at 5%. Close in, each block is drawn curb to curb using <a href="https://data.sfgov.org/d/emxt-b6yg">DataSF Curbs and Islands</a>; blocks without curb data use the city median width (39 ft).</div>
 <div><b>Geology</b> · <a href="https://irma.nps.gov/DataStore/Reference/Profile/1048295">NPS Geologic Resources Inventory / USGS, 2009</a> · Solid boundaries. <b>Soils</b> · <a href="https://websoilsurvey.nrcs.usda.gov/">USDA NRCS SSURGO, CA689</a> · Dashed boundaries. Names describe mapped units at the map center in mainland San Francisco. Regional survey data may differ from site conditions.</div>
 <h4>Historic</h4>
 <div><b>Original shoreline &amp; landfill</b> · <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/SF_Watershed_Current/FeatureServer/5">SFPUC Bay Fill</a>. Hatching shows reclaimed land. The dashed line estimates former shoreline along selected inland edges of fill. Partial reconstruction, no specific survey year. Compare <a href="https://data.sf.gov/d/txuc-3kzm">DataSF’s modern shoreline</a>.</div>
@@ -1169,7 +1169,7 @@ function resetTravel(origin){
  travelOrigin=origin
  travelData.features=origin?[{type:'Feature',properties:{},geometry:{type:'Point',coordinates:origin}}]:[]
  map.getSource('travel')?.setData(travelData)
- if(map.getLayer?.('travelGrades'))map.setStyle(style())
+ if(map.getLayer?.('travelGrades')||map.getLayer?.('travelGradesFill'))map.setStyle(style())
  travelSay('')
  if(origin&&travelOn)travelTimer=setTimeout(calculateTravel,50)
 }
@@ -1607,22 +1607,32 @@ function style(){
   }})
  }
  // Independent of trail selection and feature visibility.
+ const gradeColor=['case',['>', ['get','grade'],18],'#a11037',['>=',['get','grade'],10],'#f34c39','#ffae81'],gradeFillZoom=15
  if(grades){
   sources.grades={type:'geojson',data:'./sf-grades.geojson?v=2',tolerance:0,maxzoom:17}
-  layers.push({id:'grades',type:'line',source:'grades',layout:{'line-cap':'round','line-join':'round'},paint:{
-   'line-color':['case',['>', ['get','grade'],18],'#a11037',['>=',['get','grade'],10],'#f34c39','#ffae81'],
-   'line-width':['interpolate',['linear'],['zoom'],10,1,13,2.5,17,6],
+  // Far out: thin lines with flat ends. Close in: each block drawn curb to curb from DataSF curb lines.
+  sources.gradeWidths={type:'geojson',data:'./sf-grades-width.geojson?v=1',tolerance:0,maxzoom:18}
+  layers.push({id:'grades',type:'line',source:'grades',maxzoom:gradeFillZoom,layout:{'line-cap':'butt','line-join':'miter'},paint:{
+   'line-color':gradeColor,
+   'line-width':['interpolate',['linear'],['zoom'],10,1,13,2.5,gradeFillZoom,3],
    'line-opacity':featureOpacity
+  }})
+  layers.push({id:'gradesFill',type:'fill',source:'gradeWidths',minzoom:gradeFillZoom,paint:{
+   'fill-color':gradeColor,'fill-opacity':featureOpacity,'fill-antialias':false
   }})
  }
  const travelPolygons=travelData.features.slice(1).filter(f=>['Polygon','MultiPolygon'].includes(f.geometry?.type))
  if(travelPolygons.length&&['pedestrian','bicycle'].includes(travelCosting)){
   sources.grades??={type:'geojson',data:'./sf-grades.geojson?v=2',tolerance:0,maxzoom:17}
   const area={type:'MultiPolygon',coordinates:travelPolygons.flatMap(f=>f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates)}
-  layers.push({id:'travelGrades',type:'line',source:'grades',filter:['within',area],layout:{'line-cap':'round','line-join':'round'},paint:{
-   'line-color':['case',['>', ['get','grade'],18],'#a11037',['>=',['get','grade'],10],'#f34c39','#ffae81'],
-   'line-width':['interpolate',['linear'],['zoom'],10,1.2,13,2.5,17,6],
+  sources.gradeWidths??={type:'geojson',data:'./sf-grades-width.geojson?v=1',tolerance:0,maxzoom:18}
+  layers.push({id:'travelGrades',type:'line',source:'grades',maxzoom:gradeFillZoom,filter:['within',area],layout:{'line-cap':'butt','line-join':'miter'},paint:{
+   'line-color':gradeColor,
+   'line-width':['interpolate',['linear'],['zoom'],10,1.2,13,2.5,gradeFillZoom,3],
    'line-opacity':0.9
+  }})
+  layers.push({id:'travelGradesFill',type:'fill',source:'gradeWidths',minzoom:gradeFillZoom,filter:['within',area],paint:{
+   'fill-color':gradeColor,'fill-opacity':0.9,'fill-antialias':false
   }})
  }
  sources.wiggle={type:'geojson',tolerance:0,data:{type:'Feature',properties:{name:'The Wiggle'},geometry:{type:'MultiLineString',coordinates:[[[-122.44101, 37.77363], [-122.44091, 37.77364], [-122.44082, 37.7732], [-122.44073, 37.77272], [-122.43909, 37.77293], [-122.437909, 37.77308], [-122.437459, 37.77313], [-122.437369, 37.77314], [-122.435839, 37.77334], [-122.435749, 37.77335], [-122.43568, 37.77299], [-122.43556, 37.772419], [-122.43554, 37.77235], [-122.43547, 37.77197], [-122.43537, 37.77149], [-122.43409, 37.77165], [-122.43376, 37.77169], [-122.43353, 37.77077], [-122.43271, 37.77087], [-122.4319, 37.77098], [-122.43178, 37.77052], [-122.43169, 37.77005], [-122.43167, 37.769979], [-122.43155, 37.769329], [-122.429942, 37.769481], [-122.42929, 37.769527], [-122.42917, 37.769534], [-122.429077, 37.769405], [-122.426711, 37.769542], [-122.426539, 37.769652], [-122.426302, 37.76972]], [[-122.435749, 37.77335], [-122.43594, 37.774277], [-122.44091, 37.77364]]]}}}
@@ -2195,13 +2205,14 @@ map.on('click',e=>{
    return
   }
  }
- const gradeLayers=['grades','travelGrades'].filter(id=>map.getLayer(id))
+ const gradeLayers=['grades','gradesFill','travelGrades','travelGradesFill'].filter(id=>map.getLayer(id))
  if(gradeLayers.length){
   const {x,y}=e.point
   const hit=map.queryRenderedFeatures(e.point,{layers:gradeLayers})[0]||
    map.queryRenderedFeatures([[x-4,y-4],[x+4,y+4]],{layers:gradeLayers})[0]
   if(hit){
-   showFeature('grades','Street grade · '+hit.properties.grade+'%')
+   const w=hit.properties.w
+   showFeature('grades','Street grade · '+hit.properties.grade+'%'+(w&&!hit.properties.est?' · '+w+' ft curb to curb':''))
    return
   }
  }
