@@ -1759,17 +1759,15 @@ $('clearTrails').onclick=()=>{
  resetToggles(trailToggles,b=>b.getAttribute('aria-pressed')==='true')
  if(typeof showHike==='function')showHike(-1)
 }
-const LOCAL_DEV=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
-const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4194,37.7749],zoom:cisterns?16:11.75,minZoom:3,maxZoom:18,maxPitch:60,dragRotate:true,pitchWithRotate:false,attributionControl:false,...(LOCAL_DEV?{canvasContextAttributes:{preserveDrawingBuffer:true}}:{})})
-// map-mcp hook: local dev only. Open http://localhost:PORT/mapform/#mcp=TOKEN (token from `map-mcp serve`)
-if(LOCAL_DEV){
- const mcpToken=new URLSearchParams(location.hash.slice(1)).get('mcp')
- if(mcpToken){
-  const s=document.createElement('script')
-  s.src='./map-mcp-hook.js'
-  s.onload=()=>{const ws=mapMcp.register(map,{url:'ws://127.0.0.1:8765',token:mcpToken});ws.addEventListener('open',()=>console.log('map-mcp: connected'));ws.addEventListener('error',()=>console.warn('map-mcp: bridge not reachable on 127.0.0.1:8765'))}
-  document.head.appendChild(s)
- }
+// map-mcp hook: off unless the address ends with #mcp=TOKEN (optional &port=N, default 8765).
+// The token comes from the local map-mcp bridge, which only listens on this computer.
+const MCP_HASH=new URLSearchParams(location.hash.slice(1)),MCP_TOKEN=MCP_HASH.get('mcp'),MCP_PORT=parseInt(MCP_HASH.get('port'),10)||8765
+const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4194,37.7749],zoom:cisterns?16:11.75,minZoom:3,maxZoom:18,maxPitch:60,dragRotate:true,pitchWithRotate:false,attributionControl:false,...(MCP_TOKEN?{canvasContextAttributes:{preserveDrawingBuffer:true}}:{})})
+if(MCP_TOKEN){
+ const s=document.createElement('script')
+ s.src='./map-mcp-hook.js'
+ s.onload=()=>{const ws=mapMcp.register(map,{url:'ws://127.0.0.1:'+MCP_PORT,token:MCP_TOKEN});ws.addEventListener('open',()=>console.log('map-mcp: connected on port '+MCP_PORT));ws.addEventListener('error',()=>console.warn('map-mcp: bridge not reachable on 127.0.0.1:'+MCP_PORT))}
+ document.head.appendChild(s)
 }
 const lightLogo=new MapToolkitLogo.LogoControl()
 const lightCredit=new maplibregl.AttributionControl({compact:false})
