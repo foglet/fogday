@@ -261,8 +261,10 @@ body.light .t-subway{--c:#3d4256}body.light .t-rail{--c:#b31515}body.light .t-li
 <div class="key" data-for="depth" hidden>Shaded relief below sea level. Depth contours in meters from zoom 10. Not for navigation.</div>
 <button id="currents" aria-pressed="false">Currents</button>
 <button id="waves" aria-pressed="false">Wave direction</button>
-<button id="watersheds" aria-pressed="true">Watersheds &amp; historic creeks</button>
-<div class="key" data-for="watersheds" hidden><i class="ln dash wsDivide"></i>Watershed divides <i class="ln wsCreek"></i>Historic creeks<br>The watershed at map center shows at bottom left.</div>
+<button id="watersheds" aria-pressed="true">Watersheds</button>
+<div class="key" data-for="watersheds" hidden><i class="ln dash wsDivide"></i>Watershed divides<br>The watershed at map center shows at bottom left.</div>
+<button id="historicCreeks" aria-pressed="true">Historic creeks</button>
+<div class="key" data-for="historicCreeks" hidden><i class="ln wsCreek"></i>Historic creeks and sloughs</div>
 <h3>Hazards</h3>
 <button id="coast" aria-pressed="false"><span><span aria-hidden="true" style="color:#ff9248">■</span> Coastal floodplain · 1% annual chance</span></button>
 <button id="rise" aria-pressed="false"><span><span aria-hidden="true" style="color:#22bcff">■</span> Bay sea level rise · +36″</span></button>
@@ -352,7 +354,7 @@ body.light .t-subway{--c:#3d4256}body.light .t-rail{--c:#b31515}body.light .t-li
 <div><b>Bathymetry</b> · Depth contours in meters from zoom 10. Numeric depths from NOAA and Terrarium elevation tiles. Canadian NONNA imagery adds shading. <a href="https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_all/ImageServer">NOAA NCEI</a> · <a href="https://data.chs-shc.ca/">Canadian Hydrographic Service NONNA</a> · For illustration only. Not for navigation.</div>
 <div><b>Tidal currents</b> · <a href="https://tidesandcurrents.noaa.gov/">NOAA Tides &amp; Currents</a> · <a href="https://api.tidesandcurrents.noaa.gov/api/prod/">Prediction API</a></div>
 <div><b>Waves &amp; ocean currents</b> · <a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo Marine</a> · <a href="https://marine.copernicus.eu/">Copernicus Marine</a></div>
-<div><b>Watersheds &amp; historic creeks</b> · <a href="https://www.arcgis.com/home/item.html?id=7fac281d73c74ba1a3ef6bac947a2ea6">SFPUC · Past and Present Watersheds</a> · Major drainage areas, historical creeks and sloughs. Tap to identify. Historical courses may differ from current flows. Further reading · <a href="https://grist.org/cities/this-amazing-map-is-a-guide-to-san-franciscos-hidden-waterways/">Seep City by Joel Pomerantz</a></div>
+<div><b>Watersheds · Historic creeks</b> · <a href="https://www.arcgis.com/home/item.html?id=7fac281d73c74ba1a3ef6bac947a2ea6">SFPUC · Past and Present Watersheds</a> · Major drainage areas, historical creeks and sloughs. Tap to identify. Historical courses may differ from current flows. Further reading · <a href="https://grist.org/cities/this-amazing-map-is-a-guide-to-san-franciscos-hidden-waterways/">Seep City by Joel Pomerantz</a></div>
 <h4>Hazards</h4>
 <div><b>Coastal floodplain</b> · <a href="https://www.arcgis.com/home/item.html?id=b5060d26a21e44d986cf7c815392a4e0">FEMA FIRM via DataSF, 2021</a> · 1% annual chance. Check current FEMA maps for insurance decisions.</div>
 <div><b>Bay sea level rise</b> · <a href="https://data.bayareametro.gov/d/ten6-78mj">BCDC Adapting to Rising Tides / MTC, 2017</a> · Bayside land inundated at 36 inches above mean higher high water. Scenario only. No depth data for SF.</div>
@@ -545,7 +547,7 @@ $('contours').onclick=()=>setContours(!contours)
 const ink='#08449c'
 let depth=false,transit=new URLSearchParams(location.search).has('transit')
 const layerParams=new URLSearchParams(location.search)
-let terrain=!layerParams.has('noterrain'),watersheds=!layerParams.has('nowatersheds'),wiggle=!layerParams.has('nowiggle')
+let terrain=!layerParams.has('noterrain'),watersheds=!layerParams.has('nowatersheds'),historicCreeks=!layerParams.has('nocreeks'),wiggle=!layerParams.has('nowiggle')
 let waterTools
 async function waterMask(z,x,y,signal){
  waterTools??=Promise.all([
@@ -1565,8 +1567,8 @@ function style(){
   }
   waterLayer('sfBasins','basin','fill',{'fill-color':color,'fill-opacity':0})
   if(watersheds)waterLayer('sfDivides','basin','line',{'line-color':light?ink:'#ffffff','line-dasharray':[4,2],'line-width':1,'line-opacity':featureOpacity})
-  if(watersheds)waterLayer('sfSloughs','slough','fill',{'fill-color':color,'fill-opacity':featureOpacity})
-  if(watersheds)waterLayer('sfCreeks','creek','line',{'line-opacity':featureOpacity,'line-color':color,'line-width':['interpolate',['linear'],['zoom'],10,1.4,16,4]})
+  if(historicCreeks)waterLayer('sfSloughs','slough','fill',{'fill-color':color,'fill-opacity':featureOpacity})
+  if(historicCreeks)waterLayer('sfCreeks','creek','line',{'line-opacity':featureOpacity,'line-color':color,'line-width':['interpolate',['linear'],['zoom'],10,1.4,16,4]})
  }
  if(cisterns){
   sources.cisterns={type:'geojson',data:{type:'FeatureCollection',features:cisternRows.map(([lng,lat],index)=>({
@@ -1657,7 +1659,7 @@ function style(){
  }
  return {version:8,sources,layers}
 }
-const layerDefaults={terrain:true,watersheds:true,wiggle:true}
+const layerDefaults={terrain:true,watersheds:true,historicCreeks:true,wiggle:true}
 function layerToggles(){return [...$('featurePanel').querySelectorAll('button[aria-pressed]')].filter(b=>!b.closest('#styleSwitch'))}
 function trailToggles(){return [...$('trailPanel').querySelectorAll('button[aria-pressed]')].filter(b=>!b.closest('#hikes')&&b.id!=='recpark')}
 function renderTrailKey(){
@@ -2398,6 +2400,7 @@ $('transit').onclick=()=>{
 for(const [id,get,set] of [
  ['terrain',()=>terrain,v=>terrain=v],
  ['watersheds',()=>watersheds,v=>{watersheds=v;basinDirty=true}],
+ ['historicCreeks',()=>historicCreeks,v=>historicCreeks=v],
  ['wiggle',()=>wiggle,v=>wiggle=v]
 ]){
  $(id).setAttribute('aria-pressed',get())
