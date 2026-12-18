@@ -751,7 +751,8 @@ def main():
                 if not n.startswith("_") and isinstance(v, list):
                     xmarks[(d + "/" if d == "px" else "") + unicodedata.normalize("NFC", n)] = v
     # 口语 example sentences (colloquial_ex.json, 2026-12-13): same format, voices and folder (px) as Frames.
-    exfiles = [HERE / "frames_ex.json"] + [HERE / f for f in ("colloquial_ex.json", "glossary_ex.json") if (HERE / f).exists()]
+    # 成语 (fifty_ex.json, 2026-12-18) and 词汇 too.
+    exfiles = [HERE / "frames_ex.json"] + [HERE / f for f in ("colloquial_ex.json", "glossary_ex.json", "fifty_ex.json") if (HERE / f).exists()]
     for x in [y for f in exfiles for y in json.loads(f.read_text(encoding="utf-8"))]:
         for zh, py, en in x["ex"]:
             k = HZ(zh)
