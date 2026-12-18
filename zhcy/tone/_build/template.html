@@ -249,6 +249,15 @@ body[data-vert="1"] .tp-plw{display:none}
 .tp-twg{display:inline-block;margin-right:.45em;padding:0 .35em;border:1px solid var(--line-strong);border-radius:4px;font-size:.8em;line-height:1.4;color:var(--ink-2);vertical-align:.1em}
 .tp-sandhi{margin:var(--s2) 0 0;color:var(--accent);text-align:center;font-size:var(--fs-lg)}
 .tp-sandhi[hidden]{display:none}
+/* 句式 Patterns (2026-12-18): the sentence pattern on its own line under the meaning, apart from it. The pattern's
+   Chinese in the card's font, its slots (S, V, Adj…) small and grey in the page's; the note on what it does below. */
+.tp-pat{margin:var(--s3) auto 0;text-align:center;color:var(--ink-2)}
+.tp-pat[hidden]{display:none}
+.tp-pat .pl{font-size:var(--fs-sm);font-weight:600;letter-spacing:.06em;margin-right:.6em;vertical-align:.15em}
+.tp-pat .pf{color:var(--ink)}
+.tp-pat .pz{font-family:var(--cy);font-weight:var(--cyw);font-size:var(--fs-lg)}
+.tp-pat .tk{font-size:var(--fs-sm);font-style:italic;color:var(--ink-2);margin:0 .15em}
+.tp-pat .pn{display:block;margin-top:var(--s1);font-size:var(--fs-sm)}
 /* Flip: a word whose characters swap to make another word (蜜蜂 ⇄ 蜂蜜) shows that word under its meaning; tap to go there. */
 /* Two taps: the swap icon opens the flip-pairs grid (the only way there besides the deck button); the word goes to that word. */
 .tp-flip{display:flex;align-items:center;justify-content:center;gap:var(--s1, 4px);margin:var(--s4) auto 0;color:var(--ink-2)}
@@ -420,7 +429,7 @@ html,body{overscroll-behavior-y:auto}   /* tiles moving (the 2 x 2) must never s
 .tp-tile.heard[aria-pressed="false"] .hz,.tp-tile.heard[aria-pressed="false"] .py{color:#aaa9a4}
 /* Heard: the rest of the card goes the same grey with it: tone pair (4-2), zhuyin (beside the characters or below),
    pinyin, definition and the sandhi note. Unheard grid tiles grey their tone pair too. */
-.tp :is(.tp-tn,.tp-def,.tp-sandhi),.tp-word *{transition:color 700ms var(--ease)}
+.tp :is(.tp-tn,.tp-def,.tp-pat,.tp-sandhi),.tp-word *{transition:color 700ms var(--ease)}
 .tp-tile.heard[aria-pressed="false"] .tn{color:#aaa9a4!important}
 /* 2026-12-09: the big single card never greys; heard grey is a grid-only mark. */
 /* Sized so two characters and their pinyin fit a quarter of the width (down to 280px screens). */
@@ -493,8 +502,8 @@ body[data-bare="1"] .rd{color:color-mix(in srgb,var(--ink-2) 35%,var(--paper))} 
    chosen font (no Zihi Kai), set in script. */
 body[data-py="0"] :is(.tp-py,.tp-tile .py){visibility:hidden}
 body[data-tn="0"] :is(.tp-tn,.tp-pl,.tp-tile .tn){visibility:hidden!important}
-body[data-df="0"] :is(.tp-def,.tp-sandhi,.tp-rel,.tp-flip,.tp-ex){visibility:hidden!important}
-body[data-bare="1"] :is(.tp-tn,.tp-pl,.tp-py,.tp-def,.tp-sandhi,.tp-rel,.tp-flip,.tp-ex,.tp-tile .tn,.tp-tile .py,.bp-z){visibility:hidden!important}
+body[data-df="0"] :is(.tp-def,.tp-pat,.tp-sandhi,.tp-rel,.tp-flip,.tp-ex){visibility:hidden!important}
+body[data-bare="1"] :is(.tp-tn,.tp-pl,.tp-py,.tp-def,.tp-pat,.tp-sandhi,.tp-rel,.tp-flip,.tp-ex,.tp-tile .tn,.tp-tile .py,.bp-z){visibility:hidden!important}
 /* A phrase's tone marks as its tone pairs (2 2-0 4-3 0): single syllables lighter, so the pairs stand out. */
 .tp-u1{opacity:.45}.tp-units{word-spacing:.3em}
 /* Tone marks on, pinyin off: every tile shows its marks in place of its pinyin, in the card's grey (a tone-pair filter
@@ -696,6 +705,7 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
       <p class="tp-tn" id="tn" aria-hidden="true"></p>
       <button class="tp-word" id="word" type="button"></button>
       <p class="tp-def" id="def"></p>
+      <div class="tp-pat" id="pat" hidden></div>
       <div class="tp-sandhi" id="sandhi" hidden></div>
       <div class="tp-rel" id="rel" hidden></div>
       <div class="tp-ex" id="ex" hidden></div>
@@ -1414,6 +1424,7 @@ function render(dir){
       return b;
     }));
   } else rr.replaceChildren();
+  patRow(w);
   const s = $('#sandhi'); s.hidden = !w.sandhi;
   s.replaceChildren(...(w.sandhi || []).map(t => { const x = document.createElement('div'); x.textContent = t; return x; }));
   const fk = FLIPS[w.w], fe = fk && (DECKS.flip.find(x => x.w === fk)), fb = $('#flip');
@@ -1441,11 +1452,37 @@ function render(dir){
     return b; }));
   store.set(CK(), cur);
   /* A new card sprinkles in: everything when it opens (view or deck change), the rest around the sliding characters on a swipe. */
-  const rest = [$('#tn'), d, ...($('#rel').hidden ? [] : [$('#rel')]), ...b.querySelectorAll('.tp-py,.bp-z'), ...s.children, ...(fb.hidden ? [] : [fb]), ...(xb.hidden ? [] : xb.children)];
+  const rest = [$('#tn'), d, ...($('#pat').hidden ? [] : [$('#pat')]), ...($('#rel').hidden ? [] : [$('#rel')]), ...b.querySelectorAll('.tp-py,.bp-z'), ...s.children, ...(fb.hidden ? [] : [fb]), ...(xb.hidden ? [] : xb.children)];
   if(cardIn){ cardIn = false; sprinkle([...b.querySelectorAll('.tp-g'), ...rest], 750); }
   else if(dir) sprinkle(rest, 380);
 }
 let cardIn = false;
+/* 句式 Patterns: w.pat = {f: "{A} 是 {B}", ht: traditional, en/de/es/fr: what it does}. {X} is a slot, named in the page's language. */
+const PAT_SLOT = {
+  S: {en: 'S', zh: '主语', zht: '主語'}, V: {en: 'V', zh: '动词', zht: '動詞'}, Adj: {en: 'Adj', zh: '形容词', zht: '形容詞'},
+  N: {en: 'N', zh: '名词', zht: '名詞'}, P: {en: 'Person', fr: 'Personne', es: 'Persona', de: 'Person', zh: '人', zht: '人'},
+  Time: {en: 'Time', fr: 'Temps', es: 'Tiempo', de: 'Zeit', zh: '时间', zht: '時間'},
+  Place: {en: 'Place', fr: 'Lieu', es: 'Lugar', de: 'Ort', zh: '地点', zht: '地點'},
+  QW: {en: 'Q-word', fr: 'Mot interr.', es: 'Interrog.', de: 'W-Wort', zh: '疑问词', zht: '疑問詞'},
+  Topic: {en: 'Topic', fr: 'Sujet', es: 'Tema', de: 'Thema', zh: '话题', zht: '話題'},
+  Comment: {en: 'Comment', fr: 'Commentaire', es: 'Comentario', de: 'Aussage', zh: '说明', zht: '說明'}};
+const PAT_LABEL = {en: 'PATTERN', fr: 'STRUCTURE', es: 'ESTRUCTURA', de: 'SATZMUSTER', zh: '句式', zht: '句式'};
+function patRow(w){
+  const r = $('#pat'), p = w.pat; r.hidden = !p;
+  if(!p){ r.replaceChildren(); return; }
+  const f = LANG === 'zht' && p.ht ? p.ht : p.f, line = document.createElement('span'); line.className = 'pf';
+  f.split(/(\{[A-Za-z]+\})/).filter(Boolean).forEach(part => {
+    const m = part.match(/^\{([A-Za-z]+)\}$/), x = document.createElement('span');
+    if(m){ const sl = PAT_SLOT[m[1]]; x.className = 'tk'; x.textContent = sl ? (sl[LANG] || sl.en) : m[1]; }
+    else { x.className = 'pz'; x.lang = LT(); x.textContent = part.trim(); fontFor(x, part); }
+    line.append(x);
+  });
+  const lab = document.createElement('span'); lab.className = 'pl'; lab.textContent = PAT_LABEL[LANG] || PAT_LABEL.en;
+  const kids = [lab, line], note = isZh() ? '' : (p[LANG] || p.en);   // no English note on a Chinese page
+  if(note){ const n = document.createElement('span'); n.className = 'pn'; n.lang = p[LANG] ? LANG : 'en'; n.textContent = note; kids.push(n); }
+  r.replaceChildren(...kids);
+  r.setAttribute('aria-label', (PAT_LABEL[LANG] || PAT_LABEL.en) + ': ' + line.textContent + (note ? '. ' + note : ''));
+}
 /* Where the card's word sits in an example sentence (2026-12-14): every place it occurs, by character index. Tries
    the card's forms (as written, simplified, traditional) in the shown sentence, then in the other script's sentence
    when the two line up character for character. */

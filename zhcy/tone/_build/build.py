@@ -651,6 +651,8 @@ def main():
     for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns:
         w["hs"], w["ht"] = t2s.convert(w["w"]), w.get("trad") or s2t.convert(w["w"])
         w["zht"] = w.get("trad") or s2t.convert(w["zh"])   # trad: where the usual conversion is wrong (干 dry is 乾, not 幹)
+        if w.get("pat"):   # 句式 Patterns: the sentence pattern, in traditional for the 繁 page ({V} slots stay as they are)
+            w["pat"]["ht"] = s2t.convert(w["pat"]["f"])
         if w.get("cl"):   # measure words (量词): [[simplified, pinyin], …] in the deck file → [simplified, traditional, pinyin]
             w["cl"] = [[c[0], s2t.convert(c[0]), c[-1]] for c in w["cl"]]
     # Related terms, a row under the card's meaning: the site-wide graph (zhcy/_build/related.py), both ways, so a
