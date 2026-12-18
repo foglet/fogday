@@ -248,7 +248,7 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 <header>
 <h1 id="brand">/mapform</h1>
 <form id="search">
-<button type="button" id="find" aria-label="Search city or airport" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15L22 22"/></svg></button>
+<button type="button" id="find" aria-label="Search places, intersections or airports" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15L22 22"/></svg></button>
 <input id="query" aria-label="City or airport code" placeholder="City or airport code" autocomplete="off" hidden>
 <div id="matches"></div>
 </form>
@@ -400,10 +400,10 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 <div><b>Named segments</b> · SF Rec &amp; Park, OpenStreetMap via BBBike and Golden Gate National Parks Conservancy (2017). Each segment covers only the portion mapped within its parent route or park. Crosstown sections 1–5 and Double Cross sections 1–3 follow OSM hiking relations.</div>
 <div><b>Eureka &amp; Noe Peak</b> · Segments of the mapped Twin Peaks Trail.</div>
 <h4>Search &amp; location</h4>
-<div><b>San Francisco search</b> · DataSF <a href="https://data.sf.gov/d/3mea-di5p">Addresses</a> · <a href="https://data.sf.gov/d/gmfx-8h6i">Street intersections</a></div>
+<div><b>San Francisco search</b> · DataSF <a href="https://data.sf.gov/d/3mea-di5p">Addresses</a> · <a href="https://data.sf.gov/d/gmfx-8h6i">Street intersections</a> · <a href="https://data.sf.gov/d/n36z-ur59">Intersection map</a> · <a href="https://maps.sfmta.com/sfstreets/">SFMTA street projects</a></div>
 <div><b>City search</b> · <a href="https://open-meteo.com/en/docs/geocoding-api">Open-Meteo Geocoding</a> · <a href="https://www.geonames.org/">GeoNames</a></div>
 <div><b>Airport codes</b> · <a href="https://github.com/mwgg/Airports">mwgg/Airports</a></div>
-<div><b>City at map center</b> · <a href="https://www.esri.com/en-us/arcgis/products/arcgis-location-platform/services/geocoding">Esri World Geocoding Service</a></div>
+<div><b>Landmarks, intersections &amp; city at map center</b> · <a href="https://www.esri.com/en-us/arcgis/products/arcgis-location-platform/services/geocoding">Esri World Geocoding Service</a></div>
 <div><b>Nearest city</b> · <a href="https://download.geonames.org/export/dump/">GeoNames cities15000</a> · Filtered and rounded · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div>
 <div><b>Neighborhoods</b> · <a href="https://data.sf.gov/-/SF-Find-Neighborhoods/pty2-tcw4">DataSF · SF Find Neighborhoods</a></div>
 <h4>Radius mapper</h4>
@@ -2658,8 +2658,8 @@ function streetMatches(value,key){
 function sfRequest(q){
  const line=q.toUpperCase().replace(/\s*#.*$|\s+(APT|UNIT|SUITE|STE)\b.*$/,'').replace(/[,\s]+941\d\d(?:-\d{4})?$/,'').replace(/[,\s]+(?:SAN FRANCISCO|SF)(?:[,\s]+(?:CA|CALIFORNIA))?$/,'').trim()
  if(!inSF()&&line===q.toUpperCase())return
- const parts=line.replace(/,\s*CA$/,'').split(/\s*(?:[&@/+,]|\s+AND\s+|\s+AT\s+)\s*/).map(streetKey)
- if(parts.length===2&&parts.every(Boolean)&&!line.includes('1/2')&&!/^\d+\s+[^,]+,/.test(line))return {key:'cross',parts}
+ const parts=line.replace(/,\s*CA$/,'').split(/\s*(?:[&@/+,]|\s+(?:AND|AT|X|CROSS)\s+)\s*/).map(streetKey)
+ if(parts.length===2&&parts.every(Boolean)&&!line.includes('1/2'))return {key:'cross',parts}
  const number=line.match(/^\d+(?=[A-Z]?\s)/)
  if(number)return {key:Number(number[0])%16,parts:[streetKey(line.replace(/,\s*CA$/,''))]}
 }
@@ -2692,7 +2692,7 @@ function closeSearch(){
 }
 $('find').onclick=()=>{
  if(!input.hidden)return closeSearch()
- input.placeholder=inSF()?'Address, intersection, neighborhood, city or airport':'City or airport code'
+ input.placeholder='Address, intersection, landmark or city'
  input.setAttribute('aria-label',input.placeholder)
  input.hidden=false
  $('find').setAttribute('aria-expanded','true')
@@ -2701,18 +2701,62 @@ $('find').onclick=()=>{
 }
 document.addEventListener('pointerdown',e=>{if(!input.hidden&&!e.target.closest('form'))closeSearch()})
 input.onkeydown=e=>{if(e.key==='Escape')closeSearch()}
-input.oninput=()=>{sequence++;results.replaceChildren();$('status').textContent=''}
-function select({name,lat,lon,local=false,city=false}){
+function showPlaces(hits){
+ for(const hit of hits){
+  const button=document.createElement('button')
+  button.type='button'
+  button.textContent=hit.name
+  if(hits.some(h=>h!==hit&&h.name===hit.name))button.textContent+=' · '+hit.lat.toFixed(5)+', '+hit.lon.toFixed(5)
+  button.onclick=()=>select(hit)
+  results.append(button)
+ }
+}
+let crossIndex
+async function suggestCross(q){
+ const req=sfRequest(q)
+ const parts=req?.key==='cross'?req.parts:inSF()&&/\s[&@/+]$/.test(q)?[streetKey(q.slice(0,-1)),'']:null
+ if(!parts)return []
+ if(!crossIndex)crossIndex=(await sfRows('cross')).map(([u,v,lon,lat])=>({
+  keys:[streetKey(u),streetKey(v)],lon,lat,local:true,
+  name:(u+' & '+v).replace(/\b0(?=\d)/g,'').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase())
+ }))
+ const [a,b]=parts
+ return crossIndex.filter(({keys:[u,v]})=>u.startsWith(a)&&v.startsWith(b)||v.startsWith(a)&&u.startsWith(b)).slice(0,10)
+}
+let suggestTimer
+input.oninput=()=>{
+ const id=++sequence,q=input.value.trim()
+ results.replaceChildren()
+ $('status').textContent=''
+ clearTimeout(suggestTimer)
+ if(q.length<3)return
+ suggestTimer=setTimeout(async()=>{
+  const hits=await suggestCross(q).catch(()=>[])
+  if(id===sequence)showPlaces(hits)
+ },150)
+}
+async function placeSearch(q){
+ const {lng,lat}=map.getCenter().wrap()
+ const params=new URLSearchParams({f:'json',SingleLine:q,location:lng+','+lat,maxLocations:6,
+  category:'POI,StreetInt',outFields:'LongLabel,Type,Addr_type'})
+ const response=await fetchSource('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?'+params,{signal:AbortSignal.timeout(7000)})
+ const {candidates}=await response.json()
+ if(!candidates)throw Error()
+ return candidates.filter(c=>c.score>=85).sort((a,b)=>b.score-a.score||
+  Number(/Attraction|Museum|Landmark/.test(b.attributes.Type))-Number(/Attraction|Museum|Landmark/.test(a.attributes.Type)))
+ .map(({address,attributes,location})=>({name:attributes.LongLabel||address,lon:location.x,lat:location.y,place:true}))
+}
+function select({name,label,lat,lon,local=false,city=false,place=false}){
  highlightHood('')
- if(local||city)cityNames.set(centerKey(lon,lat),local?'San Francisco, CA':name)
+ if(local||city)cityNames.set(centerKey(lon,lat),local?'San Francisco, CA':label||name)
  clearFeature()
  lastPlace=[lon,lat]
  if(travelOn)resetTravel([lon,lat])
- searchPoints.features=local&&!travelOn?[{type:'Feature',geometry:{type:'Point',coordinates:[lon,lat]},properties:{}}]:[]
+ searchPoints.features=(local||place)&&!travelOn?[{type:'Feature',geometry:{type:'Point',coordinates:[lon,lat]},properties:{}}]:[]
  map.getSource('searchPoint').setData(searchPoints)
  if(lon< -122.54||lon> -122.34||lat<37.69||lat>37.85)$('trailName').hidden=true
  closeSearch()
- map.flyTo({center:[lon,lat],zoom:local?17:(supportsPlanimetric()&&overlay)?14:11.75,duration:1100})
+ map.flyTo({center:[lon,lat],zoom:local?17:place?16:(supportsPlanimetric()&&overlay)?14:11.75,duration:1100})
 }
 $('search').onsubmit=async e=>{
  e.preventDefault()
@@ -2729,16 +2773,13 @@ $('search').onsubmit=async e=>{
    const hits=await findSF(request)
    if(id!==sequence)return
    if(hits.length===1)return select(hits[0])
-   $('status').textContent=hits.length?'':'No SF match. Try 1 Market St or Market & Castro.'
-   for(const hit of hits){
-    const b=document.createElement('button')
-    b.type='button'
-    b.textContent=hits.some(other=>other!==hit&&other.name===hit.name)?hit.name+' · '+hit.lat.toFixed(5)+', '+hit.lon.toFixed(5):hit.name
-    b.onclick=()=>select(hit)
-    results.append(b)
+   const matches=hits.length?hits:await suggestCross(q)
+   if(id!==sequence)return
+   if(matches.length){
+    $('status').textContent=''
+    return showPlaces(matches)
    }
-  }catch{if(id===sequence)$('status').textContent='SF search unavailable. Please retry.'}
-  return
+  }catch{if(id!==sequence)return}
  }
  if(/^[A-Z]{3,4}$/.test(code)){
   if(!codes.has(code)){
@@ -2750,21 +2791,21 @@ $('search').onsubmit=async e=>{
   if(id!==sequence)return
   if(codes.has(code))return select(codes.get(code))
  }
- try{
-  const r=await fetchSource('https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name='+encodeURIComponent(q))
+ const cities=async()=>{
+  const r=await fetchSource('https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name='+encodeURIComponent(q),{signal:AbortSignal.timeout(7000)})
   if(!r.ok)throw Error()
   const {results:list=[]}=await r.json()
-  if(id!==sequence)return
-  $('status').textContent=list.length?'':'No match found.'
-  for(const city of list){
-   const b=document.createElement('button')
-   b.type='button'
-   b.textContent=[city.name,city.admin1,city.country].filter(Boolean).join(', ')
-   b.onclick=()=>select({city:true,name:cityLabel(city.name,city.admin1,city.country_code),lat:city.latitude,lon:city.longitude})
-   results.append(b)
-  }
-  if(list.length===1)results.firstChild.click()
- }catch{if(id===sequence)$('status').textContent='Search unavailable. Please retry.'}
+  return list.map(c=>({name:[c.name,c.admin1,c.country].filter(Boolean).join(', '),
+   city:true,label:cityLabel(c.name,c.admin1,c.country_code),lat:c.latitude,lon:c.longitude}))
+ }
+ const [places,towns]=await Promise.allSettled([placeSearch(q),cities()])
+ if(id!==sequence)return
+ const nearby=places.value||[],citiesFound=towns.value||[]
+ const exactCity=citiesFound.some(c=>c.name.split(',')[0].toUpperCase()===code)
+ const hits=exactCity?[...citiesFound,...nearby]:[...nearby,...citiesFound]
+ $('status').textContent=hits.length?'':places.status==='rejected'||towns.status==='rejected'?'Search unavailable. Please retry.':'No match. Try Market & Castro or Coit Tower.'
+ if(hits.length===1)return select(hits[0])
+ showPlaces(hits)
 }
 </script>
 </body>
