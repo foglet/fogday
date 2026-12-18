@@ -468,6 +468,9 @@ body[data-vert="1"] .tp-word.tp-long,body[data-vert="1"] .tp-word.tp-long.tp-bp{
   background:var(--paper);color:var(--ink);font:400 14px/1.2 var(--font);text-align:left;cursor:pointer}
 .dlist>button>.dm{grid-row:1/3;display:grid;place-items:center;width:24px;font:400 15px/1 var(--hei);font-variant-numeric:tabular-nums}
 .dlist>button>.dm svg{width:22px;height:22px;fill:currentColor}
+.dpanel.open{box-shadow:0 -6px 20px -8px rgba(0,0,0,.22),0 var(--dgap,0px) 0 var(--paper)}   /* paper down to the bottom row: no words in the gap */
+.dlist{max-height:var(--dmax,60vh);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}   /* the deck list scrolls inside itself, never the page */
+html.plock{overflow:hidden;overscroll-behavior:none}   /* a bottom menu is open: the page behind stays put (html only: hiding body too would break the sticky bottom row) */
 .dlist>button[data-d="new"]{grid-column:2}   /* New (meteor) always sits bottom right */
 .dlist>button>.dn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dlist>button>.dn.dzh{grid-row:1/3;font-family:var(--cy);font-size:16px}   /* 简 and 繁: the Chinese name alone, centred on the mark */
@@ -3633,7 +3636,7 @@ function gridStep(key){
 }
 /* The single card swipes from anywhere on the screen (not only on the word), except on the menus and panels. */
 let sx = null, sy = 0;
-document.addEventListener('touchstart', e => { if(e.touches.length !== 1 || VIEW !== 'home' || e.target.closest('header, .actions, #fpanel, #rpanel, .pmenu, .fmenu, a, input')){ sx = null; return; }
+document.addEventListener('touchstart', e => { if(e.touches.length !== 1 || VIEW !== 'home' || (typeof menuOpen === 'function' && menuOpen()) || e.target.closest('header, .actions, #fpanel, #rpanel, .pmenu, .fmenu, a, input')){ sx = null; return; }
   sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive: true});
 document.addEventListener('touchend', e => {
   if(sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
@@ -3749,6 +3752,37 @@ $('#dlist').addEventListener('click', ev => {
   if(VIEW !== 'books') view('books');
 });
 document.addEventListener('click', ev => { if(dpOpen && !ev.target.closest('#dpanel,#yoyo')) deckPanel(false); });
+/* Scroll lock: while any bottom menu (decks, tones, readings, fonts) is open, the page behind does not scroll.
+   iPhone Safari ignores overflow:hidden for touch, so touchmove and wheel are stopped too, except inside a list
+   that can itself scroll that way (the deck list, the font list) or the bottom row. The card swipe waits as well. */
+const PANELS = ['#dpanel', '#tpanel', '#rpanel', '#fpanel'].map(q => $(q));
+const menuOpen = () => PANELS.some(p => p.classList.contains('open'));
+function canScroll(t, dy){
+  for(let el = t; el && el !== document.body; el = el.parentElement){
+    if(el.id === 'strip') return true;
+    const cs = getComputedStyle(el);
+    if(/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1){
+      if(dy > 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
+      return false;   // at its end: stop here rather than hand the scroll to the page
+    }
+  }
+  return false;
+}
+let lockY = 0;
+document.addEventListener('touchstart', e => { lockY = e.touches[0] ? e.touches[0].clientY : 0; }, {passive: true, capture: true});
+document.addEventListener('touchmove', e => {
+  if(!menuOpen() || e.touches.length !== 1) return;
+  const y = e.touches[0].clientY, dy = y - lockY; lockY = y;
+  if(!canScroll(e.target, dy)) e.preventDefault();
+}, {passive: false, capture: true});
+document.addEventListener('wheel', e => { if(menuOpen() && !canScroll(e.target, -e.deltaY)) e.preventDefault(); }, {passive: false, capture: true});
+new MutationObserver(() => {
+  const on = menuOpen(); document.documentElement.classList.toggle('plock', on);
+  if(on){ sx = null;   // fit the deck list between the header and the bottom row, and close the gap down to the row so no words show through
+    const R = document.documentElement.style, top = Math.min($('#trow').getBoundingClientRect().top, innerHeight), hb = $('header') ? Math.max(0, $('header').getBoundingClientRect().bottom) : 0;
+    R.setProperty('--dmax', Math.max(160, Math.round(top - hb - 8)) + 'px');
+    R.setProperty('--dgap', Math.max(0, Math.min(60, Math.round($('.actions').getBoundingClientRect().top - top))) + 'px'); }
+}).observe($('.actions'), {subtree: true, attributes: true, attributeFilter: ['class']});
 addEventListener('hashchange', () => {
   const m = /^#w=(.+)$/.exec(location.hash);
   if(m){ let k = ''; try{ k = decodeURIComponent(m[1]); }catch(e){}
