@@ -477,6 +477,13 @@ async function loadExtStyle(name){
  const layers=(s.layers||[]).map(l=>{
   const paint=l.paint?{...l.paint}:undefined
   if(paint)delete paint.resampling
+  // Data-driven dash patterns need a newer MapLibre: use the first fixed pattern in the expression.
+  if(paint&&Array.isArray(paint['line-dasharray'])&&typeof paint['line-dasharray'][0]==='string'){
+   const find=v=>Array.isArray(v)?(v[0]==='literal'&&Array.isArray(v[1])&&v[1].every(n=>typeof n==='number')?v[1]:v.every(n=>typeof n==='number')&&v.length>1?v:v.map(find).find(Boolean)):null
+   const fixed=find(paint['line-dasharray'])
+   if(fixed)paint['line-dasharray']=fixed
+   else delete paint['line-dasharray']
+  }
   return {...l,id:'x_'+l.id,...(l.source?{source:'x_'+l.source}:{}),...(paint?{paint}:{})}
  })
  const sprite=Array.isArray(s.sprite)?s.sprite.map(e=>({...e,url:abs(e.url)})):s.sprite?abs(s.sprite):undefined
