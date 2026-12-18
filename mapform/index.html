@@ -213,7 +213,7 @@ body.light .t-subway{--c:#3d4256}body.light .t-rail{--c:#b31515}body.light .t-li
 <input id="query" aria-label="City or airport code" placeholder="City or airport code" autocomplete="off" hidden>
 <div id="matches"></div>
 </form>
-<div id="travelWrap"><button type="button" id="travelButton" class="iconButton" aria-pressed="false" aria-label="15-minute walk radius" title="15-minute walk radius: tap, then tap the map or search a place"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#eaeaea" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3 2.4"/><circle cx="12" cy="12" r="2.5" fill="#eaeaea" stroke="none"/></svg></button></div>
+<div id="travelWrap"><button type="button" id="travelButton" class="iconButton" aria-pressed="false" aria-label="20-minute walk radius" title="20-minute walk radius: tap, then tap the map or search a place"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#eaeaea" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3 2.4"/><circle cx="12" cy="12" r="2.5" fill="#eaeaea" stroke="none"/></svg></button></div>
 <div id="features">
 <button id="featureButton" aria-expanded="false" aria-controls="featurePanel">GIS<span class="count" aria-hidden="true"></span></button>
 <div id="featurePanel" role="group" aria-label="Map features" hidden>
@@ -1155,7 +1155,7 @@ async function sfReach(lon,lat,minutes,signal){
 
 const travelData={type:'FeatureCollection',features:[]}
 let travelOrigin,travelRequest,travelTimer,travelCosting=''
-const TRAVEL_MINUTES=15,TRAVEL_EXTRA=5
+const TRAVEL_MINUTES=20
 let travelOn=false,lastPlace,travelMessageTimer
 function travelSay(text,linger){
  clearTimeout(travelMessageTimer)
@@ -1199,27 +1199,19 @@ function hideTravel(){
 $('travelButton').onclick=()=>travelOn?hideTravel():openTravel()
 async function runTravel(){
  if(!travelOrigin||travelRequest)return
- const [lon,lat]=travelOrigin,minutes=TRAVEL_MINUTES,outer=minutes+TRAVEL_EXTRA
- const query={locations:[{lat,lon}],costing:'pedestrian',contours:[{time:minutes},{time:outer}],polygons:true}
+ const [lon,lat]=travelOrigin,minutes=TRAVEL_MINUTES
+ const query={locations:[{lat,lon}],costing:'pedestrian',contours:[{time:minutes}],polygons:true}
  const request=new AbortController()
  travelRequest=request
- travelSay('Calculating 15-minute walk…')
+ travelSay('Calculating '+minutes+'-minute walk…')
  const timer=setTimeout(()=>request.abort(),20000)
  try{
-  const reach=async m=>{
-   const d=await sfReach(lon,lat,m,request.signal).catch(()=>null)
-   for(const f of d?.features||[])f.properties={...f.properties,ring:m}
-   return d
-  }
-  const inner=await reach(minutes),far=inner&&await reach(outer)
-  const local=inner&&far&&{type:'FeatureCollection',features:[...far.features,...inner.features]}
+  const local=await sfReach(lon,lat,minutes,request.signal).catch(()=>null)
   let data=local
   if(!data){
   const r=await fetchSource('https://valhalla1.openstreetmap.de/isochrone?json='+encodeURIComponent(JSON.stringify(query)),{signal:request.signal})
   if(!r.ok)throw Error()
   data=await r.json()
-  for(const f of data.features||[])f.properties={...f.properties,ring:f.properties?.contour??minutes}
-  data.features.sort((a,b)=>b.properties.ring-a.properties.ring)
   }
   if(travelRequest!==request)return
   const polygons=data.features.filter(f=>['Polygon','MultiPolygon'].includes(f.geometry?.type))
@@ -1234,7 +1226,7 @@ async function runTravel(){
   map.getSource('travel').setData(travelData)
   travelCosting=query.costing
   map.setStyle(style())
-  travelSay(minutes+'-min walk · dashed ring '+(minutes+TRAVEL_EXTRA)+' min'+(local?' · Hill-adjusted estimate':' · Routing estimate')+' · Tap the map to move',4000)
+  travelSay(minutes+'-min walk'+(local?' · Hill-adjusted estimate':' · Routing estimate')+' · Tap the map to move',4000)
   bounds.extend([lon,lat])
   const h=map.getContainer().clientHeight
   map.fitBounds(bounds,{padding:{left:32,right:32,top:Math.min(215,h*.35),bottom:Math.min(170,h*.29)},duration:700,maxZoom:17})
@@ -1490,8 +1482,7 @@ function style(){
  sources.travel={type:'geojson',data:travelData,tolerance:0.1,maxzoom:18}
  const travelColor=light?'#007568':'#57f5ca'
  layers.push({id:'travelArea',type:'fill',source:'travel',filter:['==','$type','Polygon'],paint:{'fill-color':travelColor,'fill-opacity':['pedestrian','bicycle'].includes(travelCosting)?0.04:0.2}},
-  {id:'travelEdge',type:'line',source:'travel',filter:['all',['==','$type','Polygon'],['!=','ring',TRAVEL_MINUTES+TRAVEL_EXTRA]],paint:{'line-color':travelColor,'line-width':0.5}},
-  {id:'travelOuterEdge',type:'line',source:'travel',filter:['all',['==','$type','Polygon'],['==','ring',TRAVEL_MINUTES+TRAVEL_EXTRA]],paint:{'line-color':travelColor,'line-width':1,'line-opacity':.7,'line-dasharray':[2,2]}})
+  {id:'travelEdge',type:'line',source:'travel',filter:['==','$type','Polygon'],paint:{'line-color':travelColor,'line-width':0.5}})
  for(const id of groundEnabled){
   sources[id]={type:'geojson',data:'./sf-'+id+'.geojson',tolerance:0,maxzoom:17}
   if(id==='coast'||id==='rise'){
