@@ -235,9 +235,9 @@ body.light .t-subway{--c:#3d4256}body.light .t-rail{--c:#b31515}body.light .t-li
 <div class="key" data-for="depth" hidden>Shaded relief below sea level. Depth contours in meters from zoom 10. Not for navigation.</div>
 <button id="currents" aria-pressed="false">Currents</button>
 <button id="waves" aria-pressed="false">Wave direction</button>
-<button id="watersheds" aria-pressed="true">Watersheds</button>
+<button id="watersheds" aria-pressed="false">Watersheds</button>
 <div class="key" data-for="watersheds" hidden><i class="ln dash wsDivide"></i>Watershed divides<br>The watershed at map center shows at bottom left.</div>
-<button id="historicCreeks" aria-pressed="true">Historic creeks</button>
+<button id="historicCreeks" aria-pressed="false">Historic creeks</button>
 <div class="key" data-for="historicCreeks" hidden><i class="ln wsCreek"></i>Historic creeks and sloughs</div>
 <h3>Hazards</h3>
 <button id="coast" aria-pressed="false"><span><span aria-hidden="true" style="color:#ff9248">■</span> Coastal floodplain · 1% annual chance</span></button>
@@ -260,7 +260,7 @@ body.light .t-subway{--c:#3d4256}body.light .t-rail{--c:#b31515}body.light .t-li
 <button id="transit" aria-pressed="false" title="Rail, subway, tram, busway and ferry corridors">Transit</button>
 <div class="key" data-for="transit" hidden><i class="ln t-subway"></i>Subway <i class="ln t-rail"></i>Rail<br><i class="ln t-light"></i>Light rail / tram <i class="ln t-bus"></i>Busway<br><i class="ln t-funi"></i>Cable car / funicular <i class="ln t-mono"></i>Monorail<br><i class="ln dash t-ferry"></i>Ferry</div>
 <button id="current" aria-pressed="false">Cable cars</button>
-<button id="wiggle" aria-pressed="true" title="Green bike route from Market to the Panhandle">The Wiggle bike route</button>
+<button id="wiggle" aria-pressed="false" title="Green bike route from Market to the Panhandle">The Wiggle bike route</button>
 <h3>Park boundaries</h3>
 <button id="ggnraBoundary" aria-pressed="false">GGNRA</button>
 <button id="presidioBoundary" aria-pressed="false">Presidio</button>
@@ -556,7 +556,7 @@ $('contours').onclick=()=>setContours(!contours)
 const ink='#08449c'
 let depth=false,transit=new URLSearchParams(location.search).has('transit')
 const layerParams=new URLSearchParams(location.search)
-let terrain=!layerParams.has('noterrain'),watersheds=!layerParams.has('nowatersheds'),historicCreeks=!layerParams.has('nocreeks'),wiggle=!layerParams.has('nowiggle')
+let terrain=!layerParams.has('noterrain'),watersheds=layerParams.has('watersheds'),historicCreeks=layerParams.has('creeks'),wiggle=layerParams.has('wiggle')
 let waterTools
 async function waterMask(z,x,y,signal){
  waterTools??=Promise.all([
@@ -1155,7 +1155,7 @@ async function sfReach(lon,lat,minutes,signal){
 
 const travelData={type:'FeatureCollection',features:[]}
 let travelOrigin,travelRequest,travelTimer,travelCosting=''
-const TRAVEL_MINUTES=15
+const TRAVEL_MINUTES=15,TRAVEL_EXTRA=5
 let travelOn=false,lastPlace,travelMessageTimer
 function travelSay(text,linger){
  clearTimeout(travelMessageTimer)
@@ -1199,19 +1199,27 @@ function hideTravel(){
 $('travelButton').onclick=()=>travelOn?hideTravel():openTravel()
 async function runTravel(){
  if(!travelOrigin||travelRequest)return
- const [lon,lat]=travelOrigin,minutes=TRAVEL_MINUTES
- const query={locations:[{lat,lon}],costing:'pedestrian',contours:[{time:minutes}],polygons:true}
+ const [lon,lat]=travelOrigin,minutes=TRAVEL_MINUTES,outer=minutes+TRAVEL_EXTRA
+ const query={locations:[{lat,lon}],costing:'pedestrian',contours:[{time:minutes},{time:outer}],polygons:true}
  const request=new AbortController()
  travelRequest=request
  travelSay('Calculating 15-minute walk…')
  const timer=setTimeout(()=>request.abort(),20000)
  try{
-  const local=query.costing==='pedestrian' && await sfReach(lon,lat,minutes,request.signal).catch(()=>null)
+  const reach=async m=>{
+   const d=await sfReach(lon,lat,m,request.signal).catch(()=>null)
+   for(const f of d?.features||[])f.properties={...f.properties,ring:m}
+   return d
+  }
+  const inner=await reach(minutes),far=inner&&await reach(outer)
+  const local=inner&&far&&{type:'FeatureCollection',features:[...far.features,...inner.features]}
   let data=local
   if(!data){
   const r=await fetchSource('https://valhalla1.openstreetmap.de/isochrone?json='+encodeURIComponent(JSON.stringify(query)),{signal:request.signal})
   if(!r.ok)throw Error()
   data=await r.json()
+  for(const f of data.features||[])f.properties={...f.properties,ring:f.properties?.contour??minutes}
+  data.features.sort((a,b)=>b.properties.ring-a.properties.ring)
   }
   if(travelRequest!==request)return
   const polygons=data.features.filter(f=>['Polygon','MultiPolygon'].includes(f.geometry?.type))
@@ -1226,7 +1234,7 @@ async function runTravel(){
   map.getSource('travel').setData(travelData)
   travelCosting=query.costing
   map.setStyle(style())
-  travelSay(minutes+'-min walk'+(local?' · Hill-adjusted estimate':' · Routing estimate')+' · Tap the map to move',4000)
+  travelSay(minutes+'-min walk · dashed ring '+(minutes+TRAVEL_EXTRA)+' min'+(local?' · Hill-adjusted estimate':' · Routing estimate')+' · Tap the map to move',4000)
   bounds.extend([lon,lat])
   const h=map.getContainer().clientHeight
   map.fitBounds(bounds,{padding:{left:32,right:32,top:Math.min(215,h*.35),bottom:Math.min(170,h*.29)},duration:700,maxZoom:17})
@@ -1482,7 +1490,8 @@ function style(){
  sources.travel={type:'geojson',data:travelData,tolerance:0.1,maxzoom:18}
  const travelColor=light?'#007568':'#57f5ca'
  layers.push({id:'travelArea',type:'fill',source:'travel',filter:['==','$type','Polygon'],paint:{'fill-color':travelColor,'fill-opacity':['pedestrian','bicycle'].includes(travelCosting)?0.04:0.2}},
-  {id:'travelEdge',type:'line',source:'travel',filter:['==','$type','Polygon'],paint:{'line-color':travelColor,'line-width':0.5}})
+  {id:'travelEdge',type:'line',source:'travel',filter:['all',['==','$type','Polygon'],['!=','ring',TRAVEL_MINUTES+TRAVEL_EXTRA]],paint:{'line-color':travelColor,'line-width':0.5}},
+  {id:'travelOuterEdge',type:'line',source:'travel',filter:['all',['==','$type','Polygon'],['==','ring',TRAVEL_MINUTES+TRAVEL_EXTRA]],paint:{'line-color':travelColor,'line-width':1,'line-opacity':.7,'line-dasharray':[2,2]}})
  for(const id of groundEnabled){
   sources[id]={type:'geojson',data:'./sf-'+id+'.geojson',tolerance:0,maxzoom:17}
   if(id==='coast'||id==='rise'){
@@ -1665,7 +1674,7 @@ function style(){
  if(ext?.sprite)out.sprite=ext.sprite
  return out
 }
-const layerDefaults={terrain:true,watersheds:true,historicCreeks:true,wiggle:true}
+const layerDefaults={terrain:true}
 function layerToggles(){return [...$('featurePanel').querySelectorAll('button[aria-pressed]')].filter(b=>!b.closest('#styleSwitch'))}
 function trailToggles(){return [...$('trailPanel').querySelectorAll('button[aria-pressed]')].filter(b=>!b.closest('#hikes')&&b.id!=='recpark')}
 function renderTrailKey(){
