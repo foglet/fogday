@@ -464,7 +464,7 @@ async function loadExtStyle(name){
  if(extStyles[name])return extStyles[name]
  const s=await (await fetchSource(extStyleUrls[name])).json()
  const base=new URL(extStyleUrls[name])
- const abs=u=>typeof u==='string'?new URL(u,base).href:u
+ const abs=u=>typeof u==='string'&&!/^[a-z]+:\/\//i.test(u)?new URL(u,base).href.replace(/%7B/gi,'{').replace(/%7D/gi,'}'):u
  const sources={}
  for(const [id,src] of Object.entries(s.sources||{})){
   const copy={...src}
@@ -473,7 +473,12 @@ async function loadExtStyle(name){
   if(copy.data&&typeof copy.data==='string')copy.data=abs(copy.data)
   sources['x_'+id]=copy
  }
- const layers=(s.layers||[]).map(l=>({...l,id:'x_'+l.id,...(l.source?{source:'x_'+l.source}:{})}))
+ // MapLibre 5.6 predates some newer paint properties; drop the ones it rejects.
+ const layers=(s.layers||[]).map(l=>{
+  const paint=l.paint?{...l.paint}:undefined
+  if(paint)delete paint.resampling
+  return {...l,id:'x_'+l.id,...(l.source?{source:'x_'+l.source}:{}),...(paint?{paint}:{})}
+ })
  const sprite=Array.isArray(s.sprite)?s.sprite.map(e=>({...e,url:abs(e.url)})):s.sprite?abs(s.sprite):undefined
  return extStyles[name]={sources,layers,glyphs:s.glyphs?abs(s.glyphs):undefined,sprite}
 }
