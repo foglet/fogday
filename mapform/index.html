@@ -972,13 +972,14 @@ function parkPaint(){
   'line-opacity':selectedTrail?['case',chosen,1,0.12]:light?1:featureOpacity
  }
 }
-let grades=routeParams.has('grades')
+let grades=routeParams.has('grades'),radiusEnabledGrades=false
 function syncGrades(){
  $('grades').setAttribute('aria-pressed',grades)
  $('gradeKey').hidden=!grades
 }
 syncGrades()
 $('grades').onclick=()=>{
+ radiusEnabledGrades=false
  grades=!grades
  syncGrades()
  clearFeature('grades')
@@ -1167,9 +1168,22 @@ function resetTravel(origin){
  travelRequest=null
  clearTimeout(travelTimer)
  travelOrigin=origin
+ // Use the chosen origin even when the map center or zoom differs.
+ const [lng,lat]=origin||[]
+ const inCity=travelOn&&lng>=-122.52&&lng<=-122.35&&lat>=37.708&&lat<=37.835
+ const previousGrades=grades
+ if(inCity&&!grades){
+  grades=radiusEnabledGrades=true
+ }else if(!inCity&&radiusEnabledGrades){
+  grades=radiusEnabledGrades=false
+ }
+ if(previousGrades!==grades){
+  syncGrades()
+  if(!grades)clearFeature('grades')
+ }
  travelData.features=origin?[{type:'Feature',properties:{},geometry:{type:'Point',coordinates:origin}}]:[]
  map.getSource('travel')?.setData(travelData)
- if(map.getLayer?.('travelGrades')||map.getLayer?.('travelGradesFill'))map.setStyle(style())
+ if(previousGrades!==grades||map.getLayer?.('travelGrades')||map.getLayer?.('travelGradesFill'))map.setStyle(style())
  travelSay('')
  if(origin&&travelOn)travelTimer=setTimeout(calculateTravel,50)
 }
@@ -1733,7 +1747,7 @@ $('clearTrails').onclick=()=>{
 const MCP_HASH=new URLSearchParams(location.hash.slice(1)),MCP_TOKEN=MCP_HASH.get('mcp'),MCP_PORT=parseInt(MCP_HASH.get('port'),10)||8765
 // #view=zoom/lat/lng (MapLibre hash) keeps the current view in the address bar; a shared link reopens it.
 const VIEW_HASH=MCP_HASH.has('view')
-const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4194,37.7749],zoom:cisterns?16:11.75,minZoom:3,maxZoom:18,maxPitch:60,hash:'view',dragRotate:true,pitchWithRotate:false,attributionControl:false,...(MCP_TOKEN?{canvasContextAttributes:{preserveDrawingBuffer:true}}:{})})
+const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4411,37.787],zoom:cisterns?16:11.75,minZoom:3,maxZoom:18,maxPitch:60,hash:'view',dragRotate:true,pitchWithRotate:false,attributionControl:false,...(MCP_TOKEN?{canvasContextAttributes:{preserveDrawingBuffer:true}}:{})})
 if(MCP_TOKEN){
  const s=document.createElement('script')
  s.src='./map-mcp-hook.js'
