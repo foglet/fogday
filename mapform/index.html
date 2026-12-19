@@ -290,7 +290,7 @@ body.light #region{background-color:#ffffffe6;border-color:#9fb6c3}
 <button id="currents" aria-pressed="false">Currents</button>
 <button id="waves" aria-pressed="false">Wave direction</button>
 <button id="watersheds" aria-pressed="false">Watersheds</button>
-<div class="key" data-for="watersheds" hidden><i class="ln dash wsDivide"></i>Watershed divides<br>The watershed at map center shows at bottom left.</div>
+<div class="key" data-for="watersheds" hidden><i class="ln dash wsDivide"></i>Watershed divides<br>USGS Watershed Boundary Dataset, any US view: basins zoomed out, down to 12-digit subwatersheds up close. The watershed at map center shows at bottom left. Tap a stream or lake to name it and its watershed (USGS National Hydrography Dataset).</div>
 <button id="historicCreeks" aria-pressed="false">Historic creeks</button>
 <div class="key" data-for="historicCreeks" hidden><i class="ln wsCreek"></i>Historic creeks and sloughs</div>
 <button id="waterways" aria-pressed="false">Streams and waterways</button>
@@ -1956,6 +1956,11 @@ function style(){
    layers.push(layer)
   }
  }
+ // USGS Watershed Boundary Dataset (2026-12-19): divides for the current view, loaded on move.
+ if(watersheds){
+  sources.wbd={type:'geojson',data:wbdData,tolerance:0.3}
+  layers.push({id:'wbdDivides',type:'line',source:'wbd',layout:{'line-join':'round'},paint:{'line-color':light?'#0b4f8a':'#9fd7ff','line-dasharray':[5,2],'line-width':['interpolate',['linear'],['zoom'],6,0.8,12,1.4],'line-opacity':0.6}})
+ }
  {
   sources.sfWater={type:'geojson',data:'./sf-water.geojson',tolerance:0,maxzoom:18}
   const color=light?'#0045ac':'#59f4ff'
@@ -2806,6 +2811,7 @@ map.on('click',e=>{
    return
   }
  }
+ if(watersheds||waterways)identifyWater(e.lngLat)
  if(!currents&&!waves)return
  const hit=targets.find(t=>Math.hypot(t.x-e.point.x,t.y+5-e.point.y)<24)?.point
  if(waves&&hit){
@@ -2974,7 +2980,7 @@ $('transit').onclick=()=>{
 }
 for(const [id,get,set] of [
  ['terrain',()=>terrain,v=>terrain=v],
- ['watersheds',()=>watersheds,v=>{watersheds=v;basinDirty=true}],
+ ['watersheds',()=>watersheds,v=>{watersheds=v;basinDirty=true;wbdKey='';wbdNameKey='';setTimeout(refreshWatersheds,0)}],
  ['historicCreeks',()=>historicCreeks,v=>historicCreeks=v],
  ['waterways',()=>waterways,v=>waterways=v],
  ['wiggle',()=>wiggle,v=>wiggle=v]
@@ -3002,6 +3008,74 @@ map.on('move',()=>{basinDirty=true})
 // Load county overlays once per source when they enter the viewport.
 const tahoeBasinBox=[-120.3503,38.7834,-119.7399,39.394]
 const loadedSurveys=new WeakSet()
+// USGS hydrography (2026-12-19): Watershed Boundary Dataset divides and names, NHD streams and lakes on tap.
+const hydroBase='https://hydro.nationalmap.gov/arcgis/rest/services/'
+const wbdLevels=[[0,2,'huc4'],[5.5,3,'huc6'],[7.5,4,'huc8'],[9.5,5,'huc10'],[11,6,'huc12']]
+let wbdData={type:'FeatureCollection',features:[]},wbdKey='',wbdNameKey='',wbdName='',wbdTimer,waterTap=0
+function hydroQuery(path,params){
+ const u=new URL(hydroBase+path+'/query')
+ for(const [k,v] of Object.entries({inSR:4326,outSR:4326,returnGeometry:false,f:'json',...params}))u.searchParams.set(k,v)
+ return fetch(u,{signal:AbortSignal.timeout(20000)}).then(r=>r.json()).catch(()=>({}))
+}
+const hydroAttr=(a,k)=>a?.[k]??a?.[k.toUpperCase()]
+const hydroAt=(path,lng,lat,extra={})=>hydroQuery(path,{geometry:lng+','+lat,geometryType:'esriGeometryPoint',outFields:'*',...extra}).then(j=>(j.features||[]).map(f=>f.attributes))
+const namedFirst=(a,b)=>(hydroAttr(b,'gnis_name')?1:0)-(hydroAttr(a,'gnis_name')?1:0)
+function refreshWatersheds(){
+ clearTimeout(wbdTimer)
+ if(!watersheds){wbdName='';return}
+ wbdTimer=setTimeout(async()=>{
+  const z=map.getZoom(),[layer,field]=wbdLevels.filter(l=>z>=l[0]).pop().slice(1)
+  const b=map.getBounds(),pad=(b.getEast()-b.getWest())*0.25,r=v=>v.toFixed(z>9?3:1)
+  const env=[b.getWest()-pad,b.getSouth()-pad,b.getEast()+pad,b.getNorth()+pad]
+  const key=layer+':'+env.map(r).join(',')
+  if(key!==wbdKey){
+   wbdKey=key
+   const j=await hydroQuery('wbd/MapServer/'+layer,{geometry:env.join(','),geometryType:'esriGeometryEnvelope',spatialRel:'esriSpatialRelIntersects',outFields:'name,'+field,returnGeometry:true,maxAllowableOffset:360/512/2**z,geometryPrecision:5,f:'geojson'})
+   if(wbdKey===key&&j.features){wbdData=j;map.getSource('wbd')?.setData(j)}
+  }
+  const c=map.getCenter(),nameKey=c.lng.toFixed(3)+','+c.lat.toFixed(3)
+  if(z<7){wbdName='';basinDirty=true;return}
+  if(nameKey===wbdNameKey)return
+  wbdNameKey=nameKey
+  const [sub,basin]=await Promise.all([hydroAt('wbd/MapServer/6',c.lng,c.lat),hydroAt('wbd/MapServer/4',c.lng,c.lat)])
+  if(wbdNameKey!==nameKey)return
+  wbdName=sub[0]?[hydroAttr(sub[0],'name')+' · HUC '+hydroAttr(sub[0],'huc12'),basin[0]&&hydroAttr(basin[0],'name')+' Subbasin'].filter(Boolean).join(' · '):''
+  basinDirty=true;map.triggerRepaint()
+ },300)
+}
+map.on('moveend',refreshWatersheds)
+map.on('load',refreshWatersheds)
+const flowTypes={460:'Stream or river',558:'Flow path',336:'Canal or ditch',334:'Connector',428:'Pipeline',420:'Underground conduit',566:'Coastline'}
+const waterbodyTypes={390:'Lake or pond',436:'Reservoir',466:'Swamp or marsh',493:'Estuary',361:'Playa',378:'Ice mass'}
+async function identifyWater(ll){
+ const token=++waterTap,{lng,lat}=ll.wrap()
+ const metersPerPixel=78271.5*Math.cos(lat*Math.PI/180)/2**map.getZoom()
+ const [flows,bodies,sub,basin]=await Promise.all([
+  hydroAt('nhd/MapServer/6',lng,lat,{distance:Math.max(10,Math.round(metersPerPixel*10)),units:'esriSRUnit_Meter'}),
+  hydroAt('nhd/MapServer/12',lng,lat),
+  hydroAt('wbd/MapServer/6',lng,lat),
+  hydroAt('wbd/MapServer/4',lng,lat)])
+ if(token!==waterTap||$('featureDetails').childNodes.length)return
+ const box=document.createElement('div')
+ const row=(value,tag='div')=>{const el=document.createElement(tag);el.textContent=value;box.append(el)}
+ const body=bodies.sort(namedFirst)[0]
+ const flow=flows.filter(f=>hydroAttr(f,'ftype')!==566).sort(namedFirst)[0]
+ if(body){
+  const area=+hydroAttr(body,'areasqkm'),kind=waterbodyTypes[hydroAttr(body,'ftype')]
+  row(hydroAttr(body,'gnis_name')||'Unnamed '+(kind||'water body').toLowerCase(),'strong')
+  row([kind,area>0&&(area<1?area.toFixed(2):area.toFixed(1))+' km²'].filter(Boolean).join(' · '))
+ }
+ if(flow&&!(body&&hydroAttr(flow,'ftype')===558&&!hydroAttr(flow,'gnis_name'))){
+  const km=+hydroAttr(flow,'lengthkm'),kind=flowTypes[hydroAttr(flow,'ftype')]
+  row(hydroAttr(flow,'gnis_name')||'Unnamed '+(kind||'stream').toLowerCase(),'strong')
+  row([kind,km>0&&'This reach '+km.toFixed(km<1?2:1)+' km'].filter(Boolean).join(' · '))
+ }
+ if(sub[0])row('Watershed · '+hydroAttr(sub[0],'name')+' · HUC '+hydroAttr(sub[0],'huc12'))
+ if(basin[0])row('Subbasin · '+hydroAttr(basin[0],'name')+' · HUC '+hydroAttr(basin[0],'huc8'))
+ if(!box.childNodes.length)return
+ row('USGS National Hydrography Dataset · Watershed Boundary Dataset','small')
+ showFeature('water',box)
+}
 function loadSurveys(){
  const b=map.getBounds()
  for(const [id,file,w,s,e,n] of [
@@ -3045,7 +3119,7 @@ map.on('render',()=>{
  }
  const hit=map.queryRenderedFeatures(map.project(map.getCenter()),{layers:['sfBasins','tahoeBasins'].filter(l=>map.getLayer(l))})[0]
  const label=$('basinName')
- const title=hit?.properties.name?hit.properties.name+' Watershed':''
+ const title=[hit?.properties.name?hit.properties.name+' Watershed':'',wbdName].filter(Boolean).join(' · ')
  if(label.textContent!==title)label.textContent=title
  label.hidden=!title||!watersheds
 })
