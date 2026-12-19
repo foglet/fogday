@@ -287,9 +287,11 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 <h3>Hazards</h3>
 <button id="coast" aria-pressed="false"><span><span aria-hidden="true" style="color:#ff9248">■</span> Coastal floodplain · 1% annual chance</span></button>
 <button id="rise" aria-pressed="false"><span><span aria-hidden="true" style="color:#22bcff">■</span> Bay sea level rise · +36″</span></button>
-<button id="faults" aria-pressed="false">Earthquake faults</button>
-<div class="key" data-for="faults" hidden>California Quaternary faults · Solid where located, dashed where approximate, dotted where concealed. Tap a trace for details.</div>
-<button id="seismic" aria-pressed="false" aria-controls="seismicKey">Seismic hazard zones</button>
+<button id="faults" aria-pressed="false">California fault lines</button>
+<div class="key" data-for="faults" hidden><i class="ln" style="--c:#ef4854"></i>Located · <i class="ln dash" style="--c:#ef4854"></i>Approximate · <i class="ln" style="--c:#ef4854;border-top-style:dotted"></i>Concealed<br>Tap a trace for fault type and most recent mapped activity.</div>
+<button id="quakes" aria-pressed="false">Recent earthquakes · M2.5+</button>
+<div class="key" data-for="quakes" hidden>USGS · Past 7 days · California and vicinity<br>Circle size shows magnitude. Tap for depth and time.<br><span id="quakeStatus" role="status"></span></div>
+<button id="seismic" aria-pressed="false" aria-controls="seismicKey">SF seismic hazard zones</button>
 <div id="seismicKey" class="key" hidden><span aria-hidden="true" style="color:#ff7861">■</span> Liquefaction, earthquake-induced landslides, or both. Tap a zone for details.</div>
 <h3>Ground</h3>
 <button id="grades" aria-pressed="false" aria-controls="gradeKey">Street slopes</button>
@@ -387,6 +389,7 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 <div><b>Seismic hazard zones</b> · DataSF <a href="https://data.sf.gov/-/San-Francisco-Seismic-Hazard-Zones/7ahv-68ap">map</a> · <a href="https://data.sf.gov/d/re79-p8j5">zone polygons</a></div>
 <h4>Ground</h4>
 <div><b>Street slopes</b> · Estimated segment grades from <a href="http://hillmapper.com/">Hill Mapper, Sam Maurer (2013)</a>. Grade bands follow the <a href="https://www.sfbike.org/wp-content/uploads/2014/03/SF_Bike_Map_and_Walking_Guide_2014.pdf">2014 SF Bike Map &amp; Walking Guide</a>. Coverage starts at 5%. Close in, each block is drawn curb to curb using <a href="https://data.sfgov.org/d/emxt-b6yg">DataSF Curbs and Islands</a>, clipped to <a href="https://data.sfgov.org/d/a2mg-gwmg">DataSF Right of Way Polygons</a> and squared off at each intersection; blocks without curb data use the city median width (39 ft) within the right of way.</div>
+<div><b>Recent earthquakes</b> · <a href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson">USGS Earthquake Hazards Program</a> · M2.5+ in the past week, including nearby offshore and neighboring areas. Preliminary locations and magnitudes can change. Epicenters alone do not identify the fault that slipped.</div>
 <div><b>California earthquake faults</b> · <a href="https://gis.conservation.ca.gov/server/rest/services/CGS/FaultActivityMapCA/MapServer/21">California Geological Survey, Fault Activity Map of California (2010), Quaternary faults</a>. Statewide coverage at 1:750,000. Traces indicate past movement, not earthquake forecasts or regulatory zones.</div>
 <div><b>Geologic unit shapefiles</b> · <a href="./sfnoglg.zip" download>SF North</a> · <a href="./sfs_geol_poly.zip" download>SF South</a> · <a href="./sfoaglg.zip" download>Golden Gate and Peninsula</a></div>
 <div><b>Bay Area geology</b> · USGS and California Geological Survey via <a href="https://macrostrat.org/">Macrostrat</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). USGS SIM 3287, OFR 99-014, MF-2337, MF-2342, MF-2402, MF-2403, Open-File Reports 94-622, 96-252, 97-456, 97-489, 98-137, 98-354, 98-795 and CGS maps of Napa, Monterey and California. Regional polygons generalized and clipped to <a href="https://github.com/plotly/datasets/blob/master/geojson-counties-fips.json">Census county boundaries via Plotly</a>. Local sheets take priority. Sheet names identify the source map and can differ from the current city. The Peninsula also uses NPS GRI SFOA geologic units (4100 Montara Mountain and San Mateo, 28446 Palo Alto) and the Golden Gate report. Thin lines indicate unit changes within sheets. Survey limits are omitted. Shared colors indicate comparable materials. Ages, source scales and coverage vary.</div>
@@ -1094,6 +1097,47 @@ $('faults').onclick=()=>{
  clearFeature('faults')
  map.setStyle(style())
 }
+const quakeFeed='https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson'
+let quakes=routeParams.has('quakes'),quakeTimer,quakeRequest
+let quakeData={type:'FeatureCollection',features:[]}
+$('quakes').setAttribute('aria-pressed',quakes)
+const pacificTime=ms=>new Date(ms).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Los_Angeles',timeZoneName:'short'})
+async function refreshQuakes(){
+ const status=$('quakeStatus')
+ const request=quakeRequest=new AbortController()
+ const timeout=setTimeout(()=>request.abort(),15000)
+ status.textContent='Checking USGS…'
+ try{
+  const response=await fetch(quakeFeed,{signal:request.signal,cache:'no-store'})
+  if(!response.ok)throw Error('USGS feed unavailable')
+  const feed=await response.json()
+  if(request!==quakeRequest||!quakes)return
+  const features=[]
+  for(const event of feed.features){
+   const p=event.properties,[x,y,depth]=event.geometry.coordinates
+   if(p.type!=='earthquake'||p.mag<2.5||x< -126||x> -113||y<31||y>43)continue
+   features.push({type:'Feature',geometry:{type:'Point',coordinates:[x,y]},properties:{mag:p.mag,place:p.place,time:p.time,depth,url:p.url}})
+  }
+  quakeData={type:'FeatureCollection',features}
+  map.getSource('quakes')?.setData(quakeData)
+  status.textContent=features.length+' events · USGS update '+pacificTime(feed.metadata.generated)
+ }catch{
+  if(request===quakeRequest)status.textContent='USGS update unavailable. '+(quakeData.features.length?'Showing previous results. ':'')+'Retrying in five minutes.'
+ }finally{
+  clearTimeout(timeout)
+  if(quakes&&request===quakeRequest)quakeTimer=setTimeout(refreshQuakes,300000)
+ }
+}
+$('quakes').onclick=()=>{
+ quakes=!quakes
+ $('quakes').setAttribute('aria-pressed',quakes)
+ clearTimeout(quakeTimer)
+ quakeRequest?.abort()
+ quakeRequest=null
+ clearFeature('quakes')
+ map.setStyle(style())
+ if(quakes)refreshQuakes()
+}
 let seismic=new URLSearchParams(location.search).has('seismic')
 function syncSeismic(){
  $('seismic').setAttribute('aria-pressed',seismic)
@@ -1627,17 +1671,6 @@ function style(){
      ...(dash?{'line-dasharray':dash}:{})}})
   }
  }
- if(faults){
-  sources.faults=surveyTiles('faults')
-  for(const [i,dash] of [null,[5,3],[1,2]].entries()){
-   layers.push({id:faultLayers[i],type:'line',source:'faults','source-layer':'faults',
-    filter:['==',['get','style'],faultLayers[i].slice(7)],paint:{
-     'line-color':light?'#c32432':'#ff7664','line-opacity':featureOpacity,
-     'line-width':['interpolate',['linear'],['zoom'],4,1,10,2,15,3],
-     ...(dash?{'line-dasharray':dash}:{})
-    }})
-  }
- }
  if(seismic){
   sources.sfSeismic={type:'geojson',data:'./sf-seismic.geojson',tolerance:0.1,maxzoom:17}
   const color=light?'#c63b24':'#ff7861'
@@ -1790,6 +1823,28 @@ function style(){
    'circle-stroke-width':0.7,'circle-stroke-color':light?'#994100':'#392314'
   }})
  }
+ // Keep seismic traces above all ground overlays and below interactive pins.
+ if(faults){
+  sources.faults=surveyTiles('faults')
+  for(const halo of [true,false])for(const [i,dash] of [null,[5,3],[1,2]].entries()){
+   const width=halo?1.8:0
+   layers.push({id:faultLayers[i]+(halo?'-halo':''),type:'line',source:'faults','source-layer':'faults',
+    filter:['==',['get','style'],faultLayers[i].slice(7)],layout:{'line-join':'round'},paint:{
+     'line-color':halo?(light?'#ffffff':'#101725'):(light?'#ba1734':'#ff786d'),
+     'line-opacity':halo?.78:1,
+     'line-width':['interpolate',['linear'],['zoom'],4,1.1+width,10,2+width,15,3+width],
+     ...(!halo&&dash?{'line-dasharray':dash}:{})
+    }})
+  }
+ }
+ if(quakes){
+  sources.quakes={type:'geojson',data:quakeData}
+  layers.push({id:'quakes',source:'quakes',type:'circle',layout:{'circle-sort-key':['get','mag']},paint:{
+   'circle-radius':['interpolate',['linear'],['get','mag'],2.5,4,4,7,6,13,8,21],
+   'circle-color':'#ffac26','circle-opacity':.84,'circle-stroke-width':1.2,
+   'circle-stroke-color':light?'#643411':'#fff3d0'
+  }})
+ }
  layers.push({id:'travelStart',type:'symbol',source:'travel',filter:['==','$type','Point'],layout:{'icon-image':light?'travelPinLight':'travelPinSpy','icon-anchor':'bottom','icon-allow-overlap':true,'icon-ignore-placement':true}})
  sources.searchPoint={type:'geojson',data:searchPoints,maxzoom:18}
  layers.push({id:'searchPoint',source:'searchPoint',type:'circle',paint:{
@@ -1876,6 +1931,7 @@ const MCP_HASH=new URLSearchParams(location.hash.slice(1)),MCP_TOKEN=MCP_HASH.ge
 // #view=zoom/lat/lng (MapLibre hash) keeps the current view in the address bar; a shared link reopens it.
 const VIEW_HASH=MCP_HASH.has('view')
 const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4411,37.787],zoom:cisterns?16:11.75,minZoom:3,maxZoom:18,maxPitch:60,hash:'view',dragRotate:true,pitchWithRotate:false,attributionControl:false,...(MCP_TOKEN?{canvasContextAttributes:{preserveDrawingBuffer:true}}:{})})
+if(quakes)refreshQuakes()
 if(MCP_TOKEN){
  const s=document.createElement('script')
  s.src='./map-mcp-hook.js'
@@ -2292,12 +2348,32 @@ map.on('click',e=>{
   map.getSource('searchPoint').setData(searchPoints)
   return
  }
+ if(quakes&&map.getLayer('quakes')){
+  const hit=map.queryRenderedFeatures(e.point,{layers:['quakes']})[0]
+  if(hit){
+   const p=hit.properties,box=document.createElement('div'),title=document.createElement('b')
+   title.textContent='M'+Number(p.mag).toFixed(1)+' · '+p.place
+   box.append(title,document.createElement('br'),pacificTime(p.time),Number.isFinite(p.depth)?' · '+p.depth.toFixed(1)+' km deep':'')
+   if(/^https:\/\/earthquake\.usgs\.gov\//.test(p.url)){
+    const link=document.createElement('a')
+    link.href=p.url
+    link.target='_blank'
+    link.rel='noopener'
+    link.textContent='USGS event ↗'
+    link.style.color='inherit'
+    box.append(' · ',link)
+   }
+   showFeature('quakes',box)
+   return
+  }
+ }
  if(faults&&map.getLayer(faultLayers[0])){
   const hits=map.queryRenderedFeatures([[wx-5,wy-5],[wx+5,wy+5]],{layers:faultLayers})
   if(hits.length){
    const f=hits[0].properties
    const age={HIS:'Historic',HOL:'Holocene',LTQT:'Late Quaternary',QT:'Quaternary'}[f.age]
-   const parts=[f.name,f.zone,f.section,f.kind,age].filter(v=>v&&!/^unnamed$/i.test(v))
+   const kind=f.kind.replace(/^dextral/,'Right-lateral').replace(/^sinist?ral|^sinstral/,'Left-lateral').replace('approx. located','approximate location').replace(', certain',', mapped location')
+   const parts=[f.name,f.zone,f.section,kind,age&&'Last mapped activity · '+age].filter(v=>v&&!/^unnamed$/i.test(v))
    showFeature('faults',[...new Set(parts)].join(' · '))
    return
   }
