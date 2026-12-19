@@ -231,6 +231,20 @@ main>.wrap{flex:1;display:flex;flex-direction:column}
 /* Related terms: a row under the meaning (Phosphor link-simple, then ≈ similar / ≠ opposite / plain related). No backgrounds. */
 .rel{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 var(--s2);margin:var(--s2) auto 0;width:100%;color:var(--ink-2)}
 .rel[hidden]{display:none}
+/* Example sentences (2026-12-19), as on Tone Pairs: tap a line to hear it; the spoken character lights up. One 0.5px
+   rule above them, unless the related row already drew one. */
+.ex{display:flex;flex-direction:column;gap:var(--s1);margin:var(--s2) auto 0;width:100%;max-width:30em}
+.ex[hidden]{display:none}
+.ex::before{content:"";border-top:0.5px solid var(--line);margin-bottom:var(--s1)}
+.rel:not([hidden])+.ex::before{display:none}
+.ex>button{display:block;width:100%;padding:var(--s2) var(--s1);border:0;background:none;color:inherit;font:inherit;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ex>button:focus{outline:none}
+.ex .xz{display:block;font-size:1.05em;line-height:1.5;color:var(--ink)}
+.ex .xp,.ex .xe{display:block;font-size:var(--fs-sm);line-height:1.45;color:var(--ink-2)}
+.ex .xz>.kw{color:#895a00}
+.ex>button.fol :is(.xz,.xp,.xe),.ex>button.fol .xz>.kw{color:#a3aaa7}
+.ex>button.fol .xz>.say{color:#c41e3a;transition:color .12s}
+.ex>button.on:not(.fol) .xz{color:#c41e3a}
 /* A rule between the meaning and the related terms: a full-width first flex item, so the terms wrap below it. */
 .rel::before{content:"";flex:0 0 100%;border-top:0.5px solid var(--line);margin-bottom:var(--s1)}
 .rel svg{width:18px;height:18px;fill:currentColor;flex:none}
@@ -564,6 +578,7 @@ label{display:block;font-weight:600;font-size:var(--fs-sm);margin-bottom:var(--s
           <p class="sd" id="sd" lang="zh-Latn-pinyin" hidden></p>
           <p class="def" id="def"></p>
           <div class="rel" id="rel" hidden></div>
+          <div class="ex" id="ex" hidden></div>
           <p class="chap" id="chap" hidden></p>
         </div>
       </div>
@@ -1083,6 +1098,48 @@ function paintDef(r){
       return a;
     }));
   } else rr.replaceChildren();
+  paintEx(r);
+}
+/* Example sentences (chengyu_ex.json via CEX): characters (traditional on 繁), pinyin, English (not on 简/繁). */
+const CEX = /*CEX*/{};
+function paintEx(r){
+  const box = $('#ex'), L = r.s36 ? [] : (CEX[plain(r.e).replace(/[^\u3400-\u9fff]/g, '')] || []), w = plain(r.e).replace(/[^\u3400-\u9fff]/g, '');
+  box.hidden = !L.length;
+  box.replaceChildren(...L.map(([zh, zt, py, en, clips, tm]) => {
+    const b = document.createElement('button'); b.type = 'button';
+    const shown = LANG === 'zht' ? zt : zh, z = document.createElement('span'); z.className = 'xz'; z.lang = LANG === 'zht' ? 'zh-Hant' : 'zh-Hans';
+    const at = zh.indexOf(w);
+    [...shown].forEach((c, i) => { const s = document.createElement('span'); s.textContent = c; if(at >= 0 && i >= at && i < at + w.length) s.className = 'kw'; z.append(s); });
+    const p = document.createElement('span'); p.className = 'xp'; p.lang = 'zh-Latn-pinyin'; p.textContent = py;
+    b.append(z, p);
+    if(!isZh()){ const e = document.createElement('span'); e.className = 'xe'; e.lang = 'en'; e.textContent = en; b.append(e); }
+    b.addEventListener('click', ev => { ev.stopPropagation(); playEx(b, zh, clips, tm); });
+    return b;
+  }));
+}
+let exPos = 0, exTick = 0;
+function exDone(){ cancelAnimationFrame(exTick); document.querySelectorAll('.ex>button').forEach(x => { x.classList.remove('on', 'fol'); x.querySelectorAll('.say').forEach(s => s.classList.remove('say')); }); }
+function playEx(b, zh, clips, tm){
+  stopClip(); stopSpeech(); exDone();
+  b.classList.add('on');
+  if(!clips.length){   // not recorded yet: the device voice
+    if(!SS) return; const u = new SpeechSynthesisUtterance(zh); u.lang = 'zh-CN'; u.rate = .8 * RATE; if(voice) u.voice = voice;
+    u.onend = u.onerror = exDone; SS.speak(u); return;
+  }
+  const k = exPos++ % clips.length, [dir, name] = clips[k].split('/'), marks = tm && tm[k];
+  if(!clipEl){ clipEl = new Audio(); clipEl.preload = 'auto'; }
+  priming = false;
+  clipEl.src = '/assets/echo/' + dir + '/' + encodeURIComponent(name);
+  clipEl.preservesPitch = true; clipEl.defaultPlaybackRate = clipEl.playbackRate = RATE;
+  clipEl.onended = () => { clipEl.onended = clipEl.onpause = null; exDone(); };
+  clipEl.onpause = () => { if(clipEl.paused){ clipEl.onended = clipEl.onpause = null; exDone(); } };   // a pause event left over from the last clip comes while this one plays: ignored
+  const p = clipEl.play(); if(p && p.then) p.then(() => { primed = true; }, exDone);
+  if(!marks) return;
+  b.classList.add('fol');
+  const hz = [...b.querySelectorAll('.xz>span')].filter(s => /[\u3400-\u9fff]/.test(s.textContent));
+  const step = () => { const t = clipEl.currentTime; let i = -1; marks.forEach((m, j) => { if(m != null && t >= m) i = j; });
+    hz.forEach((s, j) => s.classList.toggle('say', j === i)); exTick = requestAnimationFrame(step); };
+  step();
 }
 function paintHead(r){
   $('#when').textContent = t('pos', plain(tr(r, 'e')), cur + 1, LIST.length);
@@ -1322,6 +1379,7 @@ function playClip(r, s36){
   return true;
 }
 function speak(){
+  exDone(); if(clipEl) clipEl.onended = clipEl.onpause = null;
   stopClip();
   if(playClip(LIST[cur], MODE === 's36')) return;   // a recorded voice, the next one each time; else the device voice
   speakDevice();

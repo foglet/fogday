@@ -106,6 +106,26 @@ for d in sorted((root.parents[1] / "assets/echo").glob("cy[0-9]*"), key=lambda d
         if m and f.stat().st_size >= 512:
             audiocy.setdefault(m.group(0), []).append(d.name + "/" + f.name)
 
+# Example sentences on a card (chengyu_ex.json, 2026-12-19: [{"w", "ex": [[zh, pinyin, en], …]}]). Voiced with the
+# Tone Pairs sentences into assets/echo/px (two voices, a bookmark per character; tts.py psentences). Each line:
+# [zh, traditional, pinyin, en, clips "px/<file>", timings per clip or null]. The 1,015 data is not touched.
+cex = {}
+EXF = root / "chengyu_ex.json"
+if EXF.exists():
+    PX = root.parents[1] / "assets/echo/px"
+    pxclip = {}
+    for f in sorted(PX.glob("*.mp3")):
+        n = unicodedata.normalize("NFC", f.name)
+        if f.stat().st_size >= 512:
+            pxclip.setdefault(n.split(".")[0], []).append(n)
+    tim = json.loads((PX / "_timing.json").read_text(encoding="utf-8")) if (PX / "_timing.json").exists() else {}
+    for x in json.loads(EXF.read_text(encoding="utf-8")):
+        for zh, py, en in x["ex"]:
+            cl = pxclip.get(re.sub(r"[^\u3400-\u9fff]", "", zh), [])
+            if not cl:
+                print("chengyu sentence: no recording yet:", zh)
+            cex.setdefault(x["w"], []).append([zh, cc.convert(zh), py, en, ["px/" + c for c in cl], [tim.get(c) for c in cl]])
+
 # Related terms, a row under a card's meaning (zhcy/_build/related.py, both ways). Each: [simplified, traditional,
 # link, kind ≈/≠/""]; link: "#词" or "#36-n" on this page, else "tone/#w=词" (a Tone Pairs card).
 from related import graph
@@ -146,7 +166,7 @@ html = (root / "template.html").read_text(encoding="utf-8")
 m = re.search(r"/\*ZH\*/(.*?)/\*ZHEND\*/", html, re.S)
 zht = cc.convert(m.group(1)).replace("zh: {", "zht: {", 1)
 html = html.replace("/*ZHT*/", zht.strip() + ",")
-html = html.replace("/*REL*/{}", js(rel)).replace("/*DATA*/[]", js(data)).replace("/*S36*/{}", js(s36)).replace("/*S36AUDIO*/{}", js(audio36)).replace("/*CYAUDIO*/{}", js(audiocy)).replace("/*SANDHI*/{}", js(sandhi))
+html = html.replace("/*REL*/{}", js(rel)).replace("/*DATA*/[]", js(data)).replace("/*S36*/{}", js(s36)).replace("/*S36AUDIO*/{}", js(audio36)).replace("/*CYAUDIO*/{}", js(audiocy)).replace("/*SANDHI*/{}", js(sandhi)).replace("/*CEX*/{}", js(cex))
 (root.parent / "index.html").write_text(html, encoding="utf-8")
 print("wrote", root.parent / "index.html", len(html.encode()), "bytes,", len(data), "chengyu,",
       sum(map(len, audio36.values())), "stratagem clips for", len(audio36), "stratagems,", sum(map(len, audiocy.values())), "chengyu clips for", len(audiocy), "chengyu")
