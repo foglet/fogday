@@ -29,7 +29,7 @@ body.light :is(#status,#reliefInfo,#travelMessage){background:#fffffff0}
 #status,#reliefInfo,#travelMessage{align-self:center;font-size:12px;border-radius:6px}
 #status:not(:empty),#reliefInfo:not(:empty),#travelMessage:not(:empty){padding:4px 10px}
 #matches{max-height:50dvh}
-footer{position:fixed;bottom:calc(50px + env(safe-area-inset-bottom));left:calc(12px + env(safe-area-inset-left));z-index:2;border-radius:8px;max-width:calc(100% - 24px)}
+footer{position:fixed;bottom:calc(5px + env(safe-area-inset-bottom));left:calc(12px + env(safe-area-inset-left));z-index:2;border-radius:8px;max-width:calc(100% - 24px)}
 @media(max-height:460px){header{padding-block:0;gap:2px}#matches{max-height:40dvh}}
 footer{font-size:12px;text-align:left;--space:min(50dvh,340px)}
 @media(max-width:540px){footer{--space:33dvh}}
@@ -239,7 +239,8 @@ header :is(#featurePanel,#trailPanel){max-height:calc(100dvh - 80px - env(safe-a
 #matches{top:calc(102px + env(safe-area-inset-top));bottom:auto}
 #trailKey{right:calc(var(--edge) + var(--tap) + 6px)}
 footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
-#map .maplibregl-ctrl-bottom-right{bottom:env(safe-area-inset-bottom);right:env(safe-area-inset-right)}
+#map .maplibregl-ctrl-bottom-right{bottom:calc(5px + env(safe-area-inset-bottom));right:env(safe-area-inset-right)}
+#map .maplibregl-ctrl-bottom-right>.maplibregl-ctrl:last-child{margin-bottom:0} /* INFO and Maptoolkit credits sit 5px above the screen bottom (2026-12-19) */
 #map .maplibregl-ctrl-attrib{font:10px/1.5 Arial;background:#1d2834e6;color:#bccad6;max-width:calc(100vw - 110px)}
 #map .maplibregl-ctrl-attrib a{color:inherit}
 #map .maplibregl-ctrl-attrib-button{filter:invert(1)}
@@ -1044,7 +1045,8 @@ $('grades').onclick=()=>{
 }
 const soilAreas={"CA013": "Contra Costa", "CA041": "Marin", "CA053": "Monterey", "CA055": "Napa", "CA069": "San Benito", "CA087": "Santa Cruz", "CA095": "Solano", "CA097": "Sonoma", "CA609": "Alameda Area", "CA610": "Alameda, Western Part", "CA637": "San Mateo Area", "CA641": "Santa Clara Area, Western Part", "CA646": "Eastern Santa Clara Area", "CA689": "San Mateo, Eastern Part, and San Francisco", "CA788": "Pinnacles"}
 const groundLayers=['geology','soils','coast','rise']
-const groundEnabled=new Set(groundLayers.filter(id=>routeParams.has(id)))
+// Geology starts on (2026-12-19); ?nogeology turns it off.
+const groundEnabled=new Set(groundLayers.filter(id=>routeParams.has(id)||(id==='geology'&&!routeParams.has('nogeology'))))
 for(const id of groundLayers){
  const button=$(id)
  button.setAttribute('aria-pressed',groundEnabled.has(id))
@@ -1869,7 +1871,7 @@ function style(){
  if(ext?.sprite)out.sprite=ext.sprite
  return out
 }
-const layerDefaults={terrain:true}
+const layerDefaults={terrain:true,geology:true}
 function layerToggles(){return [...$('featurePanel').querySelectorAll('button[aria-pressed]')].filter(b=>!b.closest('#styleSwitch'))}
 function trailToggles(){return [...$('trailPanel').querySelectorAll('button[aria-pressed]')].filter(b=>!b.closest('#hikes')&&b.id!=='recpark')}
 function renderTrailKey(){
@@ -1930,7 +1932,7 @@ $('clearTrails').onclick=()=>{
 const MCP_HASH=new URLSearchParams(location.hash.slice(1)),MCP_TOKEN=MCP_HASH.get('mcp'),MCP_PORT=parseInt(MCP_HASH.get('port'),10)||8765
 // #view=zoom/lat/lng (MapLibre hash) keeps the current view in the address bar; a shared link reopens it.
 const VIEW_HASH=MCP_HASH.has('view')
-const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4411,37.787],zoom:cisterns?16:11.75,minZoom:3,maxZoom:18,maxPitch:60,hash:'view',dragRotate:true,pitchWithRotate:false,attributionControl:false,...(MCP_TOKEN?{canvasContextAttributes:{preserveDrawingBuffer:true}}:{})})
+const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4427,37.8],zoom:cisterns?16:10.75,minZoom:3,maxZoom:18,maxPitch:60,hash:'view',dragRotate:true,pitchWithRotate:false,attributionControl:false,...(MCP_TOKEN?{canvasContextAttributes:{preserveDrawingBuffer:true}}:{})})
 if(quakes)refreshQuakes()
 if(MCP_TOKEN){
  const s=document.createElement('script')
@@ -2657,7 +2659,11 @@ map.on('moveend',()=>{if(contours&&inSF()!==requestedLocal)setContours(true)})
 if(new URLSearchParams(location.search).has('contours'))setContours(true)
 map.on('style.load',()=>map.once('idle',refreshFlow))
 setInterval(refreshFlow,360000)
+// No status popup on launch (2026-12-19): tile notes start after the first user move.
+let launchQuiet=true
+map.on('movestart',e=>{if(e.originalEvent)launchQuiet=false})
 map.on('error',event=>{
+ if(launchQuiet)return
  if(contours&&event.sourceId==='contours')$('reliefInfo').textContent='Some contour tiles are unavailable.'
  if(depth&&event.sourceId==='depth')$('reliefInfo').textContent='Some depth data is unavailable.'
  if(event.sourceId==='world'||event.sourceId==='relief')
