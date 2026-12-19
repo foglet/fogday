@@ -293,7 +293,7 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 <button id="grades" aria-pressed="false" aria-controls="gradeKey">Street slopes</button>
 <div id="gradeKey" class="key" hidden><span aria-hidden="true" style="color:#ffae81">■</span> 5–&lt;10%　<span aria-hidden="true" style="color:#f34c39">■</span> 10–18%　<span aria-hidden="true" style="color:#a11037">■</span> &gt;18%<br>Tap a segment for grade. Uncolored streets are below 5% or unmapped.</div>
 <button id="geology" aria-pressed="false">Geology</button>
-<div class="key" data-for="geology" hidden>San Francisco North and South mapping units · 30% opacity. Center the map on a unit to see its code, name and color.</div>
+<div class="key" data-for="geology" hidden>San Francisco and Oakland area · 30% opacity. Oakland shows thin unit boundaries, heavier faults and red fold axes. Dashes indicate approximate or inferred lines, dots concealed lines. Center the map on a unit to see its code, name and color.</div>
 <button id="soils" aria-pressed="false">Soils</button>
 <div class="key" data-for="soils" hidden><i class="ln dash soil"></i>Dashed soil survey boundaries in San Francisco and Marin County. The unit at map center shows at bottom left.</div>
 <h3>Historic</h3>
@@ -385,6 +385,7 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 <div><b>Seismic hazard zones</b> · DataSF <a href="https://data.sf.gov/-/San-Francisco-Seismic-Hazard-Zones/7ahv-68ap">map</a> · <a href="https://data.sf.gov/d/re79-p8j5">zone polygons</a></div>
 <h4>Ground</h4>
 <div><b>Street slopes</b> · Estimated segment grades from <a href="http://hillmapper.com/">Hill Mapper, Sam Maurer (2013)</a>. Grade bands follow the <a href="https://www.sfbike.org/wp-content/uploads/2014/03/SF_Bike_Map_and_Walking_Guide_2014.pdf">2014 SF Bike Map &amp; Walking Guide</a>. Coverage starts at 5%. Close in, each block is drawn curb to curb using <a href="https://data.sfgov.org/d/emxt-b6yg">DataSF Curbs and Islands</a>, clipped to <a href="https://data.sfgov.org/d/a2mg-gwmg">DataSF Right of Way Polygons</a> and squared off at each intersection; blocks without curb data use the city median width (39 ft) within the right of way.</div>
+<div><b>Oakland geology</b> · <a href="https://doi.org/10.3133/mf2342">Graymer, USGS MF-2342 (2000)</a> · Faults and folds also include <a href="https://doi.org/10.3133/ofr96252">USGS OFR 96-252</a> in Alameda County. Adapted via <a href="https://macrostrat.org/maps/sources/82">Macrostrat</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). East Bay coverage clipped and simplified. Contacts follow polygon edges. Structural lines are generalized and incomplete. Colors follow <a href="https://oaklandgeology.com/oakland-geologic-map/">Andrew Alden’s Oakland key</a> and approximate the wider USGS sheet. For regional information only.</div>
 <div><b>Geology</b> · SF North and part of Point Bonita · NPS Geologic Resources Inventory, SFNO (2009), adapted from Schlocker et al. (1958). Source scale 1:24,000. Source codes follow the original map. Adjacent coverage · <a href="https://irma.nps.gov/DataStore/Reference/Profile/1048295">NPS Geologic Resources Inventory / USGS, 2009</a> · <a href="https://www.arcgis.com/home/item.html?id=196bf438c25f4971a73bebd869c81164">NPS unit classifications</a> · <a href="https://doi.org/10.3133/ofr98354">Bonilla, San Francisco South, USGS OFR 98-354 (1998)</a> provides 21 units, including part of Hunters Point. South polygons come from the USGS sfs_geol_poly dataset, converted from NAD27 California State Plane III to WGS84. Question marks indicate uncertain assignments. Water and unclassified polygons are omitted. North and adjacent units use comparable South colors, NPS colors for older bay mud and landslide ages, and regional exceptions from <a href="https://pubs.usgs.gov/sim/2006/2918/sim2918_geolposter-hires.pdf">USGS SIM 2918</a>. Swatch codes indicate color matches only. <b>Soils</b> · <a href="https://websoilsurvey.nrcs.usda.gov/">USDA NRCS SSURGO, San Francisco CA689 and Marin County CA041</a> · Dashed boundaries. Names describe mapped units at the map center in mainland San Francisco and Marin County. Marin boundaries are simplified for display. Regional survey data may differ from site conditions.</div>
 <h4>Historic</h4>
 <div><b>Original shoreline &amp; landfill</b> · <a href="https://services.arcgis.com/Zs2aNLFN00jrS4gG/arcgis/rest/services/SF_Watershed_Current/FeatureServer/5">SFPUC Bay Fill</a>. Hatching shows reclaimed land. The dashed line estimates former shoreline along selected inland edges of fill. Partial reconstruction, no specific survey year. Compare <a href="https://data.sf.gov/d/txuc-3kzm">DataSF’s modern shoreline</a>.</div>
@@ -1597,6 +1598,19 @@ function style(){
    }})
   }
  }
+ if(groundEnabled.has('geology')){
+  const source='oaklandGeology',ink=light?'#1d2834':'#eaeaea'
+  sources[source]={type:'geojson',data:{type:'FeatureCollection',features:[]},tolerance:0.1,maxzoom:16}
+  const polygons=['==',['geometry-type'],'Polygon']
+  layers.push({id:source,type:'fill',source,filter:polygons,paint:{'fill-color':['get','color'],'fill-opacity':featureOpacity}},
+   {id:'oaklandContacts',type:'line',source,filter:polygons,paint:{'line-color':ink,'line-width':0.65,'line-opacity':featureOpacity}})
+  for(const [certainty,dash] of Object.entries({certain:null,approximate:[6,3],inferred:[3,2],concealed:[1,2]})){
+   layers.push({id:'oaklandStructure-'+certainty,type:'line',source,filter:['==',['get','certainty'],certainty],
+    paint:{'line-color':['case',['==',['get','kind'],'fold'],'#ff273d',ink],
+     'line-width':['case',['==',['get','kind'],'fold'],1.5,2.2],'line-opacity':featureOpacity,
+     ...(dash?{'line-dasharray':dash}:{})}})
+  }
+ }
  if(seismic){
   sources.sfSeismic={type:'geojson',data:'./sf-seismic.geojson',tolerance:0.1,maxzoom:17}
   const color=light?'#c63b24':'#ff7861'
@@ -2575,30 +2589,35 @@ function dms(n,a,b){
 }
 let basinDirty=true
 map.on('move',()=>{basinDirty=true})
-// Fetch the larger Marin survey only when the viewport reaches it.
-const loadedMarinSources=new WeakSet()
-function loadMarinSoils(){
- const source=map.getSource('marinSoils')
- if(!source||loadedMarinSources.has(source))return
+// Load county overlays once per source when they enter the viewport.
+const loadedSurveys=new WeakSet()
+function loadSurveys(){
  const b=map.getBounds()
- if(b.getNorth()<37.815||b.getSouth()>38.322||b.getWest()>-122.352||b.getEast()<-123.025)return
- loadedMarinSources.add(source)
- source.setData('./marin-soils.geojson')
+ for(const [id,file,w,s,e,n] of [
+  ['marinSoils','marin-soils',-123.025,37.815,-122.352,38.322],
+  ['oaklandGeology','oakland-geology',-122.357,37.624,-122.001,38]
+ ]){
+  const source=map.getSource(id)
+  if(!source||loadedSurveys.has(source)||b.getNorth()<s||b.getSouth()>n||b.getWest()>e||b.getEast()<w)continue
+  loadedSurveys.add(source)
+  source.setData('./'+file+'.geojson')
+ }
 }
-map.on('styledata',loadMarinSoils)
-map.on('moveend',loadMarinSoils)
-map.on('sourcedata',e=>{if(e.sourceId==='marinSoils'||e.sourceId==='sfWater'||groundEnabled.has(e.sourceId))basinDirty=true})
+map.on('styledata',loadSurveys)
+map.on('moveend',loadSurveys)
+map.on('sourcedata',e=>{if(e.sourceId==='oaklandGeology'||e.sourceId==='marinSoils'||e.sourceId==='sfWater'||groundEnabled.has(e.sourceId))basinDirty=true})
 map.on('render',()=>{
  if(!basinDirty||!map.getLayer('sfBasins'))return
  basinDirty=false
  for(const id of groundEnabled){
-  const unitLayers=id==='soils'&&map.getLayer('marinSoils')?[id,'marinSoils']:[id]
+  const extra=id==='geology'?'oaklandGeology':id==='soils'?'marinSoils':null
+  const unitLayers=extra&&map.getLayer(extra)?[id,extra]:[id]
   const unit=map.getLayer(id)&&map.queryRenderedFeatures(map.project(map.getCenter()),{layers:unitLayers})[0]
   const el=$(id+'Name')
   const code=id==='geology'&&unit?.properties.code
   const south=unit?.properties.south
   const north=unit?.properties.north
-  const text=unit?.source==='marinSoils'?'Soils · Marin · '+unit.properties.code+' · '+unit.properties.name:north?'Geology · SF North · '+unit.properties.sourceCode+' · '+unit.properties.name:south?'Geology · SF South · '+code+' · '+unit.properties.name:unit?$(id).textContent.replace('■','').trim()+' · '+(code?code+' · ':'')+unit.properties.name+(code?' · Swatch '+posterCode[code]:''):''
+  const text=unit?.source==='oaklandGeology'?'Geology · Oakland area · '+code+' · '+unit.properties.name:unit?.source==='marinSoils'?'Soils · Marin · '+unit.properties.code+' · '+unit.properties.name:north?'Geology · SF North · '+unit.properties.sourceCode+' · '+unit.properties.name:south?'Geology · SF South · '+code+' · '+unit.properties.name:unit?$(id).textContent.replace('■','').trim()+' · '+(code?code+' · ':'')+unit.properties.name+(code?' · Swatch '+posterCode[code]:''):''
   if(code)el.style.setProperty('--unit',unit.properties.color||geologyPalette[code]||'transparent')
   if(el.textContent!==text)el.textContent=text
   el.hidden=!text
