@@ -283,7 +283,7 @@ body.light #region{background-color:#ffffffe6;border-color:#9fb6c3}
 <div class="layersOnly">
 <h3>Water</h3>
 <button id="depth" aria-pressed="false" title="Show underwater relief and depth contours">Bathymetry</button>
-<div class="key" data-for="depth" hidden>Shaded relief below sea level. Depth contours in meters from zoom 10. Not for navigation.</div>
+<div class="key" data-for="depth" hidden>Shaded relief below sea level. Depth contours in meters from zoom 10. Lake Tahoe: depth below the lake surface, lines at 10, 25 and every 50 m, heavier every 100 m. Not for navigation.</div>
 <button id="currents" aria-pressed="false">Currents</button>
 <button id="waves" aria-pressed="false">Wave direction</button>
 <button id="watersheds" aria-pressed="false">Watersheds</button>
@@ -402,6 +402,7 @@ body.light #region{background-color:#ffffffe6;border-color:#9fb6c3}
 <div><b>Geologic unit shapefiles</b> · <a href="./sfnoglg.zip" download>SF North</a> · <a href="./sfs_geol_poly.zip" download>SF South</a> · <a href="./sfoaglg.zip" download>Golden Gate and Peninsula</a></div>
 <div><b>Bay Area geology</b> · USGS and California Geological Survey via <a href="https://macrostrat.org/">Macrostrat</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). USGS SIM 3287, OFR 99-014, MF-2337, MF-2342, MF-2402, MF-2403, Open-File Reports 94-622, 96-252, 97-456, 97-489, 98-137, 98-354, 98-795 and CGS maps of Napa, Monterey and California. Regional polygons generalized and clipped to <a href="https://github.com/plotly/datasets/blob/master/geojson-counties-fips.json">Census county boundaries via Plotly</a>. Local sheets take priority. Sheet names identify the source map and can differ from the current city. The Peninsula also uses NPS GRI SFOA geologic units (4100 Montara Mountain and San Mateo, 28446 Palo Alto) and the Golden Gate report. Thin lines indicate unit changes within sheets. Survey limits are omitted. Shared colors indicate comparable materials. Ages, source scales and coverage vary.</div>
 <div><b>Lake Tahoe geology</b> · Saucedo, G.J., <a href="https://www.conservation.ca.gov/cgs">California Geological Survey</a>, Geologic Map of the Lake Tahoe Basin, California and Nevada (2005), via <a href="https://macrostrat.org/">Macrostrat</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</div>
+<div><b>Lake Tahoe depth</b> · <a href="https://pubs.usgs.gov/dds/dds-55/pacmaps/lt_data.htm">USGS multibeam bathymetry, 1998</a> (Gardner and others, <a href="https://doi.org/10.3133/ofr98509">OFR 98-509</a>) · 10 m grid averaged to 30 m and simplified. Depth below the 1,899 m survey water level.</div>
 <div><b>Lake Tahoe soils and hydrology</b> · <a href="https://www.tahoeopendata.org/">Tahoe Open Data</a>, Tahoe Regional Planning Agency: NRCS Soil Survey (2014), Watersheds, USGS NHD Flowline and Waterbody.</div>
 <div><b>Oakland geology</b> · <a href="https://doi.org/10.3133/mf2342">Graymer, USGS MF-2342 (2000)</a> · Faults and folds also include <a href="https://doi.org/10.3133/ofr96252">USGS OFR 96-252</a> in Alameda County. Adapted via <a href="https://macrostrat.org/maps/sources/82">Macrostrat</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). East Bay coverage clipped and simplified. Structural lines are generalized and incomplete. Selected colors follow <a href="https://oaklandgeology.com/oakland-geologic-map/">Andrew Alden’s Oakland key</a> and approximate the wider USGS sheet. For regional information only.</div>
 <div><b>Geology</b> · SF North and part of Point Bonita · NPS Geologic Resources Inventory, SFNO (2009), adapted from Schlocker et al. (1958). Source scale 1:24,000. Source codes follow the original map. Adjacent coverage · <a href="https://irma.nps.gov/DataStore/Reference/Profile/1048295">NPS Geologic Resources Inventory / USGS, 2009</a> · <a href="https://www.arcgis.com/home/item.html?id=196bf438c25f4971a73bebd869c81164">NPS unit classifications</a> · <a href="https://doi.org/10.3133/ofr98354">Bonilla, San Francisco South, USGS OFR 98-354 (1998)</a> provides 21 units, including part of Hunters Point. South polygons come from the USGS sfs_geol_poly dataset, converted from NAD27 California State Plane III to WGS84. Question marks indicate uncertain assignments. Water and unclassified polygons are omitted. Colors are harmonized across common materials. Unmatched units retain source or representative colors. <b>Soils</b> · <a href="https://websoilsurvey.nrcs.usda.gov/">USDA NRCS SSURGO</a> · September 2026. Dashed boundaries are generalized for display. Water units omitted. Regional survey data may differ from site conditions.</div>
@@ -1638,6 +1639,12 @@ function style(){
  if(depth){
   sources.depth={type:'raster',tileSize:256,maxzoom:14,tiles:['depth://'+(light?'light':'spy')+'/{z}/{x}/{y}']}
   layers.push({id:'depth',source:'depth',type:'raster',paint:{'raster-opacity':featureOpacity,'raster-fade-duration':150}})
+  // Lake Tahoe (2026-12-19): the lake floor sits above sea level, so the depth tiles skip it.
+  // Isobaths come from the 1998 USGS multibeam grid, measured down from the 1,899 m survey water level.
+  sources.tahoeDepth={type:'geojson',data:{type:'FeatureCollection',features:[]},tolerance:0.2,maxzoom:16}
+  layers.push({id:'tahoeDepth',type:'line',source:'tahoeDepth',layout:{'line-cap':'round','line-join':'round'},paint:{
+   'line-color':light?'#054681':'#83e5f5','line-opacity':featureOpacity,
+   'line-width':['interpolate',['linear'],['zoom'],9,['case',['==',['%',['get','depth'],100],0],0.9,0.5],14,['case',['==',['%',['get','depth'],100],0],2,1]]}})
  }
  if(supportsPlanimetric()&&overlay)footprints()
  if(ext){}
@@ -2817,7 +2824,7 @@ function loadSurveys(){
  const b=map.getBounds()
  for(const [id,file,w,s,e,n] of [
   ['oaklandGeology','oakland-structure',-122.357,37.624,-122.001,38],
-  ...['tahoeGeology','tahoeSoils','tahoeBasins','tahoeLakes','tahoeStreams'].map(id=>[id,{tahoeGeology:'tahoe-geology',tahoeSoils:'tahoe-soils',tahoeBasins:'tahoe-watersheds',tahoeLakes:'tahoe-water',tahoeStreams:'tahoe-streams'}[id],...tahoeBasinBox])
+  ...['tahoeGeology','tahoeSoils','tahoeBasins','tahoeLakes','tahoeStreams','tahoeDepth'].map(id=>[id,{tahoeGeology:'tahoe-geology',tahoeSoils:'tahoe-soils',tahoeBasins:'tahoe-watersheds',tahoeLakes:'tahoe-water',tahoeStreams:'tahoe-streams',tahoeDepth:'tahoe-depth'}[id],...tahoeBasinBox])
  ]){
   const source=map.getSource(id)
   if(!source||loadedSurveys.has(source)||b.getNorth()<s||b.getSouth()>n||b.getWest()>e||b.getEast()<w)continue
