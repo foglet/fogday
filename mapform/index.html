@@ -308,7 +308,7 @@ body.light #region{background-color:#ffffffe6;border-color:#9fb6c3}
 <button id="grades" aria-pressed="false" aria-controls="gradeKey">Street slopes</button>
 <div id="gradeKey" class="key" hidden><span aria-hidden="true" style="color:#ffae81">■</span> 5–&lt;10%　<span aria-hidden="true" style="color:#f34c39">■</span> 10–18%　<span aria-hidden="true" style="color:#a11037">■</span> &gt;18%<br>Tap a segment for grade. Uncolored streets are below 5% or unmapped.</div>
 <button id="geology" aria-pressed="false">Geology</button>
-<div class="key" data-for="geology" hidden>Detailed sheets for the Bay Area, Santa Cruz, Monterey, San Benito and Lake Tahoe; the rest of California and neighboring states from Macrostrat's stitched state and regional maps · 30% opacity. Oakland shows thin unit boundaries, heavier faults and red fold axes. Dashes indicate approximate or inferred lines, dots concealed lines. Center the map on a unit for its source, name and available code or age. Lake Tahoe Basin: California Geological Survey, Saucedo (2005).</div>
+<div class="key" data-for="geology" hidden>Detailed sheets for the Bay Area, Santa Cruz, Monterey, San Benito and Lake Tahoe; the rest of California and neighboring states from Macrostrat's stitched state and regional maps · 30% opacity. All sources share one color rule: age on the standard geologic time scale (pale yellow Quaternary, yellow-orange Tertiary, green Cretaceous, blue Jurassic, teal mixed Mesozoic), granitic rocks pink, serpentinite purple, artificial fill gray. Oakland shows thin unit boundaries, heavier faults and red fold axes. Dashes indicate approximate or inferred lines, dots concealed lines. Center the map on a unit for its source, name and available code or age. Lake Tahoe Basin: California Geological Survey, Saucedo (2005).</div>
 <button id="soils" aria-pressed="false">Soils</button>
 <div class="key" data-for="soils" hidden><i class="ln dash soil"></i>Dashed soil survey boundaries across the Bay Area including Marin, plus Santa Cruz, Monterey, San Benito and the Lake Tahoe Basin (NRCS 2014). Colors are each soil's real moist topsoil color (Munsell, from the USDA Official Series Description of its main series). Units with no series color are neutral brown-gray, except gray rock, violet-gray urban land and pale beach sand. Geology colors hide while Soils is on. The unit at map center shows at bottom left.</div>
 <h3>Historic</h3>
@@ -880,6 +880,37 @@ maplibregl.addProtocol('macro',async({url},{signal})=>{
  const out=encode({layers})
  return {data:out.buffer.slice(out.byteOffset,out.byteOffset+out.byteLength)}
 })
+// One color rule for every geology source (2026-12-19): each unit's age becomes a span in millions of years and takes the
+// standard geologic time-scale (ICS/CGMW) color: epoch for short spans, period for 15 Myr or more, era for 90 Myr or more,
+// Cenozoic for anything from the present back past 60 Ma. Granitic rocks are pink, serpentinite and ultramafic rocks purple,
+// artificial fill gray. Detailed sheets use their age text (or unit code), Lake Tahoe its age, Macrostrat its numeric ages,
+// so the same unit matches across the Bay sheets, Marin, Oakland, Tahoe and the statewide map. Table built by agecolor.py.
+const geoEpoch=[[0.0117, "#FEF2E0"], [2.58, "#FFF2AE"], [5.333, "#FFFF99"], [23.03, "#FFFF00"], [33.9, "#FEC07A"], [56, "#FDB46C"], [66, "#FDA75F"], [100.5, "#A6D84A"], [145, "#8CCD57"], [163.5, "#B3E3EE"], [174.7, "#80CFD8"], [201.4, "#42AED0"], [251.9, "#812B92"], [298.9, "#F04028"], [358.9, "#67A599"], [419.2, "#CB8C37"], [443.8, "#B3E1B6"], [485.4, "#009270"], [538.8, "#7FA056"], [2500, "#F73563"], [1000000000.0, "#F0047F"]],geoPeriod=[[2.58, "#F9F97F"], [23.03, "#FFE619"], [66, "#FD9A52"], [145, "#7FC64E"], [201.4, "#34B2C9"], [251.9, "#812B92"], [298.9, "#F04028"], [358.9, "#67A599"], [419.2, "#CB8C37"], [443.8, "#B3E1B6"], [485.4, "#009270"], [538.8, "#7FA056"], [2500, "#F73563"], [1000000000.0, "#F0047F"]],geoEra=[[66, "#F2F91D"], [251.9, "#67C5CA"], [538.8, "#99C08D"], [1000000000.0, "#F73563"]]
+const geoStep=(m,table)=>['step',m,table[0][1],...table.slice(0,-1).flatMap(([limit],i)=>[limit,table[i+1][1]])]
+const geoText=(...keys)=>['downcase',['concat',...keys.flatMap(k=>[['to-string',['coalesce',['get',k],'']],' '])]]
+const geoHas=(text,words)=>['any',...words.map(w=>['>=',['index-of',w,text],0])]
+const geoOverride=(text,rest)=>['case',
+ geoHas(text,['artificial fill','artificial levee','made land','fill, development']),'#CFCFCF',
+ geoHas(text,['serpentin','ultramafic','peridotit','dunite']),'#A58BC9',
+ geoHas(text,['granit','granodiorit','tonalit','monzonit','diorit','gabbr','plutonic','trondhjemit','syenit']),'#F4A3B4',
+ rest]
+const geoAgeByText=[["Cretaceous","Cretaceous and older","Cretaceous or Early Cretaceous","Cretaceous or older","Early Cretaceous","Early Cretaceous and Late Jurassic","Eocene to Late Cretaceous","Late Cretaceous","Late Cretaceous and Paleocene?","Late Cretaceous, Campanian","Late Cretaceous, Campanian and Maastrichtian","Late Cretaceous, Cenomanian","Late Cretaceous, Cenomanian and Turonian","Late Cretaceous, Cenomanian and/or Turonian","Late Cretaceous, Turonian and Cenomanian","Late Cretaceous, Turonian and younger(?)","Late Cretaceous, Turonian to Campanian","Late Jurassic and Early Cretaceous","Late Jurassic and/ or Early Cretaceous","Late Jurassic and/or Early Cretaceous","Late Jurassic to Early Cretaceous","Late and Early Cretaceous, Cenomanian and (or) late Albian","Late(?) Cretaceous","Latest Cretaceous, Maastrichtian","Lower Cretaceous","Lower Cretaceous and Upper Jurassic","Paleocene and Latest Cretaceous, Maastrichtian","Paleocene to Upper Cretaceous","Upper Cretaceous","Upper Jurassic (?) and Lower Cretaceous","Upper to Lower Cretaceous","late Cretaceous","late Eocene to Late Cretaceous, Maastrichtian","late Eocene to Late Cretaceous, Turonian","middle Eocene to Late Cretaceous","upper Cretaceous"],"#7FC64E",["Cretaceous and Jurassic","Cretaceous and Jurassic?","Cretaceous and Tertiary","Cretaceous and/or Jurassic","Cretaceous and/or Late Jurassic","Cretaceous to Jurassic","Cretaceous? and Jurassic","Cretaceous? or Jurassic?","Jurassic and (or) Cretaceous","Jurassic and Cretaceous","Jurassic and Cretaceous ","Jurassic to Upper Cretaceous","Late Jurassic to Cretaceous","Late Jurassic to Late Cretaceous","Late Jurassic to Late Cretaceous and Eocene","Lower Cretaceous to Lower Jurassic","Mesozoic","Mesozoic (Jurassic or younger)","Mesozoic or older","Tertiary to Cretaceous","late Jurassic to Cretaceous"],"#67C5CA",["Eocene","Eocene and Paleocene","Eocene?","Lower Miocene and Oligocene","Lower Tertiary? and Upper Cretaceous","Oligocene and Eocene","Oligocene and lower Miocene","Oligocene and upper Eocene","Oligocene and upper and middle Eocene","Paleocene and Eocene","Paleogene: Paleocene, possibly early Eocene","Tertiary","early Miocene and/or late Oligocene","early and middle Eocene","lower Eocene","lower Eocene and/or upper Paleocene","lower Miocene and Oligocene","lower Miocene to lower Eocene","lower Miocene, Oligocene, and middle and upper Eocene","middle and lower Eocene","middle and upper Eocene"],"#FD9A52",["Historic","Holocene","Holocene (Historic)","Holocene , 10,000 years","Holocene < 150 years","Holocene <10,000 years","Holocene, historic","Modern","late Holocene","late Holocene to modern <150 years","latest Holocene","modern"],"#FEF2E0",["Holocene and Pleistocene","Holocene and late Pleistocene","Holocene to Pleistocene","Holocene(?) and Pleistocene","Pleistocene","Pleistocene and Holocene","Pleistocene and Holocene ","Pleistocene to Holocene","Plio-Pleistocene","Quaternary","Upper Pleistocene","early Holocene and latest Pleistocene","early Pleistocene","early or middle Pleistocene","early to late Pleistocene","late Pleistocene","late Pleistocene to Holocene","late Pleistocene?","late and early Pleistocene","latest Pleistocene","latest Pleistocene < ~30,000 years to Holocene","latest Pleistocene to Holocene","lower-middle Pleistocene?","middle to upper Pleistocene","upper Pleistocene"],"#FFF2AE",["Jurassic","Jurassic?","Late Jurassic","Lower Jurassic","Middle and Late Jurassic","upper Jurassic"],"#34B2C9",["Late and Middle Jurassic"],"#80CFD8",["Lower Miocene","Middle Miocene","Middle and Lower Miocene","Middle to Lower Miocene","Pliocene and Upper Miocene","Pliocene and late Miocene","Pliocene and upper Miocene","Upper Miocene","early Miocene","early Miocene?","early Pliocene and late Miocene?","late Miocene","late Miocene and/or Pliocene","late Miocene to Pliocene","late Pliocene to late Miocene","late and middle Miocene","late to middle Miocene","middle Miocene","middle and late Miocene","middle and/or late Miocene","middle or late Miocene","middle to late Miocene","middle to upper Miocene ","upper Miocene","upper Miocene ","upper Miocene?","upper to middle Miocene","upper(?) and middle Miocene"],"#FFFF00",["Mesozoic or Paleozoic","Paleozoic, Mesozoic"],"#99C08D",["Mesozoic to Precambrian"],"#F73563",["Middle Miocene to Oligocene?","Miocene","Miocene and Oligocene","Miocene and Oligocene(?)","Miocene and Pliocene","Miocene and late Oligocene","Miocene and/or Oligocene","Miocene or younger","Miocene to Pliocene","Miocene, Pliocene","Miocene?","Oligocene and Miocene","Oligocene and/or Miocene","Oligocene(?) and Miocene","Pliocene and (or) Miocene","Pliocene and Miocene","Pliocene-Miocene?"],"#FFE619",["Oligocene"],"#FEC07A",["Paleocene"],"#FDA75F",["Paleozoic or Precambrian (pre-Cenozoic)"],"#F2F91D",["Pleistocene and Pliocene","Pleistocene and Pliocene?","Pleistocene and/or Pliocene","Pleistocene or Pliocene","Pleistocene to Pliocene","Pleistocene(?) and Pliocene","Pleistocene? and Pliocene","Pliocene","Pliocene (?) and Pleistocene","Pliocene and Pleistocene","Pliocene(?)","Pliocene(?) and Pleistocene","early Pleistocene and late Pliocene","early Pliocene","early Quaternary and late Pliocene","late Pliocene, early Pleistocene","lower Pleistocene and upper Pliocene","upper Pliocene to Pleistocene "],"#FFFF99"]
+const geoAgeByCode={"Qh": "#FEF2E0", "Qp": "#FFF2AE", "QT": "#FFFF99", "Q": "#FFF2AE", "Tm": "#FFE619", "T": "#FD9A52", "KJ": "#67C5CA", "K": "#7FC64E", "J": "#34B2C9", "f": "#67C5CA"}
+const detailedGeologyColor=geoOverride(geoText('name'),['case',['!=',['coalesce',['get','age'],''],''],
+ ['match',['get','age'],...geoAgeByText,'#D9D4CC'],
+ ['let','c',['to-string',['coalesce',['get','code'],'']],['case',
+  ['in',['var','c'],['literal',['af','alf','Qf1']]],'#CFCFCF',
+  ...Object.entries(geoAgeByCode).flatMap(([prefix,color])=>[prefix==='Tm'?['all',['==',['slice',['var','c'],0,2],'Tm'],['!=',['slice',['var','c'],0,3],'Tme']]:['==',['slice',['var','c'],0,prefix.length],prefix],color]),
+  '#D9D4CC']]])
+const tahoeGeologyColor=geoOverride(geoText('name','lith'),['match',['coalesce',['get','age'],''],...[["Cenozoic"], "#F2F91D", ["Mesozoic"], "#67C5CA", ["Miocene"], "#FFE619", ["Jurassic"], "#34B2C9", ["Holocene"], "#FEF2E0", ["Pliocene"], "#FFFF99", ["Hettangian"], "#42AED0", ["Paleozoic"], "#99C08D"],'#D9D4CC'])
+const stateGeologyColor=['case',['==',['get','lith_type1'],'plutonic'],'#F4A3B4',geoOverride(geoText('name','lith'),
+ ['let','t',['to-number',['get','best_age_top'],0],'b',['to-number',['get','best_age_bottom'],0],['case',
+  ['all',['<',['var','t'],1],['>=',['var','b'],60]],'#F2F91D',
+  ['>=',['-',['var','b'],['var','t']],90],geoStep(['/',['+',['var','t'],['var','b']],2],geoEra),
+  ['>=',['-',['var','b'],['var','t']],15],geoStep(['/',['+',['var','t'],['var','b']],2],geoPeriod),
+  geoStep(['/',['+',['var','t'],['var','b']],2],geoEpoch)]])]
+// Readout chip: the color the map drew for that feature.
+const paintHex=c=>c&&typeof c==='object'&&'r' in c?'#'+[c.r,c.g,c.b].map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join(''):c
 const elevationService='https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer'
 function reliefURL(z,x,y){
  const edge=20037508.342789244
@@ -1818,7 +1849,7 @@ function style(){
    // From zoom 6: below that Macrostrat serves only its generalized North America map.
    sources.stateGeology={type:'vector',tiles:['macro://{z}/{x}/{y}'],minzoom:6,maxzoom:13,attribution:'<a href="https://macrostrat.org/">Macrostrat</a>'}
    layers.push({id:'stateGeology',type:'fill',source:'stateGeology','source-layer':'units',
-    paint:{'fill-color':['get','color'],'fill-antialias':false,'fill-opacity':groundEnabled.has('soils')?0:featureOpacity}},
+    paint:{'fill-color':stateGeologyColor,'fill-antialias':false,'fill-opacity':groundEnabled.has('soils')?0:featureOpacity}},
     {id:'stateGeologyEdge',type:'line',source:'stateGeology','source-layer':'lines',filter:['!=',['get','type'],'fault'],
      paint:{'line-color':light?'#1d2834':'#eaeaea','line-width':['interpolate',['linear'],['zoom'],7,0.1,11,0.3,13,0.55,14,0.7],
       'line-opacity':['interpolate',['linear'],['zoom'],7,0.2*featureOpacity,11,0.5*featureOpacity,13,featureOpacity]}})
@@ -1827,7 +1858,7 @@ function style(){
    const base={source,'source-layer':id}
    layers.push({...base,id,type:'fill',filter:['==',['geometry-type'],'Polygon'],
     // Soils on: geology color off so the two fills never mix; geology lines stay (2026-12-19).
-    paint:{'fill-color':['get','color'],'fill-antialias':false,'fill-opacity':groundEnabled.has('soils')?0:featureOpacity}},
+    paint:{'fill-color':detailedGeologyColor,'fill-antialias':false,'fill-opacity':groundEnabled.has('soils')?0:featureOpacity}},
     // Contacts scale with zoom so dense sheets (SF) do not read as a dark mesh when zoomed out (2026-12-19).
     {...base,id:'geologyEdge',type:'line',filter:['has','contact'],
      paint:{'line-color':light?'#1d2834':'#eaeaea','line-width':['interpolate',['linear'],['zoom'],9,0.15,11,0.3,13,0.55,14,0.7],
@@ -1949,7 +1980,7 @@ function style(){
   const ink=light?'#1d2834':'#eaeaea',water=light?'#0045ac':'#59f4ff'
   if(groundEnabled.has('geology')){
    sources.tahoeGeology=empty()
-   layers.push({id:'tahoeGeology',type:'fill',source:'tahoeGeology',paint:{'fill-color':['get','color'],'fill-antialias':false,'fill-opacity':groundEnabled.has('soils')?0:featureOpacity}},
+   layers.push({id:'tahoeGeology',type:'fill',source:'tahoeGeology',paint:{'fill-color':tahoeGeologyColor,'fill-antialias':false,'fill-opacity':groundEnabled.has('soils')?0:featureOpacity}},
     {id:'tahoeGeologyEdge',type:'line',source:'tahoeGeology',minzoom:11,paint:{'line-color':ink,'line-width':0.5,'line-opacity':featureOpacity}})
   }
   if(groundEnabled.has('soils')){
@@ -2999,15 +3030,15 @@ map.on('render',()=>{
   let text=''
   if(unit?.layer.id==='stateGeology'){
    text=['Geology',props.name,props.age,props.ref_name].filter(Boolean).join(' · ')
-   el.style.setProperty('--unit',props.color)
+   el.style.setProperty('--unit',paintHex(unit.layer.paint?.['fill-color'])||props.color)
   }else if(tahoe&&id==='geology'){
    text=['Geology','Lake Tahoe Basin',props.name,props.age].filter(Boolean).join(' · ')
-   el.style.setProperty('--unit',props.color)
+   el.style.setProperty('--unit',paintHex(unit.layer.paint?.['fill-color'])||props.color)
   }else if(tahoe){
    text=['Soils','Lake Tahoe Basin',props.sym,props.name].filter(Boolean).join(' · ')
   }else if(id==='geology'&&unit){
    text=['Geology',props.code,props.name,props.age,props.sheet&&'Sheet · '+props.sheet].filter(Boolean).join(' · ')
-   el.style.setProperty('--unit',props.color)
+   el.style.setProperty('--unit',paintHex(unit.layer.paint?.['fill-color'])||props.color)
   }else if(unit)text=[$(id).textContent.replace('■','').trim(),soilAreas[props.survey],props.survey,props.code,props.name].filter(Boolean).join(' · ')
   if(el.textContent!==text)el.textContent=text
   el.hidden=!text
