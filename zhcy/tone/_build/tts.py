@@ -279,7 +279,7 @@ async def main(deck, folder, labels, only=()):
         words, seen = [], set()
         # 口语 example sentences (colloquial_ex.json, 2026-12-13) go the same way, into px.
         exl = json.loads((ROOT / "zhcy/tone/_build/frames_ex.json").read_text(encoding="utf-8"))
-        for cx in (ROOT / "zhcy/tone/_build/colloquial_ex.json", ROOT / "zhcy/tone/_build/glossary_ex.json", ROOT / "zhcy/tone/_build/fifty_ex.json", ROOT / "zhcy/tone/_build/double_ex.json", ROOT / "zhcy/_build/chengyu_ex.json"):   # 口语, 词汇, 成语, the chengyu page (2026-12-19)
+        for cx in (ROOT / "zhcy/tone/_build/colloquial_ex.json", ROOT / "zhcy/tone/_build/glossary_ex.json", ROOT / "zhcy/tone/_build/fifty_ex.json", ROOT / "zhcy/tone/_build/double_ex.json", ROOT / "zhcy/tone/_build/cities_ex.json", ROOT / "zhcy/_build/chengyu_ex.json"):   # 口语, 词汇, 成语, the chengyu page (2026-12-19)
             if cx.exists():
                 exl += json.loads(cx.read_text(encoding="utf-8"))
         for x in exl:
