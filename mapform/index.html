@@ -709,7 +709,7 @@ function drawIsobaths(ctx,depths,z,mode){
   [10,20,50,100,200,500,1000,2000,4000,6000]
  ctx.save()
  ctx.strokeStyle=mode==='light'?'#054681':'#83e5f5'
- ctx.lineWidth=1
+ ctx.lineWidth=.5 // Fogfish 2026-12-20: 0.5px lines in Bathymetry
  ctx.lineCap='round'
  ctx.beginPath()
  for(let y=0;y<255;y++)for(let x=0;x<255;x++){
@@ -1562,6 +1562,18 @@ async function runTravel(){
 
 // Walk-area slopes past z14: street-width polygons whose center falls inside the walk area, drawn at full strength.
 const travelWidthData={type:'FeatureCollection',features:[]}
+// Decorative shore contours (2026-12-20, Fogfish): engraved-map ornament in light and spy, NOT real depths.
+// Field = distance from the OSM coastline (Overture land) plus fractal noise that grows offshore,
+// contoured every 7 screen px, one set per tile zoom (8-14). Rebuild: project files shore-rings/contours.py.
+function shoreRingLayers(sources,layers){
+ sources.shoreContours={type:'vector',tiles:['pmtiles://'+new URL('bay-shore.pmtiles',location.href).href+'/{z}/{x}/{y}'],
+  minzoom:8,maxzoom:14,bounds:[-125,35.5,-120,40]}
+ layers.push({id:'water-shore',type:'line',source:'shoreContours','source-layer':'shore',minzoom:8,
+  layout:{'line-join':'round','line-cap':'round'},paint:{
+   'line-color':light?'#08449c':['interpolate',['linear'],['get','l'],1,'#83e5f5',7,'#4f9fd8',14,'#3a4fa0'],
+   'line-opacity':['interpolate',['linear'],['get','l'],1,light?.75:.95,14,light?.25:.45],
+   'line-width':.5}})
+}
 let travelWidthKey=null,gradeWidthsRequest=null
 function insideRing(x,y,ring){
  let inside=false
@@ -1793,6 +1805,7 @@ function style(){
  if(ext){}
  else if(light)layers.push(baseLayers.find(l=>l.id==='water'))
  else fill('water','water','#072238')
+ if(!ext)shoreRingLayers(sources,layers)
  if(depth){
   sources.depth={type:'raster',tileSize:256,maxzoom:14,tiles:['depth://'+(light?'light':'spy')+'/{z}/{x}/{y}']}
   layers.push({id:'depth',source:'depth',type:'raster',paint:{'raster-opacity':featureOpacity,'raster-fade-duration':150}})
@@ -1805,7 +1818,7 @@ function style(){
   sources.tahoeDepth={type:'geojson',data:{type:'FeatureCollection',features:[]},tolerance:0.2,maxzoom:16}
   layers.push({id:'tahoeDepth',type:'line',source:'tahoeDepth',layout:{'line-cap':'round','line-join':'round'},paint:{
    'line-color':light?'#054681':'#83e5f5','line-opacity':featureOpacity,
-   'line-width':['interpolate',['linear'],['zoom'],9,['case',['==',['%',['get','depth'],100],0],0.9,0.5],14,['case',['==',['%',['get','depth'],100],0],2,1]]}})
+   'line-width':.5}})
  }
  if(supportsPlanimetric()&&overlay)footprints()
  if(ext){}
