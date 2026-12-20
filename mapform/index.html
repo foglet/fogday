@@ -707,6 +707,14 @@ async function surveys(z,x,y,signal){
  }
  return Promise.all([noaa().catch(()=>null),canada().catch(()=>null)])
 }
+// Vector isobaths (2026-12-19, Fogfish: sharp lines, not pictures of lines): NOAA NCEI DEM_all traced
+// into bay-isobaths.pmtiles for the Bay Area coast; image tiles fully inside it skip their own lines.
+// Rebuild: project files shore-rings/dl.py + iso.py.
+const isobathBounds=[-124.6,36.4,-121.4,38.9]
+function insideIsobaths(z,x,y){
+ const n=2**z,lon=v=>v/n*360-180,lat=v=>Math.atan(Math.sinh(Math.PI*(1-2*v/n)))*180/Math.PI
+ return lon(x)>=isobathBounds[0]&&lon(x+1)<=isobathBounds[2]&&lat(y+1)>=isobathBounds[1]&&lat(y)<=isobathBounds[3]
+}
 // Trace depth crossings between adjacent samples, skipping land and gaps.
 function drawIsobaths(ctx,depths,z,mode){
  const levels=z>=13?[2,5,10,15,20,30,40,50,75,100,150,200,300,500,1000,2000,3000,4000,5000,6000]:
@@ -777,7 +785,7 @@ maplibregl.addProtocol('depth',async({url},{signal})=>{
   }
  }
  ctx.putImageData(pixels,0,0)
- if(depths)drawIsobaths(ctx,depths,+z,mode)
+ if(depths&&!insideIsobaths(+z,+x,+y))drawIsobaths(ctx,depths,+z,mode)
  return {data:await (await new Promise(resolve=>canvas.toBlob(resolve))).arrayBuffer()}
 })
 // Lake Tahoe floor relief (2026-12-19): 80 m depth grid from the 1998 USGS multibeam survey,
@@ -1626,7 +1634,7 @@ function arrangeBase(layers){
  const key='mapform.stack.'+(light?'light':'spy')
  const groups={
  'Land cover':/^(park|nature_|land|natural_earth|greenery)/,'Terrain':/^(world|relief)$/,'Contours':/^contours$/,
- 'Water':/^water($|-|_(?!waterway))/,'Bathymetry':/^depth$/,'Buildings':/^(building|footprints)/,
+ 'Water':/^water($|-|_(?!waterway))/,'Bathymetry':/^depth(-lines)?$/,'Buildings':/^(building|footprints)/,
  'Shoreline':/^shore$/,'Streams':/^(streams|water_waterway|waterway)$/,'Local streets':/^(local|road_minor|highway[-_]minor)/,
  'Major roads':/^(primary|secondary|freeway|highway|road)/,'Transit':/^(rail|ferry)$/,
  'Bridges & tunnels':/^(bridge|tunnel)/,'Airports':/^(taxiways|runways|aeroway)/,'Boundaries':/^(boundary|border_)/
@@ -1827,6 +1835,9 @@ function style(){
   sources.depth={type:'raster',tileSize:256,maxzoom:14,tiles:['depth://'+(light?'light':'spy')+'/{z}/{x}/{y}']}
   layers.push({id:'depth',source:'depth',type:'raster',paint:{'raster-opacity':.2, // Fogfish 2026-12-19: Bathymetry at 20%
    'raster-fade-duration':150}})
+  sources.isobaths={type:'vector',tiles:['pmtiles://'+new URL('bay-isobaths.pmtiles?v=1',location.href).href+'/{z}/{x}/{y}'],minzoom:10,maxzoom:14,bounds:isobathBounds}
+  layers.push({id:'depth-lines',type:'line',source:'isobaths','source-layer':'isobaths',minzoom:10,layout:{'line-cap':'round','line-join':'round'},
+   paint:{'line-color':light?'#054681':'#83e5f5','line-opacity':.2,'line-width':.5}})
   // Lake Tahoe (2026-12-19): the lake floor sits above sea level, so the depth tiles skip it.
   // Isobaths come from the 1998 USGS multibeam grid, measured down from the 1,899 m survey water level.
   if(tahoeReliefURL){
