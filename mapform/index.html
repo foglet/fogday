@@ -808,9 +808,15 @@ function inDetailedGeology(lon,lat,z){
 let macroTools
 // Live vector hill-shade (2026-12-20, Fogfish: terrain shading everywhere, every layer vector).
 // Each Terrarium elevation tile is shaded (sun 315°, 45°) and traced with marching squares into nested band
-// polygons: shadows at 0.10, 0.24 and 0.42 below flat, highlights at 0.10 and 0.20 above. Bands stack, so the
-// layer's opacities add up. The polygons are sent to MapLibre as a Mapbox Vector Tile (layer "shade", property s).
-const shadeBands=[[-1,-1,.10],[-2,-1,.24],[-3,-1,.42],[1,1,.10],[2,1,.20]] // class, sign, threshold
+// polygons. Bands stack, so the layer's opacities add up. The polygons are sent to MapLibre as a Mapbox Vector
+// Tile (layer "shade", property s). Fine steps (10 shadow, 6 highlight, about 3% opacity each) so the shading reads as a
+// smooth ramp, not banded blotches (2026-12-20, Fogfish: "Terrain shows massive banding"; the old 3+2 bands jumped 10%
+// at each edge). Each step adds an equal share: shadows reach 30% at 0.42 below flat, highlights reach `top` at 0.20.
+const SHADE_DARK=10,SHADE_LIGHT=6
+const shadeBands=[...Array(SHADE_DARK)].map((_,k)=>[-(k+1),-1,.42*(k+1)/SHADE_DARK]).concat([...Array(SHADE_LIGHT)].map((_,k)=>[k+1,1,.2*(k+1)/SHADE_LIGHT])) // class, sign, threshold
+// Opacity of step k of n so that n stacked steps give k/n of `top` overall.
+const shadeStep=(k,n,top)=>1-(1-top*k/n)/(1-top*(k-1)/n)
+const shadeOpacity=light=>['match',['get','s'],...shadeBands.flatMap(([c])=>[c,c<0?shadeStep(-c,SHADE_DARK,.3):shadeStep(c,SHADE_LIGHT,light?.22:.2)]),0]
 function mvtShade(bands){
  const out=[],varint=(a,v)=>{while(v>127){a.push(v&127|128);v=Math.floor(v/128)}a.push(v)},zz=n=>n<0?-2*n-1:2*n
  const field=(a,f,w)=>varint(a,f*8+w),bytes=(a,f,b)=>{field(a,f,2);varint(a,b.length);for(const x of b)a.push(x)}
@@ -1921,7 +1927,7 @@ function style(){
  sources.terrainBands={type:'vector',tiles:['shade://{z}/{x}/{y}'],minzoom:0,maxzoom:12}
  if(terrain)layers.push({id:'relief',type:'fill',source:'terrainBands','source-layer':'shade',
   paint:{'fill-color':['case',['<',['get','s'],0],light?'#08449c':'#00000c',light?'#ffffff':'#83e6d5'],
-   'fill-opacity':['match',['get','s'],-1,.1,-2,.111,-3,.125,1,light?.12:.1,2,light?.114:.111,0],'fill-antialias':false}})
+   'fill-opacity':shadeOpacity(light),'fill-antialias':false}})
  if(contours&&localContours&&sfContours){
   sources.contours={type:'geojson',data:sfContours,tolerance:0.2,maxzoom:16}
   layers.push({id:'contours',type:'line',source:'contours',
