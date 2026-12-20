@@ -396,7 +396,7 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 <div><b>Terrain shading &amp; depth tiles</b> · <a href="https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer">USGS 3DEP</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain</a> · <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a></div>
 <div><b>Contours</b> · <a href="https://data.sf.gov/Energy-and-Environment/Elevation-Contours/rnbg-2qxw/data">DataSF Elevation Contours</a> · SF Elevation Datum, simplified for display. Mainland, Treasure Island and Yerba Buena Island. Zoom in for 5 ft intervals. <b>Global contours</b> · <a href="https://github.com/onthegomap/maplibre-contour">MapLibre Contour</a> · <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a>. Elevation intervals vary with zoom.</div>
 <h4>Water</h4>
-<div><b>Bathymetry</b> · Depth contours in meters from zoom 10. Numeric depths from NOAA and Terrarium elevation tiles. Canadian NONNA imagery adds shading. <a href="https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_all/ImageServer">NOAA NCEI</a> · <a href="https://data.chs-shc.ca/">Canadian Hydrographic Service NONNA</a> · For illustration only. Not for navigation.</div>
+<div><b>Bathymetry</b> · <a href="https://openwaters.io/charts/seascape#license">© Open Waters: Seascape</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · Depth areas, contours and soundings in meters, restyled. Lake Tahoe floor from the 1998 USGS multibeam survey. Not for navigation.</div>
 <div><b>Tidal currents</b> · <a href="https://tidesandcurrents.noaa.gov/">NOAA Tides &amp; Currents</a> · <a href="https://api.tidesandcurrents.noaa.gov/api/prod/">Prediction API</a></div>
 <div><b>Waves &amp; ocean currents</b> · <a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo Marine</a> · <a href="https://marine.copernicus.eu/">Copernicus Marine</a></div>
 <div><b>Watersheds · Historic creeks</b> · <a href="https://www.arcgis.com/home/item.html?id=7fac281d73c74ba1a3ef6bac947a2ea6">SFPUC · Past and Present Watersheds</a> · Major drainage areas, historical creeks and sloughs. Tap to identify. Historical courses may differ from current flows. Further reading · <a href="https://grist.org/cities/this-amazing-map-is-a-guide-to-san-franciscos-hidden-waterways/">Seep City by Joel Pomerantz</a></div>
@@ -707,14 +707,6 @@ async function surveys(z,x,y,signal){
  }
  return Promise.all([noaa().catch(()=>null),canada().catch(()=>null)])
 }
-// Vector isobaths (2026-12-19, Fogfish: sharp lines, not pictures of lines): NOAA NCEI DEM_all traced
-// into bay-isobaths.pmtiles for the Bay Area coast; image tiles fully inside it skip their own lines.
-// Rebuild: project files shore-rings/dl.py + iso.py.
-const isobathBounds=[-124.6,36.4,-121.4,38.9]
-function insideIsobaths(z,x,y){
- const n=2**z,lon=v=>v/n*360-180,lat=v=>Math.atan(Math.sinh(Math.PI*(1-2*v/n)))*180/Math.PI
- return lon(x)>=isobathBounds[0]&&lon(x+1)<=isobathBounds[2]&&lat(y+1)>=isobathBounds[1]&&lat(y)<=isobathBounds[3]
-}
 // Trace depth crossings between adjacent samples, skipping land and gaps.
 function drawIsobaths(ctx,depths,z,mode){
  const levels=z>=13?[2,5,10,15,20,30,40,50,75,100,150,200,300,500,1000,2000,3000,4000,5000,6000]:
@@ -785,7 +777,7 @@ maplibregl.addProtocol('depth',async({url},{signal})=>{
   }
  }
  ctx.putImageData(pixels,0,0)
- if(depths&&!insideIsobaths(+z,+x,+y))drawIsobaths(ctx,depths,+z,mode)
+ if(depths)drawIsobaths(ctx,depths,+z,mode)
  return {data:await (await new Promise(resolve=>canvas.toBlob(resolve))).arrayBuffer()}
 })
 // Lake Tahoe floor relief (2026-12-19): 80 m depth grid from the 1998 USGS multibeam survey,
@@ -1649,7 +1641,7 @@ function arrangeBase(layers){
  const key='mapform.stack.'+(light?'light':'spy')
  const groups={
  'Land cover':/^(park|nature_|land|natural_earth|greenery)/,'Terrain':/^(world|relief)$/,'Contours':/^contours$/,
- 'Water':/^water($|-|_(?!waterway))/,'Bathymetry':/^depth(-lines)?$/,'Buildings':/^(building|footprints)/,
+ 'Water':/^water($|-|_(?!waterway))/,'Bathymetry':/^depth(-lines|-soundings)?$/,'Buildings':/^(building|footprints)/,
  'Shoreline':/^shore$/,'Streams':/^(streams|water_waterway|waterway)$/,'Local streets':/^(local|road_minor|highway[-_]minor)/,
  'Major roads':/^(primary|secondary|freeway|highway|road)/,'Transit':/^(rail|ferry)$/,
  'Bridges & tunnels':/^(bridge|tunnel)/,'Airports':/^(taxiways|runways|aeroway)/,'Boundaries':/^(boundary|border_)/
@@ -1847,12 +1839,23 @@ function style(){
  else fill('water','water','#072238')
  if(!ext&&!depth)shoreRingLayers(sources,layers) // Fogfish 2026-12-19: hidden while Bathymetry is on
  if(depth){
-  sources.depth={type:'raster',tileSize:256,maxzoom:14,tiles:['depth://'+(light?'light':'spy')+'/{z}/{x}/{y}']}
-  layers.push({id:'depth',source:'depth',type:'raster',paint:{'raster-opacity':.2, // Fogfish 2026-12-19: Bathymetry at 20%
-   'raster-fade-duration':150}})
-  sources.isobaths={type:'vector',tiles:['pmtiles://'+new URL('bay-isobaths.pmtiles?v=1',location.href).href+'/{z}/{x}/{y}'],minzoom:10,maxzoom:14,bounds:isobathBounds}
-  layers.push({id:'depth-lines',type:'line',source:'isobaths','source-layer':'isobaths',minzoom:10,layout:{'line-cap':'round','line-join':'round'},
-   paint:{'line-color':light?'#054681':'#83e5f5','line-opacity':.2,'line-width':.5}})
+  // Bathymetry from Open Waters Seascape (2026-12-19, Fogfish: use Seamap's bathymetry in Spy/Light).
+  // Vector depth areas, contours and soundings, worldwide, restyled in Mapform colors at 20%. CC BY 4.0.
+  sources.seascape={type:'vector',tiles:['https://tiles.openwaters.io/seascape/{z}/{x}/{y}.pbf'],minzoom:4,maxzoom:15,
+   attribution:'<a href="https://openwaters.io/charts/seascape#license">© Open Waters</a>'}
+  const deep=light?['#8fb8e6','#6b9fdc','#4a86cf','#3070c0','#1b5aae','#08449c']:['#3fd0d6','#2aa9b8','#1d8199','#145c7a','#0d3f5f','#072238']
+  layers.push({id:'depth',type:'fill',source:'seascape','source-layer':'depare',minzoom:4,
+   filter:['all',['any',['!',['has','sys']],['==',['get','sys'],'m']],['>=',['coalesce',['get','drval1'],0],0]],
+   layout:{'fill-sort-key':['get','rank']},
+   paint:{'fill-color':['step',['coalesce',['get','drval1'],0],deep[0],1.99,deep[1],4.99,deep[2],9.99,deep[3],19.99,deep[4],49.99,deep[5]],
+    'fill-opacity':.2,'fill-antialias':false}}) // Fogfish 2026-12-19: Bathymetry at 20%
+  layers.push({id:'depth-lines',type:'line',source:'seascape','source-layer':'contours',minzoom:4,filter:['!=',['get','sys'],'ft'],
+   layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':light?'#054681':'#83e5f5','line-opacity':.2,'line-width':.5}})
+  layers.push({id:'depth-soundings',type:'symbol',source:'seascape','source-layer':'soundings',minzoom:7,
+   layout:{'text-field':['to-string',['/',['round',['*',['get','depth_m'],10]],10]],'text-font':['Noto Sans Medium Italic'],
+    'text-size':['interpolate',['linear'],['zoom'],8,10,13,12],'text-padding':8,
+    'symbol-sort-key':['case',['==',['get','prime'],1],-1000000,['get','depth_m']]},
+   paint:{'text-color':light?'#054681':'#83e5f5','text-opacity':.6,'text-halo-color':light?'rgba(255,255,255,.6)':'rgba(16,23,37,.6)','text-halo-width':1}})
   // Lake Tahoe (2026-12-19): the lake floor sits above sea level, so the depth tiles skip it.
   // Isobaths come from the 1998 USGS multibeam grid, measured down from the 1,899 m survey water level.
   if(tahoeReliefURL){
@@ -2192,6 +2195,7 @@ function style(){
  }
  const out={version:8,sources,layers}
  if(ext?.glyphs)out.glyphs=ext.glyphs
+ else if(depth)out.glyphs='https://tiles.openwaters.io/fonts/{fontstack}/{range}.pbf' // soundings
  if(ext?.sprite)out.sprite=ext.sprite
  return out
 }
@@ -3003,7 +3007,7 @@ map.on('movestart',e=>{if(e.originalEvent)launchQuiet=false})
 map.on('error',event=>{
  if(launchQuiet)return
  if(contours&&event.sourceId==='contours')$('reliefInfo').textContent='Some contour tiles are unavailable.'
- if(depth&&event.sourceId==='depth')$('reliefInfo').textContent='Some depth data is unavailable.'
+ if(depth&&event.sourceId==='seascape')$('reliefInfo').textContent='Some depth data is unavailable.'
  if(event.sourceId==='world'||event.sourceId==='relief')
   $('reliefInfo').textContent='Some terrain tiles are unavailable.'
 })
