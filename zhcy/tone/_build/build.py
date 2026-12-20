@@ -19,6 +19,7 @@ ROOT = HERE.parent.parent.parent
 ZHCY = ROOT / "zhcy" / "_build" / "template.html"
 # Audio folders under assets/echo/. GitHub caps a folder at 1000 files, so recordings are split across folders.
 # zh22, zh23, zh24: the 反义 Opposites deck (opposites.json); its example sentences are in assets/echo/ox (not a word folder)
+PX_DIRS = ["px", "px2", "px3"]   # example-sentence folders (not cards), filled in order
 AUDIO_DIRS = ["zh", "zh2", "zh3", "zh4", "zh5", "zh6", "zh8", "zh9", "zh10", "zh11", "zh12", "zh13", "zh14", "zh15", "zh16", "zh17", "zh18", "zh19", "zh20", "zh21", "zh22", "zh23", "zh24", "zh25", "zh26", "zh27", "zh28", "zh29", "zh30", "zh31", "zh32", "zh33", "zh34", "zh35", "zh36", "zh37", "zh38", "zh39", "xx1", "q", "glossary", "nan"]   # zh39: the 句式 Patterns deck (patterns.json, six voices)   # zh38: the 绕口令 deck (twister.json, six voices)   # zh37: 口语 overflow once zh34 fills (2026-12-15)   # zh35, zh36: 词汇 overflow once zh11 fills (2026-12-13)   # zh34: 口语 overflow once zh26 fills (2026-12-13)   # zh26: 口语 overflow once zh19 fills   # zh20, zh21: the 叠词 deck (double.json)   # zh19: 口语 voices once zh18 filled (558)   # zh18: 口语 voices once zh13 filled (969)   # zh17: boba voices once zh15 filled (931)   # zh15: boba voices once zh14 filled (589)   # zh14: Azure voices for the boba deck   # zh13: 口语 voices once zh9 filled (959)   # zh12: Azure voices for the 50 deck   # zh10: the flip deck (⇄)   # zh9: Azure voices for the 口语 deck   # q: the 口语 deck's own uploads   # nan: Taiwanese (Hokkien) recordings, from the MOE Taigi dictionary (taigi_audio.py)   # zh11: Azure voices for the 词汇 glossary deck   # glossary: its own uploads
 AUDIO = ROOT / "assets" / "echo"
 OUT = HERE.parent / "index.html"
@@ -736,20 +737,23 @@ def main():
                 oex.setdefault(wd, []).append([zh, s2t.convert(zh), py, en, exclip.get(k, [])])
     # 格式 Frames: example sentences where a card's meaning needs context (frames_ex.json), two voices each
     # (Xiaoxiao, Yunxi) in assets/echo/px; clips carry "px/" so the page plays them from there, not ox.
+    # Six voices a sentence since 2026-12-19 (Xiaoxiao, Xiaorui, Xiaochen, Yunxi, Yunze, HsiaoChen-TW, like Opposites):
+    # px fills to 1,000 files, then px2, px3 (PX_DIRS); each clip carries its folder ("px2/…").
     pxclip = {}
-    for f in sorted((AUDIO / "px").glob("*.mp3")) if (AUDIO / "px").exists() else []:
-        n = unicodedata.normalize("NFC", f.name)
-        if f.stat().st_size >= 512:
-            pxclip.setdefault(n.split(".")[0], []).append("px/" + n)
+    for d in PX_DIRS:
+        for f in sorted((AUDIO / d).glob("*.mp3")) if (AUDIO / d).exists() else []:
+            n = unicodedata.normalize("NFC", f.name)
+            if f.stat().st_size >= 512:
+                pxclip.setdefault(n.split(".")[0], []).append(d + "/" + n)
     # Each sentence clip's character timings (SSML bookmarks, px/_timing.json, ox/_timing.json): the line's sixth item,
     # one list per clip (None if untimed), so the spoken character lights up in the sentence as it plays.
     xmarks = {}
-    for d in ("ox", "px"):
+    for d in ("ox", *PX_DIRS):
         tf = AUDIO / d / "_timing.json"
         if tf.exists():
             for n, v in json.loads(tf.read_text(encoding="utf-8")).items():
                 if not n.startswith("_") and isinstance(v, list):
-                    xmarks[(d + "/" if d == "px" else "") + unicodedata.normalize("NFC", n)] = v
+                    xmarks[(d + "/" if d != "ox" else "") + unicodedata.normalize("NFC", n)] = v
     # 口语 example sentences (colloquial_ex.json, 2026-12-13): same format, voices and folder (px) as Frames.
     # 成语 (fifty_ex.json, 2026-12-18) and 词汇 too.
     exfiles = [HERE / "frames_ex.json"] + [HERE / f for f in ("colloquial_ex.json", "glossary_ex.json", "fifty_ex.json") if (HERE / f).exists()]
