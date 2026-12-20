@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta name="description" content="Quotation marks from Google Fonts swirl around a pair of quote marks cut out of the dark. Drag to stir, swipe to split the pair.">
+<meta name="description" content="Quotation marks from Google Fonts swirl around one big quote mark cut out of the dark. Drag to stir, swipe to split it.">
 <title>Quotes | fogday</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Archivo+Black&family=Bodoni+Moda:wght@800&family=Cormorant+Garamond:wght@700&family=DM+Serif+Display&family=Fraunces:wght@900&family=Lobster&family=Pacifico&family=Playfair+Display:wght@900&family=Rubik:wght@800&family=Young+Serif&display=block&text=%E2%80%9C%E2%80%9D%E2%80%9E%C2%AB%C2%BB">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@900&family=Abril+Fatface&family=Bodoni+Moda:wght@800&family=DM+Serif+Display&family=Young+Serif&family=Rubik:wght@800&family=Lobster&family=Pacifico&family=Archivo+Black&family=Cormorant+Garamond:wght@700&family=Fraunces:wght@900&family=Alfa+Slab+One&family=Ultra&family=Rozha+One&family=Righteous&family=Shrikhand&family=Bungee&family=Yeseva+One&family=Chango&family=Gloock&family=Instrument+Serif&family=Anton&family=Caveat:wght@700&family=Permanent+Marker&family=Bagel+Fat+One&family=Rubik+Mono+One&family=Libre+Bodoni:wght@700&family=Noto+Serif+Display:wght@900&display=block&text=%E2%80%9C%E2%80%9D%E2%80%9E%C2%AB%C2%BB">
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
   body{touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -25,7 +25,7 @@
 <body>
 <h1 class="sr">Quotes</h1>
 <canvas id="c" aria-hidden="true"></canvas>
-<button id="next" type="button" aria-label="Quote marks. Drag to stir, swipe across a mark to split the pair, tap or press Enter for a new pair. Left and right arrows split the pair, up and down spin it.">Next</button>
+<button id="next" type="button" aria-label="Quote marks. Drag to stir, swipe across the big mark to split it, tap or press Enter for a new font. Left and right arrows split the mark, up and down spin it.">Next</button>
 <p id="cap" aria-live="polite">drag to stir, swipe to split</p>
 <script>
 (() => {
@@ -34,15 +34,14 @@ const TAU = Math.PI * 2;
 const FONTS = [
   ['Playfair Display', 900], ['Abril Fatface', 400], ['Bodoni Moda', 800], ['DM Serif Display', 400],
   ['Young Serif', 400], ['Rubik', 800], ['Lobster', 400], ['Pacifico', 400], ['Archivo Black', 400],
-  ['Cormorant Garamond', 700], ['Fraunces', 900]
+  ['Cormorant Garamond', 700], ['Fraunces', 900], ['Alfa Slab One', 400], ['Ultra', 400], ['Rozha One', 400],
+  ['Righteous', 400], ['Shrikhand', 400], ['Bungee', 400], ['Yeseva One', 400], ['Chango', 400],
+  ['Gloock', 400], ['Instrument Serif', 400], ['Anton', 400], ['Caveat', 700], ['Permanent Marker', 400],
+  ['Bagel Fat One', 400], ['Rubik Mono One', 400], ['Libre Bodoni', 700], ['Noto Serif Display', 900]
 ];
 const MARKS = ['“', '”', '„', '«', '»']; // double marks only
-// the knocked-out pair: [first, second, font]
-const PAIRS = [
-  ['“', '”', 'Playfair Display'], ['„', '“', 'Abril Fatface'], ['«', '»', 'Bodoni Moda'],
-  ['“', '”', 'Fraunces'], ['”', '”', 'DM Serif Display'], ['»', '«', 'Archivo Black'],
-  ['“', '”', 'Lobster'], ['“', '”', 'Young Serif']
-];
+// the knocked-out mark: one quote mark, a different font each time; each of its halves is a separate body
+const SHAPE_CHARS = ['\u201C', '\u201D', '\u201C', '\u201E', '\u201D', '\u00AB'];
 const weightOf = n => (FONTS.find(f => f[0] === n) || [n, 400])[1];
 const fontStr = (n, px, fb) => `${weightOf(n)} ${px}px "${n}"${fb ? ', ' + fb : ''}`;
 
@@ -54,7 +53,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SPEED = reduce ? 0.35 : 1;
 
 let W = 0, H = 0, DPR = 1, S0 = 0, size = 14, gap = 17, CX = 0, CY = 0;
-let sprites = [], P = [], marks = [], pairIdx = 0, clock = 0, axis = 0;
+let sprites = [], P = [], marks = [], shapeIdx = 0, clock = 0, axis = 0;
 let phase = 'open', pt = 0, phaseDur = 1.5, idle = 0;
 
 // Glyph present in this font? Same width with two different fallbacks means the font drew it.
@@ -90,8 +89,8 @@ function buildSprites() {
   }
 }
 
-// Signed distance field of one glyph (negative inside), on a grid of `cell` px, centred on the glyph's box.
-function glyphSDF(ch, font, k) {
+// Render one glyph as an on/off grid of `cell` px, centred on the glyph's box.
+function glyphMask(ch, font, k) {
   probe.font = fontStr(font, 200, 'Georgia, serif');
   const m = probe.measureText(ch);
   const L = m.actualBoundingBoxLeft, R = m.actualBoundingBoxRight, A = m.actualBoundingBoxAscent, D = m.actualBoundingBoxDescent;
@@ -102,10 +101,46 @@ function glyphSDF(ch, font, k) {
   g.fillStyle = '#fff'; g.translate(gw / 2, gh / 2); g.scale(k / cell, k / cell);
   g.font = fontStr(font, 200, 'Georgia, serif');
   g.fillText(ch, -(R - L) / 2, (A - D) / 2);
-  const px = g.getImageData(0, 0, gw, gh).data;
-  const n = gw * gh, inside = new Uint8Array(n);
-  for (let i = 0; i < n; i++) inside[i] = px[i * 4 + 3] > 127 ? 1 : 0;
-  const s2 = Math.SQRT2;
+  const px = g.getImageData(0, 0, gw, gh).data, inside = new Uint8Array(gw * gh);
+  for (let i = 0; i < gw * gh; i++) inside[i] = px[i * 4 + 3] > 127 ? 1 : 0;
+  return { inside, gw, gh, cell, pad: Math.ceil(pad / cell), w, h };
+}
+
+// Split a mask into its separate pieces (the two halves of a quote mark).
+function pieces(M) {
+  const { inside, gw, gh } = M, lab = new Int32Array(gw * gh), out = [];
+  let total = 0; for (let i = 0; i < inside.length; i++) total += inside[i];
+  for (let i = 0; i < inside.length; i++) {
+    if (!inside[i] || lab[i]) continue;
+    const id = out.length + 1, st = [i], cells = []; lab[i] = id;
+    let x0 = gw, y0 = gh, x1 = 0, y1 = 0;
+    while (st.length) {
+      const j = st.pop(), x = j % gw, y = (j / gw) | 0; cells.push(j);
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const n of [j - 1, j + 1, j - gw, j + gw]) {
+        if (n < 0 || n >= inside.length || lab[n] || !inside[n]) continue;
+        if ((n === j - 1 && x === 0) || (n === j + 1 && x === gw - 1)) continue;
+        lab[n] = id; st.push(n);
+      }
+    }
+    if (cells.length > total * 0.04) out.push({ cells, x0, y0, x1, y1 });
+  }
+  if (!out.length) return [];
+  return out.map(p => { // crop each piece with padding and build its own distance field
+    const pd = M.pad, cx0 = Math.max(0, p.x0 - pd), cy0 = Math.max(0, p.y0 - pd);
+    const cw = Math.min(gw, p.x1 + pd + 1) - cx0, ch = Math.min(gh, p.y1 + pd + 1) - cy0;
+    const ins = new Uint8Array(cw * ch);
+    for (const j of p.cells) ins[(((j / gw) | 0) - cy0) * cw + (j % gw) - cx0] = 1;
+    const f = sdfOf(ins, cw, ch, M.cell);
+    // centre of the crop relative to the glyph centre, in px
+    const ox = (cx0 + cw / 2 - gw / 2) * M.cell, oy = (cy0 + ch / 2 - gh / 2) * M.cell;
+    return { f, ox, oy };
+  });
+}
+
+// Signed distance field (negative inside) from an on/off grid.
+function sdfOf(inside, gw, gh, cell) {
+  const n = gw * gh, s2 = Math.SQRT2;
   const dist = target => { // chamfer distance (in cells) to the nearest cell where inside == target
     const d = new Float32Array(n).fill(1e6);
     for (let i = 0; i < n; i++) if (inside[i] === target) d[i] = 0;
@@ -125,7 +160,7 @@ function glyphSDF(ch, font, k) {
   };
   const dOut = dist(1), dIn = dist(0), sdf = new Float32Array(n);
   for (let i = 0; i < n; i++) sdf[i] = (inside[i] ? -dIn[i] : dOut[i]) * cell;
-  return { sdf, gw, gh, cell, hw: gw * cell / 2, hh: gh * cell / 2, w, h };
+  return { sdf, gw, gh, cell, hw: gw * cell / 2, hh: gh * cell / 2, w: gw * cell, h: gh * cell };
 }
 
 // distance (px) and gradient in the glyph's own frame, or null when far outside it
@@ -137,21 +172,22 @@ function sampleSDF(f, lx, ly) {
   return [d, s[i + 1] - s[i - 1], s[i + f.gw] - s[i - f.gw]];
 }
 
-function makePair(i) {
-  const [a, b, font] = PAIRS[i % PAIRS.length];
+let shapeFonts = [];
+function makeShape(i) {
+  if (!shapeFonts.length) shapeFonts = FONTS.map(f => f[0]).filter(n => SHAPE_CHARS.every(ch => hasGlyph(n, ch)));
+  const fonts = shapeFonts.length ? shapeFonts : ['Georgia'];
+  const font = fonts[i % fonts.length], ch = SHAPE_CHARS[i % SHAPE_CHARS.length];
   probe.font = fontStr(font, 200, 'Georgia, serif');
-  const box = ch => { const m = probe.measureText(ch); return [m.actualBoundingBoxLeft + m.actualBoundingBoxRight, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent]; };
-  const [aw, ah] = box(a), [bw, bh] = box(b);
-  const space = Math.max(ah, bh) * 0.3;
-  const totalW = aw + bw + space, totalH = Math.max(ah, bh);
-  const k = Math.min(S0 * 0.44, Math.max(W, H) * 0.3) / (Math.hypot(totalW, totalH) / 2); // fits at any angle
+  const m = probe.measureText(ch);
+  const w = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+  const k = Math.min(S0 * 0.42, Math.max(W, H) * 0.3) / (Math.hypot(w, h) / 2); // fits at any angle
   axis = Math.random() * TAU;
-  const ux = Math.cos(axis), uy = Math.sin(axis);
-  marks = [[a, (-totalW / 2 + aw / 2) * k], [b, (totalW / 2 - bw / 2) * k]].map(([ch, off]) => {
-    const x = CX + ux * off, y = CY + uy * off;
-    return { ch, off, f: glyphSDF(ch, font, k), x, y, a: axis, vx: 0, vy: 0, va: 0, s: 0 };
+  const c = Math.cos(axis), s = Math.sin(axis);
+  marks = pieces(glyphMask(ch, font, k)).map(p => {
+    const x = CX + p.ox * c - p.oy * s, y = CY + p.ox * s + p.oy * c;
+    return { f: p.f, ox: p.ox, oy: p.oy, x, y, a: axis, vx: 0, vy: 0, va: 0, s: 0 };
   });
-  cap.textContent = `${a}${b}  ${font}`;
+  cap.textContent = `${ch}  ${font}`;
 }
 
 function layout() {
@@ -167,7 +203,7 @@ function layout() {
     x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, a: Math.random() * TAU,
     s: sprites[(Math.random() * sprites.length) | 0], k: 0.85 + Math.random() * 0.25
   });
-  makePair(pairIdx);
+  makeShape(shapeIdx);
   setPhase('open');
 }
 
@@ -260,25 +296,24 @@ btn.addEventListener('pointerup', () => {
 });
 btn.addEventListener('pointercancel', () => { ptr.on = false; });
 btn.addEventListener('click', e => { if (e.detail === 0) nextPair(); }); // keyboard Enter or Space
-btn.addEventListener('keydown', e => { // left/right split the pair apart, up/down spin it
-  if (!/^Arrow/.test(e.key) || marks.length < 2) return;
+btn.addEventListener('keydown', e => { // left/right split the mark apart, up/down spin it
+  if (!/^Arrow/.test(e.key) || !marks.length) return;
   e.preventDefault(); idle = 0;
-  const [A, B] = marks;
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-    const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1, v = S0 * 0.9;
-    A.vx -= dx / d * v; A.vy -= dy / d * v; B.vx += dx / d * v; B.vy += dy / d * v;
-  } else { const w = e.key === 'ArrowUp' ? 2 : -2; A.va += w; B.va += w; }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { // push every piece away from the middle
+    const mx = marks.reduce((t, m) => t + m.x, 0) / marks.length, my = marks.reduce((t, m) => t + m.y, 0) / marks.length;
+    for (const m of marks) { const dx = m.x - mx, dy = m.y - my, d = Math.hypot(dx, dy) || 1, v = S0 * 0.9; m.vx += dx / d * v; m.vy += dy / d * v; }
+  } else { const w = e.key === 'ArrowUp' ? 2 : -2; for (const m of marks) m.va += w; }
 });
 
 function stepMarks(dt) {
   const t = phase === 'open' ? Math.min(1, pt / phaseDur) : phase === 'close' ? 1 - Math.min(1, pt / phaseDur) : 1;
   const e = t * t * (3 - 2 * t);
-  axis += 0.04 * SPEED * dt; // the pair turns very slowly
+  axis += 0.04 * SPEED * dt; // the mark turns very slowly
   const ux = Math.cos(axis), uy = Math.sin(axis);
   for (const m of marks) {
     m.s = e;
-    // a split pair floats slowly back together
-    const hx = CX + ux * m.off, hy = CY + uy * m.off, k = 0.3 * SPEED, damp = Math.exp(-dt * 0.9);
+    // a split mark floats slowly back together
+    const hx = CX + m.ox * ux - m.oy * uy, hy = CY + m.ox * uy + m.oy * ux, k = 0.3 * SPEED, damp = Math.exp(-dt * 0.9);
     m.vx = (m.vx + (hx - m.x) * k * dt) * damp; m.vy = (m.vy + (hy - m.y) * k * dt) * damp;
     const da = ((axis - m.a) % TAU + TAU + Math.PI) % TAU - Math.PI;
     m.va = (m.va + da * 0.25 * dt) * Math.exp(-dt * 0.7);
@@ -294,7 +329,7 @@ function step(dt) {
   if (pt >= phaseDur) {
     if (phase === 'open') setPhase('hold');
     else if (phase === 'hold') { if (idle > 5) setPhase('close'); else pt = phaseDur - 1; } // wait while someone plays
-    else { pairIdx = (pairIdx + 1) % PAIRS.length; makePair(pairIdx); setPhase('open'); }
+    else { shapeIdx++; makeShape(shapeIdx); setPhase('open'); }
   }
   stepMarks(dt);
   const sp = S0 * 0.03 * SPEED, ease = 1 - Math.exp(-dt * 3), shove = 1 - Math.exp(-dt * 9);
