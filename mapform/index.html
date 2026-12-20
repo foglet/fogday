@@ -247,10 +247,6 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 #status,#travelMessage,#reliefInfo{max-width:60vw}
 @media(pointer:coarse){body{--tap:44px}header{gap:1px}header #zoomRead{font-size:11px}}
 @media(max-height:360px){body{--tap:34px}header{gap:0}}
-#region{position:fixed;z-index:3;left:calc(14px + env(safe-area-inset-left));top:calc(42px + env(safe-area-inset-top));min-height:0;height:28px;padding:0 24px 0 8px;font:13px Arial,sans-serif;color:var(--tool);background:#1d2834e6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239fb6c3' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 8px center;border:.5px solid #395565;border-radius:8px;appearance:none;-webkit-appearance:none;cursor:pointer}
-body.light #region{background-color:#ffffffe6;border-color:#9fb6c3}
-#region:focus-visible{outline:2px solid #2996da;outline-offset:2px}
-@media(max-width:560px){#region{top:calc(14px + env(safe-area-inset-top))}}
 #geologyName::before{content:'';display:inline-block;width:10px;height:10px;border:1px solid currentColor;background:var(--unit);margin-right:5px;vertical-align:middle}
 /* Maptoolkit logo at its smallest legible size (2026-12-19); same 90:28 proportions as the vendored control. */
 .maplibre-maptoolkit-logo-control a{width:48px!important;height:15px!important}
@@ -261,7 +257,6 @@ body.light #region{background-color:#ffffffe6;border-color:#9fb6c3}
 <div class="corner"><a href="/works/" class="bento" aria-label="Projects" title="Projects"><span class="bento-grid" aria-hidden="true"></span></a></div>
 <header>
 <h1 id="brand">/mapform</h1>
-<select id="region" aria-label="Map region" title="Jump to a region"><option value="sf">San Francisco</option><option value="tahoe">Lake Tahoe</option></select>
 <form id="search">
 <button type="button" id="find" aria-label="Search places, intersections or airports" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15L22 22"/></svg></button>
 <input id="query" aria-label="City or airport code" placeholder="City or airport code" autocomplete="off" hidden>
@@ -2204,28 +2199,10 @@ $('clearTrails').onclick=()=>{
 const MCP_HASH=new URLSearchParams(location.hash.slice(1)),MCP_TOKEN=MCP_HASH.get('mcp'),MCP_PORT=parseInt(MCP_HASH.get('port'),10)||8765
 // #view=zoom/lat/lng (MapLibre hash) keeps the current view in the address bar; a shared link reopens it.
 const VIEW_HASH=MCP_HASH.has('view')
+const tahoeLink=new URLSearchParams(location.search).get('region')==='tahoe'&&!/[#&]view=/.test(location.hash) // read before the map writes its view hash
 const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4427,37.8],zoom:cisterns?16:10.75,minZoom:3,maxZoom:18,maxPitch:60,hash:'view',dragRotate:true,pitchWithRotate:false,attributionControl:false,...(MCP_TOKEN?{canvasContextAttributes:{preserveDrawingBuffer:true}}:{})})
-// Region drop-down (2026-12-19): San Francisco is the default; Lake Tahoe fits the area within 10 miles of the shoreline.
-const regions={
- sf:{center:[-122.4427,37.8],zoom:10.75,box:[-123.6,36.9,-121.5,38.6]},
- tahoe:{bounds:[[-120.3503,38.7834],[-119.7399,39.394]],box:[-120.6,38.5,-119.5,39.6]}
-}
-function regionAt(){
- const {lng,lat}=map.getCenter()
- return Object.keys(regions).find(k=>{const [w,s,e,n]=regions[k].box;return lng>=w&&lng<=e&&lat>=s&&lat<=n})
-}
-function goRegion(key,duration=900){
- const r=regions[key]
- if(r.bounds)map.fitBounds(r.bounds,{padding:0,duration})
- else map.flyTo({center:r.center,zoom:r.zoom,duration})
-}
-$('region').onchange=e=>goRegion(e.target.value)
-map.on('moveend',()=>{const k=regionAt();if(k&&$('region').value!==k)$('region').value=k})
-{
- const asked=new URLSearchParams(location.search).get('region')
- if(asked in regions&&!/[#&]view=/.test(location.hash))goRegion(asked,0)
- else if(regionAt())$('region').value=regionAt()
-}
+// Region link (2026-12-19): the drop-down was removed 2026-12-20; ?region=tahoe still opens Lake Tahoe, 10 miles beyond the shoreline.
+if(tahoeLink)map.fitBounds([[-120.3503,38.7834],[-119.7399,39.394]],{padding:0,duration:0})
 if(quakes)refreshQuakes()
 if(MCP_TOKEN){
  const s=document.createElement('script')
