@@ -159,7 +159,7 @@ body.light footer{--card:#edf1f2cc;--text:#1d2834}
 #overlay:not(:disabled) .note{display:none}
 .panelLink{display:block;color:#83e6d5;padding:4px 12px 8px;font-size:13px}
 .key{padding:3px 12px 8px;font-size:12px;line-height:1.6;color:#bdd1dc}
-.faultCtl{display:inline-flex;align-items:center;gap:6px;margin:4px 10px 0 0}.faultCtl input[type=range]{width:110px;accent-color:var(--fault)}
+#faultOpacity{margin-top:4px;padding:2px 8px;font-size:12px}
 .key i.ln{display:inline-block;width:20px;height:0;margin:0 6px 0 0;vertical-align:middle;border-top:2px solid var(--c)}
 .key i.ln.dash{border-top-style:dashed}
 .key i.ln:not(:first-child){margin-left:10px}
@@ -298,7 +298,7 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 <button id="coast" aria-pressed="false"><span><span aria-hidden="true" style="color:#ff9248">■</span> Coastal floodplain · 1% annual chance</span></button>
 <button id="rise" aria-pressed="false"><span><span aria-hidden="true" style="color:#22bcff">■</span> Bay sea level rise · +36″</span></button>
 <button id="faults" aria-pressed="false">Fault lines</button>
-<div class="key" data-for="faults" hidden><i class="ln" style="--c:#ef4854"></i>Located · <i class="ln dash" style="--c:#ef4854"></i>Approximate · <i class="ln" style="--c:#ef4854;border-top-style:dotted"></i>Concealed<br>Tap a trace for fault type and most recent mapped activity.<br><label class="faultCtl">Opacity <input type="range" id="faultOpacity" min="5" max="100" step="5" value="20"> <output id="faultOpacityOut">20%</output></label></div>
+<div class="key" data-for="faults" hidden><i class="ln" style="--c:#ef4854"></i>Located · <i class="ln dash" style="--c:#ef4854"></i>Approximate · <i class="ln" style="--c:#ef4854;border-top-style:dotted"></i>Concealed<br>Tap a trace for fault type and most recent mapped activity.<br><button id="faultOpacity" class="faultCtl" aria-pressed="false" title="Switch fault lines between 20% and 80% opacity">Opacity 20%</button></div>
 <button id="quakes" aria-pressed="false">Recent earthquakes · M2.5+</button>
 <div class="key" data-for="quakes" hidden>USGS · Past 7 days · California and vicinity<br>Circle size shows magnitude. Tap for depth and time.<br><span id="quakeStatus" role="status"></span></div>
 <button id="seismic" aria-pressed="false" aria-controls="seismicKey">SF seismic hazard zones</button>
@@ -1285,12 +1285,12 @@ function surveyTiles(id){
 let faults=routeParams.has('faults')
 const faultLayers=['certain','approximate','concealed'].map(k=>'faults-'+k)
 const nvFaultLayers=['certain','approximate','concealed'].map(k=>'nvFaults-'+k)
-// Fault line opacity (2026-12-19, Fogfish): slider under Fault lines, default 20%; lines red.
+// Fault line opacity (2026-12-19, Fogfish): toggle under Fault lines, 20% (default) or 80%; lines red.
 const faultStyle={opacity:.2,color:'#ff0000'}
-try{const o=JSON.parse(localStorage.getItem('mapform.faultOpacity'));if(o>0&&o<=1)faultStyle.opacity=o}catch{}
+try{if(JSON.parse(localStorage.getItem('mapform.faultOpacity'))===.8)faultStyle.opacity=.8}catch{}
 function applyFaultStyle(){
- $('faultOpacity').value=Math.round(faultStyle.opacity*100)
- $('faultOpacityOut').textContent=Math.round(faultStyle.opacity*100)+'%'
+ $('faultOpacity').textContent='Opacity '+Math.round(faultStyle.opacity*100)+'%'
+ $('faultOpacity').setAttribute('aria-pressed',faultStyle.opacity===.8)
  document.querySelector('[data-for=faults]').style.setProperty('--fault',faultStyle.color)
  document.querySelectorAll('[data-for=faults] i.ln').forEach(i=>i.style.setProperty('--c',faultStyle.color))
  for(const id of [...faultLayers,...nvFaultLayers]){
@@ -1299,7 +1299,7 @@ function applyFaultStyle(){
  }
  try{localStorage.setItem('mapform.faultOpacity',JSON.stringify(faultStyle.opacity))}catch{}
 }
-$('faultOpacity').oninput=e=>{faultStyle.opacity=e.target.value/100;applyFaultStyle()}
+$('faultOpacity').onclick=()=>{faultStyle.opacity=faultStyle.opacity===.8?.2:.8;applyFaultStyle()}
 $('faults').setAttribute('aria-pressed',faults)
 $('faults').onclick=()=>{
  faults=!faults
