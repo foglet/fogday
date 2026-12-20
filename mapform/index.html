@@ -1562,6 +1562,27 @@ async function runTravel(){
 
 // Walk-area slopes past z14: street-width polygons whose center falls inside the walk area, drawn at full strength.
 const travelWidthData={type:'FeatureCollection',features:[]}
+// Decorative shore rings (2026-12-20, Fogfish): light style only, engraved-map ornament, not real depths.
+// Rings sit a fixed number of screen pixels off the OSM coastline (Overture land), one set per zoom band;
+// bands from z12.25 live in a larger file that loads on first zoom-in. Rebuild: project files shore-rings/build.py.
+const shoreRingsFine={type:'FeatureCollection',features:[]}
+let shoreFineRequest=null
+function loadShoreFine(){
+ if(!light||extName||map.getZoom()<12)return
+ shoreFineRequest??=fetch('./shore-rings-fine.geojson?v=1').then(r=>r.json()).then(data=>{
+  shoreRingsFine.features=data.features
+  map.getSource('shoreRingsFine')?.setData(shoreRingsFine)
+ }).catch(()=>{shoreFineRequest=null})
+}
+function shoreRingLayers(sources,layers){
+ const geo=data=>({type:'geojson',data,buffer:256,tolerance:0.2,maxzoom:16})
+ sources.shoreRings=geo('./shore-rings.geojson?v=1')
+ sources.shoreRingsFine=geo(shoreRingsFine)
+ const cuts=[7,9.25,10.75,12.25,13.75,24]
+ for(let b=0;b<5;b++)layers.push({id:'water-shore-'+b,type:'line',source:b<3?'shoreRings':'shoreRingsFine',
+  minzoom:cuts[b],maxzoom:cuts[b+1],filter:['==',['get','b'],b],layout:{'line-join':'round','line-cap':'round'},
+  paint:{'line-color':'#08449c','line-width':0.7,'line-opacity':['interpolate',['linear'],['get','r'],0,0.42,5,0.1]}})
+}
 let travelWidthKey=null,gradeWidthsRequest=null
 function insideRing(x,y,ring){
  let inside=false
@@ -1791,7 +1812,10 @@ function style(){
    'line-opacity':featureOpacity,'line-width':['case',['>', ['get','level'],0],1.3,0.65]}})
  }
  if(ext){}
- else if(light)layers.push(baseLayers.find(l=>l.id==='water'))
+ else if(light){
+  layers.push(baseLayers.find(l=>l.id==='water'))
+  shoreRingLayers(sources,layers)
+ }
  else fill('water','water','#072238')
  if(depth){
   sources.depth={type:'raster',tileSize:256,maxzoom:14,tiles:['depth://'+(light?'light':'spy')+'/{z}/{x}/{y}']}
@@ -3075,6 +3099,8 @@ function loadSurveys(){
 }
 map.on('styledata',loadSurveys)
 map.on('moveend',loadSurveys)
+map.on('moveend',loadShoreFine)
+map.once('load',loadShoreFine)
 map.on('sourcedata',e=>{if(e.sourceId==='stateGeology'||e.sourceId.startsWith('tahoe')||e.sourceId==='bay-geology'||e.sourceId==='bay-soils'||e.sourceId==='oaklandGeology'||e.sourceId==='sfWater'||groundEnabled.has(e.sourceId))basinDirty=true})
 map.on('render',()=>{
  if(!basinDirty||!map.getLayer('sfBasins'))return
