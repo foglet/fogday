@@ -159,6 +159,7 @@ body.light footer{--card:#edf1f2cc;--text:#1d2834}
 #overlay:not(:disabled) .note{display:none}
 .panelLink{display:block;color:#83e6d5;padding:4px 12px 8px;font-size:13px}
 .key{padding:3px 12px 8px;font-size:12px;line-height:1.6;color:#bdd1dc}
+.faultCtl{display:inline-flex;align-items:center;gap:6px;margin:4px 10px 0 0}.faultCtl input[type=range]{width:110px;accent-color:var(--fault)}
 .key i.ln{display:inline-block;width:20px;height:0;margin:0 6px 0 0;vertical-align:middle;border-top:2px solid var(--c)}
 .key i.ln.dash{border-top-style:dashed}
 .key i.ln:not(:first-child){margin-left:10px}
@@ -297,7 +298,7 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 <button id="coast" aria-pressed="false"><span><span aria-hidden="true" style="color:#ff9248">■</span> Coastal floodplain · 1% annual chance</span></button>
 <button id="rise" aria-pressed="false"><span><span aria-hidden="true" style="color:#22bcff">■</span> Bay sea level rise · +36″</span></button>
 <button id="faults" aria-pressed="false">Fault lines</button>
-<div class="key" data-for="faults" hidden><i class="ln" style="--c:#ef4854"></i>Located · <i class="ln dash" style="--c:#ef4854"></i>Approximate · <i class="ln" style="--c:#ef4854;border-top-style:dotted"></i>Concealed<br>Tap a trace for fault type and most recent mapped activity.</div>
+<div class="key" data-for="faults" hidden><i class="ln" style="--c:#ef4854"></i>Located · <i class="ln dash" style="--c:#ef4854"></i>Approximate · <i class="ln" style="--c:#ef4854;border-top-style:dotted"></i>Concealed<br>Tap a trace for fault type and most recent mapped activity.<br><label class="faultCtl">Opacity <input type="range" id="faultOpacity" min="5" max="100" step="5" value="20"> <output id="faultOpacityOut">20%</output></label></div>
 <button id="quakes" aria-pressed="false">Recent earthquakes · M2.5+</button>
 <div class="key" data-for="quakes" hidden>USGS · Past 7 days · California and vicinity<br>Circle size shows magnitude. Tap for depth and time.<br><span id="quakeStatus" role="status"></span></div>
 <button id="seismic" aria-pressed="false" aria-controls="seismicKey">SF seismic hazard zones</button>
@@ -1284,6 +1285,21 @@ function surveyTiles(id){
 let faults=routeParams.has('faults')
 const faultLayers=['certain','approximate','concealed'].map(k=>'faults-'+k)
 const nvFaultLayers=['certain','approximate','concealed'].map(k=>'nvFaults-'+k)
+// Fault line opacity (2026-12-19, Fogfish): slider under Fault lines, default 20%; lines red.
+const faultStyle={opacity:.2,color:'#ff0000'}
+try{const o=JSON.parse(localStorage.getItem('mapform.faultOpacity'));if(o>0&&o<=1)faultStyle.opacity=o}catch{}
+function applyFaultStyle(){
+ $('faultOpacity').value=Math.round(faultStyle.opacity*100)
+ $('faultOpacityOut').textContent=Math.round(faultStyle.opacity*100)+'%'
+ document.querySelector('[data-for=faults]').style.setProperty('--fault',faultStyle.color)
+ document.querySelectorAll('[data-for=faults] i.ln').forEach(i=>i.style.setProperty('--c',faultStyle.color))
+ for(const id of [...faultLayers,...nvFaultLayers]){
+  if(map.getLayer(id)){map.setPaintProperty(id,'line-color',faultStyle.color);map.setPaintProperty(id,'line-opacity',faultStyle.opacity)}
+  if(map.getLayer(id+'-halo'))map.setPaintProperty(id+'-halo','line-opacity',.78*faultStyle.opacity)
+ }
+ try{localStorage.setItem('mapform.faultOpacity',JSON.stringify(faultStyle.opacity))}catch{}
+}
+$('faultOpacity').oninput=e=>{faultStyle.opacity=e.target.value/100;applyFaultStyle()}
 $('faults').setAttribute('aria-pressed',faults)
 $('faults').onclick=()=>{
  faults=!faults
@@ -2140,8 +2156,8 @@ function style(){
    const width=halo?1.8:0
    layers.push({id:ids[i]+(halo?'-halo':''),type:'line',source:src,...(src==='faults'?{'source-layer':'faults'}:{}),
     filter:['==',['get','style'],faultLayers[i].slice(7)],layout:{'line-join':'round'},paint:{
-     'line-color':halo?(light?'#ffffff':'#101725'):(light?'#ba1734':'#ff786d'),
-     'line-opacity':halo?.78:1,
+     'line-color':halo?(light?'#ffffff':'#101725'):faultStyle.color,
+     'line-opacity':halo?.78*faultStyle.opacity:faultStyle.opacity,
      'line-width':['interpolate',['linear'],['zoom'],4,1.1+width,10,2+width,15,3+width],
      ...(!halo&&dash?{'line-dasharray':dash}:{})
     }})
@@ -2264,6 +2280,7 @@ function showZoom(){
 }
 showZoom()
 map.on('zoom',showZoom)
+applyFaultStyle()
 $('zoomRead').onclick=()=>map.zoomTo(10.75)
 function syncLightControls(){
  for(const control of [lightCredit,spyCredit,lightLogo]){
