@@ -132,6 +132,9 @@ body.light footer{--card:#edf1f2cc;--text:#1d2834}
 #location-panel>*:not([hidden]),#featureBlock{display:block;width:fit-content;max-width:100%;padding:2px 8px;border-radius:4px;background:var(--card);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);pointer-events:auto}
 #basinName{margin-bottom:2px}
 #gps{margin-top:2px;font-variant-numeric:tabular-nums}
+/* City, GPS and INFO match the zoom level's size (2026-12-19) */
+#place,#gps,footer summary{font-size:10px}
+@media(pointer:coarse){#place,#gps,footer summary{font-size:11px}}
 #featureBlock{position:relative;max-width:min(340px,100%);max-height:26dvh;overflow:auto;overflow-wrap:anywhere;padding:6px 32px 6px 8px}
 #featureBlock:has(#trailName[hidden]):has(#featureDetails:empty){display:none}
 #featureDetails strong{color:inherit}
@@ -245,6 +248,7 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 #map .maplibregl-ctrl-attrib a{color:inherit}
 #map .maplibregl-ctrl-attrib-button{filter:invert(1)}
 #status,#travelMessage,#reliefInfo{max-width:60vw}
+@media(max-width:540px){#map .maplibregl-ctrl-attrib{max-width:60vw}} /* credits use at most 60% of width from the right on mobile (2026-12-19) */
 @media(pointer:coarse){body{--tap:44px}header{gap:1px}header #zoomRead{font-size:11px}}
 @media(max-height:360px){body{--tap:34px}header{gap:0}}
 #geologyName::before{content:'';display:inline-block;width:10px;height:10px;border:1px solid currentColor;background:var(--unit);margin-right:5px;vertical-align:middle}
@@ -304,6 +308,7 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 <div id="gradeKey" class="key" hidden><span aria-hidden="true" style="color:#ffae81">■</span> 5–&lt;10%　<span aria-hidden="true" style="color:#f34c39">■</span> 10–18%　<span aria-hidden="true" style="color:#a11037">■</span> &gt;18%<br>Tap a segment for grade. Uncolored streets are below 5% or unmapped.</div>
 <button id="geology" aria-pressed="false">Geology</button>
 <div class="key" data-for="geology" hidden>Detailed sheets for the Bay Area, Santa Cruz, Monterey, San Benito and Lake Tahoe; the rest of California and neighboring states from Macrostrat's stitched state and regional maps · 30% opacity. All sources share one color rule: age on the standard geologic time scale (pale yellow Quaternary, yellow-orange Tertiary, green Cretaceous, blue Jurassic, teal mixed Mesozoic), granitic rocks pink, serpentinite purple, artificial fill gray. Oakland shows thin unit boundaries, heavier faults and red fold axes. Dashes indicate approximate or inferred lines, dots concealed lines. Center the map on a unit for its source, name and available code or age. Lake Tahoe Basin: California Geological Survey, Saucedo (2005).</div>
+<button id="geologyData" aria-pressed="false" title="Show the geologic unit at map center in the status panel">Geology data</button>
 <button id="soils" aria-pressed="false">Soils</button>
 <div class="key" data-for="soils" hidden><i class="ln dash soil"></i>Dashed soil survey boundaries across the Bay Area including Marin, plus Santa Cruz, Monterey, San Benito and the Lake Tahoe Basin (NRCS 2014). Colors are each soil's real moist topsoil color (Munsell, from the USDA Official Series Description of its main series). Units with no series color are neutral brown-gray, except gray rock, violet-gray urban land and pale beach sand. Geology colors hide while Soils is on. The unit at map center shows at bottom left.</div>
 <h3>Historic</h3>
@@ -380,7 +385,7 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 <div id="featureDetails" aria-live="polite"></div>
 <div id="trailName" aria-live="polite" hidden></div>
 </div>
-<div id="location-panel"><div id="hoodName" hidden></div><div id="coastName" hidden></div><div id="riseName" hidden></div><div id="geologyName" hidden></div><div id="soilsName" hidden></div><div id="basinName" hidden></div><b id="place">San Francisco, CA</b><output id="gps"></output></div>
+<div id="location-panel"><div id="hoodName" hidden></div><div id="coastName" hidden></div><div id="riseName" hidden></div><div id="geologyName" hidden></div><div id="soilsName" hidden></div><div id="basinName" hidden></div><b id="place">San Francisco CA</b><output id="gps"></output></div>
 <div class="info-panel"><details id="info"><summary>INFO</summary><div id="attribution" role="region" aria-label="Map sources" tabindex="0">
 <h4>Base map</h4>
 <div><b>Base map &amp; buildings</b> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a></div>
@@ -1226,6 +1231,16 @@ for(const id of groundLayers){
   basinDirty=true
   map.setStyle(style())
  }
+}
+// Geology data (2026-12-19, Fogfish): the map's geology colors can show while the unit name in the
+// status panel stays hidden until this toggle is on. Off by default; ?geologydata turns it on.
+let geologyData=routeParams.has('geologydata')
+$('geologyData').setAttribute('aria-pressed',geologyData)
+$('geologyData').onclick=()=>{
+ geologyData=!geologyData
+ $('geologyData').setAttribute('aria-pressed',geologyData)
+ basinDirty=true
+ map.triggerRepaint()
 }
 const surveyProtocol=new pmtiles.Protocol()
 maplibregl.addProtocol('pmtiles',surveyProtocol.tile)
@@ -3116,7 +3131,7 @@ map.on('render',()=>{
    el.style.setProperty('--unit',paintHex(unit.layer.paint?.['fill-color'])||props.color)
   }else if(unit)text=[$(id).textContent.replace('■','').trim(),soilAreas[props.survey],props.survey,props.code,props.name].filter(Boolean).join(' · ')
   if(el.textContent!==text)el.textContent=text
-  el.hidden=!text
+  el.hidden=!text||(id==='geology'&&!geologyData)
  }
  const hit=map.queryRenderedFeatures(map.project(map.getCenter()),{layers:['sfBasins','tahoeBasins'].filter(l=>map.getLayer(l))})[0]
  const label=$('basinName')
@@ -3127,10 +3142,10 @@ map.on('render',()=>{
 const statesByName=new Map('Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|Puerto Rico'.split('|').map((name,i)=>[name,'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR'.split(' ')[i]]))
 function cityLabel(name,region,country){
  const state=['US','USA'].includes(country)?statesByName.get(region)||(/^[A-Z]{2}$/.test(region)?region:''):''
- return state?name+', '+state:name
+ return state?name+' '+state:name // "San Francisco CA" (2026-12-19)
 }
 const centerKey=(lon,lat)=>lon.toFixed(5)+','+lat.toFixed(5)
-const cityNames=new Map([[centerKey(-122.4194,37.7749),'San Francisco, CA']])
+const cityNames=new Map([[centerKey(-122.4194,37.7749),'San Francisco CA']])
 let activeCenter,cityTimer,cityRequest
 let cityIndex=[],lastEstimate=0
 function spherePoint(lat,lon){
@@ -3154,7 +3169,7 @@ function estimateCity(){
  showCity(nearest,true)
 }
 fetch('./cities.json').then(r=>r.json()).then(rows=>{
- cityIndex=rows.map(([name,lat,lon])=>[name,...spherePoint(lat,lon)])
+ cityIndex=rows.map(([name,lat,lon])=>[name.replace(/, ([A-Z]{2})$/,' $1'),...spherePoint(lat,lon)]) // "San Francisco CA"
  estimateCity()
 }).catch(()=>{ /* Retain the last city while the online lookup runs. */ })
 function gps(){
@@ -3329,7 +3344,7 @@ async function placeSearch(q){
 }
 function select({name,label,lat,lon,local=false,city=false,place=false}){
  highlightHood('')
- if(local||city)cityNames.set(centerKey(lon,lat),local?'San Francisco, CA':label||name)
+ if(local||city)cityNames.set(centerKey(lon,lat),local?'San Francisco CA':label||name)
  clearFeature()
  lastPlace=[lon,lat]
  if(travelOn)resetTravel([lon,lat])
