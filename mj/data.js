@@ -40,6 +40,7 @@ window.MJ_VENUES = {
   boichik: {n:"Boichik Bagels Concord", a:"2980 Treat Blvd, Concord (Oak Grove Plaza)", ll:[37.9283,-122.0279], w:"https://www.boichikbagels.com"},
   stjoseph:{n:"Saint Joseph's Arts Society", a:"1401 Howard St, San Francisco", ll:[37.7738,-122.4148], w:"https://saintjosephsartssociety.com"},
   anina:   {n:"ANINA", a:"482 Hayes St, San Francisco (Hayes Valley)", ll:[37.7769,-122.4244], w:"https://www.aninasf.com"},
+  bungalow:{n:"The Bungalow Kitchen Tiburon", a:"5 Main St, Tiburon", ll:[37.8732,-122.4556], w:"https://bungalowkitchen.com/tiburon/"},
 };
 
 // Events. Times are 24h decimals; end:null = end time not listed.
@@ -58,6 +59,7 @@ window.MJ_EVENTS = [
   {d:2,v:["paname"],t:"3-Point Hong Kong Mahjong",s:19,e:22,st:"chinese",notes:"No instructors. Handouts. Beginners welcome. Fast, advanced play.",how:"Three Dragon Society on Instagram"},
   {d:2,v:["dragon"],t:"The Mahjong Lair",s:17,e:21,st:"both",notes:"With food.",how:"Sign up online",cost:"$20 cover (per Dragon Well's site)"},
   {d:2,v:["mrmj"],t:"",s:17.5,e:20.5,st:"chinese",notes:"Open play. Instruction on first Tuesdays.",how:"Register online"},
+  {d:2,v:["bungalow"],t:"Waterfront Mahjong Tuesdays",s:17,e:null,st:"both",notes:"Open play. Beginners welcome. With food.",how:"Call to reserve, [[NDE1LTM2Ni00MDg4]]",url:"https://ma.to/venue/bungalowkitchentiburon"},
   {d:3,v:["ferry"],t:"",s:15,e:19,st:"both",notes:"Open play. Instruction for Hong Kong style. All levels welcome. Indoors next to Delica.",cost:"Free"},
   {d:3,v:["beth"],t:"",s:18,e:21,st:"american",notes:"Open play. Open to all players.",how:"Call Nancy, [[NzE0LTQwMy0wMzA1]]"},
   {d:3,v:["stjoseph"],t:"",s:18,e:21,st:"both",notes:"Open play.",freq:"Monthly",how:"Tickets online",url:"https://www.playmahjongsf.com/events"},
