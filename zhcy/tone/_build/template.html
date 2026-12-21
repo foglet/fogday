@@ -169,10 +169,12 @@ html,body{overscroll-behavior-y:auto}
 /* Faves (2026-12-21): the star at the far right of the field lists the starred cards, newest first; the star above the
    game controller (single card only) stars the card. Stars are shared with the chengyu page ('stars': word -> time). */
 #vFind .ffav{position:absolute;right:4px;z-index:3;display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:var(--ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent}
-#vFind .ffav svg,.cstar svg{width:22px;height:22px;fill:currentColor}
-#vFind .ffav[aria-pressed="true"],.cstar[aria-pressed="true"]{color:#c41e3a}
+#vFind .ffav svg{width:22px;height:22px;fill:currentColor}
+.cstar svg{width:17px;height:17px;fill:currentColor}   /* 25% smaller than the controller's star size */
+#vFind .ffav[aria-pressed="true"]{color:#c41e3a}
+.cstar,.cstar[aria-pressed="true"]{color:#a87000}   /* gold (the amber of the gold leaf) */
 #vFind .ffav:focus,.cstar:focus{outline:none}
-.cstar{position:absolute;bottom:100%;z-index:3;display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:var(--ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cstar{position:absolute;top:0;padding:0;margin:0;z-index:3;display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:var(--ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .cstar[hidden]{display:none}
 /* The mode menu: the header menu's look (surface, soft shadow, tinted row on hover, check on the current mode). */
 #vFind .fmenu{position:absolute;top:calc(100% + 4px);left:0;z-index:20;width:max-content;min-width:15rem;max-width:calc(100vw - 32px);margin:0;padding:6px;list-style:none;background:var(--surface);border-radius:14px;
@@ -2930,14 +2932,20 @@ function paintCStar(){
 function placeCStar(){
   CSTAR.hidden = VIEW !== 'home'; if(CSTAR.hidden) return;
   const a = $('.actions').getBoundingClientRect(), b = $('#bfc').getBoundingClientRect();
-  CSTAR.style.left = Math.round(b.left + b.width / 2 - a.left - 22) + 'px'; CSTAR.style.visibility = b.right < a.left || b.left > a.right ? 'hidden' : '';
+  /* Centred on the controller, and as far above the rule as the controller's icon (20px, centred in its button) is below it.
+     Measured from the buttons, not the icons, which animate in. */
+  const rule = $('.actions .rule'), hr = (rule && rule.getBoundingClientRect().height ? rule.getBoundingClientRect().top : a.top), cy = b.top + b.height / 2, gap = cy - 10 - hr;
+  CSTAR.style.top = Math.round(hr - gap - 8.5 - 22 - a.top) + 'px';
+  CSTAR.style.left = Math.round(b.left + b.width / 2 - 22 - a.left) + 'px';
+  const sb = CSTAR.getBoundingClientRect(), sv = CSTAR.querySelector('svg').getBoundingClientRect();   // the star's own offset inside its button
+  if(sv.width) CSTAR.style.left = Math.round(parseFloat(CSTAR.style.left) - (sv.left + sv.width / 2 - sb.left - sb.width / 2)) + 'px';
 }
 CSTAR.addEventListener('click', () => {
   const w = W[cur]; if(!w) return; const s = store.get('stars', {}) || {}, tomb = store.get('tomb', {}) || {}, now = Date.now(), k = starKey(w);
   if(k){ delete s[k]; tomb[k] = now; } else { s[w.w] = now; delete tomb[w.w]; }
   store.set('stars', s); store.set('tomb', tomb); store.set('mtime', now); paintCStar(); if(FAV) showFaves();
 });
-STRIP.addEventListener('scroll', placeCStar, {passive: true}); addEventListener('resize', placeCStar);
+STRIP.addEventListener('scroll', placeCStar, {passive: true}); addEventListener('resize', placeCStar); $('.actions').addEventListener('transitionend', placeCStar);
 const ROW = $('#row10');
 /* Spring the row from an offset (px) back to rest: the site's overshoot curve (--nav-in). */
 function rowSpring(from){
