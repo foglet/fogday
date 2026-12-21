@@ -1757,9 +1757,10 @@ function find(q){
     return keep.map(w => FIDX.find(x => x.k === 'w' && x.w.w === w)).filter(Boolean);
   }
   if(/^\s*#/.test(q)) return [];   // a tag being typed: runFind lists the matching tags
-  if(FDK){ if(q.trim()) return findAll(q).filter(inDeck);
+  if(FDK){ const cy = FDK === 'fifty' ? (q.trim() ? findAll(q) : FIDX).filter(x => x.k === 'cy') : [];   // Chengyu: the 82 picks, then the 1015 library (2026-12-21)
+    if(q.trim()) return findAll(q).filter(inDeck).concat(cy);
     const L = DECKS[FDK].map(w => FIDX.find(x => x.k === 'w' && x.w.w === w.w)).filter(Boolean);
-    return BYAGE.has(FDK) ? byAge(L) : L; }
+    return (BYAGE.has(FDK) ? byAge(L) : L).concat(cy); }
   if(FTW) return q.trim() ? findAll(q).filter(x => x.k === 'w' && isTW(x.w)) : FIDX.filter(x => x.k === 'w' && isTW(x.w));
   return findAll(q);
 }
@@ -1929,7 +1930,7 @@ function renderFind(qa, list){
     const boba = !FAV && k === 'w' && hits.length && (FDK === 'boba' || FTAG && hits.every(x => BOBA_CAT.has(x.w.w)));
     const age = k === 'w' && BYAGE.has(FDK) && !q.trim();   // 口语 / 词汇 chip, nothing typed: one list, newest first
     const gloss = !FAV && !boba && !age && k === 'w' && hits.length && (FDK === 'glossary' || FTAG && hits.every(x => GLOSS_CAT.has(x.w.w)));
-    const res = FAV || boba || gloss || age || FTAG && k === 'w' ? hits : hits.slice(0, MAX);   // the whole boba / 词汇 deck, every section; a #tag lists every card it covers (#tea: boba teas + the Tea deck)
+    const res = FAV || boba || gloss || age || FTAG && k === 'w' || FDK === 'fifty' ? hits : hits.slice(0, MAX);   // Chengyu chip: both lists in full   // the whole boba / 词汇 deck, every section; a #tag lists every card it covers (#tea: boba teas + the Tea deck)
     if(!res.length) return;
     const head = (t, ic) => { const h = document.createElement('li'); h.className = 'fh'; h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '3'); h.textContent = t;
       if(ic){ h.insertAdjacentHTML('afterbegin', ic.startsWith('<svg') ? ic : '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="' + ic + '"/></svg>'); } out.push(h); };
@@ -1944,6 +1945,7 @@ function renderFind(qa, list){
       const y = document.createElement('span'); y.className = 'fh-py'; y.lang = 'zh-Latn-pinyin'; y.textContent = '(' + clt[2] + ')'; out[out.length - 1].append(y);
       res.forEach(row); return;
     }
+    if(FDK === 'fifty' && !FAV && !FTAG){ head(k === 'cy' ? (isZh() ? (LANG === 'zht' ? '成語庫' : '成语库') : 'Chengyu · ' + hits.length) : (isZh() ? (LANG === 'zht' ? '成語精選' : '成语精选') : 'Chengyu · ' + hits.length)); res.forEach(row); return; }   // two lists, named as on the menu's pills
     head(FAV ? (isZh() ? '收藏' : 'Faves') : FTAG && k === 'w' ? FTAG : FDK && k === 'w' ? (LANG === 'zh' || LANG === 'zht' ? DECK_UI[FDK].sub : DECK_UI[FDK].all) : FSEC[k][LANG] || FSEC[k].en);
     res.forEach(row);
   });
