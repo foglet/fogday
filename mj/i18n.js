@@ -59,7 +59,7 @@ const DATA = {
   'Spots are limited.':['Places limitées.','Plazas limitadas.','名额有限。'],
   // how (sign-up / contact)
   'RSVP on Meetup':['Réponse sur Meetup','Confirme en Meetup','在 Meetup 上报名'],
-  'RSVP on OpenTable.':['Réservez sur OpenTable.','Reserve en OpenTable.','在 OpenTable 上预订。'],
+  'Must RSVP on OpenTable.':['Réservation obligatoire sur OpenTable.','Reserva obligatoria en OpenTable.','必须在 OpenTable 上预订。'],
   'Tickets required':['Billet obligatoire','Se necesita entrada','需购票'],
   'Three Dragon Society on Instagram':['Three Dragon Society sur Instagram','Three Dragon Society en Instagram','Instagram 上的 Three Dragon Society'],
   'Sign up online':['Inscription en ligne','Inscripción en línea','网上报名'],

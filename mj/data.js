@@ -59,7 +59,7 @@ window.MJ_EVENTS = [
   {d:2,v:["paname"],t:"3-Point Hong Kong Mahjong",s:19,e:22,st:"chinese",notes:"No instructors. Handouts. Beginners welcome. Fast, advanced play.",how:"Three Dragon Society on Instagram"},
   {d:2,v:["dragon"],t:"The Mahjong Lair",s:17,e:21,st:"both",notes:"With food.",how:"Sign up online",cost:"$20 cover (per Dragon Well's site)"},
   {d:2,v:["mrmj"],t:"",s:17.5,e:20.5,st:"chinese",notes:"Open play. Instruction on first Tuesdays.",how:"Register online"},
-  {d:2,v:["bungalow"],t:"Waterfront Mahjong Tuesdays",s:17,e:20.75,st:"both",notes:"Open play. Arrive anytime. Free grazing table. Drinks for purchase. Upstairs in the Sunroom. Spots are limited.",how:"RSVP on OpenTable. Instagram: @bungalowkitchentiburon",url:"https://www.opentable.com/booking/experiences-availability?rid=1221076&restref=1221076&experienceId=883477"},
+  {d:2,v:["bungalow"],t:"Locals Night: Mahjong & Mingling",s:17,e:20.75,st:"both",notes:"Open play. Arrive anytime. Bring a set, if you can. Free grazing table. Drinks for purchase. Upstairs in the Sunroom. Spots are limited.",how:"Must RSVP on OpenTable. Instagram: @bungalowkitchentiburon",url:"https://www.opentable.com/booking/experiences-availability?rid=1221076&restref=1221076&experienceId=883477"},
   {d:3,v:["ferry"],t:"",s:15,e:19,st:"both",notes:"Open play. Instruction for Hong Kong style. All levels welcome. Indoors next to Delica.",cost:"Free"},
   {d:3,v:["beth"],t:"",s:18,e:21,st:"american",notes:"Open play. Open to all players.",how:"Call Nancy, [[NzE0LTQwMy0wMzA1]]"},
   {d:3,v:["stjoseph"],t:"",s:18,e:21,st:"both",notes:"Open play.",freq:"Monthly",how:"Tickets online",url:"https://www.playmahjongsf.com/events"},
