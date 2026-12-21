@@ -154,6 +154,13 @@ def zhcy_parts():
     header = header.replace(m.group(0),
         '<button class="ibtn tab" id="bFind" type="button" data-view="find" aria-controls="vFind" aria-label="Search" title="Search">')
 
+    # (2026-12-21) Search shows the magnifying glass (Phosphor, regular), not the books; the Projects bento is gone.
+    i = header.index('id="bFind"'); s0 = header.index("<svg", i); s1 = header.index("</svg>", s0) + 6
+    header = header[:s0] + '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>' + header[s1:]
+    m = re.search(r'\n\s*<a class="ibtn bento".*?</a>', header, re.S)
+    if not m:
+        raise SystemExit("zhcy template changed, cannot find the Projects bento")
+    header = header.replace(m.group(0), "", 1)
     # Footer row: the 36 slot holds 20, the Yoyo 20 deck switch (Yoyo Chinese chart words); 發財 is the current page.
     # Footer row: the 36 slot holds the deck button. Taps cycle 中 (every word, the default) → Yoyo 20 → 點心 (bowl) → 海鲜 (shrimp) → cities
     # (Temple of Heaven) → 中; it shows the current deck's mark.
