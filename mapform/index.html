@@ -258,9 +258,12 @@ footer{max-width:calc(100% - var(--edge) - var(--tap) - 22px)}
 #regionPicker{position:fixed;top:calc(43px + env(safe-area-inset-top));left:calc(13px + env(safe-area-inset-left));font:inherit;color:var(--tool);background:var(--halo);border:none;border-radius:4px;padding:4px;pointer-events:auto}
 button.steep{min-height:0;min-width:0;background:#a11037;color:white;border:1px solid white;border-radius:14px;padding:0;width:11px;height:11px;font:bold 11px/1 system-ui;cursor:pointer;box-shadow:0 1px 3px #17223055}
 button.steep::after{content:"";position:absolute;inset:-6px}
-button.steep.detail,button.steep:focus,button.steep:hover{width:auto;height:auto;padding:4px 6px;z-index:2}
-button.steep:not(.detail):not(:focus):not(:hover) span{display:none}
-button.steep.inside{box-shadow:0 0 0 2px #ff5500;z-index:3}
+button.steep span{position:absolute;left:50%;top:50%;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy)));white-space:pre;background:inherit;color:inherit;border:inherit;border-radius:9px;padding:3px 6px;line-height:14px;box-shadow:0 1px 4px #17223044}
+button.steep::before{content:"";position:absolute;left:50%;top:50%;width:var(--length);height:1.5px;background:inherit;transform-origin:left;transform:rotate(var(--angle));pointer-events:none}
+button.steep.inside{box-shadow:0 0 0 2px #ff5500;z-index:2}
+button.steep.steepest{background:#40e0d0;color:#102e36;border-color:#14565a;z-index:3;width:15px;height:15px}
+button.steep.steepest::before{background:#14565a}
+button.steep:hover,button.steep:focus{z-index:4}
 </style>
 </head>
 <body>
@@ -312,7 +315,7 @@ button.steep.inside{box-shadow:0 0 0 2px #ff5500;z-index:3}
 <div id="seismicKey" class="key" hidden><span aria-hidden="true" style="color:#ff7861">■</span> Liquefaction, earthquake-induced landslides, or both. Tap a zone for details.</div>
 <h3>Ground</h3>
 <button id="grades" aria-pressed="false" aria-controls="gradeKey">Street slopes</button>
-<div id="gradeKey" class="key" hidden><span aria-hidden="true" style="color:#ffae81">■</span> 5–&lt;10%　<span aria-hidden="true" style="color:#f34c39">■</span> 10–18%　<span aria-hidden="true" style="color:#a11037">■</span> &gt;18%<br>Tap a segment for grade. Uncolored streets are below 5% or unmapped.</div>
+<div id="gradeKey" class="key" hidden><span aria-hidden="true" style="color:#ffae81">■</span> 5–&lt;10%　<span aria-hidden="true" style="color:#f34c39">■</span> 10–18%　<span aria-hidden="true" style="color:#a11037">■</span> &gt;18%<br><span style="color:#40e0d0">●</span> Steepest · Bradford above Tompkins · 41%<br>Tap a segment for grade. Uncolored streets are below 5% or unmapped.</div>
 <button id="geology" aria-pressed="false">Geology</button>
 <div class="key" data-for="geology" hidden>Detailed sheets for the Bay Area, Santa Cruz, Monterey, San Benito and Lake Tahoe; the rest of California and neighboring states from Macrostrat's stitched state and regional maps · 30% opacity. All sources share one color rule: age on the standard geologic time scale (pale yellow Quaternary, yellow-orange Tertiary, green Cretaceous, blue Jurassic, teal mixed Mesozoic), granitic rocks pink, serpentinite purple, artificial fill gray. Oakland shows thin unit boundaries, heavier faults and red fold axes. Dashes indicate approximate or inferred lines, dots concealed lines. Center the map on a unit for its source, name and available code or age. Lake Tahoe Basin: California Geological Survey, Saucedo (2005).</div>
 <button id="geologyData" aria-pressed="false" title="Show the geologic unit at map center in the status panel">Geology data</button>
@@ -2423,17 +2426,20 @@ const steepPoints=[
  ['22nd between Vicksburg and Church',31.5,-122.428292,37.754865],
  ['Broadway above Taylor',31,-122.41398,37.79698],
  ['23rd above Carolina',31,-122.39925,37.75472]
-].map(([name,grade,x,y])=>{
+].sort((a,b)=>b[1]-a[1]).map(([name,grade,x,y],i)=>{
+ const rank=i+1,steepest=rank===1
  const el=document.createElement('button')
- el.className='steep'
- el.appendChild(document.createElement('span')).textContent=grade+'%'
- el.title=name+' · '+grade+'%'
+ el.className=steepest?'steep steepest':'steep'
+ const label=el.appendChild(document.createElement('span'))
+ const street=name.split(/ above | between /)[0]
+ label.textContent=steepest?'#1 Bradford · The steepest street.\n'+grade+'% grade.':'#'+rank+' '+street+' · '+grade+'%'
+ el.title='#'+rank+' '+name+' · '+grade+'% grade'+(steepest?' · The steepest street in the survey':'')
  el.setAttribute('aria-label',el.title)
  el.onclick=e=>{
   e.stopPropagation()
   showFeature('grades',el.title+' · Reported maximum · Data Pointed, 2010')
  }
- return {x,y,el,marker:new maplibregl.Marker({element:el}).setLngLat([x,y])}
+ return {x,y,el,label,rank,marker:new maplibregl.Marker({element:el}).setLngLat([x,y])}
 })
 function syncSteep(){
  const areas=travelData.features.slice(1).flatMap(({geometry:g})=>g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[])
@@ -2442,14 +2448,41 @@ function syncSteep(){
   if(!el.isConnected)marker.addTo(map)
   const inside=areas.some(([ring,...holes])=>insideRing(x,y,ring)&&!holes.some(h=>insideRing(x,y,h)))
   el.classList.toggle('inside',inside)
-  el.style.filter=areas.length&&!inside?'opacity(45%)':'none'
+  el.style.filter=areas.length&&!inside&&!el.classList.contains('steepest')?'opacity(45%)':'none'
  }
  sizeSteep()
 }
 function sizeSteep(){
- if(grades)for(const {el} of steepPoints)el.classList.toggle('detail',map.getZoom()>=14.5||el.classList.contains('inside'))
+ if(!grades)return
+ const points=steepPoints.map(({x,y})=>map.project([x,y]))
+ const boxes=points.map(({x,y})=>[x-8,y-8,x+8,y+8])
+ const width=map.getContainer().clientWidth,height=map.getContainer().clientHeight
+ for(const {rank,label,el} of steepPoints){
+  const {x,y}=points[rank-1]
+  label.hidden=rank>10||x<0||x>width||y<0||y>height
+  if(label.hidden){el.style.setProperty('--length','0px');continue}
+  const w=label.offsetWidth/2,h=label.offsetHeight/2
+  let best=Infinity,shift
+  // Keep the geographic point fixed and move only the callout.
+  for(const side of [-1,1])for(let step=0;step<=8;step++){
+   const dy=side*(h+11+step*(2*h+4))
+   for(const offset of [0,-w,w,-2*w,2*w]){
+    const dx=Math.max(w+4-x,Math.min(width-w-4-x,offset))
+    const left=x+dx-w,top=y+dy-h
+    const collisions=boxes.filter(([l,t,r,b])=>left<r+3&&left+2*w>l-3&&top<b+3&&top+2*h>t-3).length
+    const score=collisions*1000+Math.hypot(dx,dy)+(top<3||top+2*h>height-3?10000:0)
+    if(score<best){best=score;shift=[dx,dy,left,top]}
+   }
+  }
+  const [dx,dy,l,t]=shift
+  boxes.push([l,t,l+2*w,t+2*h])
+  el.style.setProperty('--dx',dx+'px')
+  el.style.setProperty('--dy',dy+'px')
+  el.style.setProperty('--angle',Math.atan2(dy,dx)+'rad')
+  el.style.setProperty('--length',Math.hypot(dx,dy)+'px')
+ }
 }
-map.on('zoom',sizeSteep)
+map.on('move',sizeSteep)
 syncSteep()
 if(quakes)refreshQuakes()
 if(MCP_TOKEN){
