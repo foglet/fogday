@@ -118,6 +118,7 @@ def sub(s, a, b):
     return s.replace(a, b)
 
 
+INFO_BTN = ""
 def zhcy_parts():
     z = ZHCY.read_text(encoding="utf-8")
     style = z[z.index("<style>") + 7 : z.index("</style>")]
@@ -160,6 +161,11 @@ def zhcy_parts():
     # (2026-12-21) About shows the Phosphor info icon, not the detective.
     i = header.index('id="bInfo"'); s0 = header.index("<svg", i); s1 = header.index("</svg>", s0) + 6
     header = header[:s0] + '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-40a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176ZM112,84a12,12,0,1,1,12,12A12,12,0,0,1,112,84Z"/></svg>' + header[s1:]
+    # (2026-12-21) Info leaves the header: it sits at the top right of the Search screen, across from the SEARCH heading.
+    m = re.search(r'\s*<button[^>]*id="bInfo".*?</button>', header, re.S)
+    if not m:
+        raise SystemExit("zhcy template changed, cannot find the info button")
+    global INFO_BTN; INFO_BTN = m.group(0).strip(); header = header.replace(m.group(0), "", 1)
     m = re.search(r'\n\s*<a class="ibtn bento".*?</a>', header, re.S)
     if not m:
         raise SystemExit("zhcy template changed, cannot find the Projects bento")
@@ -849,6 +855,7 @@ def main():
     bl = sorted(TTFont(HERE.parent / "fonts" / "bpmf-zihi-kai-lib.woff2").getBestCmap())
     html = (tpl.replace("/*ZHCY_STYLE*/", style)
                .replace("<!--ZHCY_HEADER-->", header)
+               .replace('<h2 class="ph2" id="fH">Search</h2>', '<div class="fhd"><h2 class="ph2" id="fH">Search</h2>' + INFO_BTN + '</div>')
                .replace("<!--ZHCY_ACTIONS-->", actions)
                .replace("<!--GAME_ICON-->", '<svg class="ph tp-icon" viewBox="0 0 256 256" role="img" aria-label="(game controller icon)"><path d="' + GAME + '"/></svg>')
                .replace("/*WORDS*/[]", json.dumps(G(words), ensure_ascii=False, separators=(",", ":")))
