@@ -165,7 +165,15 @@ html,body{overscroll-behavior-y:auto}
 #vFind .fmode[aria-expanded="true"] .caret{transform:rotate(180deg)}
 #vFind .fmode:focus{outline:none}
 #vFind .fmode:focus-visible{border-color:#c41e3a}
-#vFind .search .field{padding-left:66px}
+#vFind .search .field{padding-left:66px;padding-right:50px}
+/* Faves (2026-12-21): the star at the far right of the field lists the starred cards, newest first; the star above the
+   game controller (single card only) stars the card. Stars are shared with the chengyu page ('stars': word -> time). */
+#vFind .ffav{position:absolute;right:4px;z-index:3;display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:var(--ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent}
+#vFind .ffav svg,.cstar svg{width:22px;height:22px;fill:currentColor}
+#vFind .ffav[aria-pressed="true"],.cstar[aria-pressed="true"]{color:#c41e3a}
+#vFind .ffav:focus,.cstar:focus{outline:none}
+.cstar{position:absolute;bottom:100%;z-index:3;display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:var(--ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cstar[hidden]{display:none}
 /* The mode menu: the header menu's look (surface, soft shadow, tinted row on hover, check on the current mode). */
 #vFind .fmenu{position:absolute;top:calc(100% + 4px);left:0;z-index:20;width:max-content;min-width:15rem;max-width:calc(100vw - 32px);margin:0;padding:6px;list-style:none;background:var(--surface);border-radius:14px;
   box-shadow:0 0 0 1px rgba(42,36,32,.06),0 12px 40px rgba(42,36,32,.18);transform-origin:16px 0}
@@ -767,6 +775,7 @@ try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 
       <h2 class="ph2" id="fH">Search</h2>
       <div class="search"><button type="button" class="fmode" id="fmode" aria-haspopup="menu" aria-expanded="false" aria-controls="fmenu" aria-label="Search mode: Pinyin"><span class="fm-s" lang="zh-Hans">拼</span><svg class="ph caret" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"/></svg></button>
       <input class="field" id="fq" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="北京, hua she, snake" aria-label="Search every deck, the chengyu and the 36 Stratagems by characters, pinyin or meaning">
+      <button type="button" class="ffav" id="ffav" aria-pressed="false" aria-label="Faves, newest first"><svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M239.18,97.26A16.38,16.38,0,0,0,224.92,86l-59-4.76L143.14,26.15a16.36,16.36,0,0,0-30.27,0L90.11,81.23,31.08,86a16.46,16.46,0,0,0-9.37,28.86l45,38.83L53,211.75a16.38,16.38,0,0,0,24.5,17.82L128,198.49l50.53,31.08A16.4,16.4,0,0,0,203,211.75l-13.76-58.07,45-38.83A16.43,16.43,0,0,0,239.18,97.26Zm-15.34,5.47-48.7,42a8,8,0,0,0-2.560,7.91l14.88,62.8a.37.37,0,0,1-.17.48c-.18.14-.23.11-.38,0l-54.72-33.65a8,8,0,0,0-8.38,0L69.09,215.940c-.15.09-.19.12-.38,0a.37.37,0,0,1-.17-.48l14.88-62.8a8,8,0,0,0-2.56-7.91l-48.7-42c-.12-.1-.23-.19-.13-.5s.18-.27.33-.29l63.92-5.16A8,8,0,0,0,103,91.86l24.62-59.61c.08-.17.11-.25.35-.25s.27.08.35.25L153,91.86a8,8,0,0,0,6.75,4.92l63.92,5.16c.15,0,.24,0,.33.29S224,102.63,223.84,102.73Z"/></svg></button>
       <ul class="fmenu" id="fmenu" role="menu" aria-label="Search mode" hidden></ul></div>
       <div class="fqk" id="fqk" role="group" aria-label="Quick searches"><button type="button" class="ftw" id="ftw" aria-pressed="false" aria-label="Only terms common in Taiwan"><span class="tz" lang="zh-Hant">台</span><span class="tl">TW</span></button></div>
       <p class="ftws" id="ftwS" role="status" hidden><span lang="zh-Hant">台</span> Common Taiwan</p>
@@ -1488,7 +1497,7 @@ function render(dir){
       return b;
     }));
   } else rr.replaceChildren();
-  patRow(w); stRow(w);
+  patRow(w); stRow(w); if(typeof paintCStar === 'function') paintCStar();
   const s = $('#sandhi'); s.hidden = !w.sandhi;
   s.replaceChildren(...(w.sandhi || []).map(t => { const x = document.createElement('div'); x.textContent = t; return x; }));
   const fk = FLIPS[w.w], fe = fk && (DECKS.flip.find(x => x.w === fk)), fb = $('#flip');
@@ -1687,6 +1696,7 @@ const QUICK = ['boba', 'colloq', 'glossary'];   // quick-search chips under the 
 /* 口语 and 词汇 chips (2026-12-14): the whole deck, newest first (AGE: every card's rank, newest 0, from added.json). */
 const AGE = new Map(/*AGE*/[].map((k, i) => [k, i])), BYAGE = new Set(['colloq', 'glossary']);
 const byAge = L => L.slice().sort((a, b) => (AGE.has(a.w.w) ? AGE.get(a.w.w) : 1e9) - (AGE.has(b.w.w) ? AGE.get(b.w.w) : 1e9));
+let FAV = false;   // the star in the field is on: the faves, newest first
 let FDK = null;   // the deck whose chip is on: that deck only, as a list in deck order
 const inDeck = x => x.k === 'w' && DECKS[FDK].some(w => w.w === x.w.w);
 /* Hashtags: search by section. Each deck answers to its slug (#boba), its Chinese name (#口语) and the tags in
@@ -1893,18 +1903,18 @@ function searchLangs(q, hits){
 }
 /* runFind: the search for the current mode. 拼 (pinyin) is renderFind as it always was; the other modes are runMode
    (below), which also draws its card lists with renderFind(query, cards). */
-function runFind(){ if(FMODE === 'py') renderFind(); else runMode(); }
+function runFind(){ if(FAV) return showFaves(); if(FMODE === 'py') renderFind(); else runMode(); }
 function renderFind(qa, list){
   const q = typeof qa === 'string' ? qa : $('#fq').value, all = list || find(q), ul = $('#fList'), MAX = 80, out = [];
   const SL = searchLangs(q, all.slice(0, 240)), cjk = q.replace(/[^㐀-鿿]/g, '');
   const trad = (s, t) => !!(cjk && t && t.replace(/[\s()]/g, '').includes(cjk) && !(s || '').replace(/[\s()]/g, '').includes(cjk));   // typed in traditional
-  const kind = x => x.k === 'w' && S36INFO[x.w.w] && !FTAG && !FDK ? 's36' : x.k;   // stratagems keep their own section
+  const kind = x => x.k === 'w' && S36INFO[x.w.w] && !FTAG && !FDK && !FAV ? 's36' : x.k;   // stratagems keep their own section
   ['w', 's36', 'cy'].forEach(k => {
     const hits = all.filter(x => kind(x) === k);
-    const boba = k === 'w' && hits.length && (FDK === 'boba' || FTAG && hits.every(x => BOBA_CAT.has(x.w.w)));
+    const boba = !FAV && k === 'w' && hits.length && (FDK === 'boba' || FTAG && hits.every(x => BOBA_CAT.has(x.w.w)));
     const age = k === 'w' && BYAGE.has(FDK) && !q.trim();   // 口语 / 词汇 chip, nothing typed: one list, newest first
-    const gloss = !boba && !age && k === 'w' && hits.length && (FDK === 'glossary' || FTAG && hits.every(x => GLOSS_CAT.has(x.w.w)));
-    const res = boba || gloss || age || FTAG && k === 'w' ? hits : hits.slice(0, MAX);   // the whole boba / 词汇 deck, every section; a #tag lists every card it covers (#tea: boba teas + the Tea deck)
+    const gloss = !FAV && !boba && !age && k === 'w' && hits.length && (FDK === 'glossary' || FTAG && hits.every(x => GLOSS_CAT.has(x.w.w)));
+    const res = FAV || boba || gloss || age || FTAG && k === 'w' ? hits : hits.slice(0, MAX);   // the whole boba / 词汇 deck, every section; a #tag lists every card it covers (#tea: boba teas + the Tea deck)
     if(!res.length) return;
     const head = (t, ic) => { const h = document.createElement('li'); h.className = 'fh'; h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '3'); h.textContent = t;
       if(ic){ h.insertAdjacentHTML('afterbegin', ic.startsWith('<svg') ? ic : '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="' + ic + '"/></svg>'); } out.push(h); };
@@ -1919,7 +1929,7 @@ function renderFind(qa, list){
       const y = document.createElement('span'); y.className = 'fh-py'; y.lang = 'zh-Latn-pinyin'; y.textContent = '(' + clt[2] + ')'; out[out.length - 1].append(y);
       res.forEach(row); return;
     }
-    head(FTAG && k === 'w' ? FTAG : FDK && k === 'w' ? (LANG === 'zh' || LANG === 'zht' ? DECK_UI[FDK].sub : DECK_UI[FDK].all) : FSEC[k][LANG] || FSEC[k].en);
+    head(FAV ? (isZh() ? '收藏' : 'Faves') : FTAG && k === 'w' ? FTAG : FDK && k === 'w' ? (LANG === 'zh' || LANG === 'zht' ? DECK_UI[FDK].sub : DECK_UI[FDK].all) : FSEC[k][LANG] || FSEC[k].en);
     res.forEach(row);
   });
   function row(x){
@@ -1954,7 +1964,7 @@ function renderFind(qa, list){
     : !q.trim() ? tot : all.length ? '' : 'No match. Try fewer letters, pinyin without tones, or English.';
   $('#fCount').hidden = FTAG || /^\s*#/.test(q) ? !!out.length : FDK ? !!all.length : FTW ? !!all.length : !!(q.trim() && all.length);
 }
-$('#fq').addEventListener('input', () => { runFind(); $('#tnb').disabled = VIEW === 'find' && !!$('#fq').value.trim(); if(VIEW === 'find' && $('#fq').value.trim()) tonePanel(false); });
+$('#fq').addEventListener('input', () => { if(FAV && $('#fq').value) favOff(); runFind(); $('#tnb').disabled = VIEW === 'find' && !!$('#fq').value.trim(); if(VIEW === 'find' && $('#fq').value.trim()) tonePanel(false); });
 function paintFilters(){
   $('#ftw').setAttribute('aria-pressed', String(FTW)); $('#ftwS').hidden = !FTW;
   document.querySelectorAll('#fqk button[data-d]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.d === FDK)));
@@ -1967,7 +1977,7 @@ QUICK.filter(d => DECKS[d] && DECKS[d].length).forEach(d => {
 });
 $('#fqk').addEventListener('click', ev => {
   const b = ev.target.closest('button[data-d]'); if(!b) return;
-  FDK = FDK === b.dataset.d ? null : b.dataset.d; if(FDK) FTW = false; paintFilters(); runFind();
+  FDK = FDK === b.dataset.d ? null : b.dataset.d; if(FDK){ FTW = false; favOff(); } paintFilters(); runFind();
 });
 $('#ftw').addEventListener('click', () => {
   FTW = !FTW; if(FTW) FDK = null; paintFilters(); runFind();
@@ -2846,6 +2856,7 @@ function view(v){
   setWaveVisible(v === 'home');
   $('#tnb').disabled = v === 'find' && !!$('#fq').value.trim();
   if(v !== 'info' && v !== 'find'){ try{ sessionStorage.setItem('tone:view', v); }catch(e){} }   // a refresh comes back to this view
+  if(typeof placeCStar === 'function') requestAnimationFrame(placeCStar);
   $('#vHome').hidden = v !== 'home'; $('#vBooks').hidden = v !== 'books'; $('#vInfo').hidden = v !== 'info'; $('#vFind').hidden = v !== 'find';
   const el = $({home: '#vHome', books: '#vBooks', info: '#vInfo', find: '#vFind'}[v]);
   $('#bInfo').toggleAttribute('aria-current', v === 'info'); if(v === 'info') $('#bInfo').setAttribute('aria-current', 'page');
@@ -2891,6 +2902,42 @@ function applyLang(){
    Springy (2026-12-10): pulled past either end it stretches (rubber band) and springs back on release; the slide
    back to the start springs too (overshoots a little and settles). Not under Reduce Motion. */
 const STRIP = $('#strip'); let pgIdle = 0, swipeFrom = 0;
+/* Faves: the stars (localStorage 'stars', word -> time starred, shared with the chengyu page), newest first. A Library
+   chengyu loads the Library first; words no longer on the site are left out. */
+const FSTAR = "M234.29,114.85l-45,38.83L203,211.750a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z", FSTAR0 = $('#ffav path').getAttribute('d');
+function faves(){ const s = store.get('stars', {}) || {}; return Object.entries(s).sort((a, b) => b[1] - a[1]).map(([k]) => k.replace(/[^\u3400-\u9fff]/g, '')).filter(Boolean); }
+function showFaves(){
+  const ks = faves();
+  if(ks.some(k => !cardOf(k)) && !LIB.ready) LIB.load().then(() => FAV && showFaves(), () => {});
+  const seen = new Set(), list = ks.map(cardOf).filter(w => w && !seen.has(w.w) && seen.add(w.w)).map(w => ({k: 'w', w}));
+  renderFind('', list);
+  $('#fCount').textContent = list.length ? '' : isZh() ? '还没有收藏。点按卡片上方的星标即可收藏。' : 'No faves yet. Tap the star on a card to add it.'; $('#fCount').hidden = !!list.length;
+}
+const favOff = () => { FAV = false; $('#ffav').setAttribute('aria-pressed', 'false'); $('#ffav path').setAttribute('d', FSTAR0); };
+$('#ffav').addEventListener('click', () => {
+  if(FAV){ favOff(); runFind(); return; }
+  FAV = true; $('#ffav').setAttribute('aria-pressed', 'true'); $('#ffav path').setAttribute('d', FSTAR);
+  $('#fq').value = ''; FDK = null; FTW = false; paintFilters(); if(FMODE !== 'py') setMode('py'); runFind();
+});
+/* The card's star, just above the game controller (單 slot), on the single card only. */
+const CSTAR = document.createElement('button'); CSTAR.type = 'button'; CSTAR.className = 'cstar'; CSTAR.hidden = true;
+CSTAR.innerHTML = '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="' + FSTAR0 + '"/></svg>'; $('.actions').append(CSTAR);
+const starKey = w => { const s = store.get('stars', {}) || {}; return [w.w, w.hs, w.ht].find(k => k && s[k]) || null; };
+function paintCStar(){
+  const w = W[cur], on = !!(w && starKey(w)); CSTAR.setAttribute('aria-pressed', String(on));
+  CSTAR.setAttribute('aria-label', on ? 'In faves. Tap to remove' : 'Add to faves'); CSTAR.querySelector('path').setAttribute('d', on ? FSTAR : FSTAR0);
+}
+function placeCStar(){
+  CSTAR.hidden = VIEW !== 'home'; if(CSTAR.hidden) return;
+  const a = $('.actions').getBoundingClientRect(), b = $('#bfc').getBoundingClientRect();
+  CSTAR.style.left = Math.round(b.left + b.width / 2 - a.left - 22) + 'px'; CSTAR.style.visibility = b.right < a.left || b.left > a.right ? 'hidden' : '';
+}
+CSTAR.addEventListener('click', () => {
+  const w = W[cur]; if(!w) return; const s = store.get('stars', {}) || {}, tomb = store.get('tomb', {}) || {}, now = Date.now(), k = starKey(w);
+  if(k){ delete s[k]; tomb[k] = now; } else { s[w.w] = now; delete tomb[w.w]; }
+  store.set('stars', s); store.set('tomb', tomb); store.set('mtime', now); paintCStar(); if(FAV) showFaves();
+});
+STRIP.addEventListener('scroll', placeCStar, {passive: true}); addEventListener('resize', placeCStar);
 const ROW = $('#row10');
 /* Spring the row from an offset (px) back to rest: the site's overshoot curve (--nav-in). */
 function rowSpring(from){
