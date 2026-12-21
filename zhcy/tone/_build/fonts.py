@@ -34,6 +34,9 @@ def page_chars():
             for t in [w["w"]] + [c.lstrip("≈≠") for c in (w.get("cf") or []) if isinstance(c, str)] + [c[0] for c in (w.get("cl") or []) if c] + [re.sub(r"\{[A-Za-z]+\}", "", (w.get("pat") or {}).get("f", ""))]:
                 for v in (t, s2t.convert(t), t2s.convert(t)):
                     out |= set(v)
+    for r in json.loads((HERE.parent.parent / "_build" / "data" / "chengyu.json").read_text(encoding="utf-8")):   # the Library's chengyu
+        for v in (r["e"], s2t.convert(r["e"])):
+            out |= {c for c in v if "\u3400" <= c <= "\u9fff"}
     auto = HERE / "related_auto.json"   # related terms found automatically
     if auto.exists():
         for ts in json.loads(auto.read_text(encoding="utf-8")).values():

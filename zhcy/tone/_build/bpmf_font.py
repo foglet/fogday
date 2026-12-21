@@ -21,17 +21,28 @@ OUT = HERE.parent / "fonts" / "bpmf-zihi-kai-tone.woff2"
 
 
 def main():
-    src = Path(sys.argv[1])
+    """Two files: the decks' characters, and (bpmf-zihi-kai-lib.woff2) those only the Library's chengyu use; the page gives
+    the second a unicode-range, so it loads only when a Library card needs it."""
     s2t = opencc.OpenCC("s2tw")
     chars = set()
     for d in ("words.json", "snacks.json", "seafood.json", "boba.json", "flip.json", "cities.json", "lotus.json", "colloquial.json", "glossary.json", "fifty.json", "health.json", "tea.json", "double.json", "opposites.json", "lion.json", "twister.json", "frames.json", "patterns.json", "s36.json"):
         for w in json.loads((HERE / d).read_text(encoding="utf-8")):
             chars |= set(s2t.convert(w["w"]))
-    ft = TTFont(src)
+    lib = set()
+    for r in json.loads((HERE.parent.parent / "_build" / "data" / "chengyu.json").read_text(encoding="utf-8")):
+        lib |= {c for c in s2t.convert(r["e"]) if "\u3400" <= c <= "\u9fff"}
+    cut(chars, OUT)
+    cut(lib - chars, OUT.with_name("bpmf-zihi-kai-lib.woff2"), strict=False)
+
+
+def cut(chars, out, strict=True):
+    ft = TTFont(Path(sys.argv[1]))
     cm = ft.getBestCmap()
     lack = sorted(c for c in chars if ord(c) not in cm)
-    if lack:
+    if lack and strict:
         raise SystemExit("Zihi Kai lacks: " + "".join(lack))
+    if lack:
+        print("Library characters Zihi Kai lacks (shown in Kaiti):", "".join(lack)); chars = chars - set(lack)
     g = ft["GSUB"].table
     plain = {}
     for fr in g.FeatureList.FeatureRecord:
@@ -57,8 +68,8 @@ def main():
         if adv > upm:
             ft["hmtx"].metrics[gn] = (upm, lsb)
     ft["hhea"].advanceWidthMax = upm
-    ft.flavor = "woff2"; ft.save(OUT)
-    print(f"{len(chars)} characters, {len(ft.getGlyphOrder())} glyphs, {OUT.stat().st_size // 1024} KB -> {OUT.name}")
+    ft.flavor = "woff2"; ft.save(out)
+    print(f"{len(chars)} characters, {len(ft.getGlyphOrder())} glyphs, {out.stat().st_size // 1024} KB -> {out.name}")
 
 
 if __name__ == "__main__":

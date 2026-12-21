@@ -589,11 +589,9 @@ def main():
     # The 50 deck: 50 chengyu from a Mandarin Corner video, in its order. cf: related words, shown as [Cf. …] under
     # the meaning. Each must be a card on this page (taps go there) or a chengyu / stratagem on the chengyu page (links there).
     fifty = json.loads((HERE / "fifty.json").read_text(encoding="utf-8"))
-    # 成语 shows only chengyu that are not among the 1,015 on /zhcy: those stay in fifty.json (All, Search, voices) and
-    # the page drops them from the 成语 deck (IN1015 in template.html). The 1,015 themselves are never changed here.
+    # 精选 (Picks) is every chengyu added by hand, those also among the 1,015 included (2026-12-21); the 1,015 are the Library
+    # (lib, below) and are never changed here.
     z = (ROOT / "zhcy" / "index.html").read_text(encoding="utf-8")
-    cy1015 = {r["e"] for r in json.loads(re.search(r"\nconst D = (.*?);\n", z).group(1))}
-    in1015 = [w["w"] for w in fifty if w["w"] in cy1015]
     health = json.loads((HERE / "health.json").read_text(encoding="utf-8"))   # health (waves): 保养, acupressure points
     tea = json.loads((HERE / "tea.json").read_text(encoding="utf-8"))   # 茶 Tea (leaf): teas by name
     double = json.loads((HERE / "double.json").read_text(encoding="utf-8"))   # 叠词 (copy): doubled words, AA / AAB / AABB
@@ -656,7 +654,23 @@ def main():
     if lost:
         raise SystemExit("yoyo.json words must be words.json words: " + " ".join(lost))
     s2t, t2s = opencc.OpenCC("s2tw"), opencc.OpenCC("tw2s")
-    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns + s36:
+    # 成语库 (the Library): the 1,015-chengyu dataset (Davey 2026, CC BY-NC 4.0), unchanged, as cards. It is not inlined: the
+    # page fetches zhcy/tone/library.json the first time it is needed. Never in New, 中 (All) or the counts.
+    from pypinyin.style import convert as _zy
+    from pypinyin import Style
+    zy = lambda s: _zy(s, Style.BOPOMOFO, True)
+    HZC = lambda x: re.sub(r"[^\u3400-\u9fff]", "", x)
+    zgrab = lambda name: json.JSONDecoder().raw_decode(z[z.index(f"const {name} = ") + len(f"const {name} = "):])[0]
+    zD, zSAY, zAU = zgrab("D"), zgrab("SANDHI"), zgrab("AUDIOCY")
+    lib = []
+    for r in zD:
+        s = re.sub(r"[(),，]", " ", r["p"]).split()
+        w = {"w": HZC(r["e"]), "p": "".join(s), "z": [zy(x) for x in s], "s": s, "en": r["en"], "zh": HZC(r["e"]), "trad": HZC((r.get("t") or {}).get("e") or r["e"])}
+        if len(s) != len(w["w"]):
+            raise SystemExit(f"library: {r['e']} has {len(s)} syllables")
+        if zSAY.get(r["e"]): w["sandhi"] = [" ".join(zy(x) for x in zSAY[r["e"]].split()), zSAY[r["e"]]]
+        lib.append(w)
+    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns + s36 + lib:
         w["hs"], w["ht"] = t2s.convert(w["w"]), w.get("trad") or s2t.convert(w["w"])
         w["zht"] = w.get("trad") or s2t.convert(w["zh"])   # trad: where the usual conversion is wrong (干 dry is 乾, not 幹)
         if w.get("pat"):   # 句式 Patterns: the sentence pattern, in traditional for the 繁 page ({V} slots stay as they are)
@@ -685,7 +699,7 @@ def main():
         if k in s36n: return f"../#36-{s36n[k]}"
         if k in cyw: return "../#" + k
         raise SystemExit(f"related: {k} (with {on}) is not a card, a chengyu or a stratagem on the site")
-    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns + s36:
+    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns + s36 + lib:
         # Each: [simplified, traditional, link, kind, note, gloss]. note: the hand-written note on this card's cf
         # ("more decisive"), else "". gloss: for a term that isn't a card here, its English meaning (chengyu dataset
         # or stratagem), else "" -- a card's own meaning is looked up on the page, in the page's language.
@@ -804,6 +818,25 @@ def main():
     tpl = (HERE / "template.html").read_text(encoding="utf-8")
     split, ungrouped = pinyin_words(), set()
     G = lambda d: grouped(d, split, ungrouped)
+    # What the dataset adds under a card's meaning (stRow): m Chinese explanation, e English (when it says more), o origin,
+    # s 褒 + / 贬 - / 中 0. CYINFO is inlined for the cards of other decks that are also in the dataset; the rest is in library.json.
+    def cyinfo(w):
+        d, i = CYDS.get(w["w"]), {}
+        if not d: return i
+        if d.get("zh"): i["m"] = [d["zh"], s2t.convert(d["zh"])]
+        e = [v for v in dict.fromkeys([d.get("en"), d.get("en2")]) if v and v != w["en"]]
+        if e: i["e"] = "; ".join(e)
+        if d.get("o"): i["o"] = [d["o"], s2t.convert(d["o"])]
+        if d.get("s"): i["s"] = {"褒": "+", "贬": "-", "中": "0"}[d["s"]]
+        return i
+    cyi = {w["w"]: cyinfo(w) for w in entry.values() if w["w"] in CYDS and w["w"] not in s36info}
+    slim = lambda w: {k: v for k, v in w.items() if k not in ("trad", "zh") and not (k == "hs" and v == w["w"]) and not (k in ("ht", "zht") and v == w["w"])}
+    libj = json.dumps({"w": [slim(w) for w in grouped(lib, split, set())], "i": {w["w"]: cyinfo(w) for w in lib if w["w"] not in cyi and w["w"] not in s36info},
+                       "c": {HZC(k): v for k, v in zAU.items() if HZC(k) not in clip}}, ensure_ascii=False, separators=(",", ":"))
+    (HERE.parent / "library.json").write_text(libj + "\n", encoding="utf-8")
+    libv = hashlib.md5(libj.encode()).hexdigest()[:8]
+    from fontTools.ttLib import TTFont
+    bl = sorted(TTFont(HERE.parent / "fonts" / "bpmf-zihi-kai-lib.woff2").getBestCmap())
     html = (tpl.replace("/*ZHCY_STYLE*/", style)
                .replace("<!--ZHCY_HEADER-->", header)
                .replace("<!--ZHCY_ACTIONS-->", actions)
@@ -831,7 +864,9 @@ def main():
                .replace("/*S36INFO*/{}", json.dumps(s36info, ensure_ascii=False, separators=(",", ":")))
                .replace("/*OEX*/{}", json.dumps(oex, ensure_ascii=False, separators=(",", ":")))
                .replace("/*FIFTY*/[]", json.dumps(G(fifty), ensure_ascii=False, separators=(",", ":")))
-               .replace("/*IN1015*/[]", json.dumps(in1015, ensure_ascii=False, separators=(",", ":")))
+               .replace("/*CYINFO*/{}", json.dumps(cyi, ensure_ascii=False, separators=(",", ":")))
+               .replace("/*LIBN*/0", str(len(lib))).replace("/*LIBV*/", libv)
+               .replace("U+BBBB", ",".join(f"U+{c:04X}" for c in bl))
                .replace("/*GLOSSARY*/[]", json.dumps(G(glossary), ensure_ascii=False, separators=(",", ":")))
                .replace("/*NEW*/[]", json.dumps(newest, ensure_ascii=False, separators=(",", ":"))) \
                .replace("/*AGE*/[]", json.dumps(order, ensure_ascii=False, separators=(",", ":")))
