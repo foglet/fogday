@@ -261,7 +261,9 @@ button.steep::after{content:"";position:absolute;inset:-6px}
 button.steep span{position:absolute;left:50%;top:50%;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy)));white-space:pre;background:inherit;color:inherit;border:inherit;border-radius:9px;padding:3px 6px;line-height:14px;box-shadow:0 1px 4px #17223044}
 button.steep::before{content:"";position:absolute;left:50%;top:50%;width:var(--length);height:1.5px;background:inherit;transform-origin:left;transform:rotate(var(--angle));pointer-events:none}
 button.steep.inside{box-shadow:0 0 0 2px #ff5500;z-index:2}
-button.steep.steepest{background:#40e0d0;color:#102e36;border-color:#14565a;z-index:3;width:15px;height:15px}
+button.steep.ranked{background:#40e0d0;color:#102e36;border-color:#14565a}
+button.steep.steepest{z-index:3}
+button.steep.steepest::after{inset:auto;left:50%;bottom:50%;width:20px;height:20px;border:2px solid #102e36;border-radius:50% 50% 50% 0;background:radial-gradient(circle,#102e36 4px,#40e0d0 5px);transform:translate(-50%,-5px) rotate(-45deg);box-shadow:0 1px 3px #17223055}
 button.steep.steepest::before{background:#14565a}
 button.steep:hover,button.steep:focus{z-index:4}
 </style>
@@ -315,7 +317,7 @@ button.steep:hover,button.steep:focus{z-index:4}
 <div id="seismicKey" class="key" hidden><span aria-hidden="true" style="color:#ff7861">■</span> Liquefaction, earthquake-induced landslides, or both. Tap a zone for details.</div>
 <h3>Ground</h3>
 <button id="grades" aria-pressed="false" aria-controls="gradeKey">Street slopes</button>
-<div id="gradeKey" class="key" hidden><span aria-hidden="true" style="color:#ffae81">■</span> 5–&lt;10%　<span aria-hidden="true" style="color:#f34c39">■</span> 10–18%　<span aria-hidden="true" style="color:#a11037">■</span> &gt;18%<br><span style="color:#40e0d0">●</span> Steepest · Bradford above Tompkins · 41%<br>Tap a segment for grade. Uncolored streets are below 5% or unmapped.</div>
+<div id="gradeKey" class="key" hidden><span aria-hidden="true" style="color:#ffae81">■</span> 5–&lt;10%　<span aria-hidden="true" style="color:#f34c39">■</span> 10–18%　<span aria-hidden="true" style="color:#a11037">■</span> &gt;18%<br><span style="color:#40e0d0">●</span> Top ten · Bradford St • 41%<br>Tap a segment for grade. Uncolored streets are below 5% or unmapped.</div>
 <button id="geology" aria-pressed="false">Geology</button>
 <div class="key" data-for="geology" hidden>Detailed sheets for the Bay Area, Santa Cruz, Monterey, San Benito and Lake Tahoe; the rest of California and neighboring states from Macrostrat's stitched state and regional maps · 30% opacity. All sources share one color rule: age on the standard geologic time scale (pale yellow Quaternary, yellow-orange Tertiary, green Cretaceous, blue Jurassic, teal mixed Mesozoic), granitic rocks pink, serpentinite purple, artificial fill gray. Oakland shows thin unit boundaries, heavier faults and red fold axes. Dashes indicate approximate or inferred lines, dots concealed lines. Center the map on a unit for its source, name and available code or age. Lake Tahoe Basin: California Geological Survey, Saucedo (2005).</div>
 <button id="geologyData" aria-pressed="false" title="Show the geologic unit at map center in the status panel">Geology data</button>
@@ -2415,25 +2417,27 @@ map.on('moveend',syncRegion)
 
 // Approximate locations of short maximum grades, separate from block averages.
 const steepPoints=[
- ['Bradford above Tompkins',41,-122.40972,37.73738],
- ['Romolo between Vallejo and Fresno',37.5,-122.406402,37.79873],
- ['Prentiss between Chapman and Powhattan',37,-122.411955,37.741577],
- ['Nevada above Chapman',35,-122.41126,37.74204],
- ['Baden above Mangels (single lane)',34,-122.43979,37.73328],
- ['Ripley between Peralta and Alabama',31.5,-122.40954,37.744376],
- ['24th between De Haro and Rhode Island',31.5,-122.401033,37.753319],
- ['Filbert between Hyde and Leavenworth',31.5,-122.41841,37.80024],
- ['22nd between Vicksburg and Church',31.5,-122.428292,37.754865],
- ['Broadway above Taylor',31,-122.41398,37.79698],
- ['23rd above Carolina',31,-122.39925,37.75472]
+ ['Bradford St above Tompkins Ave',41,-122.40972,37.73738],
+ ['Romolo Pl between Vallejo St and Fresno St',37.5,-122.406402,37.79873],
+ ['Prentiss St between Chapman St and Powhattan Ave',37,-122.411955,37.741577],
+ ['Nevada St above Chapman St',35,-122.41126,37.74204],
+ ['Baden St above Mangels Ave (single lane)',34,-122.43979,37.73328],
+ ['Ripley St between Peralta Ave and Alabama St',31.5,-122.40954,37.744376],
+ ['24th St between De Haro St and Rhode Island St',31.5,-122.401033,37.753319],
+ ['Filbert St between Hyde St and Leavenworth St',31.5,-122.41841,37.80024],
+ ['22nd St between Vicksburg St and Church St',31.5,-122.428292,37.754865],
+ ['Broadway above Taylor St',31,-122.41398,37.79698],
+ ['23rd St above Carolina St',31,-122.39925,37.75472]
 ].sort((a,b)=>b[1]-a[1]).map(([name,grade,x,y],i)=>{
  const rank=i+1,steepest=rank===1
  const el=document.createElement('button')
- el.className=steepest?'steep steepest':'steep'
+ el.className='steep'
+ el.classList.toggle('ranked',rank<=10)
+ el.classList.toggle('steepest',steepest)
  const label=el.appendChild(document.createElement('span'))
  const street=name.split(/ above | between /)[0]
- label.textContent=steepest?'#1 Bradford · The steepest street.\n'+grade+'% grade.':'#'+rank+' '+street+' · '+grade+'%'
- el.title='#'+rank+' '+name+' · '+grade+'% grade'+(steepest?' · The steepest street in the survey':'')
+ label.textContent=street+' • '+grade+'%'
+ el.title='#'+rank+' '+name+' • '+grade+'%'+(steepest?' · The steepest street in the survey':'')
  el.setAttribute('aria-label',el.title)
  el.onclick=e=>{
   e.stopPropagation()
@@ -2455,7 +2459,7 @@ function syncSteep(){
 function sizeSteep(){
  if(!grades)return
  const points=steepPoints.map(({x,y})=>map.project([x,y]))
- const boxes=points.map(({x,y})=>[x-8,y-8,x+8,y+8])
+ const boxes=points.map(({x,y},i)=>i===0?[x-13,y-30,x+13,y+8]:[x-8,y-8,x+8,y+8])
  const width=map.getContainer().clientWidth,height=map.getContainer().clientHeight
  for(const {rank,label,el} of steepPoints){
   const {x,y}=points[rank-1]
@@ -2465,7 +2469,7 @@ function sizeSteep(){
   let best=Infinity,shift
   // Keep the geographic point fixed and move only the callout.
   for(const side of [-1,1])for(let step=0;step<=8;step++){
-   const dy=side*(h+11+step*(2*h+4))
+   const dy=side*(h+(rank===1&&side<0?34:11)+step*(2*h+4))
    for(const offset of [0,-w,w,-2*w,2*w]){
     const dx=Math.max(w+4-x,Math.min(width-w-4-x,offset))
     const left=x+dx-w,top=y+dy-h
