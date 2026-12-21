@@ -601,7 +601,8 @@ html,body{overscroll-behavior-y:auto}
 #vFind .ffav:focus,.cstar:focus{outline:none}
 .cstar{position:absolute;top:0;padding:0;margin:0;z-index:3;display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:var(--ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .cstar[hidden]{display:none}
-.actions>.cstar{padding:0!important;margin:0!important;color:#a87000!important}   /* the nav buttons' side padding squeezed the star off centre (2026-12-21) */
+.actions>.cstar{padding:0!important;margin:0!important;color:var(--ink-2)!important}
+.actions>.cstar[aria-pressed="true"]{color:#a87000!important}   /* gray outline; amber once starred */   /* the nav buttons' side padding squeezed the star off centre (2026-12-21) */
 /* The mode menu: the header menu's look (surface, soft shadow, tinted row on hover, check on the current mode). */
 #vFind .fmenu{position:absolute;top:calc(100% + 4px);left:0;z-index:20;width:max-content;min-width:15rem;max-width:calc(100vw - 32px);margin:0;padding:6px;list-style:none;background:var(--surface);border-radius:14px;
   box-shadow:0 0 0 1px rgba(42,36,32,.06),0 12px 40px rgba(42,36,32,.18);transform-origin:16px 0}
@@ -1166,13 +1167,6 @@ html:not([data-start]) .tp-start{display:none}
 .actions{padding-left:21.75px;padding-right:21.75px}
 .actions>.rule{margin-left:-15.75px;margin-right:-15.75px}
 .actions>.trow>.fchev{left:50%}
-/* Bottom row (2026-12-21): the row scrolls at the left, four icons and half of the fifth showing (the half icon says
-   there is more); the card star has its own fixed slot at the right, past a thin divider. */
-.actions>.strip{flex:0 0 calc(100% - 54px)!important;min-width:0}
-.row10{grid-auto-columns:calc(100% / 4.5)}
-.actions>.cstar{position:relative!important;top:auto!important;left:auto!important;flex:0 0 44px!important;width:44px!important;min-width:0!important;max-width:44px;height:44px;margin-left:9px!important;align-self:center}
-.actions>.cstar::before{content:"";position:absolute;left:-5px;top:12px;bottom:12px;width:0;border-left:.5px solid var(--line)}
-.actions>.cstar[hidden]{display:grid;visibility:hidden}   /* the slot stays, so the row does not jump between views */
 /* Info: top right of the Search screen, across from the heading. */
 .fhd{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin:0 0 var(--s2)}
 .fhd>.ph2{margin:0}
@@ -3517,7 +3511,16 @@ function paintCStar(){
   const w = W[cur], on = !!(w && starKey(w)); CSTAR.setAttribute('aria-pressed', String(on));
   CSTAR.setAttribute('aria-label', on ? 'In faves. Tap to remove' : 'Add to faves'); CSTAR.querySelector('path').setAttribute('d', on ? FSTAR : FSTAR0);
 }
-function placeCStar(){ CSTAR.hidden = VIEW !== 'home'; }   /* fixed slot at the bottom right; shown on the single card */
+function placeCStar(){
+  CSTAR.hidden = VIEW !== 'home'; if(CSTAR.hidden) return;
+  /* Above the bottom-right slot of the row (fixed: scrolling the row does not move it), as far above the rule
+     as the row's icons are below it. */
+  const a = $('.actions').getBoundingClientRect(), b = $('#bfc').getBoundingClientRect(), st = STRIP.getBoundingClientRect();
+  const rule = $('.actions .rule'), hr = (rule && rule.getBoundingClientRect().height ? rule.getBoundingClientRect().top : a.top), cy = b.top + b.height / 2, gap = cy - 10 - hr;
+  const op = CSTAR.offsetParent || $('.actions'), o = op.getBoundingClientRect();
+  CSTAR.style.top = Math.round(hr - gap - 8.5 - 22 - o.top - op.clientTop) + 'px';
+  CSTAR.style.left = (st.left + st.width * 0.9 - (o.left + op.clientLeft) - CSTAR.offsetWidth / 2).toFixed(1) + 'px';
+}
 CSTAR.addEventListener('click', () => {
   const w = W[cur]; if(!w) return; const s = store.get('stars', {}) || {}, tomb = store.get('tomb', {}) || {}, now = Date.now(), k = starKey(w);
   if(k){ delete s[k]; tomb[k] = now; } else { s[w.w] = now; delete tomb[w.w]; }
@@ -4302,4 +4305,4 @@ if(ASKED === '#lib') openLib(); else if(/^#w=/.test(ASKED) && !DEEP){ let k = ''
 </script>
 </body>
 </html>
-<!-- built 7a054996c7be11c05ab9905d5775ea1beda8a56c15ecfae197d3a48aec3d9418 -->
+<!-- built acc701fd371243afe772e5aa9a1f4a5569bf989afd57df005192348f4796dd62 -->
