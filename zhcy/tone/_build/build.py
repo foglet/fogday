@@ -157,6 +157,9 @@ def zhcy_parts():
     # (2026-12-21) Search shows the magnifying glass (Phosphor, regular), not the books; the Projects bento is gone.
     i = header.index('id="bFind"'); s0 = header.index("<svg", i); s1 = header.index("</svg>", s0) + 6
     header = header[:s0] + '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>' + header[s1:]
+    # (2026-12-21) About shows the Phosphor info icon, not the detective.
+    i = header.index('id="bInfo"'); s0 = header.index("<svg", i); s1 = header.index("</svg>", s0) + 6
+    header = header[:s0] + '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-40a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176ZM112,84a12,12,0,1,1,12,12A12,12,0,0,1,112,84Z"/></svg>' + header[s1:]
     m = re.search(r'\n\s*<a class="ibtn bento".*?</a>', header, re.S)
     if not m:
         raise SystemExit("zhcy template changed, cannot find the Projects bento")
