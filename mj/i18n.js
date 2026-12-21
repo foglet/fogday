@@ -56,10 +56,10 @@ const DATA = {
   'Free grazing table.':['Buffet à grignoter offert.','Mesa de picoteo gratis.','免费小食台。'],
   'Drinks for purchase.':['Boissons payantes.','Bebidas a la venta.','酒水另付。'],
   'Upstairs in the Sunroom.':['À l’étage, dans le Sunroom.','Arriba, en el Sunroom.','在楼上的 Sunroom。'],
-  'Spots are limited.':['Places limitées.','Plazas limitadas.','名额有限。'],
+  'Limited spots.':['Places limitées.','Plazas limitadas.','名额有限。'],
   // how (sign-up / contact)
   'RSVP on Meetup':['Réponse sur Meetup','Confirme en Meetup','在 Meetup 上报名'],
-  'Must RSVP on OpenTable.':['Réservation obligatoire sur OpenTable.','Reserva obligatoria en OpenTable.','必须在 OpenTable 上预订。'],
+  'Must RSVP':['Réservation obligatoire','Reserva obligatoria','必须预订'],
   'Tickets required':['Billet obligatoire','Se necesita entrada','需购票'],
   'Three Dragon Society on Instagram':['Three Dragon Society sur Instagram','Three Dragon Society en Instagram','Instagram 上的 Three Dragon Society'],
   'Sign up online':['Inscription en ligne','Inscripción en línea','网上报名'],

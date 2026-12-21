@@ -7,7 +7,7 @@
 //        g = title for a listing with several venues, s/e = start/end in 24h decimals (null = not listed),
 //        how = sign-up or contact. Phone numbers and emails go in scrambled as [[base64]] so bots can't read them here;
 //              the page shows an Info link and unscrambles on tap. Scramble one in a browser console: btoa('415-555-0100')
-//        st = chinese | american | both | unlisted, cost, notes, how (sign-up/contact), url (More info link), status (e.g. Inactive: small red text after the title), freq (e.g. Monthly; blank = weekly), flag (shown in red: unverified detail).
+//        st = chinese | american | both | unlisted, cost, notes, how (sign-up/contact), url (More info link), urlText (link wording instead of "More info"), urlNote (plain text just before the link), status (e.g. Inactive: small red text after the title), freq (e.g. Monthly; blank = weekly), flag (shown in red: unverified detail).
 // Venues. Coordinates are approximate street-address positions.
 window.MJ_VENUES = {
   mmNoe:   {n:"Mamahuhu Noe Valley", a:"3991 24th St, San Francisco", ll:[37.7514,-122.4313], w:"https://www.eatmamahuhu.com"},
@@ -59,7 +59,7 @@ window.MJ_EVENTS = [
   {d:2,v:["paname"],t:"3-Point Hong Kong Mahjong",s:19,e:22,st:"chinese",notes:"No instructors. Handouts. Beginners welcome. Fast, advanced play.",how:"Three Dragon Society on Instagram"},
   {d:2,v:["dragon"],t:"The Mahjong Lair",s:17,e:21,st:"both",notes:"With food.",how:"Sign up online",cost:"$20 cover (per Dragon Well's site)"},
   {d:2,v:["mrmj"],t:"",s:17.5,e:20.5,st:"chinese",notes:"Open play. Instruction on first Tuesdays.",how:"Register online"},
-  {d:2,v:["bungalow"],t:"Locals Night: Mahjong & Mingling",s:17,e:20.75,st:"both",notes:"Open play. Arrive anytime. Bring a set, if you can. Free grazing table. Drinks for purchase. Upstairs in the Sunroom. Spots are limited.",how:"Must RSVP on OpenTable. Instagram: @bungalowkitchentiburon",url:"https://www.opentable.com/booking/experiences-availability?rid=1221076&restref=1221076&experienceId=883477"},
+  {d:2,v:["bungalow"],t:"Locals Night: Mahjong & Mingling",s:17,e:20.75,st:"both",notes:"Open play. Arrive anytime. Bring a set, if you can. Free grazing table. Drinks for purchase. Upstairs in the Sunroom.",how:"Instagram: @bungalowkitchentiburon",urlNote:"Limited spots.",urlText:"Must RSVP",url:"https://www.opentable.com/booking/experiences-availability?rid=1221076&restref=1221076&experienceId=883477"},
   {d:3,v:["ferry"],t:"",s:15,e:19,st:"both",notes:"Open play. Instruction for Hong Kong style. All levels welcome. Indoors next to Delica.",cost:"Free"},
   {d:3,v:["beth"],t:"",s:18,e:21,st:"american",notes:"Open play. Open to all players.",how:"Call Nancy, [[NzE0LTQwMy0wMzA1]]"},
   {d:3,v:["stjoseph"],t:"",s:18,e:21,st:"both",notes:"Open play.",freq:"Monthly",how:"Tickets online",url:"https://www.playmahjongsf.com/events"},
