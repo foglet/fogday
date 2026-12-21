@@ -223,7 +223,7 @@ def zhcy_parts():
     if not m:
         raise SystemExit("zhcy template changed, cannot find the star button")
     actions = actions.replace(m.group(0),
-        '<button class="n36 tnb" id="tnb" type="button" aria-expanded="false" aria-controls="tpanel" aria-label="Tone pairs: all">聲</button>')
+        '<button class="n36 tnb" id="tnb" type="button" aria-expanded="false" aria-controls="tpanel" aria-label="Tone pairs: all"><svg class="tn4" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 6H9.5M15 8L21 3.5M2.5 16L6 20.5L9.5 16M15 16L21 20.5"/></svg></button>')
     # (2026-12-02) Snap row: one strip of ten, five on screen. It scrolls with the finger and settles on the nearest
     # icon. Main controls first (language, robot, 單, deck, 聲), then the settings, most used first (字 fonts in red,
     # 方 accents, 拼注音, 直 vertical, speed). A swipe right goes back to the chengyu page only with the row at its start.
