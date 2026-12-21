@@ -7,6 +7,8 @@ The template's Simplified UI strings (between /*ZH*/ and /*ZHEND*/) are converte
 """
 import json, pathlib, re
 import opencc
+import seal
+seal.guard("zhcy/index.html")   # stop if the built page was edited by hand (seal.py)
 
 cc = opencc.OpenCC("s2tw")
 root = pathlib.Path(__file__).parent
@@ -167,6 +169,6 @@ m = re.search(r"/\*ZH\*/(.*?)/\*ZHEND\*/", html, re.S)
 zht = cc.convert(m.group(1)).replace("zh: {", "zht: {", 1)
 html = html.replace("/*ZHT*/", zht.strip() + ",")
 html = html.replace("/*REL*/{}", js(rel)).replace("/*DATA*/[]", js(data)).replace("/*S36*/{}", js(s36)).replace("/*S36AUDIO*/{}", js(audio36)).replace("/*CYAUDIO*/{}", js(audiocy)).replace("/*SANDHI*/{}", js(sandhi)).replace("/*CEX*/{}", js(cex))
-(root.parent / "index.html").write_text(html, encoding="utf-8")
+(root.parent / "index.html").write_text(seal.seal(html), encoding="utf-8")
 print("wrote", root.parent / "index.html", len(html.encode()), "bytes,", len(data), "chengyu,",
       sum(map(len, audio36.values())), "stratagem clips for", len(audio36), "stratagems,", sum(map(len, audiocy.values())), "chengyu clips for", len(audiocy), "chengyu")

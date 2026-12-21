@@ -8,8 +8,10 @@ Audio: every MP3 in assets/echo/zh/, zh2/ and zh3/ is grouped by its leading wor
 
 Run from the repo root: python3 zhcy/tone/_build/build.py   (needs: pip install opencc pypinyin)
 """
-import hashlib, json, re, unicodedata
+import hashlib, json, re, sys, unicodedata
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "_build"))
+import seal
 import opencc
 from pypinyin import load_single_dict
 load_single_dict({ord("欸"): "ēi,ǎi,āi"})   # 欸 as said in Taiwan (很扯欸 hěn chě ēi); pypinyin's default reads āi
@@ -570,6 +572,7 @@ def cy_index():
 
 
 def main():
+    seal.guard("zhcy/tone/index.html")   # stop if the built page was edited by hand (seal.py)
     style, header, actions = zhcy_parts()
     words = json.loads((HERE / "words.json").read_text(encoding="utf-8"))
     snacks = json.loads((HERE / "snacks.json").read_text(encoding="utf-8"))   # the 點心 deck
@@ -822,7 +825,7 @@ def main():
                .replace("/*CLIPS*/{}", json.dumps(clip, ensure_ascii=False, separators=(",", ":")))
                .replace("/*GAPS*/{}", json.dumps({k: v for k, v in json.loads((HERE / "font_gaps.json").read_text(encoding="utf-8")).items()
                                                   if not k.startswith("_")}, ensure_ascii=False)))
-    OUT.write_text(html, encoding="utf-8")
+    OUT.write_text(seal.seal(html), encoding="utf-8")
     cy_index()
     import chars   # chars.json (Search modes 部 旁 频 ⿰ 笔 ㄅ): refreshed only when a character or card is new
     chars.update()

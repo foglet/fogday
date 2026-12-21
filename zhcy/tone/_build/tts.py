@@ -488,6 +488,8 @@ def own_speed():
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "_build"))
+    import seal; seal.guard()   # a hand-edited page would stop the rebuild after this: stop before recording any voices
     if sys.argv[1] == "remake":
         asyncio.run(remake())
         own_speed()
