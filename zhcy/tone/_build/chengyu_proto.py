@@ -49,6 +49,7 @@ def library(r):
     for k in ("zh", "o"):
         if r.get(k):
             o["x" + k] = [r[k], t[k]] if t.get(k) and t[k] != r[k] else [r[k]]
+    if r["e"] == "五十步笑百步": o["tp"] = [2, 1, 1, 2]   # 五十·步·笑·百步: not three pairs
     if r.get("en2"): o["en2"] = r["en2"]
     if rel.get(r["e"]): o["rel"] = [[x[0], x[1], x[3]] for x in rel[r["e"]]]
     return o

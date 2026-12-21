@@ -81,8 +81,14 @@ h1{margin:0;flex:1;font:600 18px/1.1 var(--font);letter-spacing:.06em;text-trans
 .big.long{font-size:min(15vw,72px)}
 .cp,.ct,.cd{margin:0;text-align:center}
 .cp{color:var(--primary);font-size:20px}.ct{color:var(--ink-2);font-size:16px;font-variant-numeric:tabular-nums}
-.cd{max-width:34rem;margin:10px auto 0;font-size:18px;line-height:1.45;text-wrap:balance}
-.cs{margin:2px 0 0;text-align:center;color:var(--ink-2);font-size:15px}.cs b{font-weight:400;color:var(--primary)}
+.cd{max-width:34rem;margin:22px auto 0;color:var(--ink-2);font-size:18px;line-height:1.45;text-wrap:balance}
+.cs{margin:8px 0 0;text-align:center;color:var(--red);font-size:18px}
+/* As on the Tone Pairs big card: each tone pair over its own two characters, each syllable under its own character */
+.cw{display:grid;justify-content:center;column-gap:.06em;width:100%;margin:22px 0 0;color:var(--ink);font:var(--cyw) min(19.5vw,96px)/1.15 var(--cy);touch-action:pan-y}
+.cw+.cw{margin-top:14px}.cw.six{font-size:min(14vw,72px)}
+.cw>*{text-align:center}
+.cw .tn{align-self:end;color:var(--ink-2);font:600 13px/1.4 "PingFang SC","Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.cw .pn{margin-top:6px;color:var(--primary);font:400 18px/1.5 var(--font)}
 .tag{display:table;margin:10px auto 0;padding:1px 10px;border-radius:99px;background:var(--surface-2);color:var(--ink-2);font-size:14px}
 .tag.pos{background:#e6f0ea;color:var(--primary)}.tag.neg{background:#f7e4e1;color:#a3162f}
 .exs{max-width:34rem;margin:20px auto 0;display:grid;gap:14px}
@@ -205,15 +211,23 @@ function labels(){
 const TM = {'\u0304': 1, '\u0301': 2, '\u030c': 3, '\u0300': 4};
 const tones = p => p.replace(/[(),，]/g, ' ').trim().split(/\s+/).map(s => { const m = /[\u0304\u0301\u030c\u0300]/.exec(s.normalize('NFD')); return m ? TM[m[0]] : 0; }).join('-');
 function card(o){
-  const c = $('#card'), big = mk('button', 'big' + (long(o) ? ' long' : ''), hz(o)); big.type = 'button'; big.lang = LT(); big.setAttribute('aria-label', hz(o) + ', ' + u('play')); big.onclick = () => play(o);
+  const c = $('#card'), H = [...hz(o)].filter(x => /[\u3400-\u9fff]/.test(x)), Y = o.p.replace(/[(),，]/g, ' ').trim().split(/\s+/), T = tones(o.p).split('-');
+  const cut = H.length > 6 ? 4 : H.length, words_ = [];   // 8 characters: two rows of four
+  for(let r = 0; r < H.length; r += cut){
+    const b = mk('button', 'cw' + (cut > 4 ? ' six' : '')); b.type = 'button'; b.setAttribute('aria-label', H.slice(r, r + cut).join('') + ', ' + u('play')); b.onclick = () => play(o); b.style.gridTemplateColumns = `repeat(${cut}, auto)`;
+    const un = o.tp || Array(cut / 2 | 0).fill(2); let k = r;
+    un.forEach(n => { const e = mk('span', 'tn', T.slice(k, k + n).join('-')); e.style.gridColumn = 'span ' + n; b.append(e); k += n; });
+    H.slice(r, r + cut).forEach(x => { const e = mk('span', 'hz', x); e.lang = LT(); b.append(e); });
+    Y.slice(r, r + cut).forEach(x => { const e = mk('span', 'pn', x); e.lang = 'zh-Latn-pinyin'; b.append(e); });
+    words_.push(b); }
   const dl = mk('dl', 'rows'), add = (k, v, zh) => { if(!v) return; const r = mk('div', 'row'), d = mk('dd'); if(zh) d.lang = LT(); d.append(v); r.append(mk('dt', '', u(k)), d); dl.append(r); };
   const words = list => { if(!list) return null; const f = mk('div', 'rel'); list.forEach(([w, t, m, have]) => { const e = mk(have ? 'button' : 'span'); if(have){ e.type = 'button'; e.onclick = () => { const x = find(w); if(x){ play(x); open(w); } else library().then(() => { play(find(w)); open(w); }, () => {}); }; } if(m) e.append(mk('small', '', m)); e.append(mk('span', '', L === 'zht' && t || w)); f.append(e); }); return f; };
   if(isZh()){ if(o.xzh) add('eng', o.en); } else add('zh', alt(o.xzh), 1);
   add('en2', o.en2); add('o', alt(o.xo), 1); add('syn', words(o.xsyn), 1); add('ant', words(o.xant), 1); add('rel', words(o.rel), 1);
   const d = mk('p', 'cd', def(o)); if(isZh() && o.xzh) d.lang = LT();
-  c.replaceChildren(mk('p', 'ct', tones(o.p)), big, mk('p', 'cp', o.p));
-  if(o.say){ const s = mk('p', 'cs', u('said') + ' '); s.append(mk('b', '', o.say), ' · ' + tones(o.say)); c.append(s); }   // the tones as spoken, when they shift
-  c.append(d); if(o.s) c.append(mk('span', 'tag ' + o.s, u(o.s)));
+  c.replaceChildren(...words_, d);
+  if(o.say){ const s = mk('p', 'cs', o.say); s.setAttribute('aria-label', u('said') + ' ' + o.say); c.append(s); }   // the tones as spoken, when they shift
+  if(o.s) c.append(mk('span', 'tag ' + o.s, u(o.s)));
   if(o.ex){ const xs = mk('div', 'exs'), w = o.w.replace(/[^\u3400-\u9fff]/g, ''); o.ex.forEach(([z, zt, py, en, cl]) => {
     const b = mk(cl.length ? 'button' : 'div', 'x'), h = mk('span', 'xz'), s = L === 'zht' ? zt : z, at = z.indexOf(w); h.lang = LT(); if(cl.length){ b.type = 'button'; b.onclick = () => play({w: 'ex:' + z, a: cl}); }
     h.append(at < 0 ? s : s.slice(0, at)); if(at >= 0) h.append(mk('b', '', s.slice(at, at + w.length)), s.slice(at + w.length));

@@ -159,7 +159,7 @@ def zhcy_parts():
     # (Temple of Heaven) → 中; it shows the current deck's mark.
     # (2026-12-02) Layout: language · 拼注音 · 單 · deck · 聲 in the bottom row; the robot sits in the top row, left of speed.
     DECK_BTN = ('<button class="n36 nfc yoyo" id="yoyo" type="button" aria-pressed="false" aria-label="Yoyo 20">'
-                  '<span class="dk-yoyo">20</span><span class="dk-fifty" aria-hidden="true"><svg viewBox="0 0 64 64" width="24" height="24" fill="currentColor"><rect x="6" y="6" width="52" height="52" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><text x="32" y="28" text-anchor="middle" font-size="23">成</text><text x="32" y="51" text-anchor="middle" font-size="23">語</text></svg></span><svg class="ph dk-lotus" viewBox="0 0 256 256" aria-hidden="true"><path d="' + LOTUS + '"/></svg><svg class="ph dk-colloq" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SPARKLE + '"/></svg><svg class="ph dk-glossary" viewBox="0 0 256 256" aria-hidden="true"><path d="' + NOTEBOOK + '"/></svg>'
+                  '<span class="dk-yoyo">20</span><span class="dk-s36">36</span><span class="dk-fifty" aria-hidden="true"><svg viewBox="0 0 64 64" width="24" height="24" fill="currentColor"><rect x="6" y="6" width="52" height="52" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><text x="32" y="28" text-anchor="middle" font-size="23">成</text><text x="32" y="51" text-anchor="middle" font-size="23">語</text></svg></span><svg class="ph dk-lotus" viewBox="0 0 256 256" aria-hidden="true"><path d="' + LOTUS + '"/></svg><svg class="ph dk-colloq" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SPARKLE + '"/></svg><svg class="ph dk-glossary" viewBox="0 0 256 256" aria-hidden="true"><path d="' + NOTEBOOK + '"/></svg>'
                   '<svg class="ph dk-dimsum" viewBox="0 0 256 256" aria-hidden="true"><path d="' + BOWL + '"/></svg>'
                   '<svg class="ph dk-new" viewBox="0 0 256 256" aria-hidden="true"><path d="' + METEOR + '"/></svg>'
                   '<svg class="ph dk-health" viewBox="0 0 256 256" aria-hidden="true"><path d="' + WAVES + '"/></svg>'
@@ -608,6 +608,10 @@ def main():
     twister = json.loads((HERE / "twister.json").read_text(encoding="utf-8"))
     frames = json.loads((HERE / "frames.json").read_text(encoding="utf-8"))   # 格式 Frames (list icon): A不A, A没A, A一A, ABA
     patterns = json.loads((HERE / "patterns.json").read_text(encoding="utf-8"))   # 句式 Patterns (puzzle piece): everyday sentence patterns, never in New
+    # 三十六计 (36): the Thirty-Six Stratagems, in order, never in New. s36.json has the words; the chapters and explanations
+    # (S36INFO on the page) come from zhcy/_build/data. A stratagem that is already a card (借刀杀人 in 成语) uses that entry.
+    s36 = json.loads((HERE / "s36.json").read_text(encoding="utf-8"))
+    s36 = [next((dict(x) for x in fifty if x["w"] == w["w"]), w) for w in s36]
     lotus = lotus_scan()   # welcoming words (Daoist, Buddhist, Confucian): whatever is recorded in assets/echo/zh8/
     colloq = colloq_scan()   # everyday spoken phrases (sparkle): colloquial.json + new uploads in assets/echo/q/
     glossary = colloq_scan("glossary", "glossary", "词汇")   # glossary (notebook): glossary.json + uploads in assets/echo/glossary/
@@ -615,18 +619,18 @@ def main():
     # A word may sit in more than one deck (北京 is in Tone Pairs and cities); heard marks and voice turns key on the
     # word, so they are shared. Its entries must then agree, and Yoyo 20 words must come from Tone Pairs.
     # A 口语 phrase that is already a word in another deck (真的 is in Tone Pairs) uses that deck's entry, so the two agree.
-    known = {w["w"]: w for d in (words, snacks, seafood, boba, flip, cities, lotus, fifty, health, tea, double, opposites, lion, twister, frames, patterns) for w in d}
+    known = {w["w"]: w for d in (words, snacks, seafood, boba, flip, cities, lotus, fifty, health, tea, double, opposites, lion, twister, frames, patterns, s36) for w in d}
     # (A #tw tag on a list line is kept: tags belong to the word wherever it is.)
     tagged = {w["w"]: w["tags"] for w in colloq + glossary if w.get("tags")}
     colloq = [{k: v for k, v in known[w["w"]].items() if k != "last"} if w["w"] in known else w for w in colloq]
     known.update({w["w"]: w for w in colloq})
     glossary = [{k: v for k, v in known[w["w"]].items() if k != "last"} if w["w"] in known else w for w in glossary]
-    for d in (words, snacks, seafood, boba, flip, cities, lotus, fifty, health, tea, double, opposites, lion, twister, frames, patterns, colloq, glossary):
+    for d in (words, snacks, seafood, boba, flip, cities, lotus, fifty, health, tea, double, opposites, lion, twister, frames, patterns, s36, colloq, glossary):
         for w in d:
             if w["w"] in tagged:
                 w["tags"] = sorted(set(w.get("tags", [])) | set(tagged[w["w"]]))
     seen, entry = {}, {}
-    for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("boba", boba), ("flip", flip), ("cities", cities), ("lotus", lotus), ("colloq", colloq), ("glossary", glossary), ("fifty", fifty), ("health", health), ("tea", tea), ("double", double), ("opposites", opposites), ("lion", lion), ("twister", twister), ("frames", frames), ("patterns", patterns)):
+    for name, deck in (("tone", words), ("dimsum", snacks), ("seafood", seafood), ("boba", boba), ("flip", flip), ("cities", cities), ("lotus", lotus), ("colloq", colloq), ("glossary", glossary), ("fifty", fifty), ("health", health), ("tea", tea), ("double", double), ("opposites", opposites), ("lion", lion), ("twister", twister), ("frames", frames), ("patterns", patterns), ("s36", s36)):
         for w in deck:
             k = w["w"]
             # last and cat (the boba search section) are per-deck fields, not part of the word
@@ -646,13 +650,13 @@ def main():
         ADDED.write_text(json.dumps(dict(sorted(fresh.items(), key=lambda kv: kv[1])), ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
     pos = {k: i for i, k in enumerate(entry)}
     # Lion (the poem's lines) is never in New.
-    order = sorted((k for k in entry if seen.get(k) not in ("lion", "twister", "patterns")), key=lambda k: (fresh[k], pos[k]), reverse=True)
+    order = sorted((k for k in entry if seen.get(k) not in ("lion", "twister", "patterns", "s36")), key=lambda k: (fresh[k], pos[k]), reverse=True)
     newest = order[:100]   # every card newest first (AGE: the 口语 and 词汇 search chips list their deck in this order)
     lost = [y for y in yoyo if seen.get(y) != "tone"]
     if lost:
         raise SystemExit("yoyo.json words must be words.json words: " + " ".join(lost))
     s2t, t2s = opencc.OpenCC("s2tw"), opencc.OpenCC("tw2s")
-    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns:
+    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns + s36:
         w["hs"], w["ht"] = t2s.convert(w["w"]), w.get("trad") or s2t.convert(w["w"])
         w["zht"] = w.get("trad") or s2t.convert(w["zh"])   # trad: where the usual conversion is wrong (干 dry is 乾, not 幹)
         if w.get("pat"):   # 句式 Patterns: the sentence pattern, in traditional for the 繁 page ({V} slots stay as they are)
@@ -669,7 +673,7 @@ def main():
     z = (ROOT / "zhcy" / "index.html").read_text(encoding="utf-8")
     cyw = {re.sub(r"[^\u3400-\u9fff]", "", r["e"]) for r in json.loads(re.search(r"\nconst D = (.*?);\n", z).group(1))}
     s36n = {x[0]: i + 1 for i, x in enumerate(json.loads(re.search(r"\nconst S36 = (.*?);\n", z).group(1))["items"])}
-    here = {w["w"] for d in (words, snacks, seafood, boba, flip, cities, lotus, colloq, glossary, fifty, health, tea, double, opposites, lion, twister, frames, patterns) for w in d}
+    here = {w["w"] for d in (words, snacks, seafood, boba, flip, cities, lotus, colloq, glossary, fifty, health, tea, double, opposites, lion, twister, frames, patterns, s36) for w in d}
     HZ = lambda x: re.sub(r"[^\u3400-\u9fff]", "", x)
     CYDS = {HZ(r["e"]): r for r in json.loads((ROOT / "zhcy" / "_build" / "data" / "chengyu.json").read_text(encoding="utf-8"))}
     S36EN = {x[0]: x[2] for x in json.loads((ROOT / "zhcy" / "_build" / "data" / "stratagems.json").read_text(encoding="utf-8"))["items"]}
@@ -681,7 +685,7 @@ def main():
         if k in s36n: return f"../#36-{s36n[k]}"
         if k in cyw: return "../#" + k
         raise SystemExit(f"related: {k} (with {on}) is not a card, a chengyu or a stratagem on the site")
-    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns:
+    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns + s36:
         # Each: [simplified, traditional, link, kind, note, gloss]. note: the hand-written note on this card's cf
         # ("more decisive"), else "". gloss: for a term that isn't a card here, its English meaning (chengyu dataset
         # or stratagem), else "" -- a card's own meaning is looked up on the page, in the page's language.
@@ -697,16 +701,16 @@ def main():
     cl, skipped = clips()
     # A card also gets recordings filed under its other script (学校 files on the 學校 card),
     # unless that other form is a card of its own (银行 and 銀行 stay separate).
-    cards = {w["w"] for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns}
+    cards = {w["w"] for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns + s36}
     # 50-deck words also play their chengyu-page voices (assets/echo/cy*, and s36 for 借刀杀人).
-    fw = {w["w"] for w in fifty}
+    fw = {w["w"] for w in fifty + s36}   # and the 36 Stratagems, theirs
     for d in sorted(p.name for p in AUDIO.glob("cy*")) + ["s36"]:
         for f in sorted((AUDIO / d).glob("*.mp3")):
             m = PAT.match(unicodedata.normalize("NFC", f.name))
             if m and m.group("word").strip() in fw and f.stat().st_size >= 512:
                 cl.setdefault(m.group("word").strip(), []).append(f"{d}/{f.name}")
     clip, dupes = {}, 0
-    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns:
+    for w in words + snacks + seafood + boba + flip + cities + lotus + colloq + glossary + fifty + health + tea + double + opposites + lion + twister + frames + patterns + s36:
         k = w["w"]
         v = list(cl.get(k, []))
         for o in {w["hs"], w["ht"]} - {k}:
@@ -724,6 +728,14 @@ def main():
             uniq.sort(key=lambda f: not re.search(r"tw", f.rsplit("/", 1)[-1], re.I))
         clip[k] = uniq
     missing = [w for w, v in clip.items() if not v]
+    # The stratagems' card details: number, chapter, explanations, and what the chengyu dataset adds (origin, second English).
+    S36D, s36info = json.loads((ROOT / "zhcy" / "_build" / "data" / "stratagems.json").read_text(encoding="utf-8")), {}
+    for i, x in enumerate(S36D["items"]):
+        c, d = S36D["chapters"][i // 6], CYDS.get(x[0]) or {}
+        s36info[x[0]] = {"n": i + 1, "c": [c["num"], c["zh"], s2t.convert(c["zh"]), c["en"]], "x": x[3], "zx": [x[4], s2t.convert(x[4])]}
+        if d.get("en"): s36info[x[0]]["en"] = "; ".join(dict.fromkeys(v for v in (d["en"], d.get("en2")) if v))
+        if d.get("zh"): s36info[x[0]]["zh"] = [d["zh"], s2t.convert(d["zh"])]
+        if d.get("o"): s36info[x[0]]["o"] = [d["o"], s2t.convert(d["o"])]
     # Opposites example sentences: word -> [[simplified, traditional, pinyin, English, [clips in ox/]], …], two lines a pair
     # (plain, then poetic). Clips are keyed by the sentence's characters; a line with none falls back to device speech.
     exclip = {}
@@ -815,6 +827,8 @@ def main():
                .replace("/*TWISTER*/[]", json.dumps(G(twister), ensure_ascii=False, separators=(",", ":")))
                .replace("/*FRAMES*/[]", json.dumps(G(frames), ensure_ascii=False, separators=(",", ":")))
                .replace("/*PATTERNS*/[]", json.dumps(G(patterns), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*S36*/[]", json.dumps(G(s36), ensure_ascii=False, separators=(",", ":")))
+               .replace("/*S36INFO*/{}", json.dumps(s36info, ensure_ascii=False, separators=(",", ":")))
                .replace("/*OEX*/{}", json.dumps(oex, ensure_ascii=False, separators=(",", ":")))
                .replace("/*FIFTY*/[]", json.dumps(G(fifty), ensure_ascii=False, separators=(",", ":")))
                .replace("/*IN1015*/[]", json.dumps(in1015, ensure_ascii=False, separators=(",", ":")))
