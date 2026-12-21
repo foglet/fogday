@@ -601,6 +601,7 @@ html,body{overscroll-behavior-y:auto}
 #vFind .ffav:focus,.cstar:focus{outline:none}
 .cstar{position:absolute;top:0;padding:0;margin:0;z-index:3;display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:var(--ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .cstar[hidden]{display:none}
+.actions>.cstar{padding:0!important;margin:0!important;color:#a87000!important}   /* the nav buttons' side padding squeezed the star off centre (2026-12-21) */
 /* The mode menu: the header menu's look (surface, soft shadow, tinted row on hover, check on the current mode). */
 #vFind .fmenu{position:absolute;top:calc(100% + 4px);left:0;z-index:20;width:max-content;min-width:15rem;max-width:calc(100vw - 32px);margin:0;padding:6px;list-style:none;background:var(--surface);border-radius:14px;
   box-shadow:0 0 0 1px rgba(42,36,32,.06),0 12px 40px rgba(42,36,32,.18);transform-origin:16px 0}
@@ -1160,6 +1161,11 @@ html:not([data-start]) .tp-start{display:none}
 .wrap{padding-left:calc(10px + env(safe-area-inset-left));padding-right:calc(10px + env(safe-area-inset-right))}
 .actions{margin-left:-6px;margin-right:-6px}
 .actions>.rule{flex-basis:calc(100% + 31.5px);margin-left:-14px;margin-right:-17.5px}   /* the rule above the nav: 10px from each edge too */
+/* Centred nav (2026-12-21): the bar from the chengyu page is inset 20px left and 23.5px right, which put the icons 1.75px
+   left of centre. Here it is even (same total), so 單 and the card star sit on the page's centre line. */
+.actions{padding-left:21.75px;padding-right:21.75px}
+.actions>.rule{margin-left:-15.75px;margin-right:-15.75px}
+.actions>.trow>.fchev{left:50%}
 </style>
 <script>/* Start screen: decided before the first paint, so the page never flashes under it (same rule as startShow). */
 try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 0) >= 36e5) document.documentElement.dataset.start = '1'; }catch(e){ document.documentElement.dataset.start = '1'; }</script>
@@ -2071,7 +2077,7 @@ function render(dir){
       return b;
     }));
   } else rr.replaceChildren();
-  patRow(w); stRow(w); if(typeof paintCStar === 'function') paintCStar();
+  patRow(w); stRow(w); if(typeof paintCStar === 'function'){ paintCStar(); requestAnimationFrame(placeCStar); }
   const s = $('#sandhi'); s.hidden = !w.sandhi;
   s.replaceChildren(...(w.sandhi || []).map(t => { const x = document.createElement('div'); x.textContent = t; return x; }));
   const fk = FLIPS[w.w], fe = fk && (DECKS.flip.find(x => x.w === fk)), fb = $('#flip');
@@ -3508,10 +3514,9 @@ function placeCStar(){
      Measured from the buttons, not the icons, which animate in. */
   const rule = $('.actions .rule'), hr = (rule && rule.getBoundingClientRect().height ? rule.getBoundingClientRect().top : a.top), cy = b.top + b.height / 2, gap = cy - 10 - hr;
   CSTAR.style.top = Math.round(hr - gap - 8.5 - 22 - a.top) + 'px';
-  /* It stays with the card, centred on the characters; the bottom row scrolling does not move it. */
-  const wd = $('#word').getBoundingClientRect(); CSTAR.style.left = Math.round(wd.left + wd.width / 2 - 22 - a.left) + 'px';
-  const sb = CSTAR.getBoundingClientRect(), sv = CSTAR.querySelector('svg').getBoundingClientRect();   // the star's own offset inside its button
-  if(sv.width) CSTAR.style.left = Math.round(parseFloat(CSTAR.style.left) - (sv.left + sv.width / 2 - sb.left - sb.width / 2)) + 'px';
+  /* Centred on the characters, measured from the star's own button (its icon is centred in it); the bottom row scrolling does not move it. */
+  const wd = $('#word').getBoundingClientRect(), op = CSTAR.offsetParent || $('.actions'), o = op.getBoundingClientRect();
+  CSTAR.style.left = ((wd.left + wd.width / 2) - (o.left + op.clientLeft) - CSTAR.offsetWidth / 2).toFixed(1) + 'px';   // from its container, not its own (animated) box
 }
 CSTAR.addEventListener('click', () => {
   const w = W[cur]; if(!w) return; const s = store.get('stars', {}) || {}, tomb = store.get('tomb', {}) || {}, now = Date.now(), k = starKey(w);
@@ -3519,6 +3524,7 @@ CSTAR.addEventListener('click', () => {
   store.set('stars', s); store.set('tomb', tomb); store.set('mtime', now); paintCStar(); if(FAV) showFaves();
 });
 addEventListener('resize', placeCStar); $('.actions').addEventListener('transitionend', placeCStar);
+requestAnimationFrame(placeCStar); if(document.fonts) document.fonts.ready.then(placeCStar);   // on load too, not only on a change of view
 const ROW = $('#row10');
 /* Spring the row from an offset (px) back to rest: the site's overshoot curve (--nav-in). */
 function rowSpring(from){
@@ -4296,4 +4302,4 @@ if(ASKED === '#lib') openLib(); else if(/^#w=/.test(ASKED) && !DEEP){ let k = ''
 </script>
 </body>
 </html>
-<!-- built f398399df4fc960d6837051fa8473a1fed4816d87c2a335455e3a5b9de50ce1d -->
+<!-- built 589167ac2c0cb7cfea61536ccc73d54e4ee5e95ff7dcb08d3fdfd3a05f643199 -->
