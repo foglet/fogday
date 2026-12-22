@@ -25,6 +25,11 @@ LIMIT_W, LIMIT_M = .42, .36
 SKIP = {"自摸", "我不在乎", "什么", "喜欢", "妈妈", "高兴"}
 # The 20: the Yoyo chart, with 北京 (3-1) and 朋友 (2-0) for 喜欢 and 什么.
 SWAP = {"喜欢": "北京", "什么": "朋友"}
+# Trial (2026-12-22): words recorded in all twenty tone pairs (quiz_tones.py, Xiaoxiao, "split") in assets/echo/quiz/, so
+# a miss plays the same syllables both ways. Pairs whose clip measured wrong are simply absent there: neutral after a
+# second or third tone came out nearly as a full tone. "real" = tone pairs that are another real word.
+TONES = {"問題": ("wenti", {"2-3": ["文体", "literary style; arts and sports"]}),
+         "北京": ("beijing", {"4-3": ["背景", "background"], "4-0": ["背静", "quiet, secluded"]})}
 MARK = {"\u0304": 1, "\u0301": 2, "\u030c": 3, "\u0300": 4}
 
 
@@ -76,6 +81,11 @@ for k, w in words.items():
     pick = [v for v in good if v in WOMEN][:2] + [v for v in good if v in MEN][:1]
     out.append({"w": k, "p": w["p"], "s": w["s"], "t": [tone(s) for s in w["s"]], "en": re.split(r"; | — ", w["en"])[0],
                 **({"y": 1} if k in twenty else {}), "a": [got[v][0] if "/" in got[v][0] else "zh/" + got[v][0] for v in pick]})
+for w in out:
+    if w["w"] in TONES:
+        k, real = TONES[w["w"]]
+        have = {f.stem.split("-")[1] for f in (ROOT / "assets/echo/quiz").glob(k + "-*.mp3")}
+        w["tp"] = {"k": k, "have": sorted(f"{x[0]}-{x[1]}" for x in have), "real": real}
 pairs = sorted(tuple(w["t"]) for w in out if w.get("y"))
 assert len(set(pairs)) == len(pairs) == 20, pairs
 assert all(len(w["t"]) == 2 and len(w["a"]) >= 2 for w in out), [w["w"] for w in out if len(w["a"]) < 2]

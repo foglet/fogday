@@ -43,6 +43,7 @@ main{flex:1;display:flex;flex-direction:column}
 .cmp svg{width:18px;height:18px;fill:var(--ink-2)}
 .cmp b{font:500 20px/1 var(--song)}
 .cmp span{color:var(--ink-2);font-size:14px;font-variant-numeric:tabular-nums}
+.cmp .two{padding:4px 14px;text-align:left}.cmp em{display:block;color:var(--primary);font-style:normal;font-size:18px;line-height:1.3}
 .cmp .on{border-color:var(--ink)}
 .pads{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line)}
 .pads button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
@@ -115,10 +116,10 @@ function unlock(){
   if(ctx && ctx.state !== 'running'){ try{ const p = ctx.resume(); if(p) p.catch(() => {}); }catch(e){} }
 }
 function hush(){ token++; try{ if(node) node.stop(); }catch(e){} node = null; if(player && !player.src.startsWith('data:')) player.pause(); }
-async function play(f){
+async function play(f, then){   // then: called when the clip has played to its end
   hush(); unlock(); const t = token, c = ctx;
   const fail = () => { if(t === token) tell('That clip did not play. Tap to try again.', true); };
-  const viaPlayer = () => { player.src = url(f); const p = player.play(); if(p) p.catch(e => { if(e.name !== 'AbortError') fail(); }); };
+  const viaPlayer = () => { player.onended = () => { if(t === token && then) then(); }; player.src = url(f); const p = player.play(); if(p) p.catch(e => { if(e.name !== 'AbortError') fail(); }); };
   const a = await fetchClip(f); if(t !== token) return;
   if(!a) return fail();
   let b = null;
@@ -127,7 +128,8 @@ async function play(f){
   if(b && c.state !== 'running') await Promise.race([c.resume().catch(() => {}), new Promise(r => setTimeout(r, 400))]);
   if(t !== token) return;
   if(!b || c.state !== 'running') return viaPlayer();
-  node = c.createBufferSource(); node.buffer = b; node.connect(c.destination); node.start();
+  node = c.createBufferSource(); node.buffer = b; node.connect(c.destination);
+  node.onended = () => { if(t === token && then) then(); }; node.start();
 }
 const drop = () => { hush(); if(ctx){ try{ ctx.close(); }catch(e){} ctx = null; } };
 document.addEventListener('visibilitychange', () => { if(document.hidden) drop(); });
@@ -142,6 +144,16 @@ const TONE = {1: 'first tone', 2: 'second tone', 3: 'third tone', 4: 'fourth ton
 const PAIRS = [1, 2, 3, 4].flatMap(a => [1, 2, 3, 4, 0].map(b => a + '-' + b));
 const spoken = p => p.split('-').map(t => TONE[t]).join(', ');
 
+/* The same syllable in another tone: wèn + 3 = wěn (mark on a or e, the o of ou, else the last vowel). */
+const MK = {1: '\u0304', 2: '\u0301', 3: '\u030c', 4: '\u0300'};
+function retone(syl, t){
+  const s = syl.normalize('NFD').replace(/[\u0304\u0301\u030c\u0300]/g, ''); if(!MK[t]) return s.normalize('NFC');
+  const v = s.match(/[ae]/i) || s.match(/o(?=u)/i) || s.match(/[iou]\u0308?(?![iou\u0308])/i); if(!v) return s;
+  const i = v.index + v[0].length; return (s.slice(0, i) + MK[t] + s.slice(i)).normalize('NFC');
+}
+const pinyin = (w, p) => { const s = p.split('-').map((t, i) => retone(w.s[i], +t)).join(''); return p === key(w) ? s : s.toLowerCase(); };
+const toneClip = (w, p) => w.tp && w.tp.have.includes(p) ? 'quiz/' + w.tp.k + '-' + p.replace('-', '') + '.mp3' : null;
+
 let Q = [], round = [], at = 0, done = [], cur = null, clip = '', answered = false;
 
 function start(){
@@ -152,14 +164,16 @@ function start(){
     <fieldset class="pick"><legend>Words</legend>
       <label><input type="radio" name="set" value="20"><span>The 20<small>The same twenty words each round</small></span></label>
       <label><input type="radio" name="set" value="all"><span>Mix<small>${Q.length} words, a new twenty each round</small></span></label>
+      <label><input type="radio" name="set" value="two"><span>Two-word trial<small>Hear your wrong tones on the same word</small></span></label>
     </fieldset>`;
-  p.querySelector(`input[value="${log.set === 'all' ? 'all' : '20'}"]`).checked = true;
+  p.querySelector(`input[value="${['all', 'two'].includes(log.set) ? log.set : '20'}"]`).checked = true;
   p.addEventListener('change', e => { log.set = e.target.value; keep(); });
   const b = el('button', 'go', 'Start'); b.onclick = () => begin(); p.append(b);
   main.replaceChildren(p);
 }
 /* One word per tone pair, so every round covers all twenty. "only" = just these pairs, from the full list. */
 function begin(only){
+  if(!only && log.set === 'two'){ round = shuffle(Q.filter(w => w.tp)).map(w => ({w, clip: any(w.a)})); at = 0; done = []; return ask(); }
   const pool = !only && log.set !== 'all' ? Q.filter(w => w.y) : Q;
   round = shuffle((only || PAIRS).map(p => any(pool.filter(w => key(w) === p)))).map(w => ({w, clip: any(w.a)}));
   at = 0; done = []; ask();
@@ -193,7 +207,22 @@ function answer(p){
   st.append(c, py, en, say);
   if(k === '3-3') st.append(el('p', 'note', 'Written 3-3, said 2-3. Either answer counts.'));
   else if(ok && p !== k) st.append(el('p', 'note', '2-3 and 3-3 sound the same. Either answer counts.'));
-  if(!ok){   // hear the two pairs side by side, in the same voice where there is one
+  /* Recorded in every tone pair: play what was picked, then the word itself, same voice; then any pad plays its version. */
+  const right = toneClip(w, k), wrong = toneClip(w, p);
+  if(right){
+    const box = el('div', 'cmp'), btn = {};
+    const say1 = (q, then) => { box.querySelectorAll('.on').forEach(x => x.classList.remove('on')); if(btn[q]) btn[q].classList.add('on'); play(toneClip(w, q), then); };
+    if(!ok && wrong){
+      box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Your pick, then the word');
+      for(const q of [p, k]){ const b = btn[q] = el('button', 'two', `${SPK}<span><em>${pinyin(w, q)}</em>${q === p ? 'you picked ' : 'correct '}${q}</span>`); b.onclick = () => say1(q); box.append(b); }
+      const real = w.tp.real[p], n = el('p', 'note'); n.lang = 'en';
+      n.textContent = real ? pinyin(w, p) + ' is a real word: ' + real[0] + ', ' + real[1] + '.' : pinyin(w, p) + ' is not a common word.';
+      st.append(box, n); say1(p, () => say1(k));
+    }
+    st.append(el('p', 'note', 'Tap any pair below to hear ' + w.w + ' that way.'));
+    main.querySelectorAll('.pads button').forEach(b => { const q = b.dataset.p; if(!toneClip(w, q)) return; b.removeAttribute('aria-disabled'); b.onclick = () => say1(q); });
+  }
+  if(!ok && !(right && wrong)){   // hear the two pairs side by side, in the same voice where there is one
     const v = f => f.slice(0, -4).split(/[_.]/).pop(), all = Q.filter(o => key(o) === p && o !== w);
     const mate = shuffle(all).map(o => [o, o.a.find(f => v(f) === v(clip))]).sort((a, b) => !!b[1] - !!a[1])[0];
     if(mate){
