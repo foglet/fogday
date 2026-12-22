@@ -4,9 +4,11 @@
 A quiz needs clips whose pitch matches their tone label, so every candidate is measured (Praat pitch, 10 points across
 the word) and compared with the same word's typical contour (median of the closest four of six women's voices, whose
 pitch tracks cleanly). A clip that strays more than its limit is left out, e.g. Xiaozhen's 东西, read dōngxī.
-This is a measurement, not a listening test. Each word gets up to six clips, four women and two men, so four words can play in four voices.
+This is a measurement, not a listening test. Each word gets up to six clips, four women and two men, so four words can play in four voices,
+plus up to three Taiwanese ones (see taiwan()).
 
 Run by hand after a build:  pip install praat-parselmouth numpy;  python3 zhcy/tone/_build/quiz_proto.py
+`quiz_proto.py tw` redoes only the Taiwanese clips of the words already in quiz.json.
 """
 import json, re, subprocess, sys, tempfile, unicodedata
 from pathlib import Path
@@ -19,6 +21,8 @@ KEY = "const CLIPS_ALL = "
 CLIPS = json.JSONDecoder().raw_decode(T[T.index(KEY) + len(KEY):])[0]
 WOMEN = ["Xiaochen", "Xiaozhen", "Xiaoyan", "Xiaoyi", "Xiaomeng", "Xiaoxiao"]   # in order of preference
 MEN = ["Yunhao", "Yunyang", "Yunfeng"]
+TW = ["HsiaoChen-TW", "HsiaoYu-TW", "YunJhe-TW"]   # YunJhe is a man
+MAN = {*MEN, "YunJhe-TW"}
 LIMIT_W, LIMIT_M = .42, .36
 # Bonus cards, and words whose usual recordings do not show their tones clearly: 什么 (rises like a question),
 # 喜欢 (second syllable as high as a first tone), 妈妈 (barely falls), 高兴 (its fourth tone does not fall).
@@ -75,7 +79,7 @@ heard = lambda t: (2, 3) if t == (3, 3) else t   # 3-3 is said 2-3
 
 def measure(a):
     k, v, f = a
-    return k, v, f, contour(f, v in MEN)
+    return k, v, f, contour(f, v in MAN)
 
 
 def typical(got):   # a word's usual contour; None with too few voices to say
@@ -95,6 +99,29 @@ def clear(k):   # does the word sound like its own tone pair? At most one other 
     return own <= .3 and sum(x < own for t, x in d.items() if heard(t) != heard(pair[k])) <= 1
 
 
+def measured(ks, voices):   # word -> voice -> (clip, contour)
+    from concurrent.futures import ProcessPoolExecutor
+    jobs = [(k, v, [f for f in CLIPS[k] if voice(f) == v][-1]) for k in ks for v in voices if any(voice(f) == v for f in CLIPS[k])]
+    got = {k: {} for k in ks}
+    with ProcessPoolExecutor() as ex:
+        for k, v, f, c in ex.map(measure, jobs, chunksize=20):
+            if c is not None: got[k][v] = (f, c)
+    return got
+
+
+def taiwan(out, got, usual):
+    """Add each word's Taiwanese clips. Taiwan often gives the second syllable a full tone where the mainland has a neutral
+    one (its 暖和 falls at the end), so a clip must be close to the word's usual contour AND to its tone pair's: at most one other pair may fit better."""
+    M = {t: np.median([usual[w["w"]] for w in out if tuple(w["t"]) == t], axis=0) for t in {tuple(w["t"]) for w in out}}
+    for w in out:
+        t = tuple(w["t"]); w["a"] = [f for f in w["a"] if voice(f) not in TW]
+        for v in TW:
+            if v not in got[w["w"]]: continue
+            f, c = got[w["w"]][v]; d = {x: far(c, m) for x, m in M.items()}; own = min(y for x, y in d.items() if heard(x) == heard(t))
+            if far(c, usual[w["w"]]) <= (LIMIT_M if v in MAN else LIMIT_W) and sum(y < own for x, y in d.items() if heard(x) != heard(t)) <= 1:
+                w["a"].append(f if "/" in f else "zh/" + f)
+
+
 def text(w):   # a quiz word's meanings (first sense) and character forms, from its deck and the built page
     d = words[w["w"]]; i = T.index('{"w":%s,' % json.dumps(w["w"], ensure_ascii=False)); b = json.JSONDecoder().raw_decode(T[i:])[0]
     for l in ("en", "fr", "es", "de"):
@@ -107,13 +134,14 @@ def text(w):   # a quiz word's meanings (first sense) and character forms, from 
 if __name__ == "__main__" and sys.argv[1:] == ["text"]:   # refresh only the words' text, no measuring
     f = HERE.parent / "quiz/quiz.json"
     f.write_text(json.dumps([text(w) for w in json.loads(f.read_text(encoding="utf-8"))], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+elif __name__ == "__main__" and sys.argv[1:] == ["tw"]:
+    f = HERE.parent / "quiz/quiz.json"; out = json.loads(f.read_text(encoding="utf-8"))
+    got = measured([w["w"] for w in out], WOMEN + TW)
+    taiwan(out, got, {k: typical(g) for k, g in got.items()})
+    f.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(sum(voice(a) in TW for w in out for a in w["a"]), "Taiwanese clips on", sum(any(voice(a) in TW for a in w["a"]) for w in out), "of", len(out), "words")
 elif __name__ == "__main__":
-    from concurrent.futures import ProcessPoolExecutor
-    jobs = [(k, v, [f for f in CLIPS[k] if voice(f) == v][-1]) for k in words for v in WOMEN + MEN if any(voice(f) == v for f in CLIPS[k])]
-    got = {k: {} for k in words}
-    with ProcessPoolExecutor() as ex:
-        for k, v, f, c in ex.map(measure, jobs, chunksize=20):
-            if c is not None: got[k][v] = (f, c)
+    got = measured(list(words), WOMEN + MEN + TW)
     usual = {k: c for k in words if (c := typical(got[k])) is not None}
     M = shapes([k for k in usual if k in main])
     for _ in range(3): M = shapes([k for k in usual if clear(k)])
@@ -125,6 +153,7 @@ elif __name__ == "__main__":
         if len(pick) < 2: left.append(k); continue
         w = words[k]
         out.append({"w": k, "p": w["p"], "s": w["s"], "t": list(pair[k]), **({"y": 1} if k in twenty else {}), "a": [got[k][v][0] if "/" in got[k][v][0] else "zh/" + got[k][v][0] for v in pick]})
+    taiwan(out, got, usual)
     pairs = sorted(tuple(w["t"]) for w in out if w.get("y"))
     assert len(set(pairs)) == len(pairs) == 20, pairs
     (HERE.parent / "quiz/quiz.json").write_text(json.dumps([text(w) for w in out], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

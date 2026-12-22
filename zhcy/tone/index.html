@@ -1636,10 +1636,13 @@ function ask(quiet, shown){
   for(const k of [...bytes.keys()].slice(0, Math.max(0, bytes.size - 60))) bytes.delete(k);   // long sessions: keep only recent clips
   answered = false;
   const items = q, N = q.length;
+  /* Each tap on a circle is the word in its next voice, before the answer and after it, through all its voices and round again. */
+  const said = q.map(([o, f]) => [f, ...shuffle(o.a.filter(x => x !== f))]), turn = q.map(() => 0), known = new Set();   // known: circles already heard
+  const clip = i => { known.add(i); return said[i][turn[i]]; }, ahead = i => { const l = said[i]; fetchClip(l[(turn[i] + 1) % l.length]); };
   const light = i => cards.forEach((c, j) => c.firstChild.classList.toggle('on', j === i));
-  const one = i => { const n = ++seq; light(i); play(items[i][1], () => { if(n === seq) light(-1); }); };
+  const one = i => { const n = ++seq; if(known.has(i)) turn[i] = (turn[i] + 1) % said[i].length; light(i); play(clip(i), () => { if(n === seq) light(-1); }); ahead(i); };
   const all = () => { heard = true; main.removeEventListener('click', first); if(!answered && !q.tries) prompt.textContent = X.prompt;
-    const n = ++seq; let i = 0; const go = () => { if(n !== seq) return; if(i === items.length) return light(-1); light(i); play(items[i++][1], () => setTimeout(go, 250)); }; go(); };
+    const n = ++seq; let i = 0; const go = () => { if(n !== seq) return; if(i === items.length) return light(-1); light(i); ahead(i); play(clip(i++), () => setTimeout(go, 250)); }; go(); };
   const first = e => { if(!e.target.closest('button')) all(); };
   /* The circles, each with its characters. A tap plays one and marks it as matching; another tap plays it and takes the mark
      off. The first tap of a visit only starts the sound. */
