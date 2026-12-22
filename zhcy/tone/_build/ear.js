@@ -202,6 +202,19 @@ const textOf = q => q.map(x => form(x[0])).join(''), weight = k => k === 'song' 
 const fontOf = q => PAGE.font(textOf(q));
 function loadFont(q){ const k = fontOf(q); try{ return document.fonts.load(`${weight(k)} 46px ${getComputedStyle(document.body).getPropertyValue('--' + k)}`, textOf(q)).catch(() => {}); }catch(e){ return Promise.resolve(); } }
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+/* Every question of this session, so a swipe right goes back as far as the first one, also after a refresh or when the phone reloads
+   the tab. Gone when the tab is closed. */
+const HIST = 'tone:ear';
+const save = () => { try{ sessionStorage.setItem(HIST, JSON.stringify({at, q: round.map(q => ({w: q.map(([w, f]) => [w.w, f]), of: q.of, tries: q.tries || 0, done: q.done || null}))})); }catch(e){} };
+function restore(){
+  if(round.length) return;
+  try{
+    const h = JSON.parse(sessionStorage.getItem(HIST)), m = new Map(Object.values(by).flat().map(w => [w.w, w])); if(!h) return;
+    const qs = h.q.map(x => Object.assign(x.w.map(([w, f]) => [m.get(w), f]), {of: x.of, tries: x.tries, done: x.done}));
+    if(!qs.length || !qs[h.at] || qs.some(q => q.length < 2 || q.some(x => !x[0]))) return;   // a word has left the quiz: start afresh
+    round = qs; at = h.at; Object.keys(log.r).forEach((p, i) => { due[p] = round.length + i * 2; });
+  }catch(e){}
+}
 let heard = false;   // phones allow sound only after a touch: until then the first question waits, and any tap plays it
 /* quiet: draw the same question again (a language change) without playing; shown: with its answer open. */
 function ask(quiet, shown){
@@ -247,6 +260,7 @@ function ask(quiet, shown){
       c.animate([{opacity: 0, transform: 'scale(.7)'}, {opacity: 1, transform: 'none'}], {duration: 450, delay: i * 150, easing: 'ease-in', fill: 'backwards'}); }));
   }
   if(round[at + 1]){ fetchClip(round[at + 1][0][1]); loadFont(round[at + 1]); }
+  save();
   function offer(){ const b = el('button', 'again', X.show); b.onclick = () => answer([], true); tools.append(b); }
   function match(){   // [the shared tone pair or undefined, the places that have it]
     const t = items.map(x => key(x[0])), p = t.find((x, i) => t.indexOf(x) !== i); return [p, p ? t.map((_, i) => i).filter(x => t[x] === p) : [], t];
@@ -258,7 +272,7 @@ function ask(quiet, shown){
       if(!q.tries++){   // the pair to repeat: the one that matched, or with no match one of those marked
         const marked = [...new Set(on.map(x => t[x]))]; const aim = p || marked[0] || q.of; missed(aim, marked.find(x => x !== aim));
       }
-      prompt.textContent = X.retry; prompt.classList.add('no'); $('#live').textContent = ''; setTimeout(() => tell(X.retry), 50);
+      save(); prompt.textContent = X.retry; prompt.classList.add('no'); $('#live').textContent = ''; setTimeout(() => tell(X.retry), 50);
       if(q.tries === 2) offer();
       return;
     }
@@ -267,7 +281,7 @@ function ask(quiet, shown){
   }
   function draw(give){
     const [p, all] = match(), w = all.map(x => form(items[x][0])), names = w.slice(0, -1).join(cjk() ? '、' : ', ') + X.and + w[w.length - 1];
-    q.done = {give}; screen = () => ask(true, q.done);
+    q.done = {give}; save(); screen = () => ask(true, q.done);
     show((give ? '' : X.right) + (!p ? X.noneIs : all.length === 4 ? X.allAre(p) : X.are(names, p)), x => all.includes(x) ? 'm1' : 'rest');
   }
   function show(text, mark){
@@ -319,7 +333,7 @@ return {
   marks(m){ MARKS = m; if(main) for(const k in m) main.dataset[k] = m[k] ? 1 : 0; if(main) main.dataset.bare = m.tn || m.py || m.zy || m.df ? 0 : 1; },   // the 調 menu: which hints the answer shows; tc: tone colours
   /* tapped: opened by a tap, so the sound may start at once; otherwise (a refresh) the first tap in the middle starts it. */
   enter(l, tapped){ open = true; LANG = l; X = TXT[l]; if(tapped){ heard = true; unlock(); }
-    load().then(() => { if(!open) return; if(answered && screen) screen(); else ask(); }, () => { if(open) main.replaceChildren(el('p', 'hint', X.noLoad)); }); },
+    load().then(() => { if(!open) return; restore(); const q = round[at]; if(q && q.done) ask(true, q.done); else ask(); }, () => { if(open) main.replaceChildren(el('p', 'hint', X.noLoad)); }); },
   leave(){ open = false; seq++; hush(); },
   lang(l){ LANG = l; X = TXT[l]; if(open && screen) screen(); },
   again(){ if(open && replay && heard) replay(); }   // the speed button: the words at the new speed
