@@ -27,17 +27,20 @@ h1{position:absolute;inset:12px 16px auto;text-align:center;font:500 18px/1.2 Hi
 #src{position:absolute;right:max(5vw,16px);left:max(5vw,16px);bottom:8px;display:flex;justify-content:flex-end;gap:4px}
 .live h1{color:#fff;text-shadow:0 0 3px #000,0 1px 8px #000a}
 .live #tip{color:#fff;text-shadow:0 0 3px #000}
+#inf{margin-right:auto;display:flex;align-items:center;gap:5px}
+#stage #inf svg{position:static;width:12px;height:12px;transition:transform .2s}
+#stage #inf[aria-expanded=true] svg{transform:rotate(180deg)}
 #cam[aria-pressed=true]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#e00;margin-right:5px}
 </style>
 <div id="stage"><canvas id="c" role="img" aria-label="A clear cube with colored films floating above a white table, casting colored light. Tap a colored window to trace its light"></canvas><svg id="ray" aria-hidden="true"></svg>
-<h1>Color cube optics</h1><p id="tip" role="status"></p><div id="src"><button id="wht" aria-pressed="true">White</button><button id="cam" aria-pressed="false">Live camera</button></div></div>
+<h1>Color cube optics</h1><p id="tip" role="status"></p><div id="src"><button id="inf" aria-expanded="false" aria-controls="info">INFO<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="wht" aria-pressed="true">White</button><button id="cam" aria-pressed="false">Live camera</button></div></div>
 <style>
 main{flex:none;width:100%;max-width:760px;margin:0 auto;padding:8px max(5vw,16px) max(10px,env(safe-area-inset-bottom,0px));font-size:12px;line-height:1.4}
 #out{min-height:34px}
 #sw{display:inline-block;width:10px;height:10px;border-radius:3px;border:1px solid #0003;vertical-align:-1px;margin-right:5px}
 #nm{font-weight:600;margin-right:5px}
 #how{color:var(--soft)}
-#ctl{display:flex;justify-content:space-between;gap:4px;margin:4px 0 8px}
+#ctl{display:flex;justify-content:space-between;gap:4px;margin:4px 0 0}
 .row{display:flex;gap:4px}
 button{min-height:36px;padding:0 7px;font:500 12px "Instrument Sans",system-ui,sans-serif;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;cursor:pointer}
 button:focus-visible{outline:3px solid #0092c8;outline-offset:2px}
@@ -47,20 +50,23 @@ button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--in
 #films button{width:31px;padding:0;border:0;background:none;display:grid;place-items:center}
 #films button::before{content:"";width:18px;height:18px;border-radius:50%;border:3px solid var(--c)}
 #films button[aria-pressed=true]::before{background:var(--c)}
-#why{border-top:1px solid var(--line);padding-top:7px;display:grid;gap:3px;color:var(--soft)}
+#info{padding-bottom:7px;border-bottom:1px solid var(--line)}
+#why{padding-top:4px;display:grid;gap:3px;color:var(--soft)}
 #why b{color:var(--ink);font-weight:600}
 @media(max-height:480px) and (orientation:landscape){body{flex-direction:row}main{width:44%;margin:auto 0}}
 </style>
 <main>
+<div id="info" hidden>
 <div id="out" aria-live="polite"><span id="sw"></span><span id="nm"></span><span id="how"></span></div>
-<div id="ctl">
-<div class="row" id="films" role="group" aria-label="Films on the faces"><button id="fC" aria-pressed="true" aria-label="Cyan film"></button><button id="fM" aria-pressed="true" aria-label="Magenta film"></button><button id="fY" aria-pressed="true" aria-label="Yellow film"></button></div>
-<div class="row" role="group" aria-label="View"><button id="pFlat">Flat</button><button id="pFace">Face</button><button id="pEdge">Edge</button><button id="pCorner">Corner</button></div>
-</div>
 <div id="why">
 <p><b>Walls</b> mirror light at shallow angles. Steeper, it leaks out.</p>
 <p><b>Films</b> remove light. Two leave one color. Three leave orange.</p>
 <p id="tb"><b>Table</b> colors come from the same light paths.</p>
+</div>
+</div>
+<div id="ctl">
+<div class="row" id="films" role="group" aria-label="Films on the faces"><button id="fC" aria-pressed="true" aria-label="Cyan film"></button><button id="fM" aria-pressed="true" aria-label="Magenta film"></button><button id="fY" aria-pressed="true" aria-label="Yellow film"></button></div>
+<div class="row" role="group" aria-label="View"><button id="pFlat">Flat</button><button id="pFace">Face</button><button id="pEdge">Edge</button><button id="pCorner">Corner</button></div>
 </div>
 </main>
 <script>
@@ -269,6 +275,7 @@ const live=async()=>{if(busy||stream)return;busy=true;$('tip').textContent='';
  try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
   stream=st;st.getVideoTracks()[0].addEventListener('ended',()=>{if(stream===st)off()});vd.srcObject=st;await vd.play();mirror=st.getVideoTracks()[0].getSettings().facingMode==='user';mode(vd)}
  catch(e){off();$('tip').textContent=e.name==='NotFoundError'?'No camera found.':'Camera is blocked. Allow it in your browser settings.'}busy=false};
+$('inf').onclick=()=>{const o=$('info').hidden;$('info').hidden=!o;$('inf').setAttribute('aria-expanded',o)};
 $('cam').onclick=live;$('wht').onclick=off;
 addEventListener('pagehide',()=>{if(stream)off()});
 if(gl){init();cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false});cv.addEventListener('webglcontextrestored',()=>{init();seenT=-1;size();dirty=true})}else $('tip').textContent='This browser can’t draw the cube (WebGL 2 is off).';
