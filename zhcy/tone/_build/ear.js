@@ -5,7 +5,7 @@ window.EAR = (() => {
 'use strict';
 const CSS = `
 *,*::before,*::after{box-sizing:border-box}
-:host{flex:1;display:flex;flex-direction:column}
+:host{flex:1;display:flex;flex-direction:column;touch-action:pan-y}
 :host([hidden]){display:none}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 :focus{outline:none}:focus-visible{outline:1px solid var(--line-strong);outline-offset:3px}
@@ -18,13 +18,19 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .ltr{display:grid;place-items:center;width:132px;height:132px;border-radius:50%;background:var(--surface-2);font:var(--qw,400) 46px/1.1 var(--qf,var(--cy));transition:background-color .15s,transform .2s}
 .ltr[aria-pressed="true"]{background:var(--accent);color:var(--on-primary)}
 .ltr.on{transform:scale(1.08)}
-.shown .opts{gap:8px 10px}.shown .ltr{width:100px;height:100px;margin:0 auto;font-size:36px}
+.shown .opts{gap:10px}.shown .ltr{margin:0 auto}
+/* The answer shows the hints that are on in the 調 menu; with none on, the circles keep their size. */
+#main:not([data-bare="1"]) .shown .ltr{width:96px;height:96px;font-size:34px}
+#main[data-py="0"] .py,#main[data-zy="0"] .zy,#main[data-tn="0"] .tn,#main[data-df="0"] .rev small,#main[data-bare="1"] .rev{display:none}
+@media (max-height:600px){#main:not([data-bare="1"]) .shown .ltr{width:84px;height:84px;font-size:30px}}
 .m1 .ltr{background:var(--primary);color:var(--on-primary)}
-.rev{margin-top:4px}.rev>*{display:block;margin:0 auto;font-style:normal}
-.rev span{color:var(--primary);font-size:18px}
-.rev svg{display:inline-block;vertical-align:middle;width:52px;height:23px;margin:0 6px 0 0;fill:none;stroke:var(--ink-2);stroke-width:2;stroke-linecap:round}.rev circle{fill:var(--ink-2);stroke:none}
-.rev i{display:inline;color:var(--ink-2);font-variant-numeric:tabular-nums}.rev small{color:var(--ink-2);font-size:14px;line-height:1.3}
-.m1 .rev svg{stroke:var(--primary)}.m1 .rev i{color:var(--primary)}.m1 .rev circle{fill:var(--primary)}
+.rev{margin-top:4px;color:var(--ink-2);font-size:14px;line-height:1.35}.rev>*{display:block}
+.rev .py{color:var(--primary)}.rev .zy{font-size:12px}.rev .zy b{font-weight:400}.rev .zy b+b{margin-left:.5em}
+.rev svg{display:inline-block;vertical-align:middle;width:42px;height:18px;margin:0 6px 0 0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}.rev circle{fill:currentColor;stroke:none}
+.rev .tn{font-variant-numeric:tabular-nums}.m1 .rev .tn{color:var(--primary)}.rev small{font-size:13px;line-height:1.3}
+/* 彩: each syllable, and its line, in its tone's colour. Else 讀: the word being played, in the highlight colour. */
+#main:not([data-tc="1"]) .ltr.on+.rev .py{color:var(--hl)}
+#main[data-tc="1"] .rev [data-t="1"]{color:var(--tc1)}#main[data-tc="1"] .rev [data-t="2"]{color:var(--tc2)}#main[data-tc="1"] .rev [data-t="3"]{color:var(--tc3)}#main[data-tc="1"] .rev [data-t="4"]{color:var(--tc4)}#main[data-tc="1"] .rev [data-t="0"]{color:var(--tc5)}
 .foot{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;min-height:72px;padding-bottom:10px}
 .askp{margin:0;color:var(--ink-2);font-size:14px;line-height:1.3;text-align:center}
 .askp.no{color:var(--accent)}
@@ -38,7 +44,12 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .pill button:disabled{color:color-mix(in srgb,var(--ink-2) 60%,var(--paper));cursor:default}
 .go{position:relative;min-width:88px;padding:0 20px}
 @media (hover:hover){.go:hover,.pill button:not(:disabled):hover,.again:hover{color:var(--ink)}}
-@media (prefers-reduced-motion:reduce){.ltr{transition:none}}
+/* The hand: swipe left for the next one, right for the one before (from the second on). Gentleface hand-pointer. */
+.hand{height:24px;color:var(--ink-2);pointer-events:none}.hand svg{display:block;width:24px;height:24px;fill:currentColor;animation:swL 2.4s ease-in-out infinite}
+.hand.both svg{animation:swB 4.8s ease-in-out infinite}
+@keyframes swL{0%{opacity:0;transform:translateX(26px)}20%{opacity:1;transform:translateX(26px)}60%{opacity:1;transform:translateX(-26px)}75%,100%{opacity:0;transform:translateX(-26px)}}
+@keyframes swB{0%{opacity:0;transform:translateX(26px)}10%{opacity:1;transform:translateX(26px)}30%{opacity:1;transform:translateX(-26px)}38%{opacity:0;transform:translateX(-26px)}50%{opacity:0;transform:translateX(-26px)}60%{opacity:1;transform:translateX(-26px)}80%{opacity:1;transform:translateX(26px)}88%,100%{opacity:0;transform:translateX(26px)}}
+@media (prefers-reduced-motion:reduce){.ltr{transition:none}.hand svg,.hand.both svg{animation:none}}
 .vh{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 `;
 const BASE = '/assets/echo/'; let $ = () => null, main = null;
@@ -101,6 +112,7 @@ addEventListener('pagehide', drop);
 addEventListener('pageshow', e => { if(e.persisted) primed = false; });
 function tell(s, show){ $('#live').textContent = s; if(show){ const h = $('.hint, .askp'); if(h) h.textContent = s; } }
 /* ---------- the twenty tone pairs; each tone drawn as its melody ---------- */
+const HAND = '<svg viewBox="0 0 16 16" aria-hidden="true"><!-- hand-pointer, Gentleface (gentleface.com), MIT, (c) 2026 Alexander Kiselev --><path d="M13.649 10.84C13.395 11.482 13.024 12.047 12.536 12.536C12.047 13.024 11.482 13.395 10.84 13.649C10.249 13.883 9.636 14 9 14L6.5 14C6.362 14 6.244 13.951 6.146 13.854L2.146 9.854C2.049 9.756 2 9.638 2 9.5C2 9.182 2.059 8.875 2.176 8.58C2.303 8.259 2.488 7.976 2.732 7.732C2.976 7.488 3.259 7.303 3.58 7.176C3.875 7.059 4.182 7 4.5 7C4.638 7 4.756 7.049 4.854 7.146L5 7.293L5 2.5C5 2.309 5.035 2.125 5.105 1.948C5.182 1.755 5.293 1.586 5.439 1.439C5.586 1.293 5.755 1.182 5.948 1.105C6.125 1.035 6.309 1 6.5 1C6.691 1 6.875 1.035 7.052 1.105C7.245 1.182 7.414 1.293 7.561 1.439C7.707 1.586 7.818 1.755 7.895 1.948C7.965 2.125 8 2.309 8 2.5L8 4.086C8.161 4.029 8.328 4 8.5 4C8.691 4 8.875 4.035 9.052 4.105C9.245 4.182 9.414 4.293 9.561 4.439C9.707 4.586 9.818 4.755 9.895 4.948C9.915 5 9.933 5.052 9.947 5.106L9.948 5.105C10.125 5.035 10.309 5 10.5 5C10.691 5 10.875 5.035 11.052 5.105C11.245 5.182 11.414 5.293 11.561 5.439C11.707 5.586 11.818 5.755 11.895 5.948C11.915 6 11.933 6.052 11.947 6.106L11.948 6.105C12.125 6.035 12.309 6 12.5 6C12.691 6 12.875 6.035 13.052 6.105C13.245 6.182 13.414 6.293 13.561 6.439C13.707 6.586 13.818 6.755 13.895 6.948C13.965 7.125 14 7.309 14 7.5L14 9C14 9.636 13.883 10.249 13.649 10.84ZM9.856 7.856C9.759 7.952 9.641 8 9.5 8C9.359 8 9.241 7.952 9.144 7.856C9.048 7.759 9 7.641 9 7.5L9 5.5C9 5.362 8.951 5.244 8.854 5.146C8.756 5.049 8.638 5 8.5 5C8.362 5 8.244 5.049 8.146 5.146C8.049 5.244 8 5.362 8 5.5L8 7.5C8 7.641 7.952 7.759 7.856 7.856C7.759 7.952 7.641 8 7.5 8C7.359 8 7.241 7.952 7.144 7.856C7.048 7.759 7 7.641 7 7.5L7 2.5C7 2.362 6.951 2.244 6.854 2.146C6.756 2.049 6.638 2 6.5 2C6.362 2 6.244 2.049 6.146 2.146C6.049 2.244 6 2.362 6 2.5L6 8.5C6 8.638 5.951 8.756 5.854 8.854C5.754 8.953 5.636 9.003 5.5 9.003C5.364 9.003 5.246 8.953 5.146 8.854L4.305 8.012C4.183 8.028 4.064 8.059 3.948 8.105C3.755 8.182 3.586 8.293 3.439 8.439C3.293 8.586 3.182 8.755 3.105 8.948C3.059 9.064 3.028 9.183 3.012 9.305L6.707 13L9 13C9.509 13 9.999 12.906 10.472 12.719C10.986 12.516 11.438 12.219 11.828 11.828C12.219 11.438 12.516 10.986 12.719 10.472C12.906 9.999 13 9.509 13 9L13 7.5C13 7.362 12.951 7.244 12.854 7.146C12.756 7.049 12.638 7 12.5 7C12.362 7 12.244 7.049 12.146 7.146C12.049 7.244 12 7.362 12 7.5C12 7.641 11.952 7.759 11.856 7.856C11.759 7.952 11.641 8 11.5 8C11.359 8 11.241 7.952 11.144 7.856C11.048 7.759 11 7.641 11 7.5L11 6.5C11 6.362 10.951 6.244 10.854 6.146C10.756 6.049 10.638 6 10.5 6C10.362 6 10.244 6.049 10.146 6.146C10.049 6.244 10 6.362 10 6.5L10 7.5C10 7.641 9.952 7.759 9.856 7.856Z"/></svg>';
 const LINE = {1: x => `<path d="M${x} 4h17"/>`, 2: x => `<path d="M${x} 13 ${x + 17} 4"/>`, 3: x => `<path d="M${x} 11Q${x + 7} 22 ${x + 17} 10"/>`,
   4: x => `<path d="M${x} 3 ${x + 17} 17"/>`, 0: x => `<circle cx="${x + 5}" cy="11" r="2.6"/>`};
 const PAIRS = [1, 2, 3, 4].flatMap(a => [1, 2, 3, 4, 0].map(b => a + '-' + b));
@@ -186,7 +198,7 @@ function missed(p, foil){ log.r[p] = {left: 2, foil: foil || (log.r[p] || {}).fo
 function heardRight(p){ const x = log.r[p]; if(!x) return; if(--x.left > 0) due[p] = at + 5; else{ delete log.r[p]; delete due[p]; } keep(); }
 /* The characters are in the page's font (the 字 menu). If that is a script font, or lacks a character of this question, the page
    names the one to use instead. The next question's characters are loaded ahead. */
-let PAGE = {font: () => 'kai'};
+let PAGE = {font: () => 'kai', zy: () => null};
 const textOf = q => q.map(x => form(x[0])).join(''), weight = k => k === 'song' || k === 'hei' ? 500 : 400;
 const fontOf = q => PAGE.font(textOf(q));
 function loadFont(q){ const k = fontOf(q); try{ return document.fonts.load(`${weight(k)} 46px ${getComputedStyle(document.body).getPropertyValue('--' + k)}`, textOf(q)).catch(() => {}); }catch(e){ return Promise.resolve(); } }
@@ -256,7 +268,7 @@ function ask(quiet, shown){
   }
   function draw(give){
     const [p, all] = match(), w = all.map(x => form(items[x][0])), names = w.slice(0, -1).join(cjk() ? '、' : ', ') + X.and + w[w.length - 1];
-    screen = () => ask(true, {give});
+    q.done = {give}; screen = () => ask(true, q.done);
     show((give ? '' : X.right) + (!p ? X.noneIs : all.length === 4 ? X.allAre(p) : X.are(names, p)), x => all.includes(x) ? 'm1' : 'rest');
   }
   function show(text, mark){
@@ -264,26 +276,48 @@ function ask(quiet, shown){
     items.forEach(([o], j) => {
       cards[j].firstChild.removeAttribute('aria-pressed');
       if(mark(j)) cards[j].classList.add(mark(j));
-      const [x, y] = o.t, d = el('div', 'rev', `<span>${o.p}</span><svg viewBox="0 0 46 20" aria-hidden="true">${LINE[x](3)}${LINE[y](26)}</svg><i>${x}-${y}</i><small></small>`);
+      const [x, y] = o.t, z = PAGE.zy(o.w), two = (c, a) => a ? a.map((v, i) => `<${c} data-t="${o.t[i]}">${v}</${c}>`).join('') : '';
+      const syl = o.s.join('') === o.p ? two('span', o.s) : o.p;
+      const d = el('div', 'rev', `<span class="py">${syl}</span><span class="zy" lang="zh-Bopo">${two('b', z)}</span><span class="tn"><svg viewBox="0 0 46 20" aria-hidden="true"><g data-t="${x}">${LINE[x](3)}</g><g data-t="${y}">${LINE[y](26)}</g></svg>${x}-${y}</span><small></small>`);
       d.lastChild.textContent = mean(o); cards[j].append(d);
     });
     st.classList.add('shown');
     const nx = el('button', 'go', X.next);
-    nx.onclick = () => { heard = true; seq++; at++; ask(); };
-    ft.replaceChildren(nx); nx.focus({preventScroll: true});
-    tell(text + ' ' + items.map(([o]) => form(o) + ', ' + o.p + ', ' + mean(o)).join('. '));
+    nx.onclick = () => move(1);
+    ft.replaceChildren(el('div', at ? 'hand both' : 'hand', HAND), nx); nx.focus({preventScroll: true});
+    tell(text + ' ' + items.map(([o]) => [form(o), MARKS.py && o.p, MARKS.df && mean(o)].filter(Boolean).join(', ')).join('. '));
   }
 }
+/* Next, a swipe left or the right arrow key: the next question, once this one is answered. A swipe right or the left arrow key: back
+   to the one before, with its answer open (its circles still play). */
+let open = false, moving = false;
+function move(d){
+  if(moving || !open || (d > 0 ? !answered : !at)) return;
+  heard = true; seq++; hush(); unlock();
+  const go = () => { moving = false; at += d; const q = round[at]; if(!open) return; q && q.done ? ask(true, q.done) : ask(); };
+  if(calm()) return go();
+  moving = true; const a = main.animate([{transform: 'none', opacity: 1}, {transform: `translateX(${-d * 56}px)`, opacity: 0}], {duration: 150, easing: 'ease-in'});
+  a.onfinish = a.oncancel = () => { a.onfinish = a.oncancel = null; go(); };
+}
+let sx = null, sy = 0;
+function swipes(host){
+  host.addEventListener('touchstart', e => { sx = e.touches.length === 1 ? e.touches[0].clientX : null; sy = e.touches[0].clientY; }, {passive: true});
+  host.addEventListener('touchend', e => { if(sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+    if(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2){ if(e.cancelable) e.preventDefault(); move(dx < 0 ? 1 : -1); } }, {passive: false});
+  document.addEventListener('keydown', e => { if(!open || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,.fpanel,#strip')) return;
+    if(e.key === 'ArrowRight') move(1); else if(e.key === 'ArrowLeft') move(-1); });
+}
+let MARKS = {tn: 1, py: 1, zy: 1, df: 1};
 let loading = null;
 const load = () => loading || (loading = fetch('quiz/quiz.json').then(r => { if(!r.ok) throw 0; return r.json(); }).then(d => { for(const w of d) (by[key(w)] = by[key(w)] || []).push(w); })
   .catch(e => { loading = null; throw e; }));
-let open = false;
 return {
   title: l => TXT[l].title,
-  setup(o){ PAGE = o; },   // font(text): the id of the font to write it in
+  setup(o){ PAGE = o; },   // font(text): the id of the font to write it in; zy(word): its zhuyin
   font(){ if(open && redress) redress(); },   // the 字 menu changed it
   mount(host){ const root = host.attachShadow({mode: 'open'}); root.innerHTML = '<style>' + CSS + '</style><p class="vh" id="live" aria-live="polite"></p><div id="main"></div>';
-    $ = q => root.querySelector(q); main = $('#main'); },
+    $ = q => root.querySelector(q); main = $('#main'); swipes(host); this.marks(MARKS); },
+  marks(m){ MARKS = m; if(main) for(const k in m) main.dataset[k] = m[k] ? 1 : 0; if(main) main.dataset.bare = m.tn || m.py || m.zy || m.df ? 0 : 1; },   // the 調 menu: which hints the answer shows; tc: tone colours
   /* tapped: opened by a tap, so the sound may start at once; otherwise (a refresh) the first tap in the middle starts it. */
   enter(l, tapped){ open = true; LANG = l; X = TXT[l]; if(tapped){ heard = true; unlock(); }
     load().then(() => { if(!open) return; if(answered && screen) screen(); else ask(); }, () => { if(open) main.replaceChildren(el('p', 'hint', X.noLoad)); }); },
