@@ -234,13 +234,13 @@ const fit=dt=>{const R=mat(q),c=[0,height(),0],xs=[],ys=[],sp=len(w)>3&&!goal&&!
 const mix={'':['Clear','#e9eaea'],c:['Cyan','#2ec4f0'],m:['Magenta','#ee2ad5'],y:['Yellow','#f0d428'],cm:['Blue','#322bea'],cy:['Green','#37f129'],my:['Red','#ea2d2c'],cmy:['Orange','#ee7859']};
 const nm=i=>on[i]?names[i]:'clear';let last='';
 const css=T=>{const m=Math.max(...T);return'rgb('+T.map(v=>Math.round(255*(.97*(v/m)**1.8)**(1/2.2)))+')'};
-const labelX=()=>{const rs=[0,1,2].map(ch=>traceX(...probe,ch)),svg=$('ray'),cs=['#f02020','#12b03a','#2540ff'];let k='x',a='White',b='Tap the cube to see how it splits light.';
+const labelX=()=>{const rs=[0,1,2].map(ch=>traceX(...probe,ch)),svg=$('ray'),cs=['#f02020','#12b03a','#2540ff'];let k='x',a='White',b='Turn the cube to see how it splits light.';
  if(!rs[0])svg.innerHTML='';
  else{svg.innerHTML=[1,0,2].map(ch=>{const L=rs[ch].pts.map(v=>proj(v).map(z=>z.toFixed(1)).join()).join(' ');return`<polyline points="${L}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${L}" fill="none" stroke="${cs[ch]}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`}).join('');
   const w=t=>t?'turns':'goes straight';a='Light splits';b=`Red ${w(rs[0].turns)}, green goes straight, blue ${w(rs[2].turns)}.`;k=b}
  if(k!==last){last=k;$('nm').textContent=a;$('how').textContent=b;$('sw').style.background=rs[0]?'linear-gradient(90deg,#f02020 33%,#12b03a 33% 66%,#2540ff 66%)':'#fff'}};
 const label=()=>{if(kind===2)return labelX();const t=trace(...probe),svg=$('ray');let k,a,b,col='#8a8f94';
- if(!t){svg.innerHTML='';k='x';a=feedEl?'Your view':'White';b='Tap the cube to see how a color is made.'}
+ if(!t){svg.innerHTML='';k='x';a=feedEl?'Your view':'White';b='Turn the cube to see how a color is made.'}
  else{const all=[t.a0,...t.walls,...(t.a1===null?[]:[t.a1])],set=[[1,'c'],[2,'m'],[0,'y']].filter(([i])=>on[i]&&all.includes(i)).map(v=>v[1]).join('');
   const used=[t.f0,...t.fw,...(t.a1===null?[]:[t.f1])];
   if(kind===1){const T=[0,1,2].map(j=>{const v=i=>on[i]?film[i][j]:.985;return v(t.f0)*t.fw.reduce((m,i)=>m*v(i)**2,1)*(t.f1===null?1:v(t.f1))}),u=[...new Set(used.map(nm))].filter(v=>v!=='clear');a=u.length?u.join(' + '):'clear';a=a[0].toUpperCase()+a.slice(1);col=css(T)}
@@ -285,7 +285,8 @@ cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const ox=c
 const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=false;dirty=true;
  // speed over the last 90 ms of the swipe; hard flicks get extra kick
  const a=tr.filter(t=>e.timeStamp-t[0]<90);if(moved>=6&&a.length){const T=Math.max((e.timeStamp-a[0][0])/1000,.03);w=mul(a.reduce((s,t)=>add(s,t[1]),[0,0,0]),1/T);const l=len(w);w=mul(w,Math.min(42/(l||1),1+Math.min(1.2,l/14)))}
- else if(moved<6&&e.type==='pointerup'){const r=cv.getBoundingClientRect();probe=[(e.clientX-r.left-W/2)/H*zoom+ox,-(e.clientY-r.top-H/2)/H*zoom+oy]}};
+ else if(moved<6&&e.type==='pointerup'&&$('info').hidden){ // picks the window that INFO will explain
+  const r=cv.getBoundingClientRect();probe=[(e.clientX-r.left-W/2)/H*zoom+ox,-(e.clientY-r.top-H/2)/H*zoom+oy]}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 // choose a one-bounce window near the middle of the cube for a given pose
 const pick=p=>{const keep=q;q=p;const m=add([0,height(),0],eye,-1),bx=dot(m,X)/dot(m,F),by=dot(m,U)/dot(m,F);let best=9;
@@ -302,7 +303,13 @@ const live=async()=>{if(busy||stream)return;busy=true;$('tip').textContent='';
  try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
   stream=st;st.getVideoTracks()[0].addEventListener('ended',()=>{if(stream===st)off()});vd.srcObject=st;await vd.play();mirror=st.getVideoTracks()[0].getSettings().facingMode==='user';mode(vd)}
  catch(e){off();$('tip').textContent=e.name==='NotFoundError'?'No camera found.':'Camera is blocked. Allow it in your browser settings.'}busy=false};
-$('inf').onclick=()=>{const o=$('info').hidden;$('info').hidden=!o;$('stage').classList.toggle('info',o);$('inf').setAttribute('aria-expanded',o)};
+const info=o=>{if(!o&&$('info').contains(document.activeElement))$('inf').focus({preventScroll:true});$('info').hidden=!o;$('stage').classList.toggle('info',o);$('inf').setAttribute('aria-expanded',o)};
+$('inf').onclick=()=>info($('info').hidden);
+// a tap anywhere but on a button closes INFO; a drag still turns the cube
+let tx=0,ty=0;
+addEventListener('pointerdown',e=>{if(e.isPrimary){if(e.target!==cv)moved=0;tx=e.clientX;ty=e.clientY}});
+addEventListener('pointerup',e=>{if(e.isPrimary&&!$('info').hidden&&$('pick').hidden&&!e.target.closest('button')&&moved<6&&Math.hypot(e.clientX-tx,e.clientY-ty)<8)info(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('info').hidden)info(false)});
 $('cam').onclick=live;$('wht').onclick=off;
 addEventListener('pagehide',()=>{if(stream)off()});
 // ---------- the three cubes: icon, name, notes
