@@ -12,6 +12,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[2] / "assets/echo/quiz"
 VOICES = ["Xiaoxiao", "Xiaochen", "Yunhao"]
+# Single syllables: the voices whose four tones measured clearly apart on the site's 88 one-character words. (Xiaochen's
+# second and third tones come out alike there, and Yunhao's and Yunjian's fall whatever the tone.)
+SINGLE = ["Xiaoxiao", "Xiaoyi", "Xiaoyan", "Yunfeng"]
+voices = lambda x: SINGLE if len(x["w"]) == 1 else VOICES
 # Yunhao's measured pitch does not separate the words clearly in these sets (2026-12-22).
 UNCLEAR = {"Yunhao": {"dajia", "huoche", "shouji", "shuijiao", "zhidao"}}
 MARK = {"\u0304": 1, "\u0301": 2, "\u030c": 3, "\u0300": 4}
@@ -36,14 +40,14 @@ if sys.argv[1:] == ["record"]:
     import tts
     OUT.mkdir(parents=True, exist_ok=True)
     for x in (x for pr in pairs for x in pr):
-        for v in VOICES:
+        for v in voices(x):
             if not clip(x, v).exists():
                 tts.azure_say(x["w"], v, clip(x, v), os.environ["AZURE_SPEECH_KEY"], os.environ["AZURE_SPEECH_REGION"])
                 time.sleep(.3)
 else:
     out = []
     for pr in pairs:
-        vs = [v for v in VOICES if pr[0]["k"].split("-")[0] not in UNCLEAR.get(v, ()) and all(clip(x, v).exists() for x in pr)]
+        vs = [v for v in voices(pr[0]) if pr[0]["k"].split("-")[0] not in UNCLEAR.get(v, ()) and all(clip(x, v).exists() for x in pr)]
         assert len(vs) >= 2, pr   # A is in another voice than B and C
         out.append({"v": vs, "o": pr})
         print(*(x["w"] for x in pr), vs)
