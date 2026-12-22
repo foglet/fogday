@@ -391,13 +391,25 @@ addEventListener('pointerdown',e=>{if(e.isPrimary){if(e.target!==cv)moved=0;tx=e
 addEventListener('pointerup',e=>{if(e.isPrimary&&!$('info').hidden&&!e.target.closest('button')&&moved<6&&Math.hypot(e.clientX-tx,e.clientY-ty)<8)info(false)});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('info').hidden)info(false)});
 const track=on=>{tracking=on;pose=seenPose=null;(on?addEventListener:removeEventListener)('deviceorientation',sense);$('mot').setAttribute('aria-pressed',on)};
-$('mot').onclick=async()=>{$('tip').textContent='';if(tracking)return track(false);
+const wish=v=>{try{if(v===undefined)return localStorage.getItem('cube:motion');v?localStorage.setItem('cube:motion',v):localStorage.removeItem('cube:motion')}catch(e){return null}};
+$('mot').onclick=async()=>{settled=true;$('tip').textContent='';if(tracking){wish('off');return track(false)}
  const fail=t=>{track(false);$('tip').textContent=t};
  try{if(window.claude?.use){const P=await Promise.race([claude.use('permissions'),new Promise(k=>setTimeout(k,2000))]);await P?.request?.(['motion'])}
   // iPhone asks once, and only straight after a tap
   const ask=window.DeviceOrientationEvent?.requestPermission;if(ask&&await ask.call(DeviceOrientationEvent)!=='granted')throw 0}
  catch(e){return fail('Motion is blocked. Close this tab, open it again and allow motion.')}
- track(true);setTimeout(()=>{if(!tracking)return;pose?info(false):fail('No motion sensor found on this device.')},900)};
+ wish('');track(true);setTimeout(()=>{if(!tracking)return;pose?info(false):fail('No motion sensor found on this device.')},900)};
+// Motion comes on by itself wherever the phone allows it, unless it was switched off here before.
+// iPhone shows its question only in answer to a touch, so there the first touch asks, once
+let settled=wish()==='off'||matchMedia('(prefers-reduced-motion:reduce)').matches;
+const quiet=()=>{if(tracking)return;settled=true;track(true);setTimeout(()=>{if(tracking&&!pose)track(false)},1500)};
+let asking=false;const auto=async e=>{if(settled||asking||e?.target.closest?.('#mot,#cam,#pho'))return;
+ try{const ask=window.DeviceOrientationEvent?.requestPermission;if(!window.DeviceOrientationEvent)return settled=true;
+  if(!ask)return e?undefined:quiet();
+  asking=true;const a=await ask.call(DeviceOrientationEvent);asking=false;if(settled)return;if(a==='granted')quiet();else if(e)settled=true}
+ catch(x){asking=false}}; // refused for want of a touch: the next one tries again
+(async()=>{if(window.claude?.use){const P=await claude.use('permissions').catch(()=>null);if(!P||await P.state?.('motion')!=='granted')return}
+ for(const t of['touchend','click'])addEventListener(t,auto,true);auto()})();
 // ---------- a photo on one face
 const place=n=>{const R=mat(q),faces=facesOf(kind),f=faces.reduce((a,b)=>dot(b[0],n)>dot(a[0],n)?b:a),vs=corners(kind).filter(v=>Math.abs(dot(v,f[0])-f[1])<1e-6);
  // upright for the viewer, squared to the nearest edge
