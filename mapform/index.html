@@ -313,6 +313,10 @@ button.steep:hover,button.steep:focus{z-index:4}
 <div class="key" data-for="faults" hidden><i class="ln" style="--c:#ef4854"></i>Located · <i class="ln dash" style="--c:#ef4854"></i>Approximate · <i class="ln" style="--c:#ef4854;border-top-style:dotted"></i>Concealed<br>Tap a trace for fault type and most recent mapped activity.</div>
 <button id="quakes" aria-pressed="false">Recent earthquakes · M2.5+</button>
 <div class="key" data-for="quakes" hidden>USGS · Past 7 days · California and vicinity<br>Circle size shows magnitude. Tap for depth and time.<br><span id="quakeStatus" role="status"></span></div>
+<button id="liquefaction" aria-pressed="false">Liquefaction</button>
+<div class="key" data-for="liquefaction" hidden><span aria-hidden="true" style="color:#d94bff">■</span> Very high · <span aria-hidden="true" style="color:#a99bff">■</span> High<br>Loose, wet ground that can lose strength in strong shaking. Bay Area. Uncolored land is moderate or lower, or unmapped. Tap an area for details.</div>
+<button id="tsunami" aria-pressed="false">SF tsunami hazard area</button>
+<div class="key" data-for="tsunami" hidden><span aria-hidden="true" style="color:#ffe14d">■</span> Land to leave in a tsunami warning. San Francisco only. For emergency planning, not property decisions.</div>
 <button id="seismic" aria-pressed="false" aria-controls="seismicKey">SF seismic hazard zones</button>
 <div id="seismicKey" class="key" hidden><span aria-hidden="true" style="color:#ff7861">■</span> Liquefaction, earthquake-induced landslides, or both. Tap a zone for details.</div>
 <h3>Ground</h3>
@@ -416,6 +420,8 @@ button.steep:hover,button.steep:focus{z-index:4}
 <h4>Hazards</h4>
 <div><b>Coastal floodplain</b> · <a href="https://www.arcgis.com/home/item.html?id=b5060d26a21e44d986cf7c815392a4e0">FEMA FIRM via DataSF, 2021</a> · 1% annual chance. Check current FEMA maps for insurance decisions.</div>
 <div><b>Bay sea level rise</b> · <a href="https://data.bayareametro.gov/d/ten6-78mj">BCDC Adapting to Rising Tides / MTC, 2017</a> · Bayside land inundated at 36 inches above mean higher high water. Scenario only. No depth data for SF.</div>
+<div><b>Liquefaction</b> · <a href="https://data.sf.gov/d/i4t7-35u3">USGS via DataSF</a> · High and very high susceptibility from mapped young deposits, Bay Area, simplified for display. Regional mapping, not a site study.</div>
+<div><b>SF tsunami hazard area</b> · <a href="https://data.sf.gov/d/7p2k-c3z6">California Geological Survey, Cal OES and AECOM, 2021, via DataSF</a> · Based mainly on a 975-year average return period model. Open water removed using the <a href="https://data.sf.gov/d/txuc-3kzm">DataSF shoreline</a>.</div>
 <div><b>Seismic hazard zones</b> · DataSF <a href="https://data.sf.gov/-/San-Francisco-Seismic-Hazard-Zones/7ahv-68ap">map</a> · <a href="https://data.sf.gov/d/re79-p8j5">zone polygons</a></div>
 <h4>Ground</h4>
 <div><b>Steep streets</b> · <a href="https://www.datapointed.net/2010/02/more-steeps-of-san-francisco/">Data Pointed, February 2010</a>. Eleven reported maximum grades on short sections. Marker positions are approximate.</div>
@@ -1341,7 +1347,7 @@ function surveyTiles(id){
  const fault=id==='faults'
  const file=new URL('bay-'+id+'.pmtiles',location.href)
  return {type:'vector',tiles:['pmtiles://'+file.href+'/{z}/{x}/{y}'],
-  minzoom:fault?4:7,maxzoom:id==='soils'?12:id==='geology'?13:11,
+  minzoom:fault?4:7,maxzoom:id==='soils'?12:id==='geology'||id==='liquefaction'?13:11,
   bounds:fault?[-126,31,-113,43]:[-123.6,35.75,-120.1,38.95]}
 }
 let faults=routeParams.has('faults')
@@ -1406,6 +1412,23 @@ $('quakes').onclick=()=>{
  map.setStyle(style())
  if(quakes)refreshQuakes()
 }
+function showSF(){
+ const bounds=map.getBounds()
+ if(bounds.getEast()<-122.515||bounds.getWest()>-122.357||bounds.getNorth()<37.708||bounds.getSouth()>37.833)
+  select({name:'San Francisco',lat:37.7749,lon:-122.4194})
+}
+// Hazard zones (2026-12-22): ?liquefaction and ?tsunami turn them on.
+const hazardOn=new Set(['liquefaction','tsunami'].filter(id=>routeParams.has(id)))
+for(const id of ['liquefaction','tsunami']){
+ $(id).setAttribute('aria-pressed',hazardOn.has(id))
+ $(id).onclick=()=>{
+  if(!hazardOn.delete(id))hazardOn.add(id)
+  $(id).setAttribute('aria-pressed',hazardOn.has(id))
+  clearFeature('seismic')
+  map.setStyle(style())
+  if(id==='tsunami'&&hazardOn.has(id))showSF()
+ }
+}
 let seismic=new URLSearchParams(location.search).has('seismic')
 function syncSeismic(){
  $('seismic').setAttribute('aria-pressed',seismic)
@@ -1417,9 +1440,7 @@ $('seismic').onclick=()=>{
  syncSeismic()
  clearFeature('seismic')
  map.setStyle(style())
- const bounds=map.getBounds()
- if(seismic&&(bounds.getEast()<-122.515||bounds.getWest()>-122.357||bounds.getNorth()<37.708||bounds.getSouth()>37.833))
-  select({name:'San Francisco',lat:37.7749,lon:-122.4194})
+ if(seismic)showSF()
 }
 const featureOpacity=0.3
 const tahoeBasinPolygon={type:'Polygon',coordinates:[[[-120.3503,38.7834],[-119.7399,38.7834],[-119.7399,39.394],[-120.3503,39.394],[-120.3503,38.7834]]]}
@@ -2011,6 +2032,19 @@ function style(){
      'line-opacity':['interpolate',['linear'],['zoom'],10,0.5*featureOpacity,12,featureOpacity],
      ...(dash?{'line-dasharray':dash}:{})}})
   }
+ }
+ if(hazardOn.has('liquefaction')){
+  sources.liquefaction=surveyTiles('liquefaction')
+  const color=['match',['get','liq'],'VH',light?'#9a1fc0':'#d94bff',light?'#6f5bd6':'#a99bff']
+  const zone={source:'liquefaction','source-layer':'liquefaction'}
+  layers.push({id:'liquefaction',type:'fill',...zone,paint:{'fill-color':color,'fill-antialias':false,'fill-opacity':featureOpacity}},
+   {id:'liquefactionEdge',type:'line',...zone,minzoom:11,paint:{'line-color':color,'line-width':1,'line-opacity':featureOpacity}})
+ }
+ if(hazardOn.has('tsunami')){
+  sources.tsunami={type:'geojson',data:'./sf-tsunami.geojson',tolerance:0.1,maxzoom:17}
+  const color=light?'#c79a00':'#ffe14d'
+  layers.push({id:'tsunami',type:'fill',source:'tsunami',paint:{'fill-color':color,'fill-opacity':featureOpacity}},
+   {id:'tsunamiEdge',type:'line',source:'tsunami',paint:{'line-color':color,'line-width':1,'line-opacity':featureOpacity}})
  }
  if(seismic){
   sources.sfSeismic={type:'geojson',data:'./sf-seismic.geojson',tolerance:0.1,maxzoom:17}
@@ -3000,12 +3034,21 @@ map.on('click',e=>{
    return
   }
  }
- if(seismic&&map.getLayer('sfSeismic')){
-  const zone=map.queryRenderedFeatures(e.point,{layers:['sfSeismic']})[0]
-  if(zone){
-   const box=document.createElement('div'),heading=document.createElement('strong')
-   heading.textContent='SF seismic hazard zone · '+zone.properties.id
-   box.append(heading,document.createElement('br'),'Liquefaction, earthquake-induced landslides, or both may occur during strong shaking. DataSF does not specify the hazard type for this zone.')
+ const hazardLayers=['tsunami','liquefaction','sfSeismic'].filter(id=>map.getLayer(id))
+ if(hazardLayers.length){
+  const hits=map.queryRenderedFeatures(e.point,{layers:hazardLayers}),box=document.createElement('div')
+  for(const id of hazardLayers){
+   const zone=hits.find(f=>f.layer.id===id)?.properties
+   if(!zone)continue
+   const [title,text]=id==='tsunami'?['SF tsunami hazard area','In a tsunami warning, or after strong or long shaking here, go inland or to high ground.']:
+    id==='liquefaction'?['Liquefaction · '+(zone.liq==='VH'?'Very high':'High'),'Loose, wet ground here can lose strength in strong shaking. USGS regional mapping.']:
+    ['SF seismic hazard zone · '+zone.id,'Liquefaction, earthquake-induced landslides, or both may occur during strong shaking. DataSF does not specify the hazard type for this zone.']
+   const row=document.createElement('div'),heading=document.createElement('strong')
+   heading.textContent=title
+   row.append(heading,document.createElement('br'),text)
+   box.append(row)
+  }
+  if(box.childElementCount){
    showFeature('seismic',box)
    return
   }
