@@ -184,13 +184,12 @@ function more(){
 const pickFoil = p => any(PAIRS.filter(x => near(p, x)));
 function missed(p, foil){ log.r[p] = {left: 2, foil: foil || (log.r[p] || {}).foil}; due[p] = at + 3; keep(); }
 function heardRight(p){ const x = log.r[p]; if(!x) return; if(--x.left > 0) due[p] = at + 5; else{ delete log.r[p]; delete due[p]; } keep(); }
-/* Each question is written in one of the page's non-cursive fonts, picked at random among those that can draw all its words; a pick in
-   the 字 menu rewrites the question on screen. The next question's font is loaded ahead. */
-let PAGE = {fonts: ['kai'], draws: () => true};
+/* The characters are in the page's font (the 字 menu). If that is a script font, or lacks a character of this question, the page
+   names the one to use instead. The next question's characters are loaded ahead. */
+let PAGE = {font: () => 'kai'};
 const textOf = q => q.map(x => form(x[0])).join(''), weight = k => k === 'song' || k === 'hei' ? 500 : 400;
-function fontOf(q){ const t = textOf(q); if(!q.font || !PAGE.draws(q.font, t)) q.font = any(PAGE.fonts.filter(k => PAGE.draws(k, t) && k !== lastFont)) || 'kai'; return q.font; }
-let lastFont = '';
-function loadFont(q){ const k = fontOf(q); lastFont = k; try{ return document.fonts.load(`${weight(k)} 46px ${getComputedStyle(document.body).getPropertyValue('--' + k)}`, textOf(q)).catch(() => {}); }catch(e){ return Promise.resolve(); } }
+const fontOf = q => PAGE.font(textOf(q));
+function loadFont(q){ const k = fontOf(q); try{ return document.fonts.load(`${weight(k)} 46px ${getComputedStyle(document.body).getPropertyValue('--' + k)}`, textOf(q)).catch(() => {}); }catch(e){ return Promise.resolve(); } }
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 let heard = false;   // phones allow sound only after a touch: until then the first question waits, and any tap plays it
 /* quiet: draw the same question again (a language change) without playing; shown: with its answer open. */
@@ -207,7 +206,7 @@ function ask(quiet, shown){
   /* The circles, each with its characters. A tap plays one and marks it as matching; another tap plays it and takes the mark
      off. The first tap of a visit only starts the sound. */
   const dress = () => { const k = fontOf(q); row.style.setProperty('--qf', `var(--${k})`); row.style.setProperty('--qw', weight(k)); };
-  dress(); redress = k => { if(PAGE.draws(k, textOf(q))) q.font = k; dress(); };
+  dress(); redress = dress;
   replay = all;
   const on = new Set(), prompt = el('p', 'askp', X.prompt), ft = el('div', 'foot'), tools = el('div', 'bar2');
   row.classList.add('n' + N); prompt.id = 'askp'; row.setAttribute('role', 'group'); row.setAttribute('aria-labelledby', 'askp');
@@ -281,8 +280,8 @@ const load = () => loading || (loading = fetch('quiz/quiz.json').then(r => { if(
 let open = false;
 return {
   title: l => TXT[l].title,
-  setup(o){ PAGE = o; },   // fonts: the ids to pick from; draws(id, text): whether that font has every character
-  font(k){ if(open && redress) redress(k); },   // picked in the 字 menu
+  setup(o){ PAGE = o; },   // font(text): the id of the font to write it in
+  font(){ if(open && redress) redress(); },   // the 字 menu changed it
   mount(host){ const root = host.attachShadow({mode: 'open'}); root.innerHTML = '<style>' + CSS + '</style><p class="vh" id="live" aria-live="polite"></p><div id="main"></div>';
     $ = q => root.querySelector(q); main = $('#main'); },
   /* tapped: opened by a tap, so the sound may start at once; otherwise (a refresh) the first tap in the middle starts it. */

@@ -3059,8 +3059,11 @@ $('#fchev').setAttribute('aria-label', 'Font styles'); $('#fgrid').setAttribute(
    row to use that font here and on the chengyu page; the panel closes and the word plays (if auto-play is on). The word is one every font can draw, so no tile falls back to Kaiti. */
 const FONT_NAMES = {cao:'Caoshu', xing:'Xingshu', msz:'Ma Shan Zheng', ou:'Ouyang Xun', kai:'Kaiti', song:'Songti', hei:'Sans',
   yuan:'GenSen Rounded', mao:'Maoken', kl:'ZCOOL KuaiLe', px:'Fusion Pixel'};
-EAR.setup({fonts: FONT_IDS.filter(k => !['cao', 'xing', 'msz'].includes(k)),   // Ear Training: any font that is not cursive
-  draws: (k, t) => !GAPS[k] || !Array.from(t).some(c => GAPS[k].includes(c))});
+/* Ear Training uses the current font. The first three (scripts) and the pixel font are hard for a beginner to read: for
+   those it takes the fourth, Ouyang Xun.
+   A font that lacks a character gives way to Kaiti for the whole question, as on the cards. */
+EAR.setup({font: t => { const k = document.body.dataset.font, f = ['cao', 'xing', 'msz', 'px'].includes(k) ? 'ou' : k;
+  return GAPS[f] && Array.from(t).some(c => GAPS[f].includes(c)) ? 'kai' : f; }});
 let fpOpen = false, fpTimer = 0;
 function paintFonts(){
   const ok = W.filter(w => !FONT_IDS.some(k => GAPS[k] && Array.from(form(w)).some(c => GAPS[k].includes(c))));
@@ -3090,7 +3093,7 @@ document.addEventListener('focusin', ev => { if(fpOpen && !ev.target.closest('#f
 $('#fchev').addEventListener('click', () => { clearTimeout(fpTimer); fontPanel(!fpOpen); });
 $('#fgrid').addEventListener('click', ev => {
   const b = ev.target.closest('.ftile'); if(!b) return;
-  store.set('zhcy:font2', b.dataset.f); applyFont(); if(VIEW === 'ear') EAR.font(b.dataset.f);
+  store.set('zhcy:font2', b.dataset.f); applyFont(); if(VIEW === 'ear') EAR.font();
   $('#fgrid').querySelectorAll('.ftile').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   // Close shortly after the pick, then play the current word if auto-play is on.
   clearTimeout(fpTimer);
