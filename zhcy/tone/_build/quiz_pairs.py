@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Tone Quiz's "Same sound, two words" pairs (quiz_pairs.txt): real words only, no made-up tones (2026-12-22).
+"""The Tone Quiz's same-sound sets (quiz_pairs.txt: two-syllable words, and single syllables in all four tones): real words only, no made-up tones (2026-12-22).
 
   python3 zhcy/tone/_build/quiz_pairs.py record   Azure (AZURE_SPEECH_KEY, AZURE_SPEECH_REGION): every word in VOICES, plain
                                                   text, into assets/echo/quiz/<letters>-<tones>.<Voice>.mp3; skips what exists
@@ -21,8 +21,8 @@ def parse(s):
     w, p, en = s.strip().split(" ", 2)
     n = unicodedata.normalize("NFD", p.lower())
     t = [MARK[c] for c in n if c in MARK]
-    assert len(w) == 2 and len(t) == 2, s
-    return {"w": w, "p": p, "t": t, "en": en, "k": re.sub(r"[^a-z]", "", n) + "-%d%d" % tuple(t)}
+    assert len(w) == len(t) in (1, 2), s
+    return {"w": w, "p": p, "t": t, "en": en, "k": re.sub(r"[^a-z]", "", n) + "-" + "".join(map(str, t))}
 
 
 pairs = [[parse(x) for x in l.split("|")] for l in (HERE / "quiz_pairs.txt").read_text(encoding="utf-8").splitlines() if l.strip() and l[0] != "#"]
