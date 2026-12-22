@@ -1456,12 +1456,13 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .pill:not(.done) button:first-child,.pill.done button:last-child:not(:disabled){color:var(--accent)}
 .pill button:disabled{color:color-mix(in srgb,var(--ink-2) 60%,var(--paper));cursor:default}
 @media (hover:hover){.pill button:not(:disabled):hover,.again:hover{color:var(--ink)}}
-/* The hand: swipe left for the next one, right for the one before (from the second on). Gentleface hand-pointer. */
-.hand{display:grid;place-items:center;width:120px;height:44px;color:var(--ink-2)}.hand svg{display:block;width:24px;height:24px;fill:currentColor;animation:swL 2.4s ease-in-out infinite}
-.hand.both svg{animation:swB 4.8s ease-in-out infinite}
-@keyframes swL{0%{opacity:0;transform:translateX(26px)}20%{opacity:1;transform:translateX(26px)}60%{opacity:1;transform:translateX(-26px)}75%,100%{opacity:0;transform:translateX(-26px)}}
+/* The hand shows the swipe once a session, on the first answer: left for the next one, then right for the one before. After that the
+   button stays for VoiceOver and the keyboard, unseen on phones; on a computer the hand stays, still. Gentleface hand-pointer. */
+.hand{display:grid;place-items:center;width:120px;height:44px;color:var(--ink-2)}.hand svg{display:block;width:24px;height:24px;fill:currentColor;opacity:0}
+.hand.once svg{opacity:1;animation:swB 4.8s ease-in-out infinite}
+#main[data-kb="1"] .hand svg{opacity:1}@media (hover:hover) and (pointer:fine){.hand svg{opacity:1}}
 @keyframes swB{0%{opacity:0;transform:translateX(26px)}10%{opacity:1;transform:translateX(26px)}30%{opacity:1;transform:translateX(-26px)}38%{opacity:0;transform:translateX(-26px)}50%{opacity:0;transform:translateX(-26px)}60%{opacity:1;transform:translateX(-26px)}80%{opacity:1;transform:translateX(26px)}88%,100%{opacity:0;transform:translateX(26px)}}
-@media (prefers-reduced-motion:reduce){.ltr{transition:none}.hand svg,.hand.both svg{animation:none}}
+@media (prefers-reduced-motion:reduce){.ltr{transition:none}.hand.once svg{animation:none}}
 .vh{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 `;
 const BASE = '/assets/echo/'; let $ = () => null, main = null;
@@ -1709,7 +1710,7 @@ function ask(quiet, shown){
       d.lastChild.textContent = mean(o); cards[j].append(d);
     });
     st.classList.add('shown');
-    const nx = el('button', at ? 'hand both' : 'hand', HAND); nx.setAttribute('aria-label', X.next);   // no Next button: swipe; a tap on the hand works too (mouse, VoiceOver)
+    const nx = el('button', swiped ? 'hand' : 'hand once', HAND); nx.setAttribute('aria-label', X.next);   // no Next button: swipe; a tap on the hand works too (mouse, VoiceOver)
     nx.onclick = () => move(1);
     ft.replaceChildren(nx); nx.focus({preventScroll: true});
     tell(text + ' ' + items.map(([o]) => [form(o), MARKS.py && o.p, MARKS.df && mean(o)].filter(Boolean).join(', ')).join('. '));
@@ -1718,9 +1719,11 @@ function ask(quiet, shown){
 /* A swipe left, a tap on the hand or the right arrow key: the next question, once this one is answered. A swipe right or the left arrow key: back
    to the one before, with its answer open (its circles still play). */
 let open = false, moving = false;
+let swiped = false; try{ swiped = !!sessionStorage.getItem('tone:hand'); }catch(e){}   // the hand has done its job
 function move(d){
   if(moving || !open || (d > 0 ? !answered : !at)) return;
   heard = true; seq++; hush(); unlock();
+  if(!swiped){ swiped = true; try{ sessionStorage.setItem('tone:hand', '1'); }catch(e){} }
   const go = () => { moving = false; at += d; const q = round[at]; if(!open) return; q && q.done ? ask(true, q.done) : ask(); };
   if(calm()) return go();
   moving = true; const a = main.animate([{transform: 'none', opacity: 1}, {transform: `translateX(${-d * 56}px)`, opacity: 0}], {duration: 150, easing: 'ease-in'});
@@ -4692,4 +4695,4 @@ if(ASKED === '#lib') openLib(); else if(/^#w=/.test(ASKED) && !DEEP){ let k = ''
 </script>
 </body>
 </html>
-<!-- built 826d5f32e6235879e97dc13a79e9b80da191d3f5586d68256d9a6314fae80586 -->
+<!-- built 212d2d42688200bd4323f15ef68c103eaeb36e29510fddb1ca2a037422c19f97 -->
