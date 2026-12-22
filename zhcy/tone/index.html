@@ -1559,12 +1559,18 @@ const TXT = {
     noClip: '沒有播放成功，請再點一次。', noLoad: '詞語沒有載入成功，請重新整理頁面。'}};
 let X = TXT[LANG], screen = null;   // screen: what the language button redraws
 const form = w => LANG === 'zh' ? w.hs || w.w : LANG === 'zht' ? w.ht || w.w : w.w, mean = w => w[LANG] || w.en, hz = () => LANG === 'zht' ? 'zh-Hant' : 'zh-Hans', cjk = () => LANG[0] === 'z';
-let round = [], at = 0, answered = false, seq = 0, replay = null, redress = null;
+let round = [], at = 0, answered = false, seq = 0, replay = null, redress = null, revoice = null;
 /* Two, three or four words, mixed (SIZES), always the same question: tap any that match. None of them, some or all share a tone
    pair. Words that do not match each have another pair one
    syllable away, so the whole pattern has to be heard. Never two pairs that sound the same (2-3 and 3-3), never neutral against
    a full tone after the same first tone (too close to be fair), no shared syllables, and a different voice for each. */
 const voiceOf = f => f.slice(0, -4).split(/[_.]/).pop();
+/* 方, by the cards' rule: Standard Mandarin plays every voice but the dialects; Regional accents plays a word's dialect voices, or the
+   standard ones where it has none. Here the standard voices follow the dialects, so there is always another voice to compare. */
+const voices = w => w.a.filter(f => PAGE.acc() || !PAGE.regional(f)), first = w => { const r = PAGE.acc() ? w.a.filter(PAGE.regional) : []; return r.length ? r : voices(w); };
+function fit(q){   // a question made under the other setting changes voices, still a different one for each word
+  q.forEach((x, i) => { const ok = first(x[0]); if(!ok.includes(x[1])) x[1] = any(ok.filter(f => !q.some((y, j) => j !== i && voiceOf(y[1]) === voiceOf(f)))) || any(ok); });
+}
 const bare = w => w.s.map(x => x.normalize('NFD').replace(/[\u0304\u0301\u030c\u0300]/g, '').toLowerCase());
 const clash = (p, q) => same(p, q) || (p[0] === q[0] && (p[2] === '0') !== (q[2] === '0'));
 const near = (p, q) => { const [a, b] = p.split('-'), [c, d] = q.split('-'); return !same(p, q) && (a === c) !== (b === d) && !(a === c && (b === '0' || d === '0')); };
@@ -1577,7 +1583,7 @@ function toneSet(p, n, size, foil){   // [[word, clip] x size], p first: n words
     if(ks.length < size) continue;
     const ws = ks.map(k => any(by[k]));
     if(ws.some((x, j) => ws.some((y, k) => k > j && (x === y || !apart(x, y))))) continue;
-    const fs = ws.map(w => any(w.a));
+    const fs = ws.map(w => any(first(w)));
     if(new Set(fs.map(voiceOf)).size === size) return ws.map((w, j) => [w, fs[j]]);
   }
   return null;
@@ -1611,7 +1617,7 @@ function missed(p, foil){ log.r[p] = {left: 2, foil: foil || (log.r[p] || {}).fo
 function heardRight(p){ const x = log.r[p]; if(!x) return; if(--x.left > 0) due[p] = at + 5; else{ delete log.r[p]; delete due[p]; } keep(); }
 /* The characters are in the page's font (the 字 menu). If that is a script font, or lacks a character of this question, the page
    names the one to use instead. The next question's characters are loaded ahead. */
-let PAGE = {font: () => 'kai', zy: () => null};
+let PAGE = {font: () => 'kai', zy: () => null, acc: () => false, regional: () => false};
 const textOf = q => q.map(x => form(x[0])).join(''), weight = k => k === 'song' || k === 'hei' ? 500 : 400;
 const fontOf = q => PAGE.font(textOf(q));
 function loadFont(q){ const k = fontOf(q); try{ return document.fonts.load(`${weight(k)} 46px ${getComputedStyle(document.body).getPropertyValue('--' + k)}`, textOf(q)).catch(() => {}); }catch(e){ return Promise.resolve(); } }
@@ -1637,7 +1643,9 @@ function ask(quiet, shown){
   answered = false;
   const items = q, N = q.length;
   /* Each tap on a circle is the word in its next voice, before the answer and after it, through all its voices and round again. */
-  const said = q.map(([o, f]) => [f, ...shuffle(o.a.filter(x => x !== f))]), turn = q.map(() => 0), known = new Set();   // known: circles already heard
+  let said, turn; const known = new Set();   // known: circles already heard
+  revoice = () => { const was = q.map(x => x[1]); fit(q); q.forEach((x, i) => { if(x[1] !== was[i]) known.delete(i); }); turn = q.map(() => 0); said = q.map(([o, f]) => [f, ...shuffle(voices(o).filter(x => x !== f)).sort((a, b) => PAGE.regional(b) - PAGE.regional(a))]); };
+  revoice();
   const clip = i => { known.add(i); return said[i][turn[i]]; }, ahead = i => { const l = said[i]; fetchClip(l[(turn[i] + 1) % l.length]); };
   const light = i => cards.forEach((c, j) => c.firstChild.classList.toggle('on', j === i));
   const one = i => { const n = ++seq; if(known.has(i)) turn[i] = (turn[i] + 1) % said[i].length; light(i); play(clip(i), () => { if(n === seq) light(-1); }); ahead(i); };
@@ -1748,7 +1756,7 @@ const load = () => loading || (loading = fetch('quiz/quiz.json').then(r => { if(
   .catch(e => { loading = null; throw e; }));
 return {
   title: l => TXT[l].title,
-  setup(o){ PAGE = o; },   // font(text): the id of the font to write it in; zy(word): its zhuyin
+  setup(o){ PAGE = o; },   // font(text): the id of the font to write it in; zy(word): its zhuyin; acc(): regional accents on; regional(clip): a dialect voice
   font(){ if(open && redress) redress(); },   // the 字 menu changed it
   mount(host){ const root = host.attachShadow({mode: 'open'}); root.innerHTML = '<style>' + CSS + '</style><p class="vh" id="live" aria-live="polite"></p><div id="main"></div>';
     $ = q => root.querySelector(q); main = $('#main'); swipes(host); this.marks(MARKS); },
@@ -1758,6 +1766,7 @@ return {
     load().then(() => { if(!open) return; restore(); const q = round[at]; if(q && q.done) ask(true, q.done); else ask(); }, () => { if(open) main.replaceChildren(el('p', 'hint', X.noLoad)); }); },
   leave(){ open = false; seq++; hush(); },
   lang(l){ LANG = l; X = TXT[l]; if(open && screen) screen(); },
+  accent(){ if(open && revoice){ seq++; hush(); $('.on') && $('.on').classList.remove('on'); revoice(); save(); } },   // 方 changed: marks and answer stay
   again(){ if(open && replay && heard) replay(); }   // the speed button: the words at the new speed
 };
 })();
@@ -3989,7 +3998,7 @@ const FONT_NAMES = {cao:'Caoshu', xing:'Xingshu', msz:'Ma Shan Zheng', ou:'Ouyan
    those it takes the fourth, Ouyang Xun, and the 字 menu leaves them out while Ear Training is open.
    A font that lacks a character gives way to Kaiti for the whole question, as on the cards. */
 const EAR_NO = ['cao', 'xing', 'msz', 'px'], earFont = () => { const k = document.body.dataset.font; return EAR_NO.includes(k) ? 'ou' : k; };
-EAR.setup({font: t => { const f = earFont();
+EAR.setup({acc: () => ACCENT, regional: f => REGIONAL.test(f), font: t => { const f = earFont();
   return GAPS[f] && Array.from(t).some(c => GAPS[f].includes(c)) ? 'kai' : f; },
   zy: (m => w => { if(!m) m = new Map(Object.values(DECKS).flat().filter(x => x && x.z).map(x => [x.w, x.z])); return m.get(w); })(null)});
 let fpOpen = false, fpTimer = 0;
@@ -4435,7 +4444,7 @@ $('#fchev').addEventListener('click', () => tonePanel(false));
 paintRate(); $('#spd').addEventListener('click', () => { nextRate(); if(VIEW === 'ear') EAR.again(); else play(cur); });   // each tap replays at the new speed
 { const a = $('#acc'); a.hidden = false; a.setAttribute('aria-pressed', String(ACCENT));
   a.addEventListener('click', () => { ACCENT = !ACCENT; try{ localStorage.setItem('tone:accent', ACCENT ? '1' : '0'); }catch(e){}
-    a.setAttribute('aria-pressed', String(ACCENT)); pickClips(); render(); if(VIEW !== 'ear') play(cur);
+    a.setAttribute('aria-pressed', String(ACCENT)); pickClips(); render(); if(VIEW === 'ear') EAR.accent(); else play(cur);
     const N = ACCENT ? {en: 'Regional accents', fr: 'Accents régionaux', es: 'Acentos regionales', de: 'Regionale Akzente', zh: '方言', zht: '方言'}
                      : {en: 'Standard Mandarin', fr: 'Mandarin standard', es: 'Mandarín estándar', de: 'Hochchinesisch', zh: '普通话', zht: '普通話'};
     note(N[LANG] || N.en);
@@ -4698,4 +4707,4 @@ if(ASKED === '#lib') openLib(); else if(/^#w=/.test(ASKED) && !DEEP){ let k = ''
 </script>
 </body>
 </html>
-<!-- built 9cbdfffdcdaccf74e059f94f35e0c6fda34c213250ba7105ab7d52d2771c90a8 -->
+<!-- built 02ad2f106611311674bc5c8b49fddfbfde4a150dc3debc09ce4f77c27e094fed -->

@@ -5,10 +5,10 @@ A quiz needs clips whose pitch matches their tone label, so every candidate is m
 the word) and compared with the same word's typical contour (median of the closest four of six women's voices, whose
 pitch tracks cleanly). A clip that strays more than its limit is left out, e.g. Xiaozhen's 东西, read dōngxī.
 This is a measurement, not a listening test. Each word gets up to six clips, four women and two men, so four words can play in four voices,
-plus up to three Taiwanese ones (see taiwan()).
+plus the Taiwanese and dialect ones that keep its tones (see more()).
 
 Run by hand after a build:  pip install praat-parselmouth numpy;  python3 zhcy/tone/_build/quiz_proto.py
-`quiz_proto.py tw` redoes only the Taiwanese clips of the words already in quiz.json.
+`quiz_proto.py tw` redoes only the Taiwanese and dialect clips of the words already in quiz.json.
 """
 import json, re, subprocess, sys, tempfile, unicodedata
 from pathlib import Path
@@ -22,7 +22,9 @@ CLIPS = json.JSONDecoder().raw_decode(T[T.index(KEY) + len(KEY):])[0]
 WOMEN = ["Xiaochen", "Xiaozhen", "Xiaoyan", "Xiaoyi", "Xiaomeng", "Xiaoxiao"]   # in order of preference
 MEN = ["Yunhao", "Yunyang", "Yunfeng"]
 TW = ["HsiaoChen-TW", "HsiaoYu-TW", "YunJhe-TW"]   # YunJhe is a man
-MAN = {*MEN, "YunJhe-TW"}
+# Dialect voices (REGIONAL in template.html): the page plays them only with 方 on Regional accents.
+REGIONAL = ["Xiaoni", "Xiaobei", "Yunxiang", "Yunxiang-shandong", "Yundeng", "Yunxi-sichuan"]
+MAN = {*MEN, "YunJhe-TW", *REGIONAL[2:]}
 LIMIT_W, LIMIT_M = .42, .36
 # Bonus cards, and words whose usual recordings do not show their tones clearly: 什么 (rises like a question),
 # 喜欢 (second syllable as high as a first tone), 妈妈 (barely falls), 高兴 (its fourth tone does not fall).
@@ -109,13 +111,13 @@ def measured(ks, voices):   # word -> voice -> (clip, contour)
     return got
 
 
-def taiwan(out, got, usual):
-    """Add each word's Taiwanese clips. Taiwan often gives the second syllable a full tone where the mainland has a neutral
+def more(out, got, usual):
+    """Add each word's Taiwanese and dialect clips. Dialects change the tones, and Taiwan often gives the second syllable a full tone where the mainland has a neutral
     one (its 暖和 falls at the end), so a clip must be close to the word's usual contour AND to its tone pair's: at most one other pair may fit better."""
     M = {t: np.median([usual[w["w"]] for w in out if tuple(w["t"]) == t], axis=0) for t in {tuple(w["t"]) for w in out}}
     for w in out:
-        t = tuple(w["t"]); w["a"] = [f for f in w["a"] if voice(f) not in TW]
-        for v in TW:
+        t = tuple(w["t"]); w["a"] = [f for f in w["a"] if voice(f) not in TW + REGIONAL]
+        for v in TW + REGIONAL:
             if v not in got[w["w"]]: continue
             f, c = got[w["w"]][v]; d = {x: far(c, m) for x, m in M.items()}; own = min(y for x, y in d.items() if heard(x) == heard(t))
             if far(c, usual[w["w"]]) <= (LIMIT_M if v in MAN else LIMIT_W) and sum(y < own for x, y in d.items() if heard(x) != heard(t)) <= 1:
@@ -136,12 +138,12 @@ if __name__ == "__main__" and sys.argv[1:] == ["text"]:   # refresh only the wor
     f.write_text(json.dumps([text(w) for w in json.loads(f.read_text(encoding="utf-8"))], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 elif __name__ == "__main__" and sys.argv[1:] == ["tw"]:
     f = HERE.parent / "quiz/quiz.json"; out = json.loads(f.read_text(encoding="utf-8"))
-    got = measured([w["w"] for w in out], WOMEN + TW)
-    taiwan(out, got, {k: typical(g) for k, g in got.items()})
+    got = measured([w["w"] for w in out], WOMEN + TW + REGIONAL)
+    more(out, got, {k: typical(g) for k, g in got.items()})
     f.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(sum(voice(a) in TW for w in out for a in w["a"]), "Taiwanese clips on", sum(any(voice(a) in TW for a in w["a"]) for w in out), "of", len(out), "words")
+    print(sum(voice(a) in TW for w in out for a in w["a"]), "Taiwanese clips on", sum(any(voice(a) in TW for a in w["a"]) for w in out), "of", len(out), "words;", sum(voice(a) in REGIONAL for w in out for a in w["a"]), "dialect clips on", sum(any(voice(a) in REGIONAL for a in w["a"]) for w in out))
 elif __name__ == "__main__":
-    got = measured(list(words), WOMEN + MEN + TW)
+    got = measured(list(words), WOMEN + MEN + TW + REGIONAL)
     usual = {k: c for k in words if (c := typical(got[k])) is not None}
     M = shapes([k for k in usual if k in main])
     for _ in range(3): M = shapes([k for k in usual if clear(k)])
@@ -153,7 +155,7 @@ elif __name__ == "__main__":
         if len(pick) < 2: left.append(k); continue
         w = words[k]
         out.append({"w": k, "p": w["p"], "s": w["s"], "t": list(pair[k]), **({"y": 1} if k in twenty else {}), "a": [got[k][v][0] if "/" in got[k][v][0] else "zh/" + got[k][v][0] for v in pick]})
-    taiwan(out, got, usual)
+    more(out, got, usual)
     pairs = sorted(tuple(w["t"]) for w in out if w.get("y"))
     assert len(set(pairs)) == len(pairs) == 20, pairs
     (HERE.parent / "quiz/quiz.json").write_text(json.dumps([text(w) for w in out], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
