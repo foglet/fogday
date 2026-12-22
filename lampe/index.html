@@ -19,7 +19,7 @@ h1{position:fixed;left:20px;top:18px;margin:0;font-weight:300;font-size:clamp(22
 #msg{position:fixed;inset:35% 24px auto;text-align:center}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
-<canvas id="c" role="img" aria-label="Floating glass sphere lamp, lit from inside. Drag to turn it, flick to spin it, tap it for a new cut."></canvas>
+<canvas id="c" role="img" aria-label="Floating glass sphere lamp, lit from inside. Drag to turn or swing it, flick to spin it, tap it for a new cut."></canvas>
 <h1>Lampe</h1>
 <p id="msg" hidden>Lampe needs WebGL 2, which this browser has turned off or doesn't support.</p>
 <style>
@@ -28,7 +28,7 @@ h1{position:fixed;left:20px;top:18px;margin:0;font-weight:300;font-size:clamp(22
 button{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);border-radius:12px;min-height:44px;padding:4px 14px 0;cursor:pointer;flex:1}
 button:hover{border-color:var(--dim)}
 :focus-visible{outline:2px solid #fff;outline-offset:2px}
-.seg{display:flex;flex:2;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg{display:flex;flex:2 1 132px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .seg button{border:0;border-radius:0}
 .seg button[aria-pressed=true]{background:var(--ink);color:#0a0d12;font-weight:600}
 .seg button:focus-visible{outline-offset:-4px;outline-color:#6aa9ff}
@@ -41,6 +41,7 @@ button:hover{border-color:var(--dim)}
 #sw svg{position:absolute;pointer-events:none}
 #tip{position:absolute;left:0;right:0;bottom:100%;margin:0 0 10px;text-align:center}
 #mot[aria-pressed=true],.tg[aria-pressed=true]{background:var(--ink);color:#0a0d12;font-weight:600}
+.seg button,#mot{padding-inline:6px}#mot{flex:1 1 auto}
 .tg,#cut{flex:1 1 auto;padding-inline:4px;white-space:nowrap}
 [hidden]{display:none!important}
 #bl{color:var(--dim);flex:none;padding-top:4px}
@@ -51,6 +52,7 @@ button:hover{border-color:var(--dim)}
   <p id="tip" role="status"></p>
   <div class="row">
     <div class="seg" role="group" aria-label="Light mode"><button id="mw" aria-pressed="true">White</button><button id="mc" aria-pressed="false">Color</button></div>
+    <button id="han" class="tg">Hang</button>
     <button id="mot" aria-pressed="false">Motion</button>
   </div>
   <div class="row"><button id="led" class="tg">LED</button><button id="sat" class="tg">Satin</button><button id="wal" class="tg">Wall</button><button id="cut">New cut</button></div>
@@ -64,7 +66,8 @@ uniform vec4 P[N];   // facet planes: normal, distance
 uniform vec4 C[N];   // light leaving each facet: color, beam strength
 uniform vec4 G[N];   // engraved grooves: direction, spacing (0 = plain)
 uniform mat3 M;      // object to world
-uniform vec2 mid; uniform float R, T, on, px, satin, wall;
+uniform vec2 mid; uniform float R, T, on, px, satin, wall, hang;
+uniform vec3 ctr, up;   // where the sphere is, and which way its cord runs
 uniform vec3 L, led; // LED position (object space), LED color
 out vec4 o4;
 const float IOR=1.64, RC=.42;
@@ -92,7 +95,7 @@ float cuts(vec3 p,out int id,out vec3 tilt){
 const float WZ=-2.1;
 vec3 wallLight(vec3 W){
   float fold=sin(W.x*5.+sin(W.x*2.3)*1.7)*.6+sin(W.x*13.+1.)*.25;     // hanging linen
-  vec3 lw=M*L, to=W-lw; float dd=dot(to,to); vec3 dir=to/sqrt(dd);
+  vec3 lw=M*L+ctr, to=W-lw; float dd=dot(to,to); vec3 dir=to/sqrt(dd);
   vec3 col=vec3(.016,.022,.04)*(1.+.45*fold);
   if(on<.01) return col;
   vec3 q=dir*M; int id; vec3 pat;
@@ -105,6 +108,7 @@ vec3 wallLight(vec3 W){
     for(int i=0;i<N;i++){float k=dot(q,P[i].xyz); if(k<.3)continue; float t=P[i].w/k; if(t<a){b=a;a=t;id=i;}else b=min(b,t);}
     pat=C[id].rgb*(.12+1.2*C[id].w)*smoothstep(0.,.03,b-a)+led*.5*smoothstep(.02,.0,b-a);
   }
+  if(hang>.5) pat*=1.-.92*smoothstep(.972,.99,dot(dir,up));   // the cap's own shadow
   float cosw=max(-dir.z,0.);
   return col+pat*on*cosw*(1.+.4*fold)*(satin>.5?6.5:3.4)/dd;
 }
@@ -203,7 +207,7 @@ vec3 shell(vec3 p,vec3 d,float far,inout vec3 thr){
 void main(){
   vec2 uv=(gl_FragCoord.xy-mid)/R;
   vec3 ro=vec3(0,0,5.5), rd=normalize(vec3(uv,0)-ro);
-  vec3 o=ro*M, d=rd*M, col=vec3(0), bg;
+  vec3 o=(ro-ctr)*M, d=rd*M, col=vec3(0), bg;
   float tn=1e9, tf=1e9, tw=wall>.5?(WZ-ro.z)/rd.z:1e8; int id=0;
   float od=dot(o,d), oo=dot(o,o)-od*od; bool hit=false;
   if(satin>.5){ if(oo<1.){tn=-od-sqrt(1.-oo);tf=-od+sqrt(1.-oo);hit=true;} }
@@ -215,9 +219,10 @@ void main(){
     }
     hit=tn<tf;
   }
+  vec2 hv=uv-ctr.xy;
   if(!hit||satin>.5){
     bg=wall>.5?wallLight(ro+rd*tw):space(uv);
-    bg+=led*on*(wall>.5?.02:.055)/(dot(uv,uv)*dot(uv,uv)*.6+.35);
+    bg+=led*on*(wall>.5?.02:.055)/(dot(hv,hv)*dot(hv,hv)*.6+.35);
   }
   if(!hit) col=bg;
   else if(satin<.5) col=crystal(o,d,id,tn);
@@ -252,6 +257,21 @@ void main(){
     float t=dot(L-o,d); vec3 q=o+d*t-L; float r=dot(q,q);
     if(!hit||t<tn) col+=led*(.02/(r+.01))+vec3(1)*3.*smoothstep(.095,.07,sqrt(r));
   }
+  // metal cap and cord
+  if(hang>.5){
+    vec3 w=ro-ctr; float a=dot(rd,up), wu=dot(w,up), wd=dot(w,rd), den=max(1.-a*a,1e-4);
+    float s=(wu-a*wd)/den; vec3 g=w+rd*(s*a-wd)-up*s;               // nearest points of the sight line and the cord
+    vec3 side=normalize(cross(up,rd)); float x=dot(g,side), k=clamp((s-.94)/.2,0.,1.);
+    float rad=s<1.14?mix(.185,.04,k*k*(.35+.65*k)):s<1.3?.034:.0105;
+    if(s>.94){
+      float t=x/rad, cov=smoothstep(rad+px,rad-px,abs(x))*smoothstep(.94,.94+px*2.,s), z=sqrt(max(1.-t*t,0.));
+      vec3 brass=vec3(.62,.4,.2), m;
+      m=brass*(.05+.5*pow(max(0.,z*.75-t*.62),7.)+.22*pow(max(0.,t*.9+z*.2),4.));
+      m+=brass*led*on*(1.1*exp(-(s-.94)*13.)*(.4+.6*z)+.05);
+      if(s>1.3) m=vec3(.03,.026,.024)*(.6+z)+led*on*.07*exp(-(s-1.3)*1.1)*z;
+      col=mix(col,m,cov);
+    }
+  }
   col=1.-exp(-col*1.35);
   col=pow(col,vec3(.88));
   o4=vec4(col+(h(gl_FragCoord.xy)-.5)/200.,1);
@@ -263,7 +283,7 @@ const still=matchMedia('(prefers-reduced-motion:reduce)');
 const hex=h=>[1,3,5].map(i=>(parseInt(h.slice(i,i+2),16)/255)**2.2);
 const hsv=(h,s,v)=>[5,3,1].map(n=>{const k=(n+h*6)%6;return(v-v*s*Math.max(0,Math.min(k,4-k,1)))**2.2});
 const mix=(a,b,t)=>a+(b-a)*t;
-let S={mode:'white',satin:true,wall:true,pick:'random',custom:'#ff7a3c',inside:true,bright:1,seed:Math.random()*1e9|0};
+let S={mode:'white',hang:true,satin:true,wall:true,pick:'random',custom:'#ff7a3c',inside:true,bright:1,seed:Math.random()*1e9|0};
 
 /* ---- facets: scattered cuts, uneven in size and depth ---- */
 const P=new Float32Array(N*4), G=new Float32Array(N*4), C=new Float32Array(N*4), Ct=new Float32Array(N*4);
@@ -326,7 +346,7 @@ const conj=a=>[-a[0],-a[1],-a[2],a[3]], rot=(a,v)=>qm(qm(a,[...v,0]),conj(a)).sl
 let q=norm([.2,.3,.05,1]), w=still.matches?[0,0,0]:[.25,.9,.1], held=false, inn=1, T=0, last=0, slow=0, fast=0, ball=[0,0,1];
 const top=Math.min(devicePixelRatio||1,1.75); let res=top;
 const turn=v=>{const a=len(v);if(a>1e-7)q=norm(qm(aa(v,a),q))};
-const matrix=()=>[[1,0,0],[0,1,0],[0,0,1]].flatMap(v=>rot(q,v));
+const matrix=()=>{const p=S.hang?qm(swing(),q):q;return[[1,0,0],[0,1,0],[0,0,1]].flatMap(v=>rot(p,v))};
 
 // tilt: the sphere stays put in the room while the phone moves around it
 let pose=null, seenPose=null, tracking=false, chasing=false; const rad=Math.PI/180;
@@ -337,16 +357,26 @@ const follow=dt=>{if(!tracking||!pose)return;if(!seenPose){seenPose=pose;return}
   const gap=2*Math.acos(c);if(gap<(chasing?.0006:.007)){chasing=false;return}chasing=true; // ignore sensor jitter
   const next=norm(add(seenPose,add(to,seenPose,-1),1-Math.exp(-22*dt))),D=qm(conj(next),seenPose);
   seenPose=next;q=norm(qm(D,q));w=rot(D,w)};
-const step=dt=>{follow(dt);if(held)return;
+// hanging: a pendulum on a cord. sw = [sideways, toward you] angle, sv = its speed. Real gravity moves it when motion is on
+const CORD=3.3; let sw=still.matches?[0,0]:[.2,.05], sv=[0,0], pull=[0,0], lean=null;
+const swing=()=>qm(aa([0,0,1],sw[0]),aa([1,0,0],-sw[1]));
+const sway=dt=>{let eq=[0,0];
+  if(tracking&&pose){const g=rot(conj(pose),[0,0,-1]);lean=lean===null?g[2]:lean+(g[2]-lean)*(1-Math.exp(-dt*.5));
+    eq=[Math.max(-.5,Math.min(.5,g[0]*.9)),Math.max(-.3,Math.min(.3,(lean-g[2])*.7))]}
+  for(let i=0;i<2;i++){
+    if(held){const to=Math.max(-.42,Math.min(.42,pull[i])),v=(to-sw[i])*(1-Math.exp(-14*dt));sw[i]+=v;sv[i]=sv[i]*.7+.3*v/Math.max(dt,.004)}
+    else{sv[i]+=(-7*(sw[i]-eq[i])-.42*sv[i])*dt;sw[i]+=sv[i]*dt}}
+  sv=sv.map(v=>Math.max(-2.2,Math.min(2.2,v)))};
+const step=dt=>{if(S.hang){sway(dt);seenPose=null;w=[0,w[1],0]}else follow(dt);if(held)return;
   w=mul(w,Math.exp(-(.45+.75*Math.exp(-len(w)/3))*dt));turn(mul(w,dt));if(len(w)<.004)w=[0,0,0]};
 
 // one finger turns, a flick spins, two fingers twist, a tap on the glass makes a new cut
 const pts=new Map();let tr=[],moved=0,spun=false,cx=0,cy=0,ang=0;
 const grip=()=>{const a=[...pts.values()];cx=a.reduce((s,p)=>s+p[0],0)/a.length;cy=a.reduce((s,p)=>s+p[1],0)/a.length;ang=a[1]?Math.atan2(a[1][1]-a[0][1],a[1][0]-a[0][0]):0};
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);if(!pts.size){moved=0;tr=[]}else moved=99;pts.set(e.pointerId,[e.clientX,e.clientY]);if(!held)spun=len(w)>.6;held=true;w=[0,0,0];grip()});
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);if(!pts.size){moved=0;tr=[]}else moved=99;pts.set(e.pointerId,[e.clientX,e.clientY]);if(!held)spun=len(w)>.6;held=true;w=[0,0,0];pull=[...sw];grip()});
 cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const ox=cx,oy=cy,oa=ang;pts.set(e.pointerId,[e.clientX,e.clientY]);grip();
   const dx=cx-ox,dy=cy-oy,k=3.6/Math.min(innerWidth,innerHeight);moved+=Math.hypot(dx,dy);if(moved<6)return;
-  let v=[dy*k,dx*k,0];if(pts.size>1){let t=ang-oa;t-=6.28318*Math.round(t/6.28318);v[2]=-t}
+  let v=[dy*k,dx*k,0];if(S.hang){v=[0,dx*k,0];pull=[pull[0]+dx*k*.16,pull[1]+dy*k*.16]}else if(pts.size>1){let t=ang-oa;t-=6.28318*Math.round(t/6.28318);v[2]=-t}
   turn(v);tr.push([e.timeStamp,v]);while(tr.length&&e.timeStamp-tr[0][0]>90)tr.shift()});
 const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=false;
   const a=tr.filter(t=>e.timeStamp-t[0]<90);
@@ -380,7 +410,8 @@ function frame(now){
   const box=$('panel').getBoundingClientRect(), side=H<=480;
   const aw=side?box.left:W, ah=side?H:box.top;
   const R=Math.min(aw,ah*.92)*.36;
-  ball=[aw/2,ah*.53,R];
+  const cu=S.hang?rot(swing(),[0,1,0]):[0,1,0], ctr=S.hang?[-cu[0]*CORD,CORD-cu[1]*CORD,-cu[2]*CORD]:[0,0,0];
+  ball=[aw/2+ctr[0]*R,ah*.53-ctr[1]*R,R];
   // LED glides from below the sphere into the hollow center
   const e=inn*inn*(3-2*inn), y=mix(-(H/R+1),0,e), rest=[.05,-.06,.04];
   const L=[0,1,2].map(i=>M[i*3+1]*y+rest[i]*e);
@@ -392,17 +423,18 @@ function frame(now){
   gl.uniform1f(U.R,R*res);gl.uniform1f(U.px,1/(R*res));gl.uniform1f(U.T,T);
   gl.uniform1f(U.on,Math.min(1,inside*1.3)*S.bright);
   gl.uniform1f(U.satin,+S.satin);gl.uniform1f(U.wall,+S.wall);
+  gl.uniform1f(U.hang,+S.hang);gl.uniform3fv(U.ctr,ctr);gl.uniform3fv(U.up,cu);
   gl.uniform3fv(U.L,L);gl.uniform3fv(U.led,LED);
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
 
 /* ---- controls ---- */
-const sw=[['random','Random colors','conic-gradient(#ff3b4e,#ffd23b,#39e07a,#35c8ff,#7a5cff,#ff4fc3,#ff3b4e)'],['#ff2030','Red'],['#ff8a10','Amber'],['#18e060','Green'],['#10b8ff','Sky blue'],['#3040ff','Blue'],['#ff28b0','Pink']];
-$('sw').innerHTML=sw.map(([v,n,b])=>`<button data-v="${v}" aria-label="${n}" title="${n}"><i style="--c:${b||v}"></i></button>`).join('')
+const dots=[['random','Random colors','conic-gradient(#ff3b4e,#ffd23b,#39e07a,#35c8ff,#7a5cff,#ff4fc3,#ff3b4e)'],['#ff2030','Red'],['#ff8a10','Amber'],['#18e060','Green'],['#10b8ff','Sky blue'],['#3040ff','Blue'],['#ff28b0','Pink']];
+$('sw').innerHTML=dots.map(([v,n,b])=>`<button data-v="${v}" aria-label="${n}" title="${n}"><i style="--c:${b||v}"></i></button>`).join('')
  +'<label title="Any color"><i id="ci"></i><svg width="14" height="14" stroke="#fff" stroke-width="2.4" style="filter:drop-shadow(0 0 1px #000)"><path d="M7 1v12M1 7h12"/></svg><input id="cc" type="color" aria-label="Pick any LED color"></label>';
 function ui(){
   $('mw').setAttribute('aria-pressed',S.mode==='white');$('mc').setAttribute('aria-pressed',S.mode==='color');
-  $('led').setAttribute('aria-pressed',S.inside);$('sat').setAttribute('aria-pressed',S.satin);$('wal').setAttribute('aria-pressed',S.wall);
+  $('led').setAttribute('aria-pressed',S.inside);$('han').setAttribute('aria-pressed',S.hang);$('sat').setAttribute('aria-pressed',S.satin);$('wal').setAttribute('aria-pressed',S.wall);
   for(const b of $('sw').querySelectorAll('button')){const on=S.mode==='color'&&S.pick===b.dataset.v;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
   $('cc').parentNode.classList.toggle('on',S.mode==='color'&&S.pick==='custom');
   $('ci').style.setProperty('--c',S.custom);$('cc').value=S.custom;$('br').value=S.bright;
@@ -414,6 +446,7 @@ $('mw').onclick=()=>set({mode:'white'});
 $('mc').onclick=()=>set({mode:'color'});
 $('led').onclick=()=>set({inside:!S.inside});
 $('sat').onclick=()=>set({satin:!S.satin});
+$('han').onclick=()=>{set({hang:!S.hang});if(S.hang&&!still.matches){sw=[0,0];sv=[.45,.12]}};
 $('wal').onclick=()=>set({wall:!S.wall});
 $('cut').onclick=recut;
 $('sw').onclick=e=>{const b=e.target.closest('button');if(b)set({mode:'color',pick:b.dataset.v})};
