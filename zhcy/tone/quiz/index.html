@@ -22,10 +22,11 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 :focus{outline:none}:focus-visible{outline:2px solid var(--ink-2);outline-offset:2px}
 .wrap{max-width:30rem;min-height:100vh;min-height:100svh;margin:0 auto;display:flex;flex-direction:column;
   padding:env(safe-area-inset-top) calc(10px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
-header{display:flex;align-items:center;gap:8px;min-height:52px}
+header{white-space:nowrap;display:flex;align-items:center;gap:8px;min-height:52px}
 .home{display:grid;place-items:center;width:44px;height:44px;margin-left:-5px;text-decoration:none}
 .seal{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:var(--red);color:#fffdf7;font:500 20px/1 var(--song)}
 h1{flex:1;margin:0;font:600 18px/1.1 var(--font);letter-spacing:.06em;text-transform:uppercase}
+#lang{min-width:44px;height:44px;margin-right:-6px;color:var(--ink-2)}
 #count{color:var(--ink-2);font-variant-numeric:tabular-nums}
 main{flex:1;display:flex;flex-direction:column}
 .stage{flex:1;min-height:236px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
@@ -47,6 +48,8 @@ main{flex:1;display:flex;flex-direction:column}
 .four .rev{margin-top:4px}.four .rev b{font-size:30px}.four .rev svg{display:inline-block;vertical-align:middle;margin:0 6px 0 0}.four .rev i{display:inline;font-size:17px;font-weight:600}
 .m1 .ltr{border-color:var(--primary);color:var(--primary)}.m1 .rev svg{stroke:var(--primary)}.m1 .rev i{color:var(--primary)}.m1 .rev circle{fill:var(--primary)}
 .again{min-height:44px;padding:0 12px;color:var(--ink-2);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
+.again.first{min-height:52px;padding:0 28px;border:1.5px solid var(--red);border-radius:999px;color:var(--red);font-weight:600;text-decoration:none}
+.askp{line-height:1.3}
 .bar2{display:flex;gap:16px}
 .askp{margin:0 0 8px;text-align:center;font-weight:600}
 .check{margin-top:10px}.check:disabled{border-color:var(--line);color:#8b938f;cursor:default}
@@ -69,7 +72,7 @@ main{flex:1;display:flex;flex-direction:column}
 </head>
 <body>
 <div class="wrap">
-<header><a class="home" href="../" aria-label="Back to Tone Pairs"><span class="seal" lang="zh-Hans" aria-hidden="true">成</span></a><h1>Ear Training</h1><span id="count"></span></header>
+<header><a class="home" href="../" aria-label="Back to Tone Pairs"><span class="seal" lang="zh-Hans" aria-hidden="true">成</span></a><h1>Ear Training</h1><span id="count"></span><button id="lang" type="button"></button></header>
 <p class="vh" id="live" aria-live="polite"></p>
 <main id="main"><noscript>This quiz needs JavaScript.</noscript></main>
 </div>
@@ -112,7 +115,7 @@ function unlock(){
 function hush(){ token++; try{ if(node) node.stop(); }catch(e){} node = null; if(player && !player.src.startsWith('data:')) player.pause(); }
 async function play(f, then){   // then: called when the clip has played to its end
   hush(); unlock(); const t = token, c = ctx;
-  const fail = () => { if(t === token) tell('That clip did not play. Tap to try again.', true); };
+  const fail = () => { if(t === token) tell(X.noClip, true); };
   const viaPlayer = () => { player.onended = () => { if(t === token && then) then(); }; player.src = url(f); const p = player.play(); if(p) p.catch(e => { if(e.name !== 'AbortError') fail(); }); };
   const a = await fetchClip(f); if(t !== token) return;
   if(!a) return fail();
@@ -135,16 +138,59 @@ function tell(s, show){ $('#live').textContent = s; if(show){ const h = $('.hint
 const LINE = {1: x => `<path d="M${x} 4h17"/>`, 2: x => `<path d="M${x} 13 ${x + 17} 4"/>`, 3: x => `<path d="M${x} 11Q${x + 7} 22 ${x + 17} 10"/>`,
   4: x => `<path d="M${x} 3 ${x + 17} 17"/>`, 0: x => `<circle cx="${x + 5}" cy="11" r="2.6"/>`};
 const PAIRS = [1, 2, 3, 4].flatMap(a => [1, 2, 3, 4, 0].map(b => a + '-' + b));
+/* ---------- language: the one chosen on Tone Pairs (tone:lang; a first visit follows /zhcy's lang). The button at the top right steps
+   through the same six. As there, 简 and 繁 also switch the characters and keep the English meanings. ---------- */
+const LANGS = ['en', 'fr', 'es', 'de', 'zh', 'zht'], CODE = {en: 'EN', fr: 'FR', es: 'ES', de: 'DE', zh: '简', zht: '繁'}, TAG = {zh: 'zh-Hans', zht: 'zh-Hant'};
+const stored = k => { try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } };
+let LANG = [stored('tone:lang'), stored('lang')].find(l => LANGS.includes(l)) || 'en';
+const TXT = {
+  en: {title: 'Ear Training', tap: 'Tap to listen', prompt: 'Choose all with the same tones',
+    count: (a, b) => `${a} of ${b} right`, of: (a, b) => `${a} of ${b}`, again: 'Play all again', none: 'None match', check: 'Check', retry: 'Try again', show: 'Show me',
+    right: 'Right. ', noneIs: 'None match.', allAre: p => `All four are ${p}.`, are: (a, p) => `${a} are ${p}.`, and: ' and ', finish: 'Finish', next: 'Next', results: 'See how you did',
+    score: (a, b) => `${a} of ${b} on the first try`, perfect: 'You heard every one in this round.', missed: 'Missed this round', mAll: 'all matched', mSome: n => `${n} matched`, mNone: 'none matched',
+    mixed: 'Mixed up most, all rounds', mix: (a, b, n) => `${a} mixed with ${b}, ${n} times`, practice: 'Practice what I missed', round: 'New round', back: 'Back to Tone Pairs', play: l => `Play ${l}`,
+    noClip: 'That clip did not play. Tap to try again.', noLoad: 'The words did not load. Refresh to try again.', lang: 'Language: English'},
+  fr: {title: 'Écoute', tap: 'Touche pour écouter', prompt: 'Choisis tous ceux qui ont les mêmes tons',
+    count: (a, b) => `${a} sur ${b}`, of: (a, b) => `${a} sur ${b}`, again: 'Tout réécouter', none: 'Aucun', check: 'Vérifier', retry: 'Réessaie', show: 'Montre-moi',
+    right: 'Exact. ', noneIs: 'Tous différents.', allAre: p => `Les quatre sont ${p}.`, are: (a, p) => `${a} sont ${p}.`, and: ' et ', finish: 'Terminer', next: 'Suivant', results: 'Voir le résultat',
+    score: (a, b) => `${a} sur ${b} du premier coup`, perfect: 'Tu as tout reconnu dans cette partie.', missed: 'Ratés dans cette partie', mAll: 'tous pareils', mSome: n => `${n} pareils`, mNone: 'tous différents',
+    mixed: 'Le plus souvent confondus', mix: (a, b, n) => `${a} confondu avec ${b}, ${n} fois`, practice: 'Revoir mes erreurs', round: 'Nouvelle partie', back: 'Retour à Tone Pairs', play: l => `Écouter ${l}`,
+    noClip: 'Le son ne s’est pas lancé. Touche pour réessayer.', noLoad: 'Les mots ne se sont pas chargés. Actualise la page.', lang: 'Langue : français'},
+  es: {title: 'Oído', tap: 'Toca para escuchar', prompt: 'Elige todas las que tienen los mismos tonos',
+    count: (a, b) => `${a} de ${b}`, of: (a, b) => `${a} de ${b}`, again: 'Repetir todas', none: 'Ninguna', check: 'Comprobar', retry: 'Inténtalo otra vez', show: 'Muéstramelo',
+    right: 'Correcto. ', noneIs: 'Ninguna coincide.', allAre: p => `Las cuatro son ${p}.`, are: (a, p) => `${a} son ${p}.`, and: ' y ', finish: 'Terminar', next: 'Siguiente', results: 'Ver el resultado',
+    score: (a, b) => `${a} de ${b} a la primera`, perfect: 'Las reconociste todas en esta ronda.', missed: 'Falladas en esta ronda', mAll: 'coinciden todas', mSome: n => `coinciden ${n}`, mNone: 'ninguna coincide',
+    mixed: 'Las que más confundes', mix: (a, b, n) => `${a} confundido con ${b}, ${n} veces`, practice: 'Practicar mis fallos', round: 'Nueva ronda', back: 'Volver a Tone Pairs', play: l => `Oír ${l}`,
+    noClip: 'El audio no sonó. Toca para reintentar.', noLoad: 'Las palabras no se cargaron. Actualiza la página.', lang: 'Idioma: español'},
+  de: {title: 'Hörtraining', tap: 'Tippen zum Anhören', prompt: 'Wähle alle mit denselben Tönen',
+    count: (a, b) => `${a} von ${b}`, of: (a, b) => `${a} von ${b}`, again: 'Alle noch einmal', none: 'Keine gleich', check: 'Prüfen', retry: 'Versuch es noch einmal', show: 'Zeig es mir',
+    right: 'Richtig. ', noneIs: 'Keine sind gleich.', allAre: p => `Alle vier sind ${p}.`, are: (a, p) => `${a} sind ${p}.`, and: ' und ', finish: 'Beenden', next: 'Weiter', results: 'Ergebnis ansehen',
+    score: (a, b) => `${a} von ${b} im ersten Versuch`, perfect: 'Du hast in dieser Runde alles erkannt.', missed: 'In dieser Runde verpasst', mAll: 'alle gleich', mSome: n => `${n} gleich`, mNone: 'keine gleich',
+    mixed: 'Am häufigsten verwechselt', mix: (a, b, n) => `${a} mit ${b} verwechselt, ${n}-mal`, practice: 'Fehler üben', round: 'Neue Runde', back: 'Zurück zu Tone Pairs', play: l => `${l} abspielen`,
+    noClip: 'Der Ton wurde nicht abgespielt. Tippe noch einmal.', noLoad: 'Die Wörter wurden nicht geladen. Lade die Seite neu.', lang: 'Sprache: Deutsch'},
+  zh: {title: '听力训练', tap: '点一下开始听', prompt: '选出所有声调相同的词',
+    count: (a, b) => `答对 ${a}/${b}`, of: (a, b) => `${a}/${b}`, again: '全部重听', none: '都不相同', check: '检查', retry: '再试一次', show: '看答案',
+    right: '对了。', noneIs: '都不相同。', allAre: p => `四个都是 ${p}。`, are: (a, p) => `${a} 是 ${p}。`, and: ' 和 ', finish: '结束', next: '下一题', results: '看结果',
+    score: (a, b) => `一次答对 ${a}/${b}`, perfect: '这一轮全部听对了。', missed: '这一轮答错的', mAll: '全部相同', mSome: n => `${n} 个相同`, mNone: '都不相同',
+    mixed: '最常混淆的（所有轮次）', mix: (a, b, n) => `${a} 和 ${b} 混淆 ${n} 次`, practice: '练习答错的', round: '新一轮', back: '返回声调组合', play: l => `播放 ${l}`,
+    noClip: '没有播放成功，请再点一次。', noLoad: '词语没有加载成功，请刷新页面。', lang: '语言：简体中文'},
+  zht: {title: '聽力訓練', tap: '點一下開始聽', prompt: '選出所有聲調相同的詞',
+    count: (a, b) => `答對 ${a}/${b}`, of: (a, b) => `${a}/${b}`, again: '全部重聽', none: '都不相同', check: '檢查', retry: '再試一次', show: '看答案',
+    right: '對了。', noneIs: '都不相同。', allAre: p => `四個都是 ${p}。`, are: (a, p) => `${a} 是 ${p}。`, and: ' 和 ', finish: '結束', next: '下一題', results: '看結果',
+    score: (a, b) => `一次答對 ${a}/${b}`, perfect: '這一輪全部聽對了。', missed: '這一輪答錯的', mAll: '全部相同', mSome: n => `${n} 個相同`, mNone: '都不相同',
+    mixed: '最常混淆的（所有輪次）', mix: (a, b, n) => `${a} 和 ${b} 混淆 ${n} 次`, practice: '練習答錯的', round: '新一輪', back: '返回聲調組合', play: l => `播放 ${l}`,
+    noClip: '沒有播放成功，請再點一次。', noLoad: '詞語沒有載入成功，請重新整理頁面。', lang: '語言：繁體中文'}};
+let X = TXT[LANG], screen = null;   // screen: what the language button redraws
+const form = w => LANG === 'zh' ? w.hs || w.w : LANG === 'zht' ? w.ht || w.w : w.w, mean = w => w[LANG] || w.en, hz = () => LANG === 'zht' ? 'zh-Hant' : 'zh-Hans', cjk = () => LANG[0] === 'z';
+function applyLang(){
+  X = TXT[LANG]; document.documentElement.lang = TAG[LANG] || LANG; $('h1').textContent = X.title; $('.home').setAttribute('aria-label', X.back);
+  document.title = X.title + ' | Tone Pairs | fogday'; const b = $('#lang'); b.textContent = CODE[LANG]; b.setAttribute('aria-label', X.lang);
+}
+$('#lang').onclick = () => { LANG = LANGS[(LANGS.indexOf(LANG) + 1) % LANGS.length]; try{ localStorage.setItem('tone:lang', JSON.stringify(LANG)); }catch(e){}
+  applyLang(); if(screen) screen(); $('#lang').focus({preventScroll: true}); };
+
 let round = [], at = 0, done = [], answered = false, seq = 0;
 
-function start(){
-  $('#count').textContent = '';
-  const p = el('section', 'page');
-  p.innerHTML = `<h2>Hear the tone pair</h2>
-    <p>You hear four words. Choose all that have the same tones: none, some or all.</p>`;
-  const b = el('button', 'go', 'Start'); b.onclick = () => beginMatch(); p.append(b);   // a tap, so the phone allows sound
-  main.replaceChildren(p);
-}
 /* Match: four words in random order; none, two, three or all four share a tone pair, and the rest each have another pair one
    syllable away, so the whole pattern has to be heard. Never two pairs that sound the same (2-3 and 3-3), never neutral against
    a full tone after the same first tone (too close to be fair), no shared syllables, and four different voices. */
@@ -178,95 +224,109 @@ function beginMatch(only){
   if(endless) more();
   ask();
 }
-function ask(){
-  const q = round[at], st = el('section', 'stage four'), row = el('div', 'opts'), cards = [];
+let heard = false;   // phones allow sound only after a touch: until then the first question waits, and any tap plays it
+/* quiet: draw the same question again (a language change) without playing; shown: with its answer open. */
+function ask(quiet, shown){
+  screen = () => ask(true); const q = round[at], st = el('section', 'stage four'), row = el('div', 'opts'), cards = [];
   if(endless) more();
   for(const k of [...bytes.keys()].slice(0, Math.max(0, bytes.size - 60))) bytes.delete(k);   // long sessions: keep only recent clips
-  answered = false; $('#count').textContent = endless ? (done.length ? done.filter(d => d.ok).length + ' of ' + done.length + ' right' : '') : (at + 1) + ' of ' + round.length;
+  answered = false; $('#count').textContent = endless ? (done.length ? X.count(done.filter(d => d.ok).length, done.length) : '') : X.of(at + 1, round.length);
   const items = q.map(([o, f], i) => [o, 'ABCD'[i], f]);
+  const ready = () => { heard = true; document.removeEventListener('click', first); again.textContent = X.again; again.classList.remove('first'); };
+  const first = e => { if(!e.target.closest('button,a')) all(); };
   const light = i => cards.forEach((c, j) => c.firstChild.classList.toggle('on', j === i));
-  const one = i => { const n = ++seq; light(i); play(items[i][2], () => { if(n === seq) light(-1); }); };
-  const all = () => { const n = ++seq; let i = 0; const go = () => { if(n !== seq) return; if(i === items.length) return light(-1); light(i);
+  const one = i => { ready(); const n = ++seq; light(i); play(items[i][2], () => { if(n === seq) light(-1); }); };
+  const all = () => { ready(); const n = ++seq; let i = 0; const go = () => { if(n !== seq) return; if(i === items.length) return light(-1); light(i);
     play(items[i++][2], () => setTimeout(go, 250)); }; go(); };
   items.forEach(([o, l, f], i) => {
     fetchClip(f);
-    const c = el('div', 'opt'), b = el('button', 'ltr', `<b>${l}</b>${SPK}`); b.setAttribute('aria-label', 'Play ' + l); b.onclick = () => one(i);
+    const c = el('div', 'opt'), b = el('button', 'ltr', `<b>${l}</b>${SPK}`); b.setAttribute('aria-label', X.play(l)); b.onclick = () => one(i);
     c.append(b); cards.push(c); row.append(c);
   });
-  const again = el('button', 'again', 'Play all again'); again.onclick = all;
-  const prompt = el('p', 'askp', 'Choose all that match'); prompt.id = 'askp';
+  const again = el('button', 'again', X.again); again.onclick = all;
+  const prompt = el('p', 'askp', X.prompt); prompt.id = 'askp';
   const ft = el('div', 'foot'), picks = el('div', 'picks'); picks.setAttribute('role', 'group'); picks.setAttribute('aria-labelledby', 'askp');
-  let tries = 0;
+  q.tries = q.tries || 0;
   // letters switch on and off; the one button under them answers, "None match" with no letter on
-  const on = new Set(), go = el('button', 'go check'), set = () => { go.textContent = on.size ? 'Check' : 'None match'; go.disabled = on.size === 1; };
+  const on = new Set(), go = el('button', 'go check'), set = () => { go.textContent = on.size ? X.check : X.none; go.disabled = on.size === 1; };
   picks.append(...['A', 'B', 'C', 'D'].map((l, i) => { const b = el('button', 'go', l); b.setAttribute('aria-pressed', 'false');
     b.onclick = () => { on.has(i) ? on.delete(i) : on.add(i); b.setAttribute('aria-pressed', on.has(i)); set(); }; return b; }));
   go.onclick = () => answer([...on].sort()); set(); ft.append(go);
   st.append(row, again);
   ft.prepend(prompt, picks); main.replaceChildren(st, ft);
-  cards[0].firstChild.focus({preventScroll: true}); all();
+  if(heard) cards[0].firstChild.focus({preventScroll: true});
+  if(q.tries && !shown){ prompt.textContent = X.retry; prompt.classList.add('no'); if(q.tries > 1) offer(); }
+  if(shown){ answered = true; draw(shown.give); }
+  else if(!heard){ again.textContent = X.tap; again.classList.add('first'); document.addEventListener('click', first); }
+  else if(!quiet) all(); else{ seq++; hush(); }
   if(round[at + 1]) fetchClip(round[at + 1][0][1]);
+  function offer(){ const b = el('button', 'again', X.show); b.onclick = () => answer([], true); again.after(b); }
+  function match(){   // [the shared tone pair or undefined, the places that have it]
+    const t = items.map(x => key(x[0])), p = t.find((x, i) => t.indexOf(x) !== i); return [p, p ? [0, 1, 2, 3].filter(x => t[x] === p) : [], t];
+  }
   function answer(on, give){   // a wrong answer shows nothing: "Try again". Only first tries score; after two misses, "Show me".
     if(answered) return;
-    const t = items.map(x => key(x[0])), names = a => a.map(x => 'ABCD'[x]).join(', ').replace(/, (?=.$)/, ' and ');
-    const p = t.find((x, i) => t.indexOf(x) !== i), all = p ? [0, 1, 2, 3].filter(x => t[x] === p) : [];
-    const ok = on.join() === all.join(); log.t = log.t || {};
-    if(!ok && !give){
-      if(!tries++){ const ks = [...new Set(on.map(x => t[x]))].sort(); ks.forEach((a, i) => ks.slice(i + 1).forEach(b => { log.t[a + '>' + b] = (log.t[a + '>' + b] || 0) + 1; })); keep(); }
-      prompt.textContent = 'Try again'; prompt.classList.add('no'); $('#live').textContent = ''; setTimeout(() => tell('Try again.'), 50);
-      if(tries === 2){ const b = el('button', 'again', 'Show me'); b.onclick = () => answer([], true); again.after(b); }
+    const [p, all, t] = match(); log.t = log.t || {};
+    if(on.join() !== all.join() && !give){
+      if(!q.tries++){ const ks = [...new Set(on.map(x => t[x]))].sort(); ks.forEach((a, i) => ks.slice(i + 1).forEach(b => { log.t[a + '>' + b] = (log.t[a + '>' + b] || 0) + 1; })); keep(); }
+      prompt.textContent = X.retry; prompt.classList.add('no'); $('#live').textContent = ''; setTimeout(() => tell(X.retry), 50);
+      if(q.tries === 2) offer();
       return;
     }
     answered = true;
-    const m = items[all[0] || 0];
-    done.push({w: m[0], clip: m[2], ok: !tries, tone: p || t[0], said: p ? p + (all.length === 4 ? ', all matched' : ', ' + all.length + ' matched') : 'none matched'});
-    show(!give, (give ? '' : 'Right. ') + (!p ? 'None match.' : all.length === 4 ? 'All four are ' + p + '.' : names(all) + ' are ' + p + '.'),
-      x => all.includes(x) ? 'm1' : 'rest');
+    const m = items[all[0] || 0]; done.push({w: m[0], clip: m[2], ok: !q.tries, tone: p || t[0], p, n: all.length});
+    draw(give);
+  }
+  function draw(give){
+    const [p, all] = match(), names = all.map(x => 'ABCD'[x]).join(cjk() ? '、' : ', ').replace(/(, |、)(?=.$)/, X.and);
+    screen = () => ask(true, {give});
+    show(!give, (give ? '' : X.right) + (!p ? X.noneIs : all.length === 4 ? X.allAre(p) : X.are(names, p)), x => all.includes(x) ? 'm1' : 'rest');
   }
   function show(ok, text, mark){
     keep();
     items.forEach(([o], j) => {
       if(mark(j)) cards[j].classList.add(mark(j));
-      const [x, y] = o.t, d = el('div', 'rev', `<b lang="zh-Hans">${o.w}</b><span>${o.p}</span><svg viewBox="0 0 46 20" aria-hidden="true">${LINE[x](3)}${LINE[y](26)}</svg><i>${x}-${y}</i><small></small>`);
-      d.lastChild.textContent = o.en; cards[j].append(d);
+      const [x, y] = o.t, d = el('div', 'rev', `<b lang="${hz()}">${form(o)}</b><span>${o.p}</span><svg viewBox="0 0 46 20" aria-hidden="true">${LINE[x](3)}${LINE[y](26)}</svg><i>${x}-${y}</i><small></small>`);
+      d.lastChild.textContent = mean(o); cards[j].append(d);
     });
     st.classList.add('shown');
     st.querySelectorAll('.again').forEach(x => { if(x !== again) x.remove(); });
     const say = el('p', 'say ' + (ok ? 'ok' : 'no')); say.textContent = text; again.before(say);
     if(endless){
-      $('#count').textContent = done.filter(d => d.ok).length + ' of ' + done.length + ' right';
-      const bar = el('div', 'bar2'), end = el('button', 'again', 'Finish'); end.onclick = finish; again.replaceWith(bar); bar.append(again, end);
+      $('#count').textContent = X.count(done.filter(d => d.ok).length, done.length);
+      const bar = el('div', 'bar2'), end = el('button', 'again', X.finish); end.onclick = finish; again.replaceWith(bar); bar.append(again, end);
     }
-    const nx = el('button', 'go', at + 1 < round.length ? 'Next' : 'See how you did');
-    nx.onclick = () => { seq++; if(++at < round.length) ask(); else finish(); };
+    const nx = el('button', 'go', at + 1 < round.length ? X.next : X.results);
+    nx.onclick = () => { heard = true; seq++; if(++at < round.length) ask(); else finish(); };
     ft.replaceChildren(nx); nx.focus({preventScroll: true});
-    tell(text + ' ' + items.map(([o, l]) => l + ', ' + o.w + ', ' + o.p + ', ' + o.en).join('. '));
+    tell(text + ' ' + items.map(([o, l]) => l + ', ' + form(o) + ', ' + o.p + ', ' + mean(o)).join('. '));
   }
 }
 function finish(){
-  seq++; hush(); $('#count').textContent = '';
+  screen = finish; seq++; hush(); $('#count').textContent = '';
   const miss = done.filter(d => !d.ok), p = el('section', 'page');
-  const h = el('h2'); h.textContent = (done.length - miss.length) + ' of ' + done.length + ' on the first try'; h.tabIndex = -1; p.append(h);
-  if(!miss.length) p.append(el('p', '', 'You heard every one in this round.'));
+  const h = el('h2'); h.textContent = X.score(done.length - miss.length, done.length); h.tabIndex = -1; p.append(h);
+  if(!miss.length) p.append(el('p', '', X.perfect));
   else{
-    p.append(el('h3', '', 'Missed this round'));
+    p.append(el('h3', '', X.missed));
     for(const d of miss.slice(-20)){
-      const b = el('button', 'miss', `<b lang="zh-Hans">${d.w.w}</b><span>${d.w.p}</span><i>${d.said}</i>`);
+      const b = el('button', 'miss', `<b lang="${hz()}">${form(d.w)}</b><span>${d.w.p}</span><i>${!d.p ? X.mNone : d.p + (cjk() ? '，' : ', ') + (d.n === 4 ? X.mAll : X.mSome(d.n))}</i>`);
       b.onclick = () => play(d.clip); p.append(b);
     }
   }
   const mix = Object.entries(log.t || {}).filter(e => e[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 3);
   if(mix.length){
-    p.append(el('h3', '', 'Mixed up most, all rounds'));
-    for(const [x, n] of mix){ const [a, b] = x.split('>'); p.append(el('p', '', `${a} mixed with ${b}, ${n} times`)); }
+    p.append(el('h3', '', X.mixed));
+    for(const [x, n] of mix){ const [a, b] = x.split('>'); p.append(el('p', '', X.mix(a, b, n))); }
   }
   const f = el('div', 'foot'); f.style.marginTop = '20px';
-  if(miss.length){ const m = el('button', 'go', 'Practice what I missed'); m.onclick = () => beginMatch(miss.map(d => d.tone)); f.append(m); }
-  const a = el('button', 'go', 'New round'); a.onclick = () => beginMatch(); f.append(a); p.append(f);
+  if(miss.length){ const m = el('button', 'go', X.practice); m.onclick = () => beginMatch(miss.map(d => d.tone)); f.append(m); }
+  const a = el('button', 'go', X.round); a.onclick = () => beginMatch(); f.append(a); p.append(f);
   main.replaceChildren(p); scrollTo(0, 0); h.focus({preventScroll: true});
 }
-fetch('quiz.json').then(r => { if(!r.ok) throw 0; return r.json(); }).then(d => { for(const w of d) (by[key(w)] = by[key(w)] || []).push(w); start(); })
-  .catch(() => { main.replaceChildren(el('p', 'hint', 'The words did not load. Refresh to try again.')); });
+applyLang();
+fetch('quiz.json').then(r => { if(!r.ok) throw 0; return r.json(); }).then(d => { for(const w of d) (by[key(w)] = by[key(w)] || []).push(w); beginMatch(); })
+  .catch(() => { main.replaceChildren(el('p', 'hint', X.noLoad)); });
 </script>
 </body>
 </html>

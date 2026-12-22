@@ -8,7 +8,7 @@ This is a measurement, not a listening test. Each word gets up to six clips, fou
 
 Run by hand after a build:  pip install praat-parselmouth numpy;  python3 zhcy/tone/_build/quiz_proto.py
 """
-import json, re, subprocess, tempfile, unicodedata
+import json, re, subprocess, sys, tempfile, unicodedata
 from pathlib import Path
 import numpy as np, parselmouth
 
@@ -95,7 +95,19 @@ def clear(k):   # does the word sound like its own tone pair? At most one other 
     return own <= .3 and sum(x < own for t, x in d.items() if heard(t) != heard(pair[k])) <= 1
 
 
-if __name__ == "__main__":
+def text(w):   # a quiz word's meanings (first sense) and character forms, from its deck and the built page
+    d = words[w["w"]]; i = T.index('{"w":%s,' % json.dumps(w["w"], ensure_ascii=False)); b = json.JSONDecoder().raw_decode(T[i:])[0]
+    for l in ("en", "fr", "es", "de"):
+        w[l] = re.split(r"\s?; | — |\s\(", d[l])[0][:60].strip()
+    for l in ("hs", "ht"):
+        if b.get(l) and b[l] != w["w"]: w[l] = b[l]
+    return w
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["text"]:   # refresh only the words' text, no measuring
+    f = HERE.parent / "quiz/quiz.json"
+    f.write_text(json.dumps([text(w) for w in json.loads(f.read_text(encoding="utf-8"))], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+elif __name__ == "__main__":
     from concurrent.futures import ProcessPoolExecutor
     jobs = [(k, v, [f for f in CLIPS[k] if voice(f) == v][-1]) for k in words for v in WOMEN + MEN if any(voice(f) == v for f in CLIPS[k])]
     got = {k: {} for k in words}
@@ -112,11 +124,10 @@ if __name__ == "__main__":
         pick = [v for v in good if v in WOMEN][:4] + [v for v in good if v in MEN][:2]
         if len(pick) < 2: left.append(k); continue
         w = words[k]
-        out.append({"w": k, "p": w["p"], "s": w["s"], "t": list(pair[k]), "en": re.split(r"; | — | \(", w["en"])[0][:60],
-                    **({"y": 1} if k in twenty else {}), "a": [got[k][v][0] if "/" in got[k][v][0] else "zh/" + got[k][v][0] for v in pick]})
+        out.append({"w": k, "p": w["p"], "s": w["s"], "t": list(pair[k]), **({"y": 1} if k in twenty else {}), "a": [got[k][v][0] if "/" in got[k][v][0] else "zh/" + got[k][v][0] for v in pick]})
     pairs = sorted(tuple(w["t"]) for w in out if w.get("y"))
     assert len(set(pairs)) == len(pairs) == 20, pairs
-    (HERE.parent / "quiz/quiz.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    (HERE.parent / "quiz/quiz.json").write_text(json.dumps([text(w) for w in out], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     n = {p: sum(tuple(w["t"]) == p for w in out) for p in pairs}
     print(len(out), "words,", sum(len(w["a"]) for w in out), "clips; per pair", min(n.values()), "to", max(n.values()))
     print("left out:", " ".join(left))
