@@ -38,8 +38,6 @@ main{flex:1;display:flex;flex-direction:column}
 .opts .opt{flex:1 1 0;min-width:0;max-width:170px}
 .ltr{display:grid;place-items:center;width:132px;height:132px;border-radius:50%;background:#efe9da;font:500 46px/1.1 var(--song);transition:background-color .15s,transform .2s}
 .ltr[aria-pressed="true"]{background:var(--red);color:#fffdf7}
-.ltr.abc{font:600 64px/1 var(--font)}
-.turn{animation:turn .32s ease-out}@keyframes turn{from{transform:perspective(500px) rotateY(90deg)}}@media (prefers-reduced-motion:reduce){.turn{animation:none}}
 .ltr.on{transform:scale(1.08)}
 .rev{margin-top:8px}.rev>*{display:block;margin:0 auto;font-style:normal}
 .rev span{color:var(--primary);font-size:18px}
@@ -235,21 +233,17 @@ function ask(quiet, shown){
   answered = false; $('#count').textContent = endless ? (done.length ? X.count(done.filter(d => d.ok).length, done.length) : '') : X.of(at + 1, round.length);
   const items = q;
   const light = i => cards.forEach((c, j) => c.firstChild.classList.toggle('on', j === i));
-  /* Big letters until each of the four has been heard once; then the circles turn over to the characters. */
-  const been = new Set(), face = turn => cards.forEach((c, i) => { const b = c.firstChild; b.textContent = q.seen ? form(items[i][0]) : 'ABCD'[i]; b.classList.toggle('abc', !q.seen);
-    if(q.seen) b.lang = hz(); else b.removeAttribute('lang'); if(turn) b.classList.add('turn'); });
-  const got = i => { been.add(i); if(been.size === 4 && !q.seen){ q.seen = true; face(true); } };
-  const one = i => { const n = ++seq; light(i); play(items[i][1], () => { got(i); if(n === seq) light(-1); }); };
+  const one = i => { const n = ++seq; light(i); play(items[i][1], () => { if(n === seq) light(-1); }); };
   const all = () => { heard = true; document.removeEventListener('click', first); if(!answered && !q.tries) prompt.textContent = X.prompt;
-    const n = ++seq; let i = 0; const go = () => { if(n !== seq) return; if(i === items.length) return light(-1); light(i); const k = i++; play(items[k][1], () => { got(k); setTimeout(go, 250); }); }; go(); };
+    const n = ++seq; let i = 0; const go = () => { if(n !== seq) return; if(i === items.length) return light(-1); light(i); play(items[i++][1], () => setTimeout(go, 250)); }; go(); };
   const first = e => { if(!e.target.closest('button,a')) all(); };
-  /* The four circles. A tap plays one and marks it as matching; another tap plays it and takes the mark
+  /* The four circles, each with its characters. A tap plays one and marks it as matching; another tap plays it and takes the mark
      off. The first tap of a visit only starts the sound. */
   const on = new Set(), prompt = el('p', 'askp', X.prompt), ft = el('div', 'foot'), tools = el('div', 'bar2');
   prompt.id = 'askp'; row.setAttribute('role', 'group'); row.setAttribute('aria-labelledby', 'askp');
   items.forEach(([o, f], i) => {
     fetchClip(f);
-    const c = el('div', 'opt'), b = el('button', 'ltr'); b.onclick = () => pick(i);
+    const c = el('div', 'opt'), b = el('button', 'ltr', form(o)); b.lang = hz(); b.onclick = () => pick(i);
     c.append(b); cards.push(c); row.append(c);
   });
   /* The pill answers. Its red half follows the marks: None with nothing marked, Done with two or more. */
@@ -258,7 +252,7 @@ function ask(quiet, shown){
   function pick(i){ if(!heard) return all(); if(!answered){ on.has(i) ? on.delete(i) : on.add(i); set(); } one(i); }
   none.onclick = () => { if(!heard) return all(); on.clear(); set(); answer([]); };
   ok.onclick = () => answer([...on].sort());
-  q.tries = q.tries || 0; if(shown) q.seen = true; face(); set();
+  q.tries = q.tries || 0; set();
   st.append(row, tools); ft.append(prompt, pill); main.replaceChildren(st, ft);
   if(q.tries && !shown){ prompt.textContent = X.retry; prompt.classList.add('no'); if(q.tries > 1) offer(); }
   if(shown){ answered = true; draw(shown.give); }
@@ -289,7 +283,7 @@ function ask(quiet, shown){
     show(!give, (give ? '' : X.right) + (!p ? X.noneIs : all.length === 4 ? X.allAre(p) : X.are(names, p)), x => all.includes(x) ? 'm1' : 'rest');
   }
   function show(ok, text, mark){
-    keep(); tools.replaceChildren(); if(!q.seen){ q.seen = true; face(true); }
+    keep(); tools.replaceChildren();
     items.forEach(([o], j) => {
       cards[j].firstChild.removeAttribute('aria-pressed');
       if(mark(j)) cards[j].classList.add(mark(j));
