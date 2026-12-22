@@ -30,13 +30,18 @@ h1{text-align:center;font:500 16px/1.2 Hind,"Segoe UI",sans-serif;text-transform
 .live #tip{color:#fff;text-shadow:0 0 3px #000}
 #inf{position:absolute;left:max(4vw,12px);display:flex;align-items:center;gap:4px;min-height:44px;padding:0;border:0;background:none;color:inherit;text-shadow:inherit;pointer-events:auto}
 #stage #inf[aria-expanded=true]{background:none;color:inherit}
+#rec{font-weight:600;letter-spacing:.04em;display:flex;align-items:center;gap:6px}
+#rec::before{content:"";width:9px;height:9px;border-radius:50%;background:#e00000}
+#swap{position:absolute;right:max(4vw,12px);min-height:44px;padding:0;border:0;background:none;color:inherit;pointer-events:auto;display:flex;align-items:center}
+#stage #swap svg{position:static;width:74px;height:26px}
+.live #swap svg{filter:drop-shadow(0 0 2px #000)}
 #stage #inf svg{position:static;width:12px;height:12px;transition:transform .2s}
 #stage #inf[aria-expanded=true] svg{transform:rotate(180deg)}
 #cam[aria-pressed=true]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#e00;margin-right:5px}
 </style>
 <div id="stage"><canvas id="c" role="img" aria-label="A clear floating cube with colored films. Drag to turn it"></canvas><svg id="ray" aria-hidden="true"></svg>
 <p id="tip" role="status"></p>
-<div id="foot"><button id="inf" aria-expanded="false" aria-controls="info">INFO<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><p>Live camera does not record.</p></div></div>
+<div id="foot"><button id="inf" aria-expanded="false" aria-controls="info">INFO<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><p id="rec">NOT RECORDING</p><button id="swap" aria-label="Choose a cube" title="Choose a cube"><svg viewBox="0 0 74 26" width="74" height="26" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path transform="translate(12 14) rotate(-9)" d="M0-9 8-4.500V4.500L0 9-8 4.500V-4.500zM0 0V9M0 0-8-4.500M0 0 8-4.500"/><path transform="translate(37 12) rotate(7)" d="M0-9 8-4.500V4.500L0 9-8 4.500V-4.500zM0 0V9M0 0-8-4.500M0 0 8-4.500"/><path transform="translate(62 14) rotate(-5)" d="M0-9 8-4.500V4.500L0 9-8 4.500V-4.500zM0 0V9M0 0-8-4.500M0 0 8-4.500M-4-6.750 4-2.250M4-6.750-4-2.250"/></g></svg></button></div></div>
 <style>
 main{flex:none;width:100%;max-width:760px;margin:0 auto;padding:8px max(5vw,16px) max(10px,env(safe-area-inset-bottom,0px));font-size:12px;line-height:1.4}
 #out{min-height:34px}
@@ -326,8 +331,13 @@ const choose=(k,intro)=>{kind=k;ior=kindsInfo[k][2];$('why').innerHTML=kindsInfo
  last='';pick(goal||q);dirty=true};
 $('kinds').innerHTML=kindsInfo.map((v,i)=>`<button id="k${i}">${icon(i)}${v[0]}</button>`).join('');
 $('pk').innerHTML=kindsInfo.map((v,i)=>`<button id="s${i}">${icon(i)}${v[0]}</button>`).join('');
-const under=[$('stage'),$('info')];under.forEach(e=>e.inert=true);
-kindsInfo.forEach((v,i)=>{$('k'+i).onclick=()=>choose(i);$('s'+i).onclick=()=>{$('pick').hidden=true;under.forEach(e=>e.inert=false);choose(i,true);$('inf').focus({preventScroll:true})}});
+const under=[$('stage'),$('info')],picker=o=>{$('pick').hidden=!o;under.forEach(e=>e.inert=o);if(o)$('s'+kind).focus({preventScroll:true});else $('swap').focus({preventScroll:true,focusVisible:false});dirty=true};
+under.forEach(e=>e.inert=true);let started=false;
+$('swap').onclick=()=>{info(false);picker(true)};
+// once a cube is out, Escape or a tap beside the icons goes back to it
+addEventListener('keydown',e=>{if(e.key==='Escape'&&started&&!$('pick').hidden)picker(false)});
+$('pick').addEventListener('click',e=>{if(started&&!e.target.closest('button'))picker(false)});
+kindsInfo.forEach((v,i)=>{$('k'+i).onclick=()=>choose(i);$('s'+i).onclick=()=>{started=true;picker(false);choose(i,true)}});
 choose(0);$('s0').focus({preventScroll:true,focusVisible:false});
 if(gl){init();cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false});cv.addEventListener('webglcontextrestored',()=>{init();seenT=-1;size();dirty=true})}else $('tip').textContent='This browser can’t draw the cube (WebGL 2 is off).';
 size();pick(goal||q);label();
