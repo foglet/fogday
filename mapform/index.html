@@ -821,117 +821,45 @@ function inDetailedGeology(lon,lat,z){
 }
 let macroTools
 // Live vector hill-shade (2026-12-20, Fogfish: terrain shading everywhere, every layer vector).
-// Each Terrarium elevation tile is shaded (sun 315°, 45°) and traced with marching squares into nested band
-// polygons. Bands stack, so the layer's opacities add up. The polygons are sent to MapLibre as a Mapbox Vector
-// Tile (layer "shade", property s). Fine steps (10 shadow, 6 highlight, about 3% opacity each) so the shading reads as a
-// smooth ramp, not banded blotches (2026-12-20, Fogfish: "Terrain shows massive banding"; the old 3+2 bands jumped 10%
-// at each edge). Each step adds an equal share: shadows reach 30% at 0.42 below flat, highlights reach `top` at 0.20.
-const SHADE_DARK=10,SHADE_LIGHT=6
-const shadeBands=[...Array(SHADE_DARK)].map((_,k)=>[-(k+1),-1,.42*(k+1)/SHADE_DARK]).concat([...Array(SHADE_LIGHT)].map((_,k)=>[k+1,1,.2*(k+1)/SHADE_LIGHT])) // class, sign, threshold
-// Opacity of step k of n so that n stacked steps give k/n of `top` overall.
-const shadeStep=(k,n,top)=>1-(1-top*k/n)/(1-top*(k-1)/n)
-const shadeOpacity=light=>['match',['get','s'],...shadeBands.flatMap(([c])=>[c,c<0?shadeStep(-c,SHADE_DARK,.3):shadeStep(c,SHADE_LIGHT,light?.22:.2)]),0]
-function mvtShade(bands){
+// Each Terrarium elevation tile is shaded (sun 315°, 45°) and sampled on a 128×128 grid of points. The points go to
+// MapLibre as a Mapbox Vector Tile (layer "shade", property w: shade level, -32..-1 shadow, 1..32 highlight) and are
+// drawn by two heatmap layers, which blend them into a continuous ramp. Filled band polygons always showed steps,
+// even at 16 bands (2026-12-22, Fogfish: "still shows banding. The map appears with stripes").
+const SHADE_GRID=128,SHADE_LEVELS=32
+function mvtShade(levels){
  const out=[],varint=(a,v)=>{while(v>127){a.push(v&127|128);v=Math.floor(v/128)}a.push(v)},zz=n=>n<0?-2*n-1:2*n
  const field=(a,f,w)=>varint(a,f*8+w),bytes=(a,f,b)=>{field(a,f,2);varint(a,b.length);for(const x of b)a.push(x)}
- const layer=[]
+ const layer=[],keys=[...levels.keys()]
  varint(layer,15*8);varint(layer,2)
  bytes(layer,1,[...new TextEncoder().encode('shade')])
- bands.forEach(([cls,polys],k)=>{
-  const geom=[];let cx=0,cy=0
-  for(const ring of polys){
-   const cmd=(id,n)=>varint(geom,(id&7)|(n<<3))
-   ring.forEach(([x,y],i)=>{
-    if(i===0)cmd(1,1);else if(i===1)cmd(2,ring.length-1)
-    varint(geom,zz(x-cx));varint(geom,zz(y-cy));cx=x;cy=y
-   })
-   cmd(7,1)
+ keys.forEach((lv,k)=>{
+  const all=levels.get(lv)
+  for(let n=0;n<all.length;n+=4096){ // MapLibre can't split one feature past 65535 vertices (4 per point)
+   const pts=all.slice(n,n+4096),geom=[];let cx=0,cy=0
+   varint(geom,1|(pts.length<<3))
+   for(const [x,y] of pts){varint(geom,zz(x-cx));varint(geom,zz(y-cy));cx=x;cy=y}
+   const f=[];bytes(f,2,[0,k]);field(f,3,0);varint(f,1);bytes(f,4,geom)
+   bytes(layer,2,f)
   }
-  if(!geom.length)return
-  const f=[];field(f,1,0);varint(f,k+1);bytes(f,2,[0,k]);field(f,3,0);varint(f,3);bytes(f,4,geom)
-  bytes(layer,2,f)
  })
- bytes(layer,3,[...new TextEncoder().encode('s')])
- for(const [cls] of bands){const v=[];field(v,6,0);varint(v,zz(cls));bytes(layer,4,v)}
+ bytes(layer,3,[...new TextEncoder().encode('w')])
+ for(const lv of keys){const v=[];field(v,6,0);varint(v,zz(lv));bytes(layer,4,v)}
  field(layer,5,0);varint(layer,4096)
  bytes(out,3,layer)
  return new Uint8Array(out).buffer
 }
-// Closed rings around f >= t on an M×M grid whose outer frame is below every threshold.
-function traceRings(f,M,t){
- const segs=[],pts=new Map(),ends=new Map()
- const H=(i,j)=>2*(j*M+i),V=(i,j)=>2*(j*M+i)+1
- const point=e=>{
-  if(pts.has(e))return
-  const k=e>>1,i=k%M,j=(k-i)/M,a=f[k],b=e&1?f[k+M]:f[k+1],u=(t-a)/(b-a)
-  pts.set(e,e&1?[i,j+u]:[i+u,j])
- }
- const seg=(a,b)=>{point(a);point(b);const n=segs.push([a,b])-1
-  for(const e of [a,b]){const l=ends.get(e);l?l.push(n):ends.set(e,[n])}}
- for(let j=0;j<M-1;j++)for(let i=0;i<M-1;i++){
-  const k=j*M+i,a=f[k]>=t,b=f[k+1]>=t,c=f[k+M+1]>=t,d=f[k+M]>=t
-  const code=a<<3|b<<2|c<<1|d
-  if(code===0||code===15)continue
-  const T=H(i,j),R=V(i+1,j),B=H(i,j+1),L=V(i,j)
-  if(code===10||code===5){
-   const mid=(f[k]+f[k+1]+f[k+M+1]+f[k+M])/4>=t
-   if((code===10)===mid){seg(T,R);seg(L,B)}else{seg(T,L);seg(R,B)}
-   continue
-  }
-  const cut=[]
-  if(a!==b)cut.push(T);if(b!==c)cut.push(R);if(c!==d)cut.push(B);if(d!==a)cut.push(L)
-  seg(cut[0],cut[1])
- }
- const used=new Uint8Array(segs.length),rings=[]
- for(let s0=0;s0<segs.length;s0++){
-  if(used[s0])continue
-  used[s0]=1
-  const start=segs[s0][0],ring=[pts.get(start)]
-  let cur=segs[s0][1],sg=s0
-  while(cur!==start){
-   ring.push(pts.get(cur))
-   const next=ends.get(cur).find(n=>n!==sg&&!used[n])
-   if(next===undefined)break
-   used[next]=1;sg=next
-   cur=segs[next][0]===cur?segs[next][1]:segs[next][0]
-  }
-  rings.push(ring)
- }
- return rings
-}
-function nestRings(rings,scale,off){
- const R=rings.map(r=>{
-  let a=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9
-  for(let i=0,n=r.length;i<n;i++){const [x,y]=r[i],[u,v]=r[(i+1)%n];a+=x*v-u*y;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
-  return {r,a:a/2,box:[x0,y0,x1,y1],depth:0,parent:-1}
- })
- const inside=(p,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [xi,yi]=r[i],[xj,yj]=r[j]
-  if((yi>p[1])!==(yj>p[1])&&p[0]<(xj-xi)*(p[1]-yi)/(yj-yi)+xi)c=!c}return c}
- const order=R.map((_,i)=>i).sort((a,b)=>Math.abs(R[b].a)-Math.abs(R[a].a))
- for(let oi=0;oi<order.length;oi++){
-  const q=R[order[oi]],p=q.r[0]
-  for(let oj=oi-1;oj>=0;oj--){ // smallest enclosing ring first
-   const o=R[order[oj]]
-   if(Math.abs(o.a)<=Math.abs(q.a)||p[0]<o.box[0]||p[0]>o.box[2]||p[1]<o.box[1]||p[1]>o.box[3])continue
-   if(inside(p,o.r)){q.parent=order[oj];q.depth=o.depth+1;break}
-  }
- }
- const fix=(ring,hole)=>{
-  let pts=ring.map(([x,y])=>[Math.round(Math.min(256,Math.max(0,x+off))*scale),Math.round(Math.min(256,Math.max(0,y+off))*scale)])
-  pts=pts.filter((p,i)=>{const q=pts[(i+1)%pts.length];return p[0]!==q[0]||p[1]!==q[1]})
-  let a=0;for(let i=0,n=pts.length;i<n;i++){const [x,y]=pts[i],[u,v]=pts[(i+1)%n];a+=x*v-u*y}
-  if((a>0)===hole)pts.reverse()
-  return pts.length>=3&&Math.abs(a)>0?pts:null
- }
- const polys=[]
- R.forEach((q,i)=>{
-  if(q.depth%2||Math.abs(q.a)<1.5)return
-  const outer=fix(q.r,false);if(!outer)return
-  polys.push(outer)
-  R.forEach(h=>{if(h.parent===i&&Math.abs(h.a)>=1.5){const hole=fix(h.r,true);if(hole)polys.push(hole)}})
- })
- return polys
-}
+// Vector tiles are 512 px, so at map zoom Z the points of tile floor(Z) sit s = 4·2^(Z−floor Z) px apart, and past
+// maxzoom 12 the z12 points spread out continuously. The radius is 16 px (four times the spacing at whole zooms) and
+// grows with the z12 points past 12; heatmap-intensity, which follows the zoom exactly, undoes the density change.
+// A grid of Gaussian kernels sums to 0.2785·(R/s)² per unit weight, so intensity is 1/(0.2785·(R/s)²).
+const shadeRadius=['interpolate',['exponential',2],['zoom'],12,16,24,16*2**12]
+const shadeIntensity=(()=>{const g=1/(0.3989423*2*Math.PI/9),lo=g/16,e=['interpolate',['exponential',4],['zoom']] // (R/s)² = 16·4^−frac(Z)
+ for(let k=0;k<12;k++)e.push(k,lo,k+.999,lo*4**.999)
+ e.push(12,lo);return e})()
+const shadeLayer=(id,sign,color,top)=>({id,type:'heatmap',source:'terrainBands','source-layer':'shade',
+ filter:[sign<0?'<':'>',['get','w'],0],
+ paint:{'heatmap-weight':['/',['abs',['get','w']],SHADE_LEVELS],'heatmap-radius':shadeRadius,'heatmap-intensity':shadeIntensity,
+  'heatmap-color':['interpolate',['linear'],['heatmap-density'],0,`rgba(${color},0)`,1,`rgba(${color},${top})`],'heatmap-opacity':1}})
 // Decoded Terrarium tiles, shared between neighboring shade tiles so band edges line up across tile seams.
 const demTiles=new Map()
 function demTile(z,x,y){
@@ -979,14 +907,17 @@ maplibregl.addProtocol('shade',async({url})=>{
   const slope=Math.atan(Math.hypot(gx,gy)),aspect=Math.atan2(-gx,gy)
   d[j*D+i]=Math.sin(alt)*Math.cos(slope)+Math.cos(alt)*Math.sin(slope)*Math.cos(az-Math.PI/2-aspect)-Math.sin(alt)
  }
- // Grid: an outer frame below every threshold around pixels -1..256; grid index k sits at k − 1.5.
- const M=D+2,g=new Float32Array(M*M)
- const bands=shadeBands.map(([cls,sign,t])=>{
-  for(let j=0;j<M;j++)for(let i=0;i<M;i++)
-   g[j*M+i]=i===0||j===0||i===M-1||j===M-1?-9:sign*d[(j-1)*D+i-1]
-  return [cls,nestRings(traceRings(g,M,t),16,-1.5)]
- })
- return {data:mvtShade(bands)}
+ // Average the shade over each 2×2 pixel cell and quantize: shadows reach full weight 0.42 below flat, highlights 0.20 above.
+ const levels=new Map(),c=N/SHADE_GRID,scale=4096/N
+ for(let j=0;j<SHADE_GRID;j++)for(let i=0;i<SHADE_GRID;i++){
+  let s=0;for(let dj=0;dj<c;dj++)for(let di=0;di<c;di++)s+=d[(j*c+dj+1)*D+i*c+di+1]
+  s/=c*c
+  const lv=Math.round(Math.min(1,s<0?-s/.42:s/.2)*SHADE_LEVELS)*Math.sign(s)
+  if(!lv)continue
+  const pt=[Math.round((i+.5)*c*scale),Math.round((j+.5)*c*scale)]
+  levels.has(lv)?levels.get(lv).push(pt):levels.set(lv,[pt])
+ }
+ return {data:mvtShade(levels)}
 })
 maplibregl.addProtocol('macro',async({url},{signal})=>{
  const [z,x,y]=url.slice('macro://'.length).split('/').map(Number)
@@ -1774,7 +1705,7 @@ const savedStacks=new Map()
 function arrangeBase(layers){
  const key='mapform.stack.'+(light?'light':'spy')
  const groups={
- 'Land cover':/^(park|nature_|land|natural_earth|greenery)/,'Terrain':/^(world|relief)$/,'Contours':/^contours$/,
+ 'Land cover':/^(park|nature_|land|natural_earth|greenery)/,'Terrain':/^(world|relief|reliefLight)$/,'Contours':/^contours$/,
  'Water':/^water($|-|_(?!waterway))/,'Bathymetry':/^depth(-lines|-soundings)?$/,'Buildings':/^(building|footprints)/,
  'Shoreline':/^shore$/,'Streams':/^(streams|water_waterway|waterway)$/,'Local streets':/^(local|road_minor|highway[-_]minor)/,
  'Major roads':/^(primary|secondary|freeway|highway|road)/,'Transit':/^(rail|ferry)$/,
@@ -1944,9 +1875,7 @@ function style(){
  // Terrain as vector hill-shade bands (2026-12-20, Fogfish: every menu value vector, none raster).
  // Traced live from Terrarium elevation tiles by the shade:// protocol, worldwide, overzoomed past 12.
  sources.terrainBands={type:'vector',tiles:['shade://{z}/{x}/{y}'],minzoom:0,maxzoom:12}
- if(terrain)layers.push({id:'relief',type:'fill',source:'terrainBands','source-layer':'shade',
-  paint:{'fill-color':['case',['<',['get','s'],0],light?'#08449c':'#00000c',light?'#ffffff':'#83e6d5'],
-   'fill-opacity':shadeOpacity(light),'fill-antialias':false}})
+ if(terrain)layers.push(shadeLayer('relief',-1,light?'8,68,156':'0,0,12',.3),shadeLayer('reliefLight',1,light?'255,255,255':'131,230,213',light?.22:.2))
  if(contours&&localContours&&sfContours){
   sources.contours={type:'geojson',data:sfContours,tolerance:0.2,maxzoom:16}
   layers.push({id:'contours',type:'line',source:'contours',
