@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#fbf8f1">
+<title>Tone Quiz (prototype) | fogday</title>
+<!-- Prototype (2026-12-22): hear a word with nothing on screen, pick its tone pair, then see the card. Not linked from the live
+     page. Data: quiz.json, from zhcy/tone/_build/quiz_proto.py. Edit this file directly. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600&family=Noto+Serif+SC:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--paper:#fbf8f1;--ink:#1d2421;--ink-2:#5f6b66;--line:#d9d3c4;--primary:#1f5c4a;--red:#c41e3a;
+  --font:"Rubik","PingFang SC","Noto Sans SC",system-ui,-apple-system,sans-serif;--song:"Songti SC","STSong","Noto Serif SC",serif}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--paper);-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--ink);font:400 16px/1.45 var(--font);-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+:focus{outline:none}:focus-visible{outline:2px solid var(--ink-2);outline-offset:2px}
+.wrap{max-width:30rem;min-height:100vh;min-height:100svh;margin:0 auto;display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) calc(10px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
+header{display:flex;align-items:center;gap:8px;min-height:52px}
+.home{display:grid;place-items:center;width:44px;height:44px;margin-left:-5px;text-decoration:none}
+.seal{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:var(--red);color:#fffdf7;font:500 20px/1 var(--song)}
+h1{flex:1;margin:0;font:600 18px/1.1 var(--font);letter-spacing:.06em;text-transform:uppercase}
+#count{color:var(--ink-2);font-variant-numeric:tabular-nums}
+main{flex:1;display:flex;flex-direction:column}
+.stage{flex:1;min-height:236px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.hear{display:grid;place-items:center;width:104px;height:104px;border:1.5px solid var(--red);border-radius:50%;color:var(--red)}
+.hear svg{width:44px;height:44px;fill:currentColor}
+.hint{margin:14px 0 0;color:var(--ink-2)}
+.word{display:block;min-width:44px;font:500 min(19vw,80px)/1.12 var(--song)}
+.py{margin:4px 0 0;color:var(--primary);font-size:20px}
+.en{margin:2px 0 0;color:var(--ink-2)}
+.say{margin:10px 0 0;font-weight:600}
+.say.ok{color:var(--primary)}.say.no{color:var(--red)}
+.note{margin:2px 0 0;color:var(--ink-2);font-size:14px}
+.cmp{display:flex;justify-content:center;gap:10px;margin-top:8px}
+.cmp button{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px}
+.cmp svg{width:18px;height:18px;fill:var(--ink-2)}
+.cmp b{font:500 20px/1 var(--song)}
+.cmp span{color:var(--ink-2);font-size:14px;font-variant-numeric:tabular-nums}
+.cmp .on{border-color:var(--ink)}
+.pads{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line)}
+.pads button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.pads svg{width:46px;height:20px;fill:none;stroke:var(--ink-2);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pads circle{fill:var(--ink-2);stroke:none}
+@media (hover:hover){.pads button:not([aria-disabled]):hover{color:var(--red)}.pads button:not([aria-disabled]):hover svg{stroke:var(--red)}.pads button:not([aria-disabled]):hover circle{fill:var(--red)}}
+.pads [aria-disabled]{cursor:default;color:#8b938f}.pads [aria-disabled] svg{opacity:.35}
+.pads .right,.pads .wrong{font-weight:600}.pads .right svg,.pads .wrong svg{opacity:1}
+.pads .right{color:var(--primary)}.pads .right svg{stroke:var(--primary)}.pads .right circle{fill:var(--primary)}
+.pads .wrong{color:var(--red)}.pads .wrong svg{stroke:var(--red)}.pads .wrong circle{fill:var(--red)}
+.foot{min-height:64px;padding-top:12px}
+.go{display:block;width:100%;min-height:52px;border:1.5px solid var(--red);border-radius:999px;color:var(--red);font-weight:600}
+.go+.go{margin-top:10px;border-color:var(--line);color:var(--ink);font-weight:400}
+.page{flex:1;display:flex;flex-direction:column;justify-content:center;padding:12px 6px}
+.page h2{margin:0;font:600 28px/1.2 var(--font)}
+.page h3{margin:26px 0 2px;color:var(--red);font:600 14px/1.4 var(--font)}
+.page p{margin:8px 0 0;color:var(--ink-2)}
+.pick{margin:26px 0;padding:0;border:0}
+.pick legend{padding:0;font-weight:600}
+.pick label{display:flex;gap:12px;align-items:center;min-height:60px;border-bottom:1px solid var(--line);cursor:pointer}
+.pick input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--red)}
+.pick small{display:block;color:var(--ink-2);font-size:14px}
+.miss{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;border-bottom:1px solid var(--line);text-align:left}
+.miss b{font:500 24px/1 var(--song);min-width:2.2em}
+.miss span{color:var(--primary)}
+.miss i{margin-left:auto;color:var(--ink-2);font-style:normal;font-size:14px;font-variant-numeric:tabular-nums}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><a class="home" href="../" aria-label="Back to Tone Pairs"><span class="seal" lang="zh-Hans" aria-hidden="true">成</span></a><h1>Tone Quiz</h1><span id="count"></span></header>
+<p class="vh" id="live" aria-live="polite"></p>
+<main id="main"><noscript>This quiz needs JavaScript.</noscript></main>
+</div>
+<script>
+'use strict';
+const BASE = '../../../assets/echo/', $ = s => document.querySelector(s), main = $('#main');
+const SPK = '<svg viewBox="0 0 256 256" aria-hidden="true"><path d="M155.5 24.8a8 8 0 0 0-8.4.9L77.3 80H32a16 16 0 0 0-16 16v64a16 16 0 0 0 16 16h45.3l69.8 54.3A8 8 0 0 0 160 224V32a8 8 0 0 0-4.5-7.2ZM32 96h40v64H32Zm112 111.6-56-43.5V91.9l56-43.5ZM198 101.4a40 40 0 0 1 0 53.2 8 8 0 1 1-12-10.6 24 24 0 0 0 0-32 8 8 0 0 1 12-10.6ZM248 128a79.9 79.9 0 0 1-20.4 53.3 8 8 0 0 1-11.9-10.6 64 64 0 0 0 0-85.4 8 8 0 1 1 11.9-10.6A79.8 79.8 0 0 1 248 128Z"/></svg>';
+const el = (tag, cls, html) => { const e = document.createElement(tag); if(cls) e.className = cls; if(html != null) e.innerHTML = html; return e; };
+const shuffle = a => { a = a.slice(); for(let i = a.length - 1; i > 0; i--){ const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const any = a => a[Math.random() * a.length | 0];
+const key = w => w.t.join('-');
+/* A third tone before a third tone is said as a second, so 3-3 and 2-3 sound the same: either answer is right. */
+const same = (a, b) => a === b || (a === '2-3' && b === '3-3') || (a === '3-3' && b === '2-3');
+
+/* ---------- what you mix up, kept on this device: n = pair -> [right, asked], x = "pair>picked" -> times ---------- */
+const LOG = 'tone:quiz';
+let log = {n: {}, x: {}, set: '20'};
+try{ const l = JSON.parse(localStorage.getItem(LOG)); if(l && l.n && l.x) log = l; }catch(e){}
+const keep = () => { try{ localStorage.setItem(LOG, JSON.stringify(log)); }catch(e){} };
+
+/* ---------- audio: the Tone Pairs way (see its template). Web Audio, so iPhone shows no media player; made inside a
+   tap; dropped when the page is hidden; an <audio> player as the fallback. Every play here comes from a tap. ---------- */
+const AC = window.AudioContext || window.webkitAudioContext;
+const SILENT = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+let ctx = null, node = null, player = null, primed = false, token = 0;
+const bytes = new Map();
+const url = f => BASE + f.split('/').map(encodeURIComponent).join('/');
+function fetchClip(f){
+  if(!bytes.has(f)) bytes.set(f, fetch(url(f)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null).then(a => { if(!a) bytes.delete(f); return a; }));
+  return bytes.get(f);
+}
+function unlock(){
+  try{ if(navigator.audioSession) navigator.audioSession.type = 'playback'; }catch(e){}
+  if(!player) player = new Audio();
+  if(!primed){ primed = true; player.src = SILENT; const p = player.play(); if(p) p.catch(() => { primed = false; }); }
+  if(!AC) return;
+  if(!ctx || ctx.state === 'closed'){ try{ ctx = new AC(); const n = ctx.createBufferSource(); n.buffer = ctx.createBuffer(1, 1, 22050); n.connect(ctx.destination); n.start(0); }catch(e){ ctx = null; } }
+  if(ctx && ctx.state !== 'running'){ try{ const p = ctx.resume(); if(p) p.catch(() => {}); }catch(e){} }
+}
+function hush(){ token++; try{ if(node) node.stop(); }catch(e){} node = null; if(player && !player.src.startsWith('data:')) player.pause(); }
+async function play(f){
+  hush(); unlock(); const t = token, c = ctx;
+  const fail = () => { if(t === token) tell('That clip did not play. Tap to try again.', true); };
+  const viaPlayer = () => { player.src = url(f); const p = player.play(); if(p) p.catch(e => { if(e.name !== 'AbortError') fail(); }); };
+  const a = await fetchClip(f); if(t !== token) return;
+  if(!a) return fail();
+  let b = null;
+  if(c) b = await new Promise(ok => { try{ const r = c.decodeAudioData(a.slice(0), ok, () => ok(null)); if(r && r.catch) r.catch(() => {}); }catch(e){ ok(null); } });
+  if(t !== token) return;
+  if(b && c.state !== 'running') await Promise.race([c.resume().catch(() => {}), new Promise(r => setTimeout(r, 400))]);
+  if(t !== token) return;
+  if(!b || c.state !== 'running') return viaPlayer();
+  node = c.createBufferSource(); node.buffer = b; node.connect(c.destination); node.start();
+}
+const drop = () => { hush(); if(ctx){ try{ ctx.close(); }catch(e){} ctx = null; } };
+document.addEventListener('visibilitychange', () => { if(document.hidden) drop(); });
+addEventListener('pagehide', drop);
+addEventListener('pageshow', e => { if(e.persisted) primed = false; });
+function tell(s, show){ $('#live').textContent = s; if(show){ const h = $('.hint'); if(h) h.textContent = s; } }
+
+/* ---------- the pads: twenty tone pairs, first tone down, second tone across, each drawn as its melody ---------- */
+const LINE = {1: x => `<path d="M${x} 4h17"/>`, 2: x => `<path d="M${x} 13 ${x + 17} 4"/>`, 3: x => `<path d="M${x} 11Q${x + 7} 22 ${x + 17} 10"/>`,
+  4: x => `<path d="M${x} 3 ${x + 17} 17"/>`, 0: x => `<circle cx="${x + 5}" cy="11" r="2.6"/>`};
+const TONE = {1: 'first tone', 2: 'second tone', 3: 'third tone', 4: 'fourth tone', 0: 'neutral tone'};
+const PAIRS = [1, 2, 3, 4].flatMap(a => [1, 2, 3, 4, 0].map(b => a + '-' + b));
+const spoken = p => p.split('-').map(t => TONE[t]).join(', ');
+
+let Q = [], round = [], at = 0, done = [], cur = null, clip = '', answered = false;
+
+function start(){
+  $('#count').textContent = '';
+  const p = el('section', 'page');
+  p.innerHTML = `<h2>Listen first, look second</h2>
+    <p>You hear a word. Pick its two tones. Then you see the word.</p>
+    <fieldset class="pick"><legend>Words</legend>
+      <label><input type="radio" name="set" value="20"><span>The 20<small>The same twenty words each round</small></span></label>
+      <label><input type="radio" name="set" value="all"><span>Mix<small>${Q.length} words, a new twenty each round</small></span></label>
+    </fieldset>`;
+  p.querySelector(`input[value="${log.set === 'all' ? 'all' : '20'}"]`).checked = true;
+  p.addEventListener('change', e => { log.set = e.target.value; keep(); });
+  const b = el('button', 'go', 'Start'); b.onclick = () => begin(); p.append(b);
+  main.replaceChildren(p);
+}
+/* One word per tone pair, so every round covers all twenty. "only" = just these pairs, from the full list. */
+function begin(only){
+  const pool = !only && log.set !== 'all' ? Q.filter(w => w.y) : Q;
+  round = shuffle((only || PAIRS).map(p => any(pool.filter(w => key(w) === p)))).map(w => ({w, clip: any(w.a)}));
+  at = 0; done = []; ask();
+}
+function ask(){
+  ({w: cur, clip} = round[at]); answered = false;
+  $('#count').textContent = (at + 1) + ' of ' + round.length;
+  const st = el('section', 'stage'), h = el('button', 'hear', SPK);
+  h.setAttribute('aria-label', 'Hear it again'); h.onclick = () => play(clip);
+  st.append(h, el('p', 'hint', 'Which two tones? Tap to hear it again.'));
+  const pads = el('div', 'pads'); pads.setAttribute('role', 'group'); pads.setAttribute('aria-label', 'Tone pairs');
+  for(const p of PAIRS){
+    const [a, b] = p.split('-'), k = el('button', '', `<svg viewBox="0 0 46 20" aria-hidden="true">${LINE[a](3)}${LINE[b](26)}</svg><span>${p}</span>`);
+    k.dataset.p = p; k.setAttribute('aria-label', p + ', ' + spoken(p)); k.onclick = () => answer(p); pads.append(k);
+  }
+  main.replaceChildren(st, pads, el('div', 'foot'));
+  h.focus({preventScroll: true}); play(clip);
+  if(round[at + 1]) fetchClip(round[at + 1].clip);
+}
+function answer(p){
+  if(answered) return; answered = true;
+  const w = cur, k = key(w), ok = same(p, k), n = log.n[k] || (log.n[k] = [0, 0]);
+  n[1]++; if(ok) n[0]++; else log.x[k + '>' + p] = (log.x[k + '>' + p] || 0) + 1; keep();
+  done.push({w, clip, p, ok});
+  main.querySelectorAll('.pads button').forEach(b => { b.setAttribute('aria-disabled', 'true'); if(b.dataset.p === k) b.classList.add('right'); else if(b.dataset.p === p) b.classList.add(ok ? 'right' : 'wrong'); });
+  const st = $('.stage'); st.replaceChildren();
+  const c = el('button', 'word'); c.lang = 'zh-Hans'; c.textContent = w.w; c.setAttribute('aria-label', w.w + ', hear another voice');
+  c.onclick = () => { clip = w.a[(w.a.indexOf(clip) + 1) % w.a.length]; play(clip); };
+  const en = el('p', 'en'); en.textContent = w.en; const py = el('p', 'py'); py.textContent = w.p;
+  const say = el('p', 'say ' + (ok ? 'ok' : 'no')); say.textContent = ok ? 'Right, ' + k : 'It is ' + k + '. You picked ' + p + '.';
+  st.append(c, py, en, say);
+  if(k === '3-3') st.append(el('p', 'note', 'Written 3-3, said 2-3. Either answer counts.'));
+  else if(ok && p !== k) st.append(el('p', 'note', '2-3 and 3-3 sound the same. Either answer counts.'));
+  if(!ok){   // hear the two pairs side by side, in the same voice where there is one
+    const v = f => f.slice(0, -4).split(/[_.]/).pop(), all = Q.filter(o => key(o) === p && o !== w);
+    const mate = shuffle(all).map(o => [o, o.a.find(f => v(f) === v(clip))]).sort((a, b) => !!b[1] - !!a[1])[0];
+    if(mate){
+      const box = el('div', 'cmp'), mine = clip; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Compare the two');
+      for(const [o, f] of [[w, mine], [mate[0], mate[1] || mate[0].a[0]]]){
+        const b = el('button', '', `${SPK}<b lang="zh-Hans">${o.w}</b><span>${key(o)}</span>`); fetchClip(f);
+        b.onclick = () => { box.querySelectorAll('.on').forEach(x => x.classList.remove('on')); b.classList.add('on'); play(f); };
+        box.append(b);
+      }
+      st.append(box);
+    }
+  }
+  const nx = el('button', 'go', at + 1 < round.length ? 'Next' : 'See how you did');
+  nx.onclick = () => { if(++at < round.length) ask(); else finish(); };
+  $('.foot').append(nx); nx.focus({preventScroll: true}); nx.scrollIntoView({block: 'nearest'});
+  tell(say.textContent + ' ' + w.w + ', ' + w.p + ', ' + w.en);
+}
+function finish(){
+  hush(); $('#count').textContent = '';
+  const miss = done.filter(d => !d.ok), p = el('section', 'page');
+  const h = el('h2'); h.textContent = (done.length - miss.length) + ' of ' + done.length + ' right'; h.tabIndex = -1; p.append(h);
+  if(!miss.length) p.append(el('p', '', 'You heard every pair in this round.'));
+  else{
+    p.append(el('h3', '', 'Missed this round'));
+    for(const d of miss){
+      const b = el('button', 'miss', `<b lang="zh-Hans">${d.w.w}</b><span>${d.w.p}</span><i>${key(d.w)}, you picked ${d.p}</i>`);
+      b.onclick = () => play(d.clip); p.append(b);
+    }
+  }
+  const mix = Object.entries(log.x).filter(e => e[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if(mix.length){
+    p.append(el('h3', '', 'Mixed up most, all rounds'));
+    for(const [x, n] of mix){ const [a, b] = x.split('>'); p.append(el('p', '', `${a} heard as ${b}, ${n} times`)); }
+  }
+  const f = el('div', 'foot'); f.style.marginTop = '20px';
+  if(miss.length){ const m = el('button', 'go', 'Practice what I missed'); m.onclick = () => begin([...new Set(miss.map(d => key(d.w)))]); f.append(m); }
+  const a = el('button', 'go', 'New round'); a.onclick = start; f.append(a); p.append(f);
+  main.replaceChildren(p); scrollTo(0, 0); h.focus({preventScroll: true});
+}
+fetch('quiz.json').then(r => { if(!r.ok) throw 0; return r.json(); }).then(d => { Q = d; start(); })
+  .catch(() => { main.replaceChildren(el('p', 'hint', 'The words did not load. Refresh to try again.')); });
+</script>
+</body>
+</html>
