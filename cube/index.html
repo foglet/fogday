@@ -35,8 +35,8 @@ h1,h2,p{margin:0}
 #stage:not(.info) #ray{display:none} /* the traced light path belongs to INFO */
 /* Hind Medium: the closest Google font to Frutiger Medium */
 h1{text-align:center;font:500 16px/1.2 Hind,"Segoe UI",sans-serif;text-transform:uppercase;margin-bottom:6px}
-#tip{position:absolute;inset:auto calc(62px + var(--e,0px)) calc(54px + var(--b,0px) + var(--s,0px)) 62px;width:fit-content;margin:0 auto;padding:5px 0;text-align:center;font-weight:600;text-shadow:var(--glowt);font-size:12px;line-height:1.35;color:var(--ink);pointer-events:none}#tip:empty{display:none}#stage:has(#films:not([hidden])) #tip{left:max(30% + 18px,50% - 110px)}
-#foot{position:absolute;inset:auto calc(var(--e,0px) + env(safe-area-inset-right,0px)) var(--b,0px) env(safe-area-inset-left,0px);padding:0 max(0px,(100% - 640px)/2) max(6px,var(--s,0px));color:var(--ink);/* five equal slots with the icon in the middle of each, like an iPhone tab bar */display:grid;grid-template-columns:repeat(5,minmax(0,1fr));place-items:center;align-content:start;min-height:44px;font-size:12px;pointer-events:none}
+#tip{position:absolute;inset:auto calc(62px + var(--e,0px)) calc(54px + var(--b,0px) + var(--s,0px)) 62px;width:fit-content;margin:0 auto;padding:5px 0;text-align:center;font-weight:600;text-shadow:var(--glowt);font-size:12px;line-height:1.35;color:var(--ink);pointer-events:none}#tip:empty{display:none}#stage:has(#films:not([hidden])) #tip{left:calc((100% - var(--e,0px))/2 - 36px);right:calc(var(--e,0px) + 12px)}#stage:has(#swap:not([hidden])) #tip{left:12px;right:calc((100% + var(--e,0px))/2 - 84px)}
+#foot{position:absolute;inset:auto calc(var(--e,0px) + env(safe-area-inset-right,0px)) var(--b,0px) env(safe-area-inset-left,0px);padding:0 0 max(6px,var(--s,0px));color:var(--ink);/* five equal slots, close together, camera dead center */display:grid;grid-template-columns:repeat(5,56px);justify-content:center;justify-items:center;align-items:center;align-content:start;min-height:44px;font-size:12px;pointer-events:none}
 #inf{box-shadow:none;width:44px;min-height:44px;padding:0;border:0;background:none;color:inherit;display:grid;place-items:center;pointer-events:auto}
 #stage #inf[aria-expanded=true]{background:none;color:inherit}
 #shape{position:relative;display:flex;pointer-events:auto}
@@ -368,9 +368,9 @@ document.addEventListener('touchmove',e=>{if(e.touches.length>1)stop(e)},hard);
 let lastTap=0;document.addEventListener('touchend',e=>{const now=e.timeStamp;if(now-lastTap<350&&!e.target.closest('button'))stop(e);lastTap=now},hard);
 cv.addEventListener('touchstart',stop,hard);cv.addEventListener('contextmenu',stop);
 // one finger turns, a flick spins, two fingers twist
-const pts=new Map();let spun=false,tr=[],moved=0,ang=0,cx=0,cy=0;
+const pts=new Map();let spun=false,aim=null,tr=[],moved=0,ang=0,cx=0,cy=0;
 const grip=()=>{const a=[...pts.values()];cx=a.reduce((s,p)=>s+p[0],0)/a.length;cy=a.reduce((s,p)=>s+p[1],0)/a.length;ang=a[1]?Math.atan2(a[1][1]-a[0][1],a[1][0]-a[0][0]):0};
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);if(!pts.size){moved=0;tr=[]}else moved=99;pts.set(e.pointerId,[e.clientX,e.clientY]);if(!held)spun=len(w)>.6||!!goal;held=true;goal=null;w=[0,0,0];grip()});
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);if(!pts.size){moved=0;tr=[]}else moved=99;pts.set(e.pointerId,[e.clientX,e.clientY]);if(!held){spun=len(w)>.6;aim=goal}held=true;goal=null;w=[0,0,0];grip()});
 cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const ox=cx,oy=cy,oa=ang;pts.set(e.pointerId,[e.clientX,e.clientY]);grip();
  const dx=cx-ox,dy=cy-oy,k=3.6/Math.min(W,H);moved+=Math.hypot(dx,dy);if(moved<6)return;
  let v=add(mul(U,dx*k),X,dy*k);if(pts.size>1){let t=ang-oa;t-=6.28318*Math.round(t/6.28318);v=add(v,F,t)}
@@ -381,7 +381,7 @@ const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=
  else if(moved<6&&e.type==='pointerup'&&$('info').hidden){ // picks the window that INFO will explain
   const r=cv.getBoundingClientRect();probe=[(e.clientX-r.left-W/2)/H*zoom+ox,-(e.clientY-r.top-H/2)/H*zoom+oy];
   if(placing&&pic){const t=trace(...probe);if(t){place(t.face[0]);placing=false;say('')}}
-  else if(!spun&&$('swap').hidden&&$('films').hidden&&trace(...probe))nextShape()}};
+  else if(!spun&&$('swap').hidden&&$('films').hidden&&trace(...probe)){goal=aim;nextShape()}}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 // choose a one-bounce window near the middle of the cube for a given pose
 const pick=p=>{const keep=q;q=p;const m=add([0,height(),0],eye,-1),bx=dot(m,X)/dot(m,F),by=dot(m,U)/dot(m,F);let best=9;
@@ -477,7 +477,11 @@ const choose=(k,intro)=>{kind=k;ior=kindsInfo[k][2];$('why').innerHTML=kindsInfo
  if(intro&&!matchMedia('(prefers-reduced-motion:reduce)').matches){q=qm(aa([.3,1,.1],-1.3),poses.pCorner);w=[0,0,0];goal=poseOf('pCorner')}
  if(pic)place(pic.n);last='';pick(goal||q);dirty=true};
 kindsInfo.forEach((v,i)=>$('k'+i).onclick=()=>{choose(i);shapes(false)});
-choose(0,true); // opens straight on the color cube
+// opens on a random shape, never the one it opened on last time
+{let was=null;try{was=localStorage.getItem('cube:first')}catch(e){}
+ const deck=kindsInfo.map((v,i)=>i).filter(i=>String(i)!==was),k=deck[Math.floor(Math.random()*deck.length)];
+ try{localStorage.setItem('cube:first',k)}catch(e){}
+ choose(k,true)}
 if(gl){init();cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false});cv.addEventListener('webglcontextrestored',()=>{init();seenT=-1;size();dirty=true})}else $('tip').textContent='This browser can’t draw the cube (WebGL 2 is off).';
 room();size();pick(goal||q);label();
 new ResizeObserver(()=>{room();size();dirty=true}).observe($('stage'));
