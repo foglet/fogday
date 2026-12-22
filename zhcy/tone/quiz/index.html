@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600&family=Noto+Serif+SC:wght@500&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--paper:#fbf8f1;--ink:#1d2421;--ink-2:#5f6b66;--line:#d9d3c4;--primary:#1f5c4a;--red:#c41e3a;
+:root{color-scheme:light;--paper:#fbf8f1;--ink:#1d2421;--ink-2:#5f6b66;--line:#d9d3c4;--primary:#1f5c4a;--red:#c41e3a;--amber:#895a00;
   --font:"Rubik","PingFang SC","Noto Sans SC",system-ui,-apple-system,sans-serif;--song:"Songti SC","STSong","Noto Serif SC",serif}
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -54,13 +54,18 @@ main{flex:1;display:flex;flex-direction:column}
 .rev b{font:500 34px/1.15 var(--song)}.rev span{color:var(--primary);font-size:18px}
 .rev svg{width:52px;height:23px;margin-top:4px;fill:none;stroke:var(--ink-2);stroke-width:2;stroke-linecap:round}.rev circle{fill:var(--ink-2);stroke:none}
 .rev i{color:var(--ink-2);font-variant-numeric:tabular-nums}.rev small{color:var(--ink-2);font-size:14px;line-height:1.3}
-.shown>.opt{display:flex;align-items:center;gap:16px}.shown>.opt .rev{margin:0}
-.shown{gap:6px}
+.four .opts{display:grid;grid-template-columns:1fr 1fr;gap:26px 10px;justify-items:center}
+.four.shown{gap:4px}.four.shown .opts{gap:8px 10px}.four.shown .ltr{width:64px;height:64px;gap:2px}.four.shown .ltr b{font-size:20px}.four.shown .ltr svg{width:16px;height:16px}
+.four .rev{margin-top:4px}.four .rev b{font-size:30px}.four .rev svg{display:inline-block;vertical-align:middle;margin:0 6px 0 0}.four .rev i{display:inline;font-size:17px;font-weight:600}
+.m1 .ltr{border-color:var(--primary);color:var(--primary)}.m1 .rev svg{stroke:var(--primary)}.m1 .rev i{color:var(--primary)}.m1 .rev circle{fill:var(--primary)}
+.m2 .ltr{border-color:var(--amber);color:var(--amber)}.m2 .rev svg{stroke:var(--amber)}.m2 .rev i{color:var(--amber)}.m2 .rev circle{fill:var(--amber)}
+.m2 .rev span{color:var(--amber)}
 .right .ltr{border-color:var(--primary);color:var(--primary)}.right .rev svg{stroke:var(--primary)}
 .wrong .ltr{border-color:var(--red);color:var(--red)}.wrong .rev svg{stroke:var(--red)}
 .again{min-height:44px;padding:0 12px;color:var(--ink-2);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
 .askp{margin:0 0 8px;text-align:center;font-weight:600}
-.picks{display:flex;gap:10px}.picks .go{flex:1;font-size:20px}.picks .go+.go{margin:0;border-color:var(--red);color:var(--red);font-weight:600}
+.picks{display:flex;gap:10px}.picks .go{flex:1;font-size:20px}.picks [aria-pressed="true"]{background:var(--red);color:#fffdf7}
+.picks .go+.go{margin:0;border-color:var(--red);font-weight:600}.picks .go:not([aria-pressed="true"]){color:var(--red)}
 .pads{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line)}
 .pads button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .pads svg{width:46px;height:20px;fill:none;stroke:var(--ink-2);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -168,7 +173,7 @@ function start(){
   p.innerHTML = `<h2>Hear the tone pair</h2>
     <p>Listen with nothing on screen. Answer, then see the words.</p>
     <fieldset class="pick"><legend>Choose a level</legend>
-      <label><input type="radio" name="set" value="tone"><span>Same tones<small>Three words. Which one has A's tone pair? From ${Q.length} words</small></span></label>
+      <label><input type="radio" name="set" value="tone"><span>Match<small>Four words, two tone pairs. Tap two that match. ${Q.length} words</small></span></label>
       <label><input type="radio" name="set" value="abc"><span>Easier: same word<small>Same sounds, two tone pairs. Which one is A?</small></span></label>
       <label><input type="radio" name="set" value="20"><span>Harder: name the pair, 20 words<small>One word for each tone pair, the same every round</small></span></label>
       <label><input type="radio" name="set" value="all"><span>Hardest: name the pair, ${Q.length} words<small>One word for each tone pair, new every round</small></span></label>
@@ -242,28 +247,28 @@ function beginABC(only){
     return {s, a, o, right: o.indexOf(a), af: file(a, v1), of: o.map(x => file(x, v2))}; });
   at = 0; done = []; askABC();
 }
-/* Same tones: A, one other word with A's tone pair, and one whose pair differs in a single syllable, so the whole pattern
-   has to be heard. Never a pair that sounds the same (2-3 and 3-3), never neutral against a full tone after the same first
-   tone (too close to be fair), and no option shares a syllable with A. B and C share a voice; A has another. */
+/* Match: four words in random order, two for each of two tone pairs that differ in a single syllable, so the whole pattern has to
+   be heard. Never pairs that sound the same (2-3 and 3-3), never neutral against a full tone after the same first tone (too
+   close to be fair), no shared syllables, and four different voices, so no voice gives a match away. */
 const voiceOf = f => f.slice(0, -4).split(/[_.]/).pop();
 const bare = w => w.s.map(x => x.normalize('NFD').replace(/[\u0304\u0301\u030c\u0300]/g, '').toLowerCase());
 const near = (p, q) => { const [a, b] = p.split('-'), [c, d] = q.split('-'); return !same(p, q) && (a === c) !== (b === d) && !(a === c && (b === '0' || d === '0')); };
 const by = {};   // tone pair -> its words
 const apart = (x, y) => !bare(x).some(z => bare(y).includes(z));
-function toneSet(p, foil){   // [A, B, C] and their clips, drawn at random until every rule holds; null if none turns up
-  for(let i = 0; i < 2000; i++){
-    const a = any(by[p]), b = any(by[p]), c = any(by[foil]);
-    if(a === b || !apart(a, b) || !apart(a, c) || !apart(b, c)) continue;
-    const bf = any(b.a), v = voiceOf(bf), cf = c.a.find(f => voiceOf(f) === v), af = any(a.a.filter(f => voiceOf(f) !== v));
-    if(cf && af) return {a, b, c, af, bf, cf};
+function toneSet(p, foil){   // [[word, clip] x 4]: two of p, then two of foil, drawn at random until every rule holds; else null
+  for(let i = 0; i < 4000; i++){
+    const ws = [any(by[p]), any(by[p]), any(by[foil]), any(by[foil])];
+    if(ws.some((x, j) => ws.some((y, k) => k > j && (x === y || !apart(x, y))))) continue;
+    const fs = ws.map(w => any(w.a));
+    if(new Set(fs.map(voiceOf)).size === 4) return ws.map((w, j) => [w, fs[j]]);
   }
   return null;
 }
 function beginTone(only){
   round = shuffle(only || PAIRS).slice(0, 12).map(p => {
     let x = null; for(const f of shuffle(PAIRS.filter(q => near(p, q)))) if((x = toneSet(p, f))) break;
-    const flip = Math.random() < .5;
-    return {a: x.a, af: x.af, o: flip ? [x.c, x.b] : [x.b, x.c], of: flip ? [x.cf, x.bf] : [x.bf, x.cf], right: flip ? 1 : 0, tone: p};
+    const all = shuffle(x), [a, ...o] = all;
+    return {a: a[0], af: a[1], o: o.map(y => y[0]), of: o.map(y => y[1]), tone: p, foil: key(x[2][0])};
   });
   at = 0; done = []; askABC();
 }
@@ -281,32 +286,49 @@ function askABC(){
     c.append(b); cards.push(c); if(i) row.append(c);
   });
   const again = el('button', 'again', 'Play all again'); again.onclick = all;
-  const ask = el('p', 'askp', q.tone ? 'A has the same tones as' : 'A is the same word as'); ask.id = 'askp';
+  const ask = el('p', 'askp', q.tone ? 'Tap two that match' : 'A is the same word as'); ask.id = 'askp';
   const picks = el('div', 'picks'); picks.setAttribute('role', 'group'); picks.setAttribute('aria-labelledby', 'askp');
-  q.o.forEach((o, i) => { const b = el('button', 'go', L[i]); b.onclick = () => done1(i); picks.append(b); });
-  st.append(cards[0], row, again);
+  if(q.tone){   // two taps answer (the other two are then the other match); a second tap on the first letter takes it back
+    let first = -1; const bs = ['A', 'B', 'C', 'D'].map((l, i) => { const b = el('button', 'go', l); b.setAttribute('aria-pressed', 'false');
+      b.onclick = () => { if(answered) return; if(first < 0 || first === i){ first = first === i ? -1 : i; bs.forEach((x, j) => x.setAttribute('aria-pressed', j === first)); } else done2(first, i); };
+      return b; });
+    picks.append(...bs);
+  }else q.o.forEach((o, i) => { const b = el('button', 'go', L[i]); b.onclick = () => done1(i); picks.append(b); });
+  if(q.tone){ st.classList.add('four'); row.prepend(cards[0]); st.append(row, again); }else st.append(cards[0], row, again);
   const ft = el('div', 'foot'); ft.append(ask, picks); main.replaceChildren(st, ft);
   cards[0].firstChild.focus({preventScroll: true}); all();
   if(round[at + 1])fetchClip(round[at + 1].af);
   function done1(i){
     if(answered) return; answered = true;
-    const right = q.right, ok = i === right, got = q.o[i];
-    log.s = log.s || {}; log.t = log.t || {};   // same word: "问题>文体"; same tones: "3-2>3-1"
-    if(!ok){ const m = q.tone ? log.t : log.s, k = q.tone ? q.tone + '>' + key(got) : q.a.w + '>' + got.w; m[k] = (m[k] || 0) + 1; }
+    const ok = i === q.right, got = q.o[i], k = q.a.w + '>' + got.w; log.s = log.s || {};
+    if(!ok) log.s[k] = (log.s[k] || 0) + 1;
+    done.push({w: q.a, clip: q.af, ok, set: q.s, said: 'you heard ' + got.w});
+    show(ok, (ok ? 'Right, A is ' : 'A is ') + L[q.right] + ', ' + q.a.w + '.' + (ok ? '' : ' You picked ' + L[i] + '.'),
+      j => j === 0 ? '' : j - 1 === q.right ? 'right' : j - 1 === i ? 'wrong' : 'rest');
+  }
+  function done2(i, j){
+    if(answered) return; answered = true;
+    const t = items.map(x => key(x[0])), ok = t[i] === t[j], both = a => a.map(x => 'ABCD'[x]).join(' and '), of = p => [0, 1, 2, 3].filter(x => t[x] === p);
+    const p1 = t[0], p2 = t.find(x => x !== p1), k = [p1, p2].sort().join('>'); log.t = log.t || {};
+    if(!ok) log.t[k] = (log.t[k] || 0) + 1;
+    done.push({w: q.a, clip: q.af, ok, tone: q.tone, said: p1 + ', mixed with ' + p2});
+    show(ok, (ok ? 'Right. ' : 'You picked ' + both([i, j].sort()) + '. ') + both(of(p1)) + ' are ' + p1 + ', ' + both(of(p2)) + ' are ' + p2 + '.',
+      x => t[x] === p1 ? 'm1' : 'm2');
+  }
+  function show(ok, text, mark){
     keep();
-    done.push({w: q.a, clip: q.af, ok, set: q.s, tone: q.tone, said: q.tone ? q.tone + ', you picked ' + key(got) : 'you heard ' + got.w});
     items.forEach(([o], j) => {
+      if(mark(j)) cards[j].classList.add(mark(j));
+      if(!j && !q.tone) return;   // same word: A is already one of the others
       const [x, y] = o.t, d = el('div', 'rev', `<b lang="zh-Hans">${o.w}</b><span>${o.p}</span><svg viewBox="0 0 46 20" aria-hidden="true">${LINE[x](3)}${LINE[y](26)}</svg><i>${x}-${y}</i><small></small>`);
       d.lastChild.textContent = o.en; cards[j].append(d);
-      if(j) cards[j].classList.add(j - 1 === right ? 'right' : j - 1 === i ? 'wrong' : 'rest');
     });
-    if(!q.tone) cards[0].querySelector('.rev').remove(); else st.classList.add('shown');
-    const say = el('p', 'say ' + (ok ? 'ok' : 'no')); say.textContent = (q.tone ? (ok ? 'Right, A and ' : 'A and ') + L[right] + ' are both ' + q.tone + '.' : (ok ? 'Right, A is ' : 'A is ') + L[right] + ', ' + q.a.w + '.') + (ok ? '' : ' You picked ' + L[i] + '.');
-    again.before(say);
+    if(q.tone) st.classList.add('shown');
+    const say = el('p', 'say ' + (ok ? 'ok' : 'no')); say.textContent = text; again.before(say);
     const nx = el('button', 'go', at + 1 < round.length ? 'Next' : 'See how you did');
     nx.onclick = () => { seq++; if(++at < round.length) askABC(); else finish(); };
     ft.replaceChildren(nx); nx.focus({preventScroll: true});
-    tell(say.textContent + ' ' + q.o.map((o, j) => L[j] + ', ' + o.w + ', ' + o.p + ', ' + o.en).join('. '));
+    tell(text + ' ' + items.slice(q.tone ? 0 : 1).map(([o, l]) => l + ', ' + o.w + ', ' + o.p + ', ' + o.en).join('. '));
   }
 }
 function finish(){
@@ -324,7 +346,7 @@ function finish(){
   const mix = Object.entries(done[0].tone ? log.t || {} : done[0].set ? log.s || {} : log.x).filter(e => e[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 3);
   if(mix.length){
     p.append(el('h3', '', 'Mixed up most, all rounds'));
-    for(const [x, n] of mix){ const [a, b] = x.split('>'); p.append(el('p', '', `${a} heard as ${b}, ${n} times`)); }
+    for(const [x, n] of mix){ const [a, b] = x.split('>'); p.append(el('p', '', `${a} ${done[0].tone ? 'mixed with' : 'heard as'} ${b}, ${n} times`)); }
   }
   const f = el('div', 'foot'); f.style.marginTop = '20px';
   if(miss.length){ const m = el('button', 'go', 'Practice what I missed'); m.onclick = () => miss[0].tone ? beginTone(miss.map(d => d.tone)) : miss[0].set ? beginABC(miss.map(d => d.set)) : begin([...new Set(miss.map(d => key(d.w)))]); f.append(m); }

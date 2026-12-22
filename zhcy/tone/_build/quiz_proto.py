@@ -4,7 +4,7 @@
 A quiz needs clips whose pitch matches their tone label, so every candidate is measured (Praat pitch, 10 points across
 the word) and compared with the same word's typical contour (median of the closest four of six women's voices, whose
 pitch tracks cleanly). A clip that strays more than its limit is left out, e.g. Xiaozhen's 东西, read dōngxī.
-This is a measurement, not a listening test. Each word gets up to three clips: two women, one man.
+This is a measurement, not a listening test. Each word gets up to six clips, four women and two men, so four words can play in four voices.
 
 Run by hand after a build:  pip install praat-parselmouth numpy;  python3 zhcy/tone/_build/quiz_proto.py
 """
@@ -109,7 +109,7 @@ if __name__ == "__main__":
     for k in usual:
         if not clear(k) and k not in twenty: left.append(k); continue   # the 20 were checked one by one
         good = [v for v in got[k] if far(got[k][v][1], usual[k]) <= (LIMIT_M if v in MEN else LIMIT_W)]
-        pick = [v for v in good if v in WOMEN][:2] + [v for v in good if v in MEN][:1]
+        pick = [v for v in good if v in WOMEN][:4] + [v for v in good if v in MEN][:2]
         if len(pick) < 2: left.append(k); continue
         w = words[k]
         out.append({"w": k, "p": w["p"], "s": w["s"], "t": list(pair[k]), "en": re.split(r"; | — | \(", w["en"])[0][:60],
