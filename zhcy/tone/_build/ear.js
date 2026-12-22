@@ -35,17 +35,16 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .askp{margin:0;color:var(--ink-2);font-size:14px;line-height:1.3;text-align:center}
 .askp.no{color:var(--accent)}
 .again{min-height:32px;padding:0 12px;color:var(--ink-2);font-size:14px}
-/* None / Done and Next: the circles' light fill, regular type, no border. */
-.pill,.go{height:36px;background:var(--surface-2);border-radius:999px;color:var(--ink-2);font-size:14px;line-height:1}
+/* None / Done: the circles' light fill, regular type, no border. */
+.pill{height:36px;background:var(--surface-2);border-radius:999px;color:var(--ink-2);font-size:14px;line-height:1}
 .pill{display:grid;grid-template-columns:1fr 1fr;width:176px}
-.pill button{position:relative}.pill button::after,.go::after{content:"";position:absolute;inset:-5px 0}   /* 44px to tap */
+.pill button{position:relative}.pill button::after{content:"";position:absolute;inset:-5px 0}   /* 44px to tap */
 .pill button+button::before{content:"";position:absolute;left:0;top:9px;bottom:9px;border-left:1px solid var(--line-strong)}
 .pill:not(.done) button:first-child,.pill.done button:last-child:not(:disabled){color:var(--accent)}
 .pill button:disabled{color:color-mix(in srgb,var(--ink-2) 60%,var(--paper));cursor:default}
-.go{position:relative;min-width:88px;padding:0 20px}
-@media (hover:hover){.go:hover,.pill button:not(:disabled):hover,.again:hover{color:var(--ink)}}
+@media (hover:hover){.pill button:not(:disabled):hover,.again:hover{color:var(--ink)}}
 /* The hand: swipe left for the next one, right for the one before (from the second on). Gentleface hand-pointer. */
-.hand{height:24px;color:var(--ink-2);pointer-events:none}.hand svg{display:block;width:24px;height:24px;fill:currentColor;animation:swL 2.4s ease-in-out infinite}
+.hand{display:grid;place-items:center;width:120px;height:44px;color:var(--ink-2)}.hand svg{display:block;width:24px;height:24px;fill:currentColor;animation:swL 2.4s ease-in-out infinite}
 .hand.both svg{animation:swB 4.8s ease-in-out infinite}
 @keyframes swL{0%{opacity:0;transform:translateX(26px)}20%{opacity:1;transform:translateX(26px)}60%{opacity:1;transform:translateX(-26px)}75%,100%{opacity:0;transform:translateX(-26px)}}
 @keyframes swB{0%{opacity:0;transform:translateX(26px)}10%{opacity:1;transform:translateX(26px)}30%{opacity:1;transform:translateX(-26px)}38%{opacity:0;transform:translateX(-26px)}50%{opacity:0;transform:translateX(-26px)}60%{opacity:1;transform:translateX(-26px)}80%{opacity:1;transform:translateX(26px)}88%,100%{opacity:0;transform:translateX(26px)}}
@@ -282,13 +281,13 @@ function ask(quiet, shown){
       d.lastChild.textContent = mean(o); cards[j].append(d);
     });
     st.classList.add('shown');
-    const nx = el('button', 'go', X.next);
+    const nx = el('button', at ? 'hand both' : 'hand', HAND); nx.setAttribute('aria-label', X.next);   // no Next button: swipe; a tap on the hand works too (mouse, VoiceOver)
     nx.onclick = () => move(1);
-    ft.replaceChildren(el('div', at ? 'hand both' : 'hand', HAND), nx); nx.focus({preventScroll: true});
+    ft.replaceChildren(nx); nx.focus({preventScroll: true});
     tell(text + ' ' + items.map(([o]) => [form(o), MARKS.py && o.p, MARKS.df && mean(o)].filter(Boolean).join(', ')).join('. '));
   }
 }
-/* Next, a swipe left or the right arrow key: the next question, once this one is answered. A swipe right or the left arrow key: back
+/* A swipe left, a tap on the hand or the right arrow key: the next question, once this one is answered. A swipe right or the left arrow key: back
    to the one before, with its answer open (its circles still play). */
 let open = false, moving = false;
 function move(d){
