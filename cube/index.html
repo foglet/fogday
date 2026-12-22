@@ -449,6 +449,7 @@ const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=
  else if(moved<6&&e.type==='pointerup'&&$('info').hidden){ // picks the window that INFO will explain
   const r=cv.getBoundingClientRect();probe=[(e.clientX-r.left-W/2)/H*zoom+ox,-(e.clientY-r.top-H/2)/H*zoom+oy];
   if(placing&&pic){const t=trace(...probe);if(t){place(t.face[0]);placing=false;say('')}}
+  else if(first());
   else if(!spun&&$('swap').hidden&&$('films').hidden&&trace(...probe)){goal=aim;nextShape()}}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 // choose a one-bounce window near the middle of the cube for a given pose
@@ -464,10 +465,10 @@ let stream=null,busy=false,litOnce=false;
 const mode=el=>{feedEl=el;Object.assign(lamp,{on:0,to:0,t:-1e9,fresh:true});seenT=-1;document.body.classList.toggle('live',!!el);document.querySelector('meta[name=theme-color]')?.setAttribute('content',el?'#000000':'#ffffff');$('cam').setAttribute('aria-pressed',!!el);last='';dirty=true};
 const off=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vd.pause();vd.srcObject=null;$('tip').textContent='';mode(null)};
 const allowed=async()=>{try{return(await navigator.permissions.query({name:'camera'})).state==='granted'}catch(e){return false}};
-const live=async quiet=>{if(busy)return;busy=true;$('tip').textContent='';const known=quiet||await allowed();
+const live=async quiet=>{if(busy)return;busy=true;$('tip').textContent='';const known=quiet===true||await allowed();
  try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
   stream=st;st.getVideoTracks()[0].addEventListener('ended',()=>{if(stream===st)off()});vd.srcObject=st;await vd.play();mirror=st.getVideoTracks()[0].getSettings().facingMode==='user';mode(vd);info(false);if(!known)setTimeout(settingsTip,8500);if(!litOnce){litOnce=true;setTimeout(()=>{if(stream&&!$('tip').textContent)say(lamp.to>.3?'That light is shining through the shape.':'Point at a lamp or window to send its light through.',5000)},1500)}}
- catch(e){off();if(!quiet)$('tip').textContent=e.name==='NotFoundError'?'No camera found.':'Camera is blocked. Allow it in your browser settings.'}busy=false};
+ catch(e){off();const no=e.name==='NotAllowedError';if(no)keep('off');if(quiet==='tap'&&no)say('OK, no camera. Tap the shape for the next one.',5000);else if(quiet!==true)$('tip').textContent=e.name==='NotFoundError'?'No camera found.':'Camera is blocked. Allow it in your browser settings.'}busy=false};
 const info=o=>{if(!o&&$('info').contains(document.activeElement))$('inf').focus({preventScroll:true});$('info').hidden=!o;$('inf').setAttribute('aria-expanded',o);if(!o)details(false);room()};
 // second level: the explanation, with the light path drawn on the cube
 const details=o=>{$('more').hidden=!o;$('stage').classList.toggle('info',o);$('det').setAttribute('aria-expanded',o);room()};
@@ -514,14 +515,11 @@ const place=n=>{const R=mat(q),faces=facesOf(kind),f=faces.reduce((a,b)=>dot(b[0
  us=vs.map(v=>dot(v,right)),ws=vs.map(v=>dot(v,up)),lo=[Math.min(...us),Math.min(...ws)],hi=[Math.max(...us),Math.max(...ws)],bw=hi[0]-lo[0],bh=hi[1]-lo[1],a=pic.el.width/pic.el.height;
  Object.assign(pic,{n:f[0],right,up,mid:[(lo[0]+hi[0])/2,(lo[1]+hi[1])/2],scale:a>bw/bh?[1/(bh*a),1/bh]:[1/bw,a/bw]});last='';dirty=true};
 let placing=false,tipT=0;
-// one gentle nudge towards the camera, the first time only; the system question waits for the tap
-const hint=()=>{try{if(localStorage.getItem('cube:hint'))return false;localStorage.setItem('cube:hint','1');return true}catch(e){return false}};
-if(!window.claude&&navigator.mediaDevices?.getUserMedia)setTimeout(()=>{if(!stream&&!$('tip').textContent&&hint())say('Tap the camera to see your room through the cube.',6000)},2500);
 const say=(t,ms)=>{$('tip').textContent=t;clearTimeout(tipT);if(ms)tipT=setTimeout(()=>{$('tip').textContent='';placing=false},ms)};
 $('pho').onclick=()=>{if(pic){pic=null;placing=false;say('');$('pho').setAttribute('aria-pressed',false);last='';dirty=true}else $('file').click()};
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const url=URL.createObjectURL(f);
  try{const im=new Image;im.src=url;await im.decode();const k=Math.min(1,1024/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);
-  pic={el:c};uploadPic();if(goal){q=goal;goal=null}w=[0,0,0];place(toL(mat(q),norm(add(eye,[0,height(),0],-1))));$('pho').setAttribute('aria-pressed',true);info(false);placing=true;say('Tap a side to move the photo there.',9000)}
+  ready=false;pic={el:c};uploadPic();if(goal){q=goal;goal=null}w=[0,0,0];place(toL(mat(q),norm(add(eye,[0,height(),0],-1))));$('pho').setAttribute('aria-pressed',true);info(false);placing=true;say('Tap a side to move the photo there.',9000)}
  catch(x){say('That photo wouldn’t open. Try another.',5000)}
  URL.revokeObjectURL(url)};
 // Safari on iPhone asks again on each visit unless told not to: say where that lives, once
@@ -532,9 +530,17 @@ const settingsTip=()=>{const u=navigator.userAgent,ios=/iPhone|iPad/.test(u)||/M
 const keep=v=>{try{localStorage.setItem('cube:cam',v)}catch(e){}};
 // Android can hide its browser bars from a page: the first touch does it. iPhone only does so from the Home Screen
 if(/Android/.test(navigator.userAgent)&&document.fullscreenEnabled&&!matchMedia('(display-mode:standalone)').matches){const go=e=>{if(e.target.closest?.('#pho,#cam'))return;removeEventListener('pointerup',go);document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>{})};addEventListener('pointerup',go)}
-$('cam').onclick=()=>{hint();if(stream){keep('off');off()}else{keep('on');live()}};
-// already allowed: open straight onto the camera, unless it was switched off last time
-if(!window.claude&&navigator.mediaDevices?.getUserMedia)allowed().then(y=>{let was=null;try{was=localStorage.getItem('cube:cam')}catch(e){}if(y&&was!=='off'&&!stream){hint();live(true)}});
+$('cam').onclick=()=>{ready=false;if(stream){keep('off');off()}else{keep('on');live()}};
+// on launch: straight onto the camera where it's already allowed. Otherwise the first tap anywhere brings up the
+// phone's own camera question, unless the camera was refused or switched off here before
+let ready=false;
+if(!window.claude&&navigator.mediaDevices?.getUserMedia)(async()=>{let was=null,st='prompt';try{was=localStorage.getItem('cube:cam')}catch(e){}
+ try{st=(await navigator.permissions.query({name:'camera'})).state}catch(e){}
+ if(was==='off'||st==='denied'||stream||busy)return;if(st==='granted')return live(true);
+ ready=true;setTimeout(()=>{if(ready&&!$('tip').textContent)say('Tap anywhere to turn on the camera.')},900)})();
+const first=()=>{if(!ready||pic||!$('swap').hidden||!$('films').hidden)return false;ready=false;say('');
+ // one question at a time: iPhone's motion question, set off by this same touch, goes first
+ (async()=>{do await new Promise(k=>setTimeout(k,80));while(asking);keep('on');live('tap')})();return true};
 addEventListener('pagehide',()=>{if(stream)off()});
 // ---------- the three cubes: name, notes, how strongly each bends light
 const kindsInfo=[['Color cube',`<p><b>Walls</b> mirror light at shallow angles. Steeper, it leaks out.</p><p><b>Films</b> remove light. Two leave one color. Three leave orange.</p>`,1.33],
