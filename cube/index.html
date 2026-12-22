@@ -23,18 +23,20 @@ h1,h2,p{margin:0}
 #stage svg{pointer-events:none}
 #stage:not(.info) #ray{display:none} /* the traced light path belongs to INFO */
 /* Hind Medium: the closest Google font to Frutiger Medium */
-h1{position:absolute;inset:12px 16px auto;text-align:center;font:500 18px/1.2 Hind,"Segoe UI",sans-serif;text-transform:uppercase;pointer-events:none}
+h1{text-align:center;font:500 16px/1.2 Hind,"Segoe UI",sans-serif;text-transform:uppercase;margin-bottom:6px}
 #tip{position:absolute;inset:auto 0 6px;text-align:center;font-size:12px;color:var(--soft);pointer-events:none;padding:0 16px;inset:auto 0 52px}
-#src{position:absolute;right:max(5vw,16px);left:max(5vw,16px);bottom:8px;display:flex;justify-content:flex-end;gap:4px}
-.live h1{color:#fff;text-shadow:0 0 3px #000,0 1px 8px #000a}
+#foot{position:absolute;inset:auto 0 0;padding:0 max(4vw,12px) max(6px,env(safe-area-inset-bottom,0px));display:flex;align-items:center;justify-content:center;min-height:44px;font-size:12px;pointer-events:none}
+.live #foot{color:#fff;text-shadow:0 0 3px #000,0 0 6px #000}
 .live #tip{color:#fff;text-shadow:0 0 3px #000}
-#inf{margin-right:auto;display:flex;align-items:center;gap:5px}
+#inf{position:absolute;left:max(4vw,12px);display:flex;align-items:center;gap:4px;min-height:44px;padding:0;border:0;background:none;color:inherit;text-shadow:inherit;pointer-events:auto}
+#stage #inf[aria-expanded=true]{background:none;color:inherit}
 #stage #inf svg{position:static;width:12px;height:12px;transition:transform .2s}
 #stage #inf[aria-expanded=true] svg{transform:rotate(180deg)}
 #cam[aria-pressed=true]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#e00;margin-right:5px}
 </style>
-<div id="stage"><canvas id="c" role="img" aria-label="A clear cube with colored films floating above a white table, casting colored light"></canvas><svg id="ray" aria-hidden="true"></svg>
-<h1>Color cube optics</h1><p id="tip" role="status"></p><div id="src"><button id="inf" aria-expanded="false" aria-controls="info">INFO<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="wht" aria-pressed="true">White</button><button id="cam" aria-pressed="false">Live camera</button></div></div>
+<div id="stage"><canvas id="c" role="img" aria-label="A clear floating cube with colored films. Drag to turn it"></canvas><svg id="ray" aria-hidden="true"></svg>
+<p id="tip" role="status"></p>
+<div id="foot"><button id="inf" aria-expanded="false" aria-controls="info">INFO<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><p>Live camera does not record.</p></div></div>
 <style>
 main{flex:none;width:100%;max-width:760px;margin:0 auto;padding:8px max(5vw,16px) max(10px,env(safe-area-inset-bottom,0px));font-size:12px;line-height:1.4}
 #out{min-height:34px}
@@ -51,20 +53,19 @@ button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--in
 #films button{width:31px;padding:0;border:0;background:none;display:grid;place-items:center}
 #films button::before{content:"";width:18px;height:18px;border-radius:50%;border:3px solid var(--c)}
 #films button[aria-pressed=true]::before{background:var(--c)}
-#info{padding-bottom:7px;border-bottom:1px solid var(--line)}
+#src button{flex:1}#src{margin-top:8px}
 #why{padding-top:4px;display:grid;gap:3px;color:var(--soft)}
 #why b{color:var(--ink);font-weight:600}
 @media(max-height:480px) and (orientation:landscape){body{flex-direction:row}main{width:44%;margin:auto 0}}
 </style>
-<main>
-<div id="info" hidden>
+<main id="info" hidden>
+<h1>Color cube optics</h1>
 <div id="out" aria-live="polite"><span id="sw"></span><span id="nm"></span><span id="how"></span></div>
 <div id="why">
 <p><b>Walls</b> mirror light at shallow angles. Steeper, it leaks out.</p>
 <p><b>Films</b> remove light. Two leave one color. Three leave orange.</p>
-<p id="tb"><b>Table</b> colors come from the same light paths.</p>
 </div>
-</div>
+<div class="row" id="src" role="group" aria-label="Background"><button id="wht" aria-pressed="true">White</button><button id="cam" aria-pressed="false">Live camera</button></div>
 <div id="ctl">
 <div class="row" id="films" role="group" aria-label="Films on the faces"><button id="fC" aria-pressed="true" aria-label="Cyan film"></button><button id="fM" aria-pressed="true" aria-label="Magenta film"></button><button id="fY" aria-pressed="true" aria-label="Yellow film"></button></div>
 <div class="row" role="group" aria-label="View"><button id="pFlat">Flat</button><button id="pFace">Face</button><button id="pEdge">Edge</button><button id="pCorner">Corner</button></div>
@@ -96,7 +97,7 @@ const vs=`#version 300 es
 void main(){gl_Position=vec4(vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.,0,1);}`;
 const fs=`#version 300 es
 precision highp float;
-uniform vec2 res,jit;uniform float zoom,n,hgt;uniform vec3 eye,X,U,F,sun,ab[3];uniform mat3 R;uniform float cam;uniform vec2 off;uniform vec2 cov;uniform sampler2D vid;out vec4 o;
+uniform vec2 res,jit;uniform float zoom,n,hgt;uniform vec3 eye,X,U,F,ab[3];uniform mat3 R;uniform float cam;uniform vec2 off;uniform vec2 cov;uniform sampler2D vid;out vec4 o;
 vec3 sgn(vec3 v){return vec3(v.x<0.?-1.:1.,v.y<0.?-1.:1.,v.z<0.?-1.:1.);}
 vec3 safe(vec3 d){return sgn(d)*max(abs(d),1e-5);}
 vec3 axisCol(vec3 a){return a.x>.5?ab[0]:a.y>.5?ab[1]:ab[2];}
@@ -113,44 +114,22 @@ bool run(inout vec3 p,inout vec3 d,inout vec3 T,inout float E){vec3 a;
   if(f<.5){T*=c;d=safe(refract(d,-nn,n));return true;}
   T*=c*c;d=safe(reflect(d,nn));}
  return false;}
-// lamp light reaching table point p by every mirrored route through the cube
-vec3 lamp(vec3 p,vec3 s){vec3 L=vec3(0);
- for(int i=0;i<8;i++){vec3 f=vec3((i&1)>0?-1.:1.,(i&2)>0?-1.:1.,(i&4)>0?-1.:1.),d=safe(s*f),a;float up=(R*d).y;if(up<.02)continue;
-  float t=enter(p,d,a);if(t<0.){if(i==0)L+=1.;continue;}
-  vec3 nn=-a*sgn(d),T=axisCol(a),e=p+d*t,g=safe(refract(d,nn,1./n));float E=0.,k=1.-fres(-dot(d,nn),n);
-  if(run(e,g,T,E)&&dot(g,s)>.9995)L+=T*k*k*up/sun.y;}
- vec3 m=abs(s),I=m.x>.8?vec3(1,0,0):m.y>.8?vec3(0,1,0):vec3(0,0,1);float si=dot(m,I),di=1.-n*n+si*si;
- if(di>1e-3)for(int j=0;j<2;j++){vec3 J=j==0?I.yzx:I.zxy;float sj=dot(m,J),gj=sqrt(1.-(1.-sj*sj)/(n*n));
-  vec3 b=m*(1.-I-J)+I*sqrt(di)+J*n*gj;
-  for(int i=0;i<8;i++){vec3 f=vec3((i&1)>0?-1.:1.,(i&2)>0?-1.:1.,(i&4)>0?-1.:1.),d=safe(b*f),a;float up=(R*d).y;if(up<.02)continue;
-   float t=enter(p,d,a);if(t<0.||dot(a,I)<.5)continue;
-   vec3 nn=-a*sgn(d),T=axisCol(a),e=p+d*t,g=safe(refract(d,nn,1./n));float E=0.;
-   if(run(e,g,T,E)&&dot(g,s)>.9995)L+=T*(1.-fres(-dot(d,nn),n))*(1.-fres(sj,n))*(sj/gj)*(si/n/sqrt(di))*up/sun.y;}}
- return L;}
-float grid(vec2 p,float s,float w,float b){vec2 g=abs(fract(p/s+.5)-.5)*s;return 1.-smoothstep(w,w+b,min(g.x,g.y));}
 // camera picture, hung as a big screen behind the cube; rays that miss it fold back in
 vec3 feed(vec3 p,vec3 d){float k=dot(d,F);vec3 r=p-eye;vec2 s;
  if(k>.05){vec3 h=r+d*max((8.5-dot(r,F))/k,0.);s=(vec2(dot(h,X),dot(h,U))/8.5-off)/zoom;}else s=vec2(dot(d,X),dot(d,U))*2.;
  float l=length(s*cov);if(l>.7)s*=(.7+.4*(1.-exp(.7-l)))/l;
  return pow(texture(vid,.5+s*cov).rgb,vec3(2.2));}
-vec3 room(vec3 p,vec3 d){if(cam>.5)return feed(p,d);vec3 far=vec3(1);
- if(d.y<-.001){float t=-p.y/d.y;vec3 h=p+d*t;float D=length(h.xz),fog=exp(-D*D*.03);vec3 L=vec3(1);
-  if(D<4.5)L=lamp((h-vec3(0,hgt,0))*R,sun*R);
-  // no gray shadow: blocked light leaves the table white, filtered light tints it
-  float m=max(L.r,max(L.g,L.b));vec3 c=mix(vec3(1),pow(L/max(m,.001),vec3(1.8)),.97*smoothstep(0.,.15,m));c*=1.-.13*grid(h.xz,.25,.003,.0022*t);
-  return mix(far,c,fog);}
- vec3 c=mix(far,vec3(.9,.91,.93),smoothstep(0.,.8,d.y));
- vec3 q=d/max(d.y,.01);float box=smoothstep(.04,0.,max(abs(q.x-.35)-.5,abs(q.z+.75)-.28));
- return c+box*1.5*step(.05,d.y);}
+// plain white all round, a touch softer from below so faces read as solid
+vec3 room(vec3 p,vec3 d){return cam>.5?feed(p,d):vec3(.93+.07*d.y);}
 void main(){vec2 u=(gl_FragCoord.xy+jit-.5*res)/res.y*zoom+off;vec3 rd=normalize(F+X*u.x+U*u.y),c=vec3(0,hgt,0);
  vec3 p=(eye-c)*R,d=safe(rd*R),a,col;float t=enter(p,d,a);
- if(t<0.)col=room(eye,rd);
+ if(t<0.)col=cam>.5?feed(eye,rd):vec3(1);
  else{vec3 nn=-a*sgn(d),h=p+d*t,T=axisCol(a);float f=fres(-dot(d,nn),n),E=0.,e0=edge(h,a,.013);
   vec3 rf=reflect(d,nn),q=h,g=safe(refract(d,nn,1./n));
   bool ok=run(q,g,T,E);
   // full light: keep each window's hue but lift it to full brightness, over an evenly lit room
   T=.97*pow(T/max(max(T.r,max(T.g,T.b)),.001),vec3(cam>.5?1.4:1.8)); // the power deepens the color
-  col=T*(ok?mix(vec3(.93),room(R*q+c,R*g),cam>.5?1.:.35):vec3(cam>.5?.3:.93))*(1.+.25*cam);
+  col=T*(ok?mix(vec3(.93),room(R*q+c,R*g),1.):vec3(cam>.5?.3:.93))*(1.+.25*cam);
   // far edges carry no film either: uncolored light comes through them
   if(E>0.)col=mix(col,(ok?room(R*q+c,R*g):vec3(.9))*.94,E*.7);
   col=mix(col,room(R*h+c,R*rf),f*mix(.35,1.,cam));
@@ -180,10 +159,9 @@ const size=()=>{const r=$('stage').getBoundingClientRect();W=r.width;H=r.height;
 const hal=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b)}return r};
 const draw=(qq=q)=>{const R=mat(qq),u=P.u;gl.viewport(0,0,cv.width,cv.height);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.useProgram(P.p);
  if(!n){gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT)}
- gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);const i=n+1,j=n?[hal(i,2)-.5,hal(i,3)-.5]:[0,0],r=n?.005*Math.sqrt(hal(i,5)):0,th=6.2832*hal(i,7);
- const s=norm([-.24+r*Math.cos(th),1.1,-.42+r*Math.sin(th)]);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);const i=n+1,j=n?[hal(i,2)-.5,hal(i,3)-.5]:[0,0];
  gl.uniform2f(u.res,cv.width,cv.height);gl.uniform2fv(u.jit,j);gl.uniform1f(u.zoom,zoom);gl.uniform1f(u.n,ior);gl.uniform1f(u.hgt,height(R)+.002);
- gl.uniform3fv(u.eye,eye);gl.uniform3fv(u.X,X);gl.uniform3fv(u.U,U);gl.uniform3fv(u.F,F);gl.uniform3fv(u.sun,s);
+ gl.uniform3fv(u.eye,eye);gl.uniform3fv(u.X,X);gl.uniform3fv(u.U,U);gl.uniform3fv(u.F,F);
  gl.uniform3fv(u.ab,film.flatMap((c,k)=>on[k]?c:[.985,.985,.985]));gl.uniformMatrix3fv(u.R,false,R.flat());
  // fill the stage with the picture, cropping the longer side
  const va=feedEl?(feedEl.videoWidth||feedEl.width)/(feedEl.videoHeight||feedEl.height):1,sa=W/H,kx=va>sa?1/va:1/sa,ky=va>sa?1:va/sa;
@@ -203,13 +181,13 @@ const trace=(x,y)=>{const R=mat(q),c=[0,height(R),0],rd=norm(add(add(F,X,x),U,y)
  const wp=pts.map(v=>add(toW(R,v),c));if(out){const o=toW(R,out),e=wp[wp.length-1];wp.push(add(e,o,o[1]<-.01?Math.min(-e[1]/o[1],1.4):.9))}
  return{pts:wp,a0,a1,walls}};
 const proj=v=>{const r=add(v,eye,-1),z=dot(r,F);return[W/2+(dot(r,X)/z-ox)/zoom*H,H/2-(dot(r,U)/z-oy)/zoom*H]};
-const TOP=40; // px kept clear for the title
+const FOOT=40; // px kept clear for the line at the bottom
 const fit=dt=>{const R=mat(q),c=[0,height(),0],xs=[],ys=[],sp=len(w)>3&&!goal&&!held;
  for(let k=0;k<8;k++){const v=add(add(toW(R,[k&1?.5:-.5,k&2?.5:-.5,k&4?.5:-.5]),c),eye,-1),z=dot(v,F);xs.push(dot(v,X)/z);ys.push(dot(v,U)/z)}
  let x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
  // while spinning fast, size to the ball the corners sweep, so it doesn't pulse
  if(sp){const v=add(c,eye,-1),z=dot(v,F),r=.88/z;x0=dot(v,X)/z-r;x1=x0+2*r;y0=dot(v,U)/z-r;y1=y0+2*r}
- const z=H*Math.max((x1-x0)/(.9*W),(y1-y0)/(.9*(H-TOP))),tx=(x0+x1)/2,ty=(y0+y1)/2+TOP/2/H*z;
+ const z=H*Math.max((x1-x0)/(.9*W),(y1-y0)/(.9*(H-FOOT))),tx=(x0+x1)/2,ty=(y0+y1)/2-FOOT/2/H*z;
  if(!fitted){fitted=true;zoom=z;ox=tx;oy=ty;return true}
  if(Math.abs(z-zoom)+Math.abs(tx-ox)+Math.abs(ty-oy)<3e-4)return false;
  const k=1-Math.exp(-(z>zoom?14:5)*dt);zoom+=(z-zoom)*k;ox+=(tx-ox)*k;oy+=(ty-oy)*k;return true};
@@ -269,8 +247,7 @@ const press=(id,v)=>$(id).setAttribute('aria-pressed',v);
 for(const id in poses)$(id).onclick=()=>{goal=poses[id];w=[0,0,0];pick(goal)};
 // ---------- what you see through the cube: plain white, or the live rear camera
 let stream=null,busy=false;
-const tb0=$('tb').innerHTML;
-const mode=el=>{feedEl=el;seenT=-1;$('stage').classList.toggle('live',!!el);$('cam').setAttribute('aria-pressed',!!el);$('wht').setAttribute('aria-pressed',!el);$('tb').innerHTML=el?'<b>Private.</b> The picture stays on this device.':tb0;last='';dirty=true};
+const mode=el=>{feedEl=el;seenT=-1;$('stage').classList.toggle('live',!!el);$('cam').setAttribute('aria-pressed',!!el);$('wht').setAttribute('aria-pressed',!el);last='';dirty=true};
 const off=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vd.pause();vd.srcObject=null;$('tip').textContent='';mode(null)};
 const live=async()=>{if(busy||stream)return;busy=true;$('tip').textContent='';
  try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
