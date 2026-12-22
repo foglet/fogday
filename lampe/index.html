@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lampe · Fogday Studios</title>
+<meta name="description" content="A floating glass lamp to spin. Hand-cut satin or faceted crystal, an LED inside in white or any color, and light patterns that move across the wall as it turns.">
+<link rel="canonical" href="https://fogday.com/lampe/">
+<meta name="theme-color" content="#04060a">
+<meta name="apple-mobile-web-app-title" content="Lampe">
+<meta name="claude:search" content="Interactive 3D glass sphere floating with an LED light inside. Drag to turn it, flick to spin it, tilt the phone to look around it, tap for a new random cut. Switch between satin glass with hand-cut hollows and faceted crystal, a wall that catches the moving light patterns or open space, and white or color light. Like a cut glass lamp, lantern or disco ball.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;600&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f2f5f8;--dim:#aab4c0;--line:#3a434f;--panel:#0c1016e0}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#04060a;color:var(--ink);font:400 16px/1.3 "Josefin Sans",Avenir,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+h1{position:fixed;left:20px;top:18px;margin:0;font-weight:300;font-size:clamp(22px,5vw,32px);line-height:1.05;pointer-events:none}
+#msg{position:fixed;inset:35% 24px auto;text-align:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="c" role="img" aria-label="Floating glass sphere lamp, lit from inside. Drag to turn it, flick to spin it, tap it for a new cut."></canvas>
+<h1>Lampe</h1>
+<p id="msg" hidden>Lampe needs WebGL 2, which this browser has turned off or doesn't support.</p>
+<style>
+#panel{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px;display:grid;gap:10px}
+.row{display:flex;gap:10px;align-items:center}
+button{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);border-radius:12px;min-height:44px;padding:4px 14px 0;cursor:pointer;flex:1}
+button:hover{border-color:var(--dim)}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.seg{display:flex;flex:2;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:#0a0d12;font-weight:600}
+.seg button:focus-visible{outline-offset:-4px;outline-color:#6aa9ff}
+#sw{justify-content:space-between;gap:2px}
+#sw button,#sw label{flex:0 1 44px;height:44px;min-height:0;padding:0;border:0;display:grid;place-items:center;position:relative;cursor:pointer}
+#sw i{width:28px;height:28px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px #0c1016,0 0 0 3px var(--line)}
+#sw .on i{box-shadow:0 0 0 3px #0c1016,0 0 0 5px #fff}
+#sw input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#sw label:focus-within{outline:2px solid #fff;border-radius:12px}
+#sw svg{position:absolute;pointer-events:none}
+#tip{position:absolute;left:0;right:0;bottom:100%;margin:0 0 10px;text-align:center}
+#mot[aria-pressed=true],.tg[aria-pressed=true]{background:var(--ink);color:#0a0d12;font-weight:600}
+.tg,#cut{flex:1 1 auto;padding-inline:4px;white-space:nowrap}
+[hidden]{display:none!important}
+#bl{color:var(--dim);flex:none;padding-top:4px}
+#br{flex:1;height:44px;margin:0;accent-color:#fff}
+@media(max-height:480px){#panel{left:auto;right:12px;transform:none;width:320px}h1{font-size:20px}}
+</style>
+<div id="panel">
+  <p id="tip" role="status"></p>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Light mode"><button id="mw" aria-pressed="true">White</button><button id="mc" aria-pressed="false">Color</button></div>
+    <button id="mot" aria-pressed="false">Motion</button>
+  </div>
+  <div class="row"><button id="led" class="tg">LED</button><button id="sat" class="tg">Satin</button><button id="wal" class="tg">Wall</button><button id="cut">New cut</button></div>
+  <div class="row" id="sw" role="group" aria-label="LED color"></div>
+  <div class="row"><label id="bl" for="br">Brightness</label><input id="br" type="range" min="0.2" max="2" step="0.05" value="1"></div>
+</div>
+<script id="fs" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+#define N 84
+uniform vec4 P[N];   // facet planes: normal, distance
+uniform vec4 C[N];   // light leaving each facet: color, beam strength
+uniform vec4 G[N];   // engraved grooves: direction, spacing (0 = plain)
+uniform mat3 M;      // object to world
+uniform vec2 mid; uniform float R, T, on, px, satin, wall;
+uniform vec3 L, led; // LED position (object space), LED color
+out vec4 o4;
+const float IOR=1.64, RC=.42;
+
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+
+// hand-cut hollows in thin satin glass: at each site one pointed oval and one round dot, all random.
+// p is on the unit sphere. Returns distance to the nearest cut's edge (negative inside), its owner and the ground-in tilt
+float cuts(vec3 p,out int id,out vec3 tilt){
+  float best=1.; id=0; tilt=vec3(0);
+  for(int i=0;i<N;i++){
+    vec3 n=P[i].xyz; if(dot(p,n)<.86)continue;
+    vec3 u=G[i].xyz, v=cross(n,u);
+    float a=h(vec2(float(i)*.37,3.1)), b=h(vec2(float(i)*.71,8.3));
+    float l=.11+.13*a, w=.05+.06*b, r=(l*l+w*w)/(2.*w);
+    vec2 q=vec2(dot(p,v),dot(p,u));
+    float d=length(vec2(abs(q.x)+r-w,q.y))-r;
+    if(d<best){best=d;id=i;tilt=-(v*q.x/w+u*q.y/l*.4);}
+    vec3 e=p-normalize(n+v*(w+.075)); d=length(e)-(.026+.03*b);
+    if(d<best){best=d;id=i;tilt=-e/.05;}
+  }
+  return best;
+}
+// what the turning sphere throws on the wall behind it
+const float WZ=-2.1;
+vec3 wallLight(vec3 W){
+  float fold=sin(W.x*5.+sin(W.x*2.3)*1.7)*.6+sin(W.x*13.+1.)*.25;     // hanging linen
+  vec3 lw=M*L, to=W-lw; float dd=dot(to,to); vec3 dir=to/sqrt(dd);
+  vec3 col=vec3(.016,.022,.04)*(1.+.45*fold);
+  if(on<.01) return col;
+  vec3 q=dir*M; int id; vec3 pat;
+  if(satin>.5){
+    vec3 tl; float d=cuts(q,id,tl);
+    float in_=smoothstep(.022,-.05,d), line=exp(-d*d/.0006);
+    pat=led*(.13+.22*line)+C[id].rgb*in_*in_*(.55+1.5*C[id].w);
+  }else{
+    float a=1e9,b=1e9; id=0;
+    for(int i=0;i<N;i++){float k=dot(q,P[i].xyz); if(k<.3)continue; float t=P[i].w/k; if(t<a){b=a;a=t;id=i;}else b=min(b,t);}
+    pat=C[id].rgb*(.12+1.2*C[id].w)*smoothstep(0.,.03,b-a)+led*.5*smoothstep(.02,.0,b-a);
+  }
+  float cosw=max(-dir.z,0.);
+  return col+pat*on*cosw*(1.+.4*fold)*(satin>.5?6.5:3.4)/dd;
+}
+
+// studio reflections, so the glass reads even with the LED out
+vec3 env(vec3 d){
+  d=M*d;
+  vec3 c=vec3(.012,.018,.03)+vec3(.03,.045,.07)*smoothstep(-.2,1.,d.y);
+  vec2 q=d.xy/max(abs(d.z),.05);
+  float z=step(0.,d.z);
+  c+=z*vec3(.95,1.,1.1)*smoothstep(.32,.24,abs(q.x+.95))*smoothstep(1.1,.9,abs(q.y-.45));
+  c+=z*vec3(.5,.56,.66)*smoothstep(.16,.1,abs(q.x-1.35))*smoothstep(1.2,1.,abs(q.y));
+  c+=(1.-z)*vec3(.3,.36,.45)*smoothstep(.2,.12,abs(q.y-.8))*smoothstep(1.4,1.1,abs(q.x));
+  if(wall>.5) c+=led*on*.16*max(-d.z,0.);
+  return c;
+}
+// light picked up along a stretch of the path; bend splits red/green/blue
+vec3 glow(vec3 p,vec3 d,float t,vec3 bend){
+  vec3 g;
+  for(int k=0;k<3;k++){
+    vec3 e=normalize(d+bend*(float(k)-1.)*.09);
+    vec3 q=p+e*clamp(dot(L-p,e),0.,t)-L; float r=dot(q,q);
+    g[k]=.012/(r+.006)+.05/(r+.12);
+  }
+  return g;
+}
+float fres(float c){float f=.06+.94*pow(1.-clamp(c,0.,1.),5.);return f;}
+
+vec3 crystal(vec3 o,vec3 d,int i,float t){
+  vec3 p=o+d*t, n=P[i].xyz, nb=n; float e=9.;
+  for(int j=0;j<N;j++){ if(j==i)continue;
+    float c=dot(n,P[j].xyz), s=(P[j].w-dot(p,P[j].xyz))/sqrt(max(1.-c*c,1e-4));
+    if(s<e){e=s;nb=P[j].xyz;} }
+  // polished bevel along every edge
+  float bev=1.-smoothstep(.014-px,.014+px,e);
+  if(G[i].w>0.){
+    vec3 u=G[i].xyz; vec3 v=cross(n,u);
+    float f=smoothstep(.03,.045,e), w=G[i].w;
+    n=normalize(n+f*.2*(u*sign(fract(dot(p,u)/w)-.5)+v*sign(fract(dot(p,v)/w)-.5)));
+  }
+  n=normalize(mix(n,normalize(n+nb),bev));
+  if(dot(n,d)>-.02) n=P[i].xyz;
+  float F=fres(-dot(n,d));
+  vec3 col=F*env(reflect(d,n))*1.3, d0=d, thr=vec3(1.-F), tint=mix(led,C[i].rgb,.55);
+  col+=C[i].rgb*on*(.03+.13*C[i].w+.22*bev);
+  d=refract(d,n,1./IOR); vec3 bend=d-d0;
+  for(int k=0;k<6;k++){
+    float te=1e9; int j=0;
+    for(int m=0;m<N;m++){float a=dot(P[m].xyz,d); if(a>1e-4){float s=(P[m].w-dot(P[m].xyz,p))/a; if(s<te){te=s;j=m;}}}
+    te=max(te,0.);
+    float b=dot(p,d), q=b*b-dot(p,p)+RC*RC;
+    if(b<0.&&q>0.&&-b-sqrt(q)<te&&-b-sqrt(q)>-.01){
+      float s=max(-b-sqrt(q),0.);
+      col+=thr*tint*on*glow(p,d,s,bend)*.35;
+      p+=d*s; vec3 m=p/RC, r=refract(d,m,IOR);
+      if(dot(r,r)<.5){ d=reflect(d,m); thr*=.9; }
+      else{
+        float f=fres(-dot(r,m)); col+=thr*f*.25*env(reflect(d,m));
+        float len=-2.*dot(p,r);
+        col+=thr*tint*on*glow(p,r,len,bend);
+        vec3 x=p+r*clamp(dot(L-p,r),0.,len)-L;
+        col+=thr*on*mix(led,vec3(1),.75)*4.*smoothstep(.095,.07,length(x));
+        p+=r*len; d=refract(r,-p/RC,1./IOR); thr*=.93; bend+=(d-r)*.5;
+      }
+    }else{
+      col+=thr*tint*on*glow(p,d,te,bend)*.35;
+      p+=d*te; vec3 m=P[j].xyz, r=refract(d,-m,IOR);
+      tint=mix(tint,C[j].rgb,.8);
+      if(dot(r,r)<.5) thr*=.92;
+      else{ float f=fres(dot(r,m)); col+=thr*(1.-f)*env(r); thr*=max(f,.3); }
+      d=reflect(d,m);
+    }
+    if(thr.x<.03)break;
+  }
+  return col;
+}
+vec3 space(vec2 uv){
+  vec2 s=gl_FragCoord.xy/(px*R)/26., c=floor(s), f=fract(s)-.5;
+  float r=h(c); vec2 jt=(vec2(h(c+7.1),h(c+3.7))-.5)*.7;
+  float b=step(.86,r)*smoothstep(.07,.0,length(f-jt))*(.35+.65*h(c+1.3));
+  return vec3(.8,.9,1.)*b*(.75+.25*sin(T*1.3+r*90.))+vec3(.006,.009,.016)+vec3(.008,.014,.024)*smoothstep(1.,-.6,uv.y*.3+uv.x*.2);
+}
+// one side of the thin shell: frosted where it is cut, clear between
+vec3 shell(vec3 p,vec3 d,float far,inout vec3 thr){
+  int id; vec3 tl; float e=cuts(p,id,tl), aa_=px*1.2+far*.006;
+  float c=smoothstep(aa_,-aa_,e), rim=smoothstep(.011+aa_,.0,abs(e+.004));
+  vec3 q=L-p; float near=dot(q,q), ln=length(cross(q,d)); // how directly the LED sits behind this spot
+  vec3 tint=mix(led,C[id].rgb,.75);
+  float soft=.3/(near+.25)+.2/(ln*ln+.09);
+  float hollow=.62+.5*clamp(dot(tl,q)*.9+.35,0.,1.);            // far lip of each hollow catches the light
+  vec3 col=thr*c*(tint*on*soft*hollow*(1.+.6*C[id].w)+vec3(.03,.038,.052));
+  col+=thr*rim*(led*on*soft*1.1+vec3(.035,.045,.06));
+  thr*=mix(vec3(.93),vec3(.16)+.12*tint*min(on,1.),c)*(1.-.4*rim);
+  return col;
+}
+void main(){
+  vec2 uv=(gl_FragCoord.xy-mid)/R;
+  vec3 ro=vec3(0,0,5.5), rd=normalize(vec3(uv,0)-ro);
+  vec3 o=ro*M, d=rd*M, col=vec3(0), bg;
+  float tn=1e9, tf=1e9, tw=wall>.5?(WZ-ro.z)/rd.z:1e8; int id=0;
+  float od=dot(o,d), oo=dot(o,o)-od*od; bool hit=false;
+  if(satin>.5){ if(oo<1.){tn=-od-sqrt(1.-oo);tf=-od+sqrt(1.-oo);hit=true;} }
+  else if(oo<1.7){
+    tn=-1e9;
+    for(int i=0;i<N;i++){
+      float a=dot(P[i].xyz,d), t=(P[i].w-dot(P[i].xyz,o))/a;
+      if(a<0.){if(t>tn){tn=t;id=i;}} else tf=min(tf,t);
+    }
+    hit=tn<tf;
+  }
+  if(!hit||satin>.5){
+    bg=wall>.5?wallLight(ro+rd*tw):space(uv);
+    bg+=led*on*(wall>.5?.02:.055)/(dot(uv,uv)*dot(uv,uv)*.6+.35);
+  }
+  if(!hit) col=bg;
+  else if(satin<.5) col=crystal(o,d,id,tn);
+  else{
+    vec3 p=o+d*tn, b=o+d*tf, thr=vec3(1); int ci; vec3 tl;
+    float e=cuts(p,ci,tl), ck=smoothstep(.0,-.02,e), g=sqrt(1.-oo);
+    vec3 n=normalize(p+tl*.16*ck);
+    float F=fres(-dot(n,d));
+    col=min(F,.75)*env(reflect(d,n))*(1.-.55*ck);
+    thr*=1.-F; thr*=mix(.45,1.,smoothstep(.0,.35,g));          // thick glass seen edge-on
+    col+=thr*led*on*.3*smoothstep(.42,.05,g);
+    col+=shell(p,d,0.,thr);
+    vec3 q=L-p; float ln=dot(cross(q,d),cross(q,d));
+    if(dot(L,L)<1.) col+=thr*on*(led*(.02/(ln+.008)+.09/(ln+.12))+mix(led,vec3(1),.7)*4.*smoothstep(.09,.065,sqrt(ln)));
+    col+=shell(b,d,1.,thr)*.75;
+    col+=thr*bg;
+    float A=smoothstep(0.,1.,g/(px*1.+.03)); col=mix(bg,col,A);
+  }
+  // beams thrown from the facets, fading into space
+  vec3 bm=vec3(0);
+  if(on>.01) for(int i=0;i<N;i++){
+    float g=C[i].w; if(g<.12)continue;
+    vec3 a=P[i].xyz; float ad=dot(a,d), den=max(1.-ad*ad,.02);
+    float s=(dot(o,a)-ad*od)/den; if(s<.94)continue;
+    float t=s*ad-od; if((hit&&t>tn)||t>tw)continue;
+    vec3 q=o+d*t-a*s; float w=.035+.085*(s-.94);
+    bm+=C[i].rgb*g*exp(-dot(q,q)/(w*w))*exp(-(s-1.)*.95)*smoothstep(.94,1.04,s)*smoothstep(.02,.3,den);
+  }
+  col+=bm*on*(satin>.5?.45:.75)*(wall>.5?.3:1.);
+  // the LED itself while it is outside the glass
+  if(dot(L,L)>1.){
+    float t=dot(L-o,d); vec3 q=o+d*t-L; float r=dot(q,q);
+    if(!hit||t<tn) col+=led*(.02/(r+.01))+vec3(1)*3.*smoothstep(.095,.07,sqrt(r));
+  }
+  col=1.-exp(-col*1.35);
+  col=pow(col,vec3(.88));
+  o4=vec4(col+(h(gl_FragCoord.xy)-.5)/200.,1);
+}
+</script>
+<script type="module">
+const $=i=>document.getElementById(i), cv=$('c'), N=84;
+const still=matchMedia('(prefers-reduced-motion:reduce)');
+const hex=h=>[1,3,5].map(i=>(parseInt(h.slice(i,i+2),16)/255)**2.2);
+const hsv=(h,s,v)=>[5,3,1].map(n=>{const k=(n+h*6)%6;return(v-v*s*Math.max(0,Math.min(k,4-k,1)))**2.2});
+const mix=(a,b,t)=>a+(b-a)*t;
+let S={mode:'white',satin:true,wall:true,pick:'random',custom:'#ff7a3c',inside:true,bright:1,seed:Math.random()*1e9|0};
+
+/* ---- facets: scattered cuts, uneven in size and depth ---- */
+const P=new Float32Array(N*4), G=new Float32Array(N*4), C=new Float32Array(N*4), Ct=new Float32Array(N*4);
+let F=[];
+function cutFacets(){
+  let s=S.seed; const r=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  F=[];
+  for(let i=0;i<N;i++){
+    const y=1-2*(i+.5)/N, q=Math.sqrt(1-y*y), a=i*2.39996;
+    let v=[Math.cos(a)*q,y,Math.sin(a)*q].map(x=>x+(r()-.5)*.24);
+    let l=Math.hypot(...v); v=v.map(x=>x/l);
+    P.set([...v,1-r()*.055],i*4);
+    let u=[r()-.5,r()-.5,r()-.5], k=u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
+    u=u.map((x,j)=>x-k*v[j]); l=Math.hypot(...u)||1;
+    G.set([...u.map(x=>x/l),r()<.24?.06+r()*.05:0],i*4);
+    F.push({h:r(),s:r(),v:r(),b:r()**2.6,p:r()*6.28,w:.3+r()*.9});
+  }
+  paint();
+}
+/* ---- each facet's own random share of the light ---- */
+const LED=[1,1,1]; let ledT=[1,1,1];
+function paint(){
+  const base=S.pick==='random'?null:hex(S.pick==='custom'?S.custom:S.pick);
+  F.forEach((f,i)=>{
+    let c;
+    if(S.mode==='white'){const w=.55+.6*f.v;c=[w,w*(.7+.1*f.s),w*(.36+.22*f.h)]}
+    else if(!base)c=hsv(f.h,.72+.28*f.s,1);
+    else{ // chosen color, with random drift per facet
+      const m=hsv(f.h,.8,1), k=.06+.3*f.s*f.s, w=.5+.8*f.v;
+      c=base.map((x,j)=>mix(x,m[j],k)*w)}
+    Ct.set([...c,f.b],i*4);
+  });
+  ledT=S.mode==='white'?[1,.72,.42]:base;
+}
+
+/* ---- GL ---- */
+let gl,U,ok=false;
+function init(){
+  gl=cv.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+  if(!gl)return $('msg').hidden=false;
+  const pr=gl.createProgram();
+  for(const[t,s]of[[gl.VERTEX_SHADER,'#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID<<1&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}'],[gl.FRAGMENT_SHADER,$('fs').textContent.trim()]]){
+    const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);
+    if(!gl.getShaderParameter(h,gl.COMPILE_STATUS)&&!gl.isContextLost())console.error(gl.getShaderInfoLog(h));
+    gl.attachShader(pr,h)}
+  gl.linkProgram(pr);
+  if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){if(!gl.isContextLost())$('msg').hidden=false;return}
+  gl.useProgram(pr);gl.bindVertexArray(gl.createVertexArray());
+  U=new Proxy({},{get:(o,k)=>o[k]??=gl.getUniformLocation(pr,k)});ok=true;
+}
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false});
+cv.addEventListener('webglcontextrestored',init);
+
+/* ---- view ---- */
+// Same motion as fogday.com/cube: a quaternion q turned by spin w. Nothing pulls on it; it coasts to a stop.
+const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), len=a=>Math.sqrt(dot(a,a)), mul=(a,k)=>a.map(v=>v*k), add=(a,b,k=1)=>a.map((v,i)=>v+b[i]*k), norm=a=>mul(a,1/(len(a)||1));
+const aa=(v,a)=>{const l=len(v)||1,s=Math.sin(a/2)/l;return[v[0]*s,v[1]*s,v[2]*s,Math.cos(a/2)]};
+const qm=(a,b)=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
+const conj=a=>[-a[0],-a[1],-a[2],a[3]], rot=(a,v)=>qm(qm(a,[...v,0]),conj(a)).slice(0,3);
+let q=norm([.2,.3,.05,1]), w=still.matches?[0,0,0]:[.25,.9,.1], held=false, inn=1, T=0, last=0, slow=0, fast=0, ball=[0,0,1];
+const top=Math.min(devicePixelRatio||1,1.75); let res=top;
+const turn=v=>{const a=len(v);if(a>1e-7)q=norm(qm(aa(v,a),q))};
+const matrix=()=>[[1,0,0],[0,1,0],[0,0,1]].flatMap(v=>rot(q,v));
+
+// tilt: the sphere stays put in the room while the phone moves around it
+let pose=null, seenPose=null, tracking=false, chasing=false; const rad=Math.PI/180;
+const sense=e=>{if(e.beta===null||e.gamma===null)return;const t=(screen.orientation?.angle??window.orientation??0)*rad;
+  pose=[[[0,0,1],(e.alpha||0)*rad],[[1,0,0],e.beta*rad],[[0,1,0],e.gamma*rad],[[0,0,1],-t]].map(([v,a])=>aa(v,a)).reduce(qm)};
+const follow=dt=>{if(!tracking||!pose)return;if(!seenPose){seenPose=pose;return}
+  let c=dot(seenPose,pose);const to=c<0?mul(pose,-1):pose;c=Math.min(1,Math.abs(c));
+  const gap=2*Math.acos(c);if(gap<(chasing?.0006:.007)){chasing=false;return}chasing=true; // ignore sensor jitter
+  const next=norm(add(seenPose,add(to,seenPose,-1),1-Math.exp(-22*dt))),D=qm(conj(next),seenPose);
+  seenPose=next;q=norm(qm(D,q));w=rot(D,w)};
+const step=dt=>{follow(dt);if(held)return;
+  w=mul(w,Math.exp(-(.45+.75*Math.exp(-len(w)/3))*dt));turn(mul(w,dt));if(len(w)<.004)w=[0,0,0]};
+
+// one finger turns, a flick spins, two fingers twist, a tap on the glass makes a new cut
+const pts=new Map();let tr=[],moved=0,spun=false,cx=0,cy=0,ang=0;
+const grip=()=>{const a=[...pts.values()];cx=a.reduce((s,p)=>s+p[0],0)/a.length;cy=a.reduce((s,p)=>s+p[1],0)/a.length;ang=a[1]?Math.atan2(a[1][1]-a[0][1],a[1][0]-a[0][0]):0};
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);if(!pts.size){moved=0;tr=[]}else moved=99;pts.set(e.pointerId,[e.clientX,e.clientY]);if(!held)spun=len(w)>.6;held=true;w=[0,0,0];grip()});
+cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const ox=cx,oy=cy,oa=ang;pts.set(e.pointerId,[e.clientX,e.clientY]);grip();
+  const dx=cx-ox,dy=cy-oy,k=3.6/Math.min(innerWidth,innerHeight);moved+=Math.hypot(dx,dy);if(moved<6)return;
+  let v=[dy*k,dx*k,0];if(pts.size>1){let t=ang-oa;t-=6.28318*Math.round(t/6.28318);v[2]=-t}
+  turn(v);tr.push([e.timeStamp,v]);while(tr.length&&e.timeStamp-tr[0][0]>90)tr.shift()});
+const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=false;
+  const a=tr.filter(t=>e.timeStamp-t[0]<90);
+  if(moved>=6&&a.length){const s=Math.max((e.timeStamp-a[0][0])/1000,.03);w=mul(a.reduce((m,t)=>add(m,t[1]),[0,0,0]),1/s);const l=len(w);w=mul(w,Math.min(42/(l||1),1+Math.min(1.2,Math.max(0,l-9)/12)))}
+  else if(moved<6&&e.type==='pointerup'&&!spun&&Math.hypot(e.clientX-ball[0],e.clientY-ball[1])<ball[2])recut()};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+const stop=e=>{if(e.cancelable)e.preventDefault()};
+for(const t of['gesturestart','gesturechange','dblclick'])document.addEventListener(t,stop,{passive:false});
+cv.addEventListener('touchstart',stop,{passive:false});cv.addEventListener('contextmenu',stop);
+
+function frame(now){
+  requestAnimationFrame(frame);
+  const raw=now-last, dt=Math.min(raw/1000,.04);last=now;
+  if(!ok)return;
+  // trade sharpness for smoothness on slower phones
+  if(raw<400){raw>24?slow++:slow=Math.max(0,slow-.5);raw<18?fast++:fast=0;
+    if(slow>14&&res>.6){res=Math.max(.6,res*.85);slow=0;fast=-600}
+    else if(fast>400&&res<top){res=Math.min(top,res*1.08);fast=0}}
+  const calm=still.matches, W=innerWidth, H=innerHeight;
+  if(!calm)T+=dt;
+  step(dt);const M=matrix();
+  const k=calm?1:1-Math.exp(-dt*5);
+  if(S.mode==='color'&&S.pick==='random')ledT=hsv(T*.035%1,.75,1);
+  for(let i=0;i<3;i++)LED[i]=mix(LED[i],ledT[i],k);
+  for(let i=0;i<N;i++){const f=F[i],tw=calm?1:.72+.28*Math.sin(T*f.w+f.p);
+    for(let j=0;j<4;j++)C[i*4+j]=mix(C[i*4+j],Ct[i*4+j]*(j===3?tw:1),k)}
+  inn=calm?+S.inside:Math.max(0,Math.min(1,inn+(S.inside?dt:-dt)*.8));
+
+  const w=Math.round(W*res),h=Math.round(H*res);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  const box=$('panel').getBoundingClientRect(), side=H<=480;
+  const aw=side?box.left:W, ah=side?H:box.top;
+  const R=Math.min(aw,ah*.92)*.36;
+  ball=[aw/2,ah*.53,R];
+  // LED glides from below the sphere into the hollow center
+  const e=inn*inn*(3-2*inn), y=mix(-(H/R+1),0,e), rest=[.05,-.06,.04];
+  const L=[0,1,2].map(i=>M[i*3+1]*y+rest[i]*e);
+  const inside=Math.max(0,Math.min(1,(1-Math.hypot(...L))*1.8));
+  gl.viewport(0,0,w,h);
+  gl.uniform4fv(U.P,P);gl.uniform4fv(U.C,C);gl.uniform4fv(U.G,G);
+  gl.uniformMatrix3fv(U.M,false,M);
+  gl.uniform2f(U.mid,aw/2*res,(H-ah*.53)*res);
+  gl.uniform1f(U.R,R*res);gl.uniform1f(U.px,1/(R*res));gl.uniform1f(U.T,T);
+  gl.uniform1f(U.on,Math.min(1,inside*1.3)*S.bright);
+  gl.uniform1f(U.satin,+S.satin);gl.uniform1f(U.wall,+S.wall);
+  gl.uniform3fv(U.L,L);gl.uniform3fv(U.led,LED);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+
+/* ---- controls ---- */
+const sw=[['random','Random colors','conic-gradient(#ff3b4e,#ffd23b,#39e07a,#35c8ff,#7a5cff,#ff4fc3,#ff3b4e)'],['#ff2030','Red'],['#ff8a10','Amber'],['#18e060','Green'],['#10b8ff','Sky blue'],['#3040ff','Blue'],['#ff28b0','Pink']];
+$('sw').innerHTML=sw.map(([v,n,b])=>`<button data-v="${v}" aria-label="${n}" title="${n}"><i style="--c:${b||v}"></i></button>`).join('')
+ +'<label title="Any color"><i id="ci"></i><svg width="14" height="14" stroke="#fff" stroke-width="2.4" style="filter:drop-shadow(0 0 1px #000)"><path d="M7 1v12M1 7h12"/></svg><input id="cc" type="color" aria-label="Pick any LED color"></label>';
+function ui(){
+  $('mw').setAttribute('aria-pressed',S.mode==='white');$('mc').setAttribute('aria-pressed',S.mode==='color');
+  $('led').setAttribute('aria-pressed',S.inside);$('sat').setAttribute('aria-pressed',S.satin);$('wal').setAttribute('aria-pressed',S.wall);
+  for(const b of $('sw').querySelectorAll('button')){const on=S.mode==='color'&&S.pick===b.dataset.v;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
+  $('cc').parentNode.classList.toggle('on',S.mode==='color'&&S.pick==='custom');
+  $('ci').style.setProperty('--c',S.custom);$('cc').value=S.custom;$('br').value=S.bright;
+  paint();window.claude?.hot?.snapshot?.(()=>S);
+}
+function recut(){S.seed=Math.random()*1e9|0;cutFacets();ui()}
+const set=o=>{Object.assign(S,o);ui()};
+$('mw').onclick=()=>set({mode:'white'});
+$('mc').onclick=()=>set({mode:'color'});
+$('led').onclick=()=>set({inside:!S.inside});
+$('sat').onclick=()=>set({satin:!S.satin});
+$('wal').onclick=()=>set({wall:!S.wall});
+$('cut').onclick=recut;
+$('sw').onclick=e=>{const b=e.target.closest('button');if(b)set({mode:'color',pick:b.dataset.v})};
+$('cc').oninput=e=>set({mode:'color',pick:'custom',custom:e.target.value});
+$('br').oninput=e=>set({bright:+e.target.value});
+
+/* ---- tilt: on by itself where allowed; iPhone asks on the first touch ---- */
+const wish=v=>{try{if(v===undefined)return localStorage.getItem('lampe:motion');localStorage.setItem('lampe:motion',v)}catch(e){return null}};
+const track=on=>{tracking=on;pose=seenPose=null;(on?addEventListener:removeEventListener)('deviceorientation',sense);$('mot').setAttribute('aria-pressed',on)};
+const tip=t=>{$('tip').textContent=t;clearTimeout(tip.t);tip.t=setTimeout(()=>$('tip').textContent='',5000)};
+let settled=wish()==='off'||still.matches, asking=false;
+$('mot').onclick=async()=>{settled=true;if(tracking){wish('off');return track(false)}
+  try{if(window.claude?.use){const p=await Promise.race([claude.use('permissions'),new Promise(k=>setTimeout(k,2000))]);await p?.request?.(['motion'])}
+    const ask=window.DeviceOrientationEvent?.requestPermission;if(ask&&await ask.call(DeviceOrientationEvent)!=='granted')throw 0}
+  catch(e){return tip('Motion is blocked here. Reload the page in your browser and allow motion.')}
+  wish('on');track(true);setTimeout(()=>{if(tracking&&!pose){track(false);tip('No motion sensor available here.')}},1000)};
+const quiet=()=>{if(tracking)return;settled=true;track(true);setTimeout(()=>{if(tracking&&!pose)track(false)},1500)};
+const auto=async e=>{if(settled||asking||e?.target.closest?.('#mot'))return;
+  try{if(!window.DeviceOrientationEvent)return settled=true;
+    const ask=DeviceOrientationEvent.requestPermission;if(!ask)return e?undefined:quiet();
+    asking=true;const a=await ask.call(DeviceOrientationEvent);asking=false;if(settled)return;if(a==='granted')quiet();else if(e)settled=true}
+  catch(x){asking=false}};
+(async()=>{if(window.claude?.use){const p=await claude.use('permissions').catch(()=>null),st=await p?.state?.('motion');
+    if(!p||st==='unavailable')$('mot').hidden=true;if(st!=='granted')return}
+  for(const t of['touchend','click'])addEventListener(t,auto,true);auto()})();
+
+const start=d=>{if(d&&d.mode)S={...S,...d};inn=+S.inside;cutFacets();C.set(Ct);ui();init();requestAnimationFrame(frame)};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+</script>
+</body></html>
