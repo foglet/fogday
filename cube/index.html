@@ -82,6 +82,12 @@ button[aria-pressed=true]{background:var(--ink);color:var(--paper);text-shadow:n
 #why{padding-top:4px;display:grid;gap:3px;color:var(--soft)}
 #why b{color:var(--ink);font-weight:600}
 @media(max-height:480px) and (orientation:landscape){main{inset:0 0 0 auto;width:44%;height:fit-content;margin:auto 0;max-height:100%;padding-right:max(16px,env(safe-area-inset-right,0px))}}
+/* menus ease out: 'hidden' takes effect at once for taps, while the fade finishes */
+#swap,#films,main,#more{transition:opacity .24s ease-out,transform .24s ease-out,display .24s allow-discrete}
+#swap[hidden],#films[hidden],main[hidden],#more[hidden]{opacity:0;pointer-events:none}#swap[hidden],#films[hidden],main[hidden]{transform:translateY(8px)}
+#swap[hidden] *,#films[hidden] *,main[hidden] *{pointer-events:none}
+@starting-style{#swap,#films,main,#more{opacity:0}}
+#foot{transition:bottom .24s ease-out}
 </style>
 <div id="safe"></div>
 <main id="info" hidden aria-label="Controls">
@@ -375,16 +381,16 @@ const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=
  else if(moved<6&&e.type==='pointerup'&&$('info').hidden){ // picks the window that INFO will explain
   const r=cv.getBoundingClientRect();probe=[(e.clientX-r.left-W/2)/H*zoom+ox,-(e.clientY-r.top-H/2)/H*zoom+oy];
   if(placing&&pic){const t=trace(...probe);if(t){place(t.face[0]);placing=false;say('')}}
-  else if(!spun&&$('swap').hidden&&trace(...probe))nextShape()}};
+  else if(!spun&&$('swap').hidden&&$('films').hidden&&trace(...probe))nextShape()}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 // choose a one-bounce window near the middle of the cube for a given pose
 const pick=p=>{const keep=q;q=p;const m=add([0,height(),0],eye,-1),bx=dot(m,X)/dot(m,F),by=dot(m,U)/dot(m,F);let best=9;
  for(let i=-14;i<15;i++)for(let j=-14;j<15;j++){const x=bx+i*.0155,y=by+j*.0155,at=(a,b)=>{const t=trace(a,b);return t&&!t.front&&t.walls.length===1&&t.a1===t.a0},d=Math.hypot(i,j)*.0155;if(d<best&&at(x,y)&&(at(x+.0075,y)&&at(x-.0075,y)||at(x,y+.0075)&&at(x,y-.0075))){best=d;probe=[x,y]}}
  q=keep;if(kind===2||best===9)probe=[bx+.03,by+.02]};
 const press=(id,v)=>$(id).setAttribute('aria-pressed',v);
-[['fY',0],['fC',1],['fM',2],['fG',3]].forEach(([id,i])=>$(id).onclick=()=>{on[i]^=1;press(id,!!on[i]);dirty=true});
+[['fY',0],['fC',1],['fM',2],['fG',3]].forEach(([id,i])=>$(id).onclick=()=>{on[i]^=1;press(id,!!on[i]);dirty=true;films(false)});
 const looks={1:{pFace:[0,.5,.866],pEdge:[0,1,0],pCorner:[.8,.75,.65]},4:{pFace:[1,1,1],pEdge:[0,1,1],pCorner:[0,.001,1]}},poseOf=id=>{const v=looks[kind]?.[id];return v?ft(norm(v),back):poses[id]};
-for(const id in poses)$(id).onclick=()=>{goal=poseOf(id);w=[0,0,0];pick(goal)};
+for(const id in poses)$(id).onclick=()=>{goal=poseOf(id);w=[0,0,0];pick(goal);info(false)};
 // ---------- what you see through the cube: plain white, or the live rear camera
 let stream=null,busy=false;
 const mode=el=>{feedEl=el;seenT=-1;document.body.classList.toggle('live',!!el);document.querySelector('meta[name=theme-color]')?.setAttribute('content',el?'#000000':'#ffffff');$('cam').setAttribute('aria-pressed',!!el);last='';dirty=true};
@@ -396,7 +402,14 @@ const live=async()=>{if(busy)return;busy=true;$('tip').textContent='';
 const info=o=>{if(!o&&$('info').contains(document.activeElement))$('inf').focus({preventScroll:true});$('info').hidden=!o;$('inf').setAttribute('aria-expanded',o);if(!o)details(false);room()};
 // second level: the explanation, with the light path drawn on the cube
 const details=o=>{$('more').hidden=!o;$('stage').classList.toggle('info',o);$('det').setAttribute('aria-expanded',o);room()};
-$('fil').onclick=()=>{const o=$('films').hidden;$('films').hidden=!o;$('fil').setAttribute('aria-expanded',o)};
+const films=o=>{if(!o&&$('films').contains(document.activeElement))$('fil').focus({preventScroll:true});$('films').hidden=!o;$('fil').setAttribute('aria-expanded',o)};
+$('fil').onclick=()=>{const o=$('films').hidden;info(false);films(o)};
+addEventListener('pointerup',e=>{if(!$('films').hidden&&!e.target.closest('#tint'))films(false)});
+// 2.5 seconds without a touch, move or key and any open menu closes by itself. INFO is for reading, so it stays;
+// so does a menu being worked by keyboard
+let rest=0;const wake=()=>{clearTimeout(rest);rest=setTimeout(()=>{if(pts.size||document.querySelector('#swap :focus-visible,#films :focus-visible,main :focus-visible'))return wake();
+ if(!$('films').hidden)films(false);if(!$('swap').hidden)shapes(false);if(!$('info').hidden&&$('more').hidden)info(false)},2500)};
+for(const t of['pointerdown','pointermove','pointerup','click','keydown'])addEventListener(t,wake,true);
 $('det').onclick=()=>details($('more').hidden);
 $('inf').onclick=()=>info($('info').hidden);
 // a tap anywhere but on a button closes both accordions; a drag still turns the cube
@@ -406,13 +419,13 @@ addEventListener('pointerup',e=>{if(e.isPrimary&&!$('info').hidden&&!e.target.cl
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('swap').hidden&&!$('info').hidden)info(false)});
 const track=on=>{tracking=on;pose=seenPose=null;(on?addEventListener:removeEventListener)('deviceorientation',sense);$('mot').setAttribute('aria-pressed',on)};
 const wish=v=>{try{if(v===undefined)return localStorage.getItem('cube:motion');v?localStorage.setItem('cube:motion',v):localStorage.removeItem('cube:motion')}catch(e){return null}};
-$('mot').onclick=async()=>{settled=true;$('tip').textContent='';if(tracking){wish('off');return track(false)}
+$('mot').onclick=async()=>{info(false);settled=true;$('tip').textContent='';if(tracking){wish('off');return track(false)}
  const fail=t=>{track(false);$('tip').textContent=t};
  try{if(window.claude?.use){const P=await Promise.race([claude.use('permissions'),new Promise(k=>setTimeout(k,2000))]);await P?.request?.(['motion'])}
   // iPhone asks once, and only straight after a tap
   const ask=window.DeviceOrientationEvent?.requestPermission;if(ask&&await ask.call(DeviceOrientationEvent)!=='granted')throw 0}
  catch(e){return fail('Motion is blocked. Close this tab, open it again and allow motion.')}
- wish('');track(true);setTimeout(()=>{if(!tracking)return;pose?info(false):fail('No motion sensor found on this device.')},900)};
+ wish('');track(true);setTimeout(()=>{if(!tracking)return;if(!pose)fail('No motion sensor found on this device.')},900)};
 // Motion comes on by itself wherever the phone allows it, unless it was switched off here before.
 // iPhone shows its question only in answer to a touch, so there the first touch asks, once
 let settled=wish()==='off'||matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -455,9 +468,9 @@ const kindsInfo=[['Color cube',`<p><b>Walls</b> mirror light at shallow angles. 
 ['Four color cube',`<p><b>Panes:</b> each side has four films, so a face can show many mixes.</p><p><b>Walls</b> mirror light, which picks up another color on each bounce.</p>`,1.33]];
 const caret=document.createElementNS('http://www.w3.org/2000/svg','svg');caret.setAttribute('viewBox','0 0 12 12');caret.setAttribute('class','up');caret.innerHTML='<path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>';
 const shapes=o=>{if(!o&&$('swap').contains(document.activeElement))$('shp').focus({preventScroll:true,focusVisible:false});$('swap').hidden=!o;$('shp').setAttribute('aria-expanded',o)};
-$('shp').onclick=()=>shapes($('swap').hidden);
+$('shp').onclick=()=>{const o=$('swap').hidden;info(false);shapes(o)};
 addEventListener('pointerup',e=>{if(!$('swap').hidden&&!e.target.closest('#shape'))shapes(false)});
-addEventListener('keydown',e=>{if(e.key==='Escape')shapes(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape'){shapes(false);films(false)}});
 // tapping the shape itself steps through the list in the order shown, then starts over
 const nextShape=()=>{const b=[...$('swap').children];choose(+b[(b.findIndex(x=>x.id==='k'+kind)+1)%b.length].id.slice(1))};
 const choose=(k,intro)=>{kind=k;ior=kindsInfo[k][2];$('why').innerHTML=kindsInfo[k][1];{const clear=k===1||k===2;$('tint').hidden=clear}$('fG').hidden=k<3;[...$('swap').children].forEach(b=>b.setAttribute('aria-pressed',b.id==='k'+k));$('shp').replaceChildren($('k'+k).firstChild.cloneNode(true),caret);
