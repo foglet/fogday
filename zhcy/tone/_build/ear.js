@@ -1,6 +1,6 @@
 /* Ear Training (2026-12-22): the middle of Tone Pairs when the ear is on; the header and bottom row stay. Hear two, three or
-   four words and say which share a tone pair. Built into the page by build.py, in a shadow root so its styles and the page's stay apart; colours and
-   the character font (--cy, the 字 menu) come through from the page. Data: quiz/quiz.json, from quiz_proto.py. */
+   four words and tap any that share a tone pair. Built into the page by build.py, in a shadow root so its styles and the page's stay apart; colours and
+   the character fonts come through from the page. Data: quiz/quiz.json, from quiz_proto.py. */
 window.EAR = (() => {
 'use strict';
 const CSS = `
@@ -14,8 +14,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .hint{margin:auto;color:var(--ink-2)}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:20px 10px;justify-items:center;width:100%}
 .opt{min-width:0;max-width:170px}
-.n3 .opt:first-child{grid-column:1/-1}   /* one against two: the word to match sits on top */
-.ltr{display:grid;place-items:center;width:132px;height:132px;border-radius:50%;background:var(--surface-2);font:var(--cyw,500) 46px/1.1 var(--cy);transition:background-color .15s,transform .2s}
+.n3 .opt:first-child{grid-column:1/-1}   /* three: one above two */
+.ltr{display:grid;place-items:center;width:132px;height:132px;border-radius:50%;background:var(--surface-2);font:var(--qw,400) 46px/1.1 var(--qf,var(--cy));transition:background-color .15s,transform .2s}
 .ltr[aria-pressed="true"]{background:var(--accent);color:var(--on-primary)}
 .ltr.on{transform:scale(1.08)}
 .shown .opts{gap:8px 10px}.shown .ltr{width:100px;height:100px;margin:0 auto;font-size:36px}
@@ -35,10 +35,9 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .pill button{position:relative}.pill button::after,.go::after{content:"";position:absolute;inset:-5px 0}   /* 44px to tap */
 .pill button+button::before{content:"";position:absolute;left:0;top:9px;bottom:9px;border-left:1px solid var(--line-strong)}
 .pill:not(.done) button:first-child,.pill.done button:last-child:not(:disabled){color:var(--accent)}
-.pill.yn button:nth-child(n){color:var(--ink-2)}
 .pill button:disabled{color:color-mix(in srgb,var(--ink-2) 60%,var(--paper));cursor:default}
 .go{position:relative;min-width:88px;padding:0 20px}
-@media (hover:hover){.go:hover,.pill.yn button:nth-child(n):hover,.pill button:not(:disabled):hover,.again:hover{color:var(--ink)}}
+@media (hover:hover){.go:hover,.pill button:not(:disabled):hover,.again:hover{color:var(--ink)}}
 @media (prefers-reduced-motion:reduce){.ltr{transition:none}}
 .vh{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 `;
@@ -109,35 +108,35 @@ const PAIRS = [1, 2, 3, 4].flatMap(a => [1, 2, 3, 4, 0].map(b => a + '-' + b));
    the characters and keep the English meanings. ---------- */
 let LANG = 'en';
 const TXT = {
-  en: {title: 'Ear Training', tap: 'Tap to listen', prompt: 'Tap the tones that match', top: 'Tap any that match the top one', two: 'Same tones?', yes: 'Yes', no: 'No',
+  en: {title: 'Ear Training', tap: 'Tap to listen', prompt: 'Tap any that match',
     none: 'None', check: 'Done', retry: 'Try again', show: 'Show me',
     right: 'Right. ', noneIs: 'None match.', allAre: p => `All four are ${p}.`, are: (a, p) => `${a} are ${p}.`, and: ' and ', next: 'Next',
     noClip: 'That clip did not play. Tap to try again.', noLoad: 'The words did not load. Refresh to try again.'},
-  fr: {title: 'Écoute', tap: 'Touche pour écouter', prompt: 'Touche ceux qui ont les mêmes tons', top: 'Touche ceux qui ont les mêmes tons qu’en haut', two: 'Mêmes tons ?', yes: 'Oui', no: 'Non',
+  fr: {title: 'Écoute', tap: 'Touche pour écouter', prompt: 'Touche ceux qui ont les mêmes tons',
     none: 'Aucun', check: 'Valider', retry: 'Réessaie', show: 'Montre-moi',
     right: 'Exact. ', noneIs: 'Tous différents.', allAre: p => `Les quatre sont ${p}.`, are: (a, p) => `${a} sont ${p}.`, and: ' et ', next: 'Suivant',
     noClip: 'Le son ne s’est pas lancé. Touche pour réessayer.', noLoad: 'Les mots ne se sont pas chargés. Actualise la page.'},
-  es: {title: 'Oído', tap: 'Toca para escuchar', prompt: 'Toca las que tienen los mismos tonos', top: 'Toca las que coinciden con la de arriba', two: '¿Los mismos tonos?', yes: 'Sí', no: 'No',
+  es: {title: 'Oído', tap: 'Toca para escuchar', prompt: 'Toca las que tienen los mismos tonos',
     none: 'Ninguna', check: 'Listo', retry: 'Inténtalo otra vez', show: 'Muéstramelo',
     right: 'Correcto. ', noneIs: 'Ninguna coincide.', allAre: p => `Las cuatro son ${p}.`, are: (a, p) => `${a} son ${p}.`, and: ' y ', next: 'Siguiente',
     noClip: 'El audio no sonó. Toca para reintentar.', noLoad: 'Las palabras no se cargaron. Actualiza la página.'},
-  de: {title: 'Hörtraining', tap: 'Tippen zum Anhören', prompt: 'Tippe auf alle mit denselben Tönen', top: 'Tippe auf alle, die zum oberen passen', two: 'Dieselben Töne?', yes: 'Ja', no: 'Nein',
+  de: {title: 'Hörtraining', tap: 'Tippen zum Anhören', prompt: 'Tippe auf alle mit denselben Tönen',
     none: 'Keine', check: 'Fertig', retry: 'Versuch es noch einmal', show: 'Zeig es mir',
     right: 'Richtig. ', noneIs: 'Keine sind gleich.', allAre: p => `Alle vier sind ${p}.`, are: (a, p) => `${a} sind ${p}.`, and: ' und ', next: 'Weiter',
     noClip: 'Der Ton wurde nicht abgespielt. Tippe noch einmal.', noLoad: 'Die Wörter wurden nicht geladen. Lade die Seite neu.'},
-  zh: {title: '听力训练', tap: '点一下开始听', prompt: '点选声调相同的词', top: '点选和上面声调相同的词', two: '声调相同吗？', yes: '相同', no: '不同',
+  zh: {title: '听力训练', tap: '点一下开始听', prompt: '点选声调相同的词',
     none: '没有', check: '完成', retry: '再试一次', show: '看答案',
     right: '对了。', noneIs: '都不相同。', allAre: p => `四个都是 ${p}。`, are: (a, p) => `${a} 是 ${p}。`, and: ' 和 ', next: '下一题',
     noClip: '没有播放成功，请再点一次。', noLoad: '词语没有加载成功，请刷新页面。'},
-  zht: {title: '聽力訓練', tap: '點一下開始聽', prompt: '點選聲調相同的詞', top: '點選和上面聲調相同的詞', two: '聲調相同嗎？', yes: '相同', no: '不同',
+  zht: {title: '聽力訓練', tap: '點一下開始聽', prompt: '點選聲調相同的詞',
     none: '沒有', check: '完成', retry: '再試一次', show: '看答案',
     right: '對了。', noneIs: '都不相同。', allAre: p => `四個都是 ${p}。`, are: (a, p) => `${a} 是 ${p}。`, and: ' 和 ', next: '下一題',
     noClip: '沒有播放成功，請再點一次。', noLoad: '詞語沒有載入成功，請重新整理頁面。'}};
 let X = TXT[LANG], screen = null;   // screen: what the language button redraws
 const form = w => LANG === 'zh' ? w.hs || w.w : LANG === 'zht' ? w.ht || w.w : w.w, mean = w => w[LANG] || w.en, hz = () => LANG === 'zht' ? 'zh-Hant' : 'zh-Hans', cjk = () => LANG[0] === 'z';
-let round = [], at = 0, answered = false, seq = 0, replay = null;
-/* Three kinds of question, mixed (SIZES). Four: tap all that match (none, two, three or all). Three: one against two, tap any
-   below that match the top one (none, either or both). Two: one against one, same tones or not. Words that do not match each have another pair one
+let round = [], at = 0, answered = false, seq = 0, replay = null, redress = null;
+/* Two, three or four words, mixed (SIZES), always the same question: tap any that match. None of them, some or all share a tone
+   pair. Words that do not match each have another pair one
    syllable away, so the whole pattern has to be heard. Never two pairs that sound the same (2-3 and 3-3), never neutral against
    a full tone after the same first tone (too close to be fair), no shared syllables, and a different voice for each. */
 const voiceOf = f => f.slice(0, -4).split(/[_.]/).pop();
@@ -159,15 +158,14 @@ function toneSet(p, n, size, foil){   // [[word, clip] x size], p first: n words
   return null;
 }
 const SIZES = [2, 3, 3, 4, 4]; let sizes = [];
-/* How many words share the pair. One against one: even odds. One against two: none, left, right and both equally often. */
-const MANY = {2: [1, 2], 3: [1, 2, 2, 3], 4: [1, 1, 2, 2, 2, 2, 3, 3, 3, 4]};
-function makeSet(p, foil){   // foil: a missed pair coming back; never as one against one, where a guess is right half the time
+/* How many words share the pair (1: none match). Two words: even odds. Three: none, each of the three pairs, and all equally often. */
+const MANY = {2: [1, 2], 3: [1, 2, 2, 2, 3], 4: [1, 1, 2, 2, 2, 2, 3, 3, 3, 4]};
+function makeSet(p, foil){   // foil: a missed pair coming back; never as two words, where a guess is right half the time
   let size = foil ? any([3, 3, 4]) : 0;
   if(!size){ if(!sizes.length) sizes = shuffle(SIZES); size = sizes.pop(); }
   const n = foil && size === 4 ? any([1, 2, 2, 2, 3, 3]) : any(MANY[size]);
   const set = toneSet(p, n, size, foil) || toneSet(p, 2, size) || toneSet(p, 1, size);
-  const q = size === 3 ? [set[0], ...shuffle(set.slice(1))] : shuffle(set);
-  q.of = p; return q;
+  const q = shuffle(set); q.of = p; return q;
 }
 /* No end and no score. Questions are made as you go, one for each of the twenty tone pairs in random order, then again. A pair
    missed on the first try comes back three questions later with new words and the pair it was confused with, then again, until it
@@ -186,36 +184,44 @@ function more(){
 const pickFoil = p => any(PAIRS.filter(x => near(p, x)));
 function missed(p, foil){ log.r[p] = {left: 2, foil: foil || (log.r[p] || {}).foil}; due[p] = at + 3; keep(); }
 function heardRight(p){ const x = log.r[p]; if(!x) return; if(--x.left > 0) due[p] = at + 5; else{ delete log.r[p]; delete due[p]; } keep(); }
+/* Each question is written in one of the page's non-cursive fonts, picked at random among those that can draw all its words; a pick in
+   the 字 menu rewrites the question on screen. The next question's font is loaded ahead. */
+let PAGE = {fonts: ['kai'], draws: () => true};
+const textOf = q => q.map(x => form(x[0])).join(''), weight = k => k === 'song' || k === 'hei' ? 500 : 400;
+function fontOf(q){ const t = textOf(q); if(!q.font || !PAGE.draws(q.font, t)) q.font = any(PAGE.fonts.filter(k => PAGE.draws(k, t) && k !== lastFont)) || 'kai'; return q.font; }
+let lastFont = '';
+function loadFont(q){ const k = fontOf(q); lastFont = k; try{ return document.fonts.load(`${weight(k)} 46px ${getComputedStyle(document.body).getPropertyValue('--' + k)}`, textOf(q)).catch(() => {}); }catch(e){ return Promise.resolve(); } }
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 let heard = false;   // phones allow sound only after a touch: until then the first question waits, and any tap plays it
 /* quiet: draw the same question again (a language change) without playing; shown: with its answer open. */
 function ask(quiet, shown){
   more(); screen = () => ask(true); const q = round[at], st = el('section', 'stage'), row = el('div', 'opts'), cards = [];
   for(const k of [...bytes.keys()].slice(0, Math.max(0, bytes.size - 60))) bytes.delete(k);   // long sessions: keep only recent clips
   answered = false;
-  const items = q, N = q.length, askText = () => N === 3 ? X.top : N === 2 ? X.two : X.prompt;
+  const items = q, N = q.length;
   const light = i => cards.forEach((c, j) => c.firstChild.classList.toggle('on', j === i));
   const one = i => { const n = ++seq; light(i); play(items[i][1], () => { if(n === seq) light(-1); }); };
-  const all = () => { heard = true; main.removeEventListener('click', first); if(!answered && !q.tries) prompt.textContent = askText();
+  const all = () => { heard = true; main.removeEventListener('click', first); if(!answered && !q.tries) prompt.textContent = X.prompt;
     const n = ++seq; let i = 0; const go = () => { if(n !== seq) return; if(i === items.length) return light(-1); light(i); play(items[i++][1], () => setTimeout(go, 250)); }; go(); };
   const first = e => { if(!e.target.closest('button')) all(); };
   /* The circles, each with its characters. A tap plays one and marks it as matching; another tap plays it and takes the mark
-     off. The top one of three, and both of two, only play. The first tap of a visit only starts the sound. */
+     off. The first tap of a visit only starts the sound. */
+  const dress = () => { const k = fontOf(q); row.style.setProperty('--qf', `var(--${k})`); row.style.setProperty('--qw', weight(k)); };
+  dress(); redress = k => { if(PAGE.draws(k, textOf(q))) q.font = k; dress(); };
   replay = all;
-  const on = new Set(), prompt = el('p', 'askp', askText()), ft = el('div', 'foot'), tools = el('div', 'bar2');
-  const marks = i => N === 4 || (N === 3 && i > 0);
+  const on = new Set(), prompt = el('p', 'askp', X.prompt), ft = el('div', 'foot'), tools = el('div', 'bar2');
   row.classList.add('n' + N); prompt.id = 'askp'; row.setAttribute('role', 'group'); row.setAttribute('aria-labelledby', 'askp');
   items.forEach(([o, f], i) => {
     fetchClip(f);
     const c = el('div', 'opt'), b = el('button', 'ltr', form(o)); b.lang = hz(); b.onclick = () => pick(i);
     c.append(b); cards.push(c); row.append(c);
   });
-  /* The pill answers. Its red word follows the marks: None with nothing marked, Done with enough (two of four, one under the top one).
-     For two words it asks No or Yes. */
-  const pill = el('div', 'pill'), none = el('button', '', N === 2 ? X.no : X.none), ok = el('button', '', N === 2 ? X.yes : X.check); if(N === 2) pill.classList.add('yn'); pill.append(none, ok);
-  const set = () => { pill.classList.toggle('done', on.size > 0); ok.disabled = N !== 2 && on.size < (N === 4 ? 2 : 1); cards.forEach((c, i) => marks(i) && c.firstChild.setAttribute('aria-pressed', on.has(i))); };
-  function pick(i){ if(!heard) return all(); if(!answered && marks(i)){ on.has(i) ? on.delete(i) : on.add(i); set(); } one(i); }
+  /* The pill answers. Its red word follows the marks: None with nothing marked, Done with two or more. */
+  const pill = el('div', 'pill'), none = el('button', '', X.none), ok = el('button', '', X.check); pill.append(none, ok);
+  const set = () => { pill.classList.toggle('done', on.size > 0); ok.disabled = on.size < 2; cards.forEach((c, i) => c.firstChild.setAttribute('aria-pressed', on.has(i))); };
+  function pick(i){ if(!heard) return all(); if(!answered){ on.has(i) ? on.delete(i) : on.add(i); set(); } one(i); }
   none.onclick = () => { if(!heard) return all(); on.clear(); set(); answer([]); };
-  ok.onclick = () => { if(!heard) return all(); answer(N === 4 ? [...on].sort() : N === 3 ? [0, ...[...on].sort()] : [0, 1]); };
+  ok.onclick = () => answer([...on].sort());
   q.tries = q.tries || 0; set();
   st.append(row, tools); ft.append(prompt, pill); main.replaceChildren(st, ft);
   if(q.tries && !shown){ prompt.textContent = X.retry; prompt.classList.add('no'); if(q.tries > 1) offer(); }
@@ -223,7 +229,14 @@ function ask(quiet, shown){
   else if(!heard){ prompt.textContent = X.tap; main.addEventListener('click', first); }
   else if(quiet){ seq++; hush(); }
   else{ cards[0].firstChild.focus({preventScroll: true}); all(); }
-  if(round[at + 1]) fetchClip(round[at + 1][0][1]);
+  /* A new question eases in, one circle after the other, once its font is there (or after half a second). */
+  const ready = loadFont(q);
+  if(!quiet && !calm()){
+    cards.forEach(c => { c.style.opacity = 0; });
+    Promise.race([ready, new Promise(ok => setTimeout(ok, 500))]).then(() => cards.forEach((c, i) => { c.style.opacity = '';
+      c.animate([{opacity: 0, transform: 'scale(.7)'}, {opacity: 1, transform: 'none'}], {duration: 450, delay: i * 150, easing: 'ease-in', fill: 'backwards'}); }));
+  }
+  if(round[at + 1]){ fetchClip(round[at + 1][0][1]); loadFont(round[at + 1]); }
   function offer(){ const b = el('button', 'again', X.show); b.onclick = () => answer([], true); tools.append(b); }
   function match(){   // [the shared tone pair or undefined, the places that have it]
     const t = items.map(x => key(x[0])), p = t.find((x, i) => t.indexOf(x) !== i); return [p, p ? t.map((_, i) => i).filter(x => t[x] === p) : [], t];
@@ -268,6 +281,8 @@ const load = () => loading || (loading = fetch('quiz/quiz.json').then(r => { if(
 let open = false;
 return {
   title: l => TXT[l].title,
+  setup(o){ PAGE = o; },   // fonts: the ids to pick from; draws(id, text): whether that font has every character
+  font(k){ if(open && redress) redress(k); },   // picked in the 字 menu
   mount(host){ const root = host.attachShadow({mode: 'open'}); root.innerHTML = '<style>' + CSS + '</style><p class="vh" id="live" aria-live="polite"></p><div id="main"></div>';
     $ = q => root.querySelector(q); main = $('#main'); },
   /* tapped: opened by a tap, so the sound may start at once; otherwise (a refresh) the first tap in the middle starts it. */
