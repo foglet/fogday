@@ -43,8 +43,22 @@ main{flex:1;display:flex;flex-direction:column}
 .cmp svg{width:18px;height:18px;fill:var(--ink-2)}
 .cmp b{font:500 20px/1 var(--song)}
 .cmp span{color:var(--ink-2);font-size:14px;font-variant-numeric:tabular-nums}
-.cmp .two{padding:4px 14px;text-align:left}.cmp em{display:block;color:var(--primary);font-style:normal;font-size:18px;line-height:1.3}
 .cmp .on{border-color:var(--ink)}
+.abc{justify-content:space-evenly;gap:10px}
+.opts{display:flex;justify-content:center;gap:10px;width:100%}
+.opts .opt{flex:1 1 0;min-width:0;max-width:170px}
+.ltr{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:92px;height:92px;border:1.5px solid var(--line);border-radius:50%}
+.ltr b{font-size:28px;line-height:1;font-weight:600}.ltr svg{width:20px;height:20px;fill:var(--ink-2)}
+.ltr.on{border-color:var(--red);color:var(--red)}.ltr.on svg{fill:var(--red)}
+.rev{margin-top:8px}.rev>*{display:block;margin:0 auto;font-style:normal}
+.rev b{font:500 34px/1.15 var(--song)}.rev span{color:var(--primary);font-size:18px}
+.rev svg{width:52px;height:23px;margin-top:4px;fill:none;stroke:var(--ink-2);stroke-width:2;stroke-linecap:round}.rev circle{fill:var(--ink-2);stroke:none}
+.rev i{color:var(--ink-2);font-variant-numeric:tabular-nums}.rev small{color:var(--ink-2);font-size:14px;line-height:1.3}
+.right .ltr{border-color:var(--primary);color:var(--primary)}.right .rev svg{stroke:var(--primary)}
+.wrong .ltr{border-color:var(--red);color:var(--red)}.wrong .rev svg{stroke:var(--red)}
+.again{min-height:44px;padding:0 12px;color:var(--ink-2);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
+.askp{margin:0 0 8px;text-align:center;font-weight:600}
+.picks{display:flex;gap:10px}.picks .go{flex:1;font-size:20px}.picks .go+.go{margin:0;border-color:var(--red);color:var(--red);font-weight:600}
 .pads{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line)}
 .pads button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .pads svg{width:46px;height:20px;fill:none;stroke:var(--ink-2);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -63,7 +77,7 @@ main{flex:1;display:flex;flex-direction:column}
 .page p{margin:8px 0 0;color:var(--ink-2)}
 .pick{margin:26px 0;padding:0;border:0}
 .pick legend{padding:0;font-weight:600}
-.pick label{display:flex;gap:12px;align-items:center;min-height:60px;border-bottom:1px solid var(--line);cursor:pointer}
+.pick label{display:flex;gap:12px;align-items:center;min-height:60px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}
 .pick input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--red)}
 .pick small{display:block;color:var(--ink-2);font-size:14px}
 .miss{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;border-bottom:1px solid var(--line);text-align:left}
@@ -92,7 +106,7 @@ const same = (a, b) => a === b || (a === '2-3' && b === '3-3') || (a === '3-3' &
 
 /* ---------- what you mix up, kept on this device: n = pair -> [right, asked], x = "pair>picked" -> times ---------- */
 const LOG = 'tone:quiz';
-let log = {n: {}, x: {}, set: '20'};
+let log = {n: {}, x: {}, set: 'abc'};
 try{ const l = JSON.parse(localStorage.getItem(LOG)); if(l && l.n && l.x) log = l; }catch(e){}
 const keep = () => { try{ localStorage.setItem(LOG, JSON.stringify(log)); }catch(e){} };
 
@@ -135,7 +149,7 @@ const drop = () => { hush(); if(ctx){ try{ ctx.close(); }catch(e){} ctx = null; 
 document.addEventListener('visibilitychange', () => { if(document.hidden) drop(); });
 addEventListener('pagehide', drop);
 addEventListener('pageshow', e => { if(e.persisted) primed = false; });
-function tell(s, show){ $('#live').textContent = s; if(show){ const h = $('.hint'); if(h) h.textContent = s; } }
+function tell(s, show){ $('#live').textContent = s; if(show){ const h = $('.hint, .askp'); if(h) h.textContent = s; } }
 
 /* ---------- the pads: twenty tone pairs, first tone down, second tone across, each drawn as its melody ---------- */
 const LINE = {1: x => `<path d="M${x} 4h17"/>`, 2: x => `<path d="M${x} 13 ${x + 17} 4"/>`, 3: x => `<path d="M${x} 11Q${x + 7} 22 ${x + 17} 10"/>`,
@@ -144,36 +158,26 @@ const TONE = {1: 'first tone', 2: 'second tone', 3: 'third tone', 4: 'fourth ton
 const PAIRS = [1, 2, 3, 4].flatMap(a => [1, 2, 3, 4, 0].map(b => a + '-' + b));
 const spoken = p => p.split('-').map(t => TONE[t]).join(', ');
 
-/* The same syllable in another tone: wèn + 3 = wěn (mark on a or e, the o of ou, else the last vowel). */
-const MK = {1: '\u0304', 2: '\u0301', 3: '\u030c', 4: '\u0300'};
-function retone(syl, t){
-  const s = syl.normalize('NFD').replace(/[\u0304\u0301\u030c\u0300]/g, ''); if(!MK[t]) return s.normalize('NFC');
-  const v = s.match(/[ae]/i) || s.match(/o(?=u)/i) || s.match(/[iou]\u0308?(?![iou\u0308])/i); if(!v) return s;
-  const i = v.index + v[0].length; return (s.slice(0, i) + MK[t] + s.slice(i)).normalize('NFC');
-}
-const pinyin = (w, p) => { const s = p.split('-').map((t, i) => retone(w.s[i], +t)).join(''); return p === key(w) ? s : s.toLowerCase(); };
-const toneClip = (w, p) => w.tp && w.tp.have.includes(p) ? 'quiz/' + w.tp.k + '-' + p.replace('-', '') + '.mp3' : null;
-
-let Q = [], round = [], at = 0, done = [], cur = null, clip = '', answered = false;
+let Q = [], P = [], round = [], at = 0, done = [], cur = null, clip = '', answered = false;
 
 function start(){
   $('#count').textContent = '';
   const p = el('section', 'page');
   p.innerHTML = `<h2>Listen first, look second</h2>
-    <p>You hear a word. Pick its two tones. Then you see the word.</p>
-    <fieldset class="pick"><legend>Words</legend>
-      <label><input type="radio" name="set" value="20"><span>The 20<small>The same twenty words each round</small></span></label>
-      <label><input type="radio" name="set" value="all"><span>Mix<small>${Q.length} words, a new twenty each round</small></span></label>
-      <label><input type="radio" name="set" value="two"><span>Two-word trial<small>Hear your wrong tones on the same word</small></span></label>
+    <p>You hear words with nothing on screen. Answer, then see them.</p>
+    <fieldset class="pick"><legend>Choose a quiz</legend>
+      <label><input type="radio" name="set" value="abc"><span>A, B or C<small>Which one does A sound like? Real words, same sounds, different tones</small></span></label>
+      <label><input type="radio" name="set" value="20"><span>Name the tones: 20 words<small>The same twenty each round</small></span></label>
+      <label><input type="radio" name="set" value="all"><span>Name the tones: ${Q.length} words<small>A new twenty each round</small></span></label>
     </fieldset>`;
-  p.querySelector(`input[value="${['all', 'two'].includes(log.set) ? log.set : '20'}"]`).checked = true;
+  p.querySelector(`input[value="${['all', '20'].includes(log.set) ? log.set : 'abc'}"]`).checked = true;
   p.addEventListener('change', e => { log.set = e.target.value; keep(); });
   const b = el('button', 'go', 'Start'); b.onclick = () => begin(); p.append(b);
   main.replaceChildren(p);
 }
 /* One word per tone pair, so every round covers all twenty. "only" = just these pairs, from the full list. */
 function begin(only){
-  if(!only && log.set === 'two'){ round = shuffle(Q.filter(w => w.tp)).map(w => ({w, clip: any(w.a)})); at = 0; done = []; return ask(); }
+  if(!only && !['all', '20'].includes(log.set)) return beginABC();
   const pool = !only && log.set !== 'all' ? Q.filter(w => w.y) : Q;
   round = shuffle((only || PAIRS).map(p => any(pool.filter(w => key(w) === p)))).map(w => ({w, clip: any(w.a)}));
   at = 0; done = []; ask();
@@ -207,22 +211,7 @@ function answer(p){
   st.append(c, py, en, say);
   if(k === '3-3') st.append(el('p', 'note', 'Written 3-3, said 2-3. Either answer counts.'));
   else if(ok && p !== k) st.append(el('p', 'note', '2-3 and 3-3 sound the same. Either answer counts.'));
-  /* Recorded in every tone pair: play what was picked, then the word itself, same voice; then any pad plays its version. */
-  const right = toneClip(w, k), wrong = toneClip(w, p);
-  if(right){
-    const box = el('div', 'cmp'), btn = {};
-    const say1 = (q, then) => { box.querySelectorAll('.on').forEach(x => x.classList.remove('on')); if(btn[q]) btn[q].classList.add('on'); play(toneClip(w, q), then); };
-    if(!ok && wrong){
-      box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Your pick, then the word');
-      for(const q of [p, k]){ const b = btn[q] = el('button', 'two', `${SPK}<span><em>${pinyin(w, q)}</em>${q === p ? 'you picked ' : 'correct '}${q}</span>`); b.onclick = () => say1(q); box.append(b); }
-      const real = w.tp.real[p], n = el('p', 'note'); n.lang = 'en';
-      n.textContent = real ? pinyin(w, p) + ' is a real word: ' + real[0] + ', ' + real[1] + '.' : pinyin(w, p) + ' is not a common word.';
-      st.append(box, n); say1(p, () => say1(k));
-    }
-    st.append(el('p', 'note', 'Tap any pair below to hear ' + w.w + ' that way.'));
-    main.querySelectorAll('.pads button').forEach(b => { const q = b.dataset.p; if(!toneClip(w, q)) return; b.removeAttribute('aria-disabled'); b.onclick = () => say1(q); });
-  }
-  if(!ok && !(right && wrong)){   // hear the two pairs side by side, in the same voice where there is one
+  if(!ok){   // hear the two pairs side by side, real words only, in the same voice where there is one
     const v = f => f.slice(0, -4).split(/[_.]/).pop(), all = Q.filter(o => key(o) === p && o !== w);
     const mate = shuffle(all).map(o => [o, o.a.find(f => v(f) === v(clip))]).sort((a, b) => !!b[1] - !!a[1])[0];
     if(mate){
@@ -240,29 +229,77 @@ function answer(p){
   $('.foot').append(nx); nx.focus({preventScroll: true}); nx.scrollIntoView({block: 'nearest'});
   tell(say.textContent + ' ' + w.w + ', ' + w.p + ', ' + w.en);
 }
+/* ---------- A, B or C: hear A, then B and C (D in a three-word set) in another voice; which one was A? The voice differs so
+   the tones have to match, not the recording. Only letters on screen until you answer. ---------- */
+const file = (o, v) => 'quiz/' + o.k + '.' + v + '.mp3';
+let seq = 0;
+function beginABC(only){
+  round = shuffle(only || P).map(s => { const a = any(s.o), [v1, v2] = shuffle(s.v); return {s, a, v1, v2, o: shuffle(s.o)}; });
+  at = 0; done = []; askABC();
+}
+function askABC(){
+  const q = round[at], st = el('section', 'stage abc'), row = el('div', 'opts'), L = 'BCD', cards = [];
+  answered = false; $('#count').textContent = (at + 1) + ' of ' + round.length;
+  const items = [[q.a, 'A', file(q.a, q.v1)], ...q.o.map((o, i) => [o, L[i], file(o, q.v2)])];
+  const light = i => cards.forEach((c, j) => c.firstChild.classList.toggle('on', j === i));
+  const one = i => { const n = ++seq; light(i); play(items[i][2], () => { if(n === seq) light(-1); }); };
+  const all = () => { const n = ++seq; let i = 0; const go = () => { if(n !== seq) return; if(i === items.length) return light(-1); light(i);
+    play(items[i++][2], () => setTimeout(go, 250)); }; go(); };
+  items.forEach(([o, l, f], i) => {
+    fetchClip(f);
+    const c = el('div', 'opt'), b = el('button', 'ltr', `<b>${l}</b>${SPK}`); b.setAttribute('aria-label', 'Play ' + l); b.onclick = () => one(i);
+    c.append(b); cards.push(c); if(i) row.append(c);
+  });
+  const again = el('button', 'again', 'Play all again'); again.onclick = all;
+  const ask = el('p', 'askp', 'A sounds like'); ask.id = 'askp';
+  const picks = el('div', 'picks'); picks.setAttribute('role', 'group'); picks.setAttribute('aria-labelledby', 'askp');
+  q.o.forEach((o, i) => { const b = el('button', 'go', L[i]); b.onclick = () => done1(i); picks.append(b); });
+  st.append(cards[0], row, again);
+  const ft = el('div', 'foot'); ft.append(ask, picks); main.replaceChildren(st, ft);
+  cards[0].firstChild.focus({preventScroll: true}); all();
+  if(round[at + 1]){ const z = round[at + 1]; fetchClip(file(z.a, z.v1)); }
+  function done1(i){
+    if(answered) return; answered = true;
+    const right = q.o.indexOf(q.a), ok = i === right, got = q.o[i], k = q.a.w + '>' + got.w;
+    log.s = log.s || {}; if(!ok) log.s[k] = (log.s[k] || 0) + 1; keep();
+    done.push({w: q.a, clip: items[0][2], ok, set: q.s, said: 'you heard ' + got.w});
+    items.forEach(([o], j) => {
+      const [x, y] = o.t, d = el('div', 'rev', `<b lang="zh-Hans">${o.w}</b><span>${o.p}</span><svg viewBox="0 0 46 20" aria-hidden="true">${LINE[x](3)}${LINE[y](26)}</svg><i>${x}-${y}</i><small></small>`);
+      d.lastChild.textContent = o.en; cards[j].append(d);
+      if(j) cards[j].classList.add(j - 1 === right ? 'right' : j - 1 === i ? 'wrong' : 'rest');
+    });
+    cards[0].querySelector('.rev').remove();
+    const say = el('p', 'say ' + (ok ? 'ok' : 'no')); say.textContent = (ok ? 'Right, A is ' : 'A is ') + L[right] + ', ' + q.a.w + '.' + (ok ? '' : ' You picked ' + L[i] + '.');
+    again.before(say);
+    const nx = el('button', 'go', at + 1 < round.length ? 'Next' : 'See how you did');
+    nx.onclick = () => { seq++; if(++at < round.length) askABC(); else finish(); };
+    ft.replaceChildren(nx); nx.focus({preventScroll: true});
+    tell(say.textContent + ' ' + q.o.map((o, j) => L[j] + ', ' + o.w + ', ' + o.p + ', ' + o.en).join('. '));
+  }
+}
 function finish(){
-  hush(); $('#count').textContent = '';
+  seq++; hush(); $('#count').textContent = '';
   const miss = done.filter(d => !d.ok), p = el('section', 'page');
   const h = el('h2'); h.textContent = (done.length - miss.length) + ' of ' + done.length + ' right'; h.tabIndex = -1; p.append(h);
-  if(!miss.length) p.append(el('p', '', 'You heard every pair in this round.'));
+  if(!miss.length) p.append(el('p', '', 'You heard every one in this round.'));
   else{
     p.append(el('h3', '', 'Missed this round'));
     for(const d of miss){
-      const b = el('button', 'miss', `<b lang="zh-Hans">${d.w.w}</b><span>${d.w.p}</span><i>${key(d.w)}, you picked ${d.p}</i>`);
+      const b = el('button', 'miss', `<b lang="zh-Hans">${d.w.w}</b><span>${d.w.p}</span><i>${d.said || key(d.w) + ', you picked ' + d.p}</i>`);
       b.onclick = () => play(d.clip); p.append(b);
     }
   }
-  const mix = Object.entries(log.x).filter(e => e[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const abc = done[0].set, mix = Object.entries(abc ? log.s || {} : log.x).filter(e => e[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 3);
   if(mix.length){
     p.append(el('h3', '', 'Mixed up most, all rounds'));
     for(const [x, n] of mix){ const [a, b] = x.split('>'); p.append(el('p', '', `${a} heard as ${b}, ${n} times`)); }
   }
   const f = el('div', 'foot'); f.style.marginTop = '20px';
-  if(miss.length){ const m = el('button', 'go', 'Practice what I missed'); m.onclick = () => begin([...new Set(miss.map(d => key(d.w)))]); f.append(m); }
+  if(miss.length){ const m = el('button', 'go', 'Practice what I missed'); m.onclick = () => miss[0].set ? beginABC(miss.map(d => d.set)) : begin([...new Set(miss.map(d => key(d.w)))]); f.append(m); }
   const a = el('button', 'go', 'New round'); a.onclick = start; f.append(a); p.append(f);
   main.replaceChildren(p); scrollTo(0, 0); h.focus({preventScroll: true});
 }
-fetch('quiz.json').then(r => { if(!r.ok) throw 0; return r.json(); }).then(d => { Q = d; start(); })
+Promise.all(['quiz.json', 'pairs.json'].map(f => fetch(f).then(r => { if(!r.ok) throw 0; return r.json(); }))).then(d => { [Q, P] = d; start(); })
   .catch(() => { main.replaceChildren(el('p', 'hint', 'The words did not load. Refresh to try again.')); });
 </script>
 </body>
