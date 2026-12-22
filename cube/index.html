@@ -461,10 +461,11 @@ for(const id in poses)$(id).onclick=()=>{goal=poseOf(id);w=[0,0,0];pick(goal);in
 let stream=null,busy=false,litOnce=false;
 const mode=el=>{feedEl=el;Object.assign(lamp,{on:0,to:0,t:-1e9,fresh:true});seenT=-1;document.body.classList.toggle('live',!!el);document.querySelector('meta[name=theme-color]')?.setAttribute('content',el?'#000000':'#ffffff');$('cam').setAttribute('aria-pressed',!!el);last='';dirty=true};
 const off=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vd.pause();vd.srcObject=null;$('tip').textContent='';mode(null)};
-const live=async()=>{if(busy)return;busy=true;$('tip').textContent='';
+const allowed=async()=>{try{return(await navigator.permissions.query({name:'camera'})).state==='granted'}catch(e){return false}};
+const live=async quiet=>{if(busy)return;busy=true;$('tip').textContent='';const known=quiet||await allowed();
  try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
-  stream=st;st.getVideoTracks()[0].addEventListener('ended',()=>{if(stream===st)off()});vd.srcObject=st;await vd.play();mirror=st.getVideoTracks()[0].getSettings().facingMode==='user';mode(vd);info(false);if(!litOnce){litOnce=true;setTimeout(()=>{if(stream&&!$('tip').textContent)say(lamp.to>.3?'That light is shining through the shape.':'Point at a lamp or window to send its light through.',5000)},1500)}}
- catch(e){off();$('tip').textContent=e.name==='NotFoundError'?'No camera found.':'Camera is blocked. Allow it in your browser settings.'}busy=false};
+  stream=st;st.getVideoTracks()[0].addEventListener('ended',()=>{if(stream===st)off()});vd.srcObject=st;await vd.play();mirror=st.getVideoTracks()[0].getSettings().facingMode==='user';mode(vd);info(false);if(!known)setTimeout(settingsTip,8500);if(!litOnce){litOnce=true;setTimeout(()=>{if(stream&&!$('tip').textContent)say(lamp.to>.3?'That light is shining through the shape.':'Point at a lamp or window to send its light through.',5000)},1500)}}
+ catch(e){off();if(!quiet)$('tip').textContent=e.name==='NotFoundError'?'No camera found.':'Camera is blocked. Allow it in your browser settings.'}busy=false};
 const info=o=>{if(!o&&$('info').contains(document.activeElement))$('inf').focus({preventScroll:true});$('info').hidden=!o;$('inf').setAttribute('aria-expanded',o);if(!o)details(false);room()};
 // second level: the explanation, with the light path drawn on the cube
 const details=o=>{$('more').hidden=!o;$('stage').classList.toggle('info',o);$('det').setAttribute('aria-expanded',o);room()};
@@ -521,9 +522,17 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
   pic={el:c};uploadPic();if(goal){q=goal;goal=null}w=[0,0,0];place(toL(mat(q),norm(add(eye,[0,height(),0],-1))));$('pho').setAttribute('aria-pressed',true);info(false);placing=true;say('Tap a side to move the photo there.',9000)}
  catch(x){say('That photo wouldn’t open. Try another.',5000)}
  URL.revokeObjectURL(url)};
+// Safari on iPhone asks again on each visit unless told not to: say where that lives, once
+const settingsTip=()=>{const u=navigator.userAgent,ios=/iPhone|iPad/.test(u)||/Macintosh/.test(u)&&navigator.maxTouchPoints>1;
+ if(!stream||!ios||/CriOS|FxiOS|EdgiOS|GSA/.test(u)||window.claude||navigator.standalone||$('tip').textContent)return;
+ try{if(localStorage.getItem('cube:tip'))return;localStorage.setItem('cube:tip','1')}catch(e){return}
+ say('Tired of being asked? In the page menu: Website Settings, Camera, Allow.',8000)};
+const keep=v=>{try{localStorage.setItem('cube:cam',v)}catch(e){}};
 // Android can hide its browser bars from a page: the first touch does it. iPhone only does so from the Home Screen
 if(/Android/.test(navigator.userAgent)&&document.fullscreenEnabled&&!matchMedia('(display-mode:standalone)').matches){const go=e=>{if(e.target.closest?.('#pho,#cam'))return;removeEventListener('pointerup',go);document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>{})};addEventListener('pointerup',go)}
-$('cam').onclick=()=>{hint();stream?off():live()};
+$('cam').onclick=()=>{hint();if(stream){keep('off');off()}else{keep('on');live()}};
+// already allowed: open straight onto the camera, unless it was switched off last time
+if(!window.claude&&navigator.mediaDevices?.getUserMedia)allowed().then(y=>{let was=null;try{was=localStorage.getItem('cube:cam')}catch(e){}if(y&&was!=='off'&&!stream){hint();live(true)}});
 addEventListener('pagehide',()=>{if(stream)off()});
 // ---------- the three cubes: name, notes, how strongly each bends light
 const kindsInfo=[['Color cube',`<p><b>Walls</b> mirror light at shallow angles. Steeper, it leaks out.</p><p><b>Films</b> remove light. Two leave one color. Three leave orange.</p>`,1.33],
