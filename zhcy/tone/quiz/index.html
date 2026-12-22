@@ -61,6 +61,7 @@ main{flex:1;display:flex;flex-direction:column}
 .right .ltr{border-color:var(--primary);color:var(--primary)}.right .rev svg{stroke:var(--primary)}
 .wrong .ltr{border-color:var(--red);color:var(--red)}.wrong .rev svg{stroke:var(--red)}
 .again{min-height:44px;padding:0 12px;color:var(--ink-2);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
+.bar2{display:flex;gap:16px}
 .askp{margin:0 0 8px;text-align:center;font-weight:600}
 .check{margin-top:10px}.check:disabled{border-color:var(--line);color:#8b938f;cursor:default}
 .askp.no{color:var(--red)}
@@ -173,7 +174,7 @@ function start(){
   p.innerHTML = `<h2>Hear the tone pair</h2>
     <p>Listen with nothing on screen. Answer, then see the words.</p>
     <fieldset class="pick"><legend>Choose a level</legend>
-      <label><input type="radio" name="set" value="tone"><span>Match<small>Four words. Choose all that have the same tones: none, some or all. ${Q.length} words</small></span></label>
+      <label><input type="radio" name="set" value="tone"><span>Match<small>Four words. Choose all that have the same tones: none, some or all. No end</small></span></label>
       <label><input type="radio" name="set" value="abc"><span>Easier: same word<small>Same sounds, two tone pairs. Which one is A?</small></span></label>
       <label><input type="radio" name="set" value="20"><span>Harder: name the pair, 20 words<small>One word for each tone pair, the same every round</small></span></label>
       <label><input type="radio" name="set" value="all"><span>Hardest: name the pair, ${Q.length} words<small>One word for each tone pair, new every round</small></span></label>
@@ -245,7 +246,7 @@ let seq = 0;
 function beginABC(only){
   round = shuffle(only || P).map(s => { const a = any(s.o), [v1, v2] = shuffle(s.v); const o = shuffle(s.o);
     return {s, a, o, right: o.indexOf(a), af: file(a, v1), of: o.map(x => file(x, v2))}; });
-  at = 0; done = []; askABC();
+  endless = false; at = 0; done = []; askABC();
 }
 /* Match: four words in random order; none, two, three or all four share a tone pair, and the rest each have another pair one
    syllable away, so the whole pattern has to be heard. Never two pairs that sound the same (2-3 and 3-3), never neutral against
@@ -268,16 +269,24 @@ function toneSet(p, n){   // [[word, clip] x 4]: n words of p (n = 1: none match
   }
   return null;
 }
+function makeTone(p){
+  const n = any([1, 1, 2, 2, 2, 2, 3, 3, 3, 4]), [a, ...o] = shuffle(toneSet(p, n) || toneSet(p, 2));
+  return {a: a[0], af: a[1], o: o.map(y => y[0]), of: o.map(y => y[1]), tone: p};
+}
+/* Match has no end: questions are made as you go, one for each of the twenty tone pairs in random order, then again. Only
+   "Practice what I missed" is a fixed set. */
+let endless = false, bag = [];
+function more(){ while(round.length < at + 2){ if(!bag.length) bag = shuffle(PAIRS); round.push(makeTone(bag.pop())); } }
 function beginTone(only){
-  round = shuffle(only || PAIRS).slice(0, 12).map(p => {
-    const n = any([1, 1, 2, 2, 2, 2, 3, 3, 3, 4]), [a, ...o] = shuffle(toneSet(p, n) || toneSet(p, 2));
-    return {a: a[0], af: a[1], o: o.map(y => y[0]), of: o.map(y => y[1]), tone: p};
-  });
-  at = 0; done = []; askABC();
+  endless = !only; bag = []; at = 0; done = []; round = only ? shuffle(only).map(makeTone) : [];
+  if(endless) more();
+  askABC();
 }
 function askABC(){
   const q = round[at], st = el('section', 'stage abc'), row = el('div', 'opts'), L = 'BCD', cards = [];
-  answered = false; $('#count').textContent = (at + 1) + ' of ' + round.length;
+  if(endless) more();
+  for(const k of [...bytes.keys()].slice(0, Math.max(0, bytes.size - 60))) bytes.delete(k);   // long sessions: keep only recent clips
+  answered = false; $('#count').textContent = endless ? (done.length ? done.filter(d => d.ok).length + ' of ' + done.length + ' right' : '') : (at + 1) + ' of ' + round.length;
   const items = [[q.a, 'A', q.af], ...q.o.map((o, i) => [o, L[i], q.of[i]])];
   const light = i => cards.forEach((c, j) => c.firstChild.classList.toggle('on', j === i));
   const one = i => { const n = ++seq; light(i); play(items[i][2], () => { if(n === seq) light(-1); }); };
@@ -338,6 +347,10 @@ function askABC(){
     if(q.tone) st.classList.add('shown');
     st.querySelectorAll('.again').forEach(x => { if(x !== again) x.remove(); });
     const say = el('p', 'say ' + (ok ? 'ok' : 'no')); say.textContent = text; again.before(say);
+    if(endless){
+      $('#count').textContent = done.filter(d => d.ok).length + ' of ' + done.length + ' right';
+      const bar = el('div', 'bar2'), end = el('button', 'again', 'Finish'); end.onclick = finish; again.replaceWith(bar); bar.append(again, end);
+    }
     const nx = el('button', 'go', at + 1 < round.length ? 'Next' : 'See how you did');
     nx.onclick = () => { seq++; if(++at < round.length) askABC(); else finish(); };
     ft.replaceChildren(nx); nx.focus({preventScroll: true});
@@ -351,7 +364,7 @@ function finish(){
   if(!miss.length) p.append(el('p', '', 'You heard every one in this round.'));
   else{
     p.append(el('h3', '', 'Missed this round'));
-    for(const d of miss){
+    for(const d of miss.slice(-20)){
       const b = el('button', 'miss', `<b lang="zh-Hans">${d.w.w}</b><span>${d.w.p}</span><i>${d.said || key(d.w) + ', you picked ' + d.p}</i>`);
       b.onclick = () => play(d.clip); p.append(b);
     }
