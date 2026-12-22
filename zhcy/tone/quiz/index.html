@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbf8f1">
-<title>Tone Quiz (prototype) | fogday</title>
+<title>Tone Pairs Ear Training (prototype) | fogday</title>
 <!-- Prototype (2026-12-22): hear a word with nothing on screen, pick its tone pair, then see the card. Not linked from the live
      page. Data: quiz.json, from zhcy/tone/_build/quiz_proto.py. Edit this file directly. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -91,7 +91,7 @@ main{flex:1;display:flex;flex-direction:column}
 </head>
 <body>
 <div class="wrap">
-<header><a class="home" href="../" aria-label="Back to Tone Pairs"><span class="seal" lang="zh-Hans" aria-hidden="true">成</span></a><h1>Tone Quiz</h1><span id="count"></span></header>
+<header><a class="home" href="../" aria-label="Back to Tone Pairs"><span class="seal" lang="zh-Hans" aria-hidden="true">成</span></a><h1>Ear Training</h1><span id="count"></span></header>
 <p class="vh" id="live" aria-live="polite"></p>
 <main id="main"><noscript>This quiz needs JavaScript.</noscript></main>
 </div>
@@ -108,8 +108,8 @@ const same = (a, b) => a === b || (a === '2-3' && b === '3-3') || (a === '3-3' &
 
 /* ---------- what you mix up, kept on this device: n = pair -> [right, asked], x = "pair>picked" -> times ---------- */
 const LOG = 'tone:quiz';
-let log = {n: {}, x: {}, set: 'abc'};
-try{ const l = JSON.parse(localStorage.getItem(LOG)); if(l && l.n && l.x) log = l; }catch(e){}
+let log = {n: {}, x: {}, set: 'tone', v: 2};
+try{ const l = JSON.parse(localStorage.getItem(LOG)); if(l && l.n && l.x){ log = l; if(!log.v){ log.v = 2; log.set = 'tone'; } } }catch(e){}
 const keep = () => { try{ localStorage.setItem(LOG, JSON.stringify(log)); }catch(e){} };
 
 /* ---------- audio: the Tone Pairs way (see its template). Web Audio, so iPhone shows no media player; made inside a
@@ -165,23 +165,23 @@ let Q = [], P = [], round = [], at = 0, done = [], cur = null, clip = '', answer
 function start(){
   $('#count').textContent = '';
   const p = el('section', 'page');
-  p.innerHTML = `<h2>Listen first, look second</h2>
-    <p>You hear words with nothing on screen. Answer, then see them.</p>
-    <fieldset class="pick"><legend>Choose a quiz</legend>
-      <label><input type="radio" name="set" value="abc"><span>1. Same word<small>Which one is A? Same sounds, different tones</small></span></label>
-      <label><input type="radio" name="set" value="tone"><span>2. Same tones<small>Three different words. Which has A's tones?</small></span></label>
-      <label><input type="radio" name="set" value="20"><span>3. Name the tones: 20 words<small>The same twenty each round</small></span></label>
-      <label><input type="radio" name="set" value="all"><span>4. Name the tones: ${Q.length} words<small>A new twenty each round</small></span></label>
+  p.innerHTML = `<h2>Hear the tone pair</h2>
+    <p>Listen with nothing on screen. Answer, then see the words.</p>
+    <fieldset class="pick"><legend>Choose a level</legend>
+      <label><input type="radio" name="set" value="tone"><span>Same tones<small>Three words. Which one has A's tone pair? From ${Q.length} words</small></span></label>
+      <label><input type="radio" name="set" value="abc"><span>Easier: same word<small>Same sounds, two tone pairs. Which one is A?</small></span></label>
+      <label><input type="radio" name="set" value="20"><span>Harder: name the pair, 20 words<small>One word for each tone pair, the same every round</small></span></label>
+      <label><input type="radio" name="set" value="all"><span>Hardest: name the pair, ${Q.length} words<small>One word for each tone pair, new every round</small></span></label>
     </fieldset>`;
-  p.querySelector(`input[value="${['all', '20', 'tone'].includes(log.set) ? log.set : 'abc'}"]`).checked = true;
+  p.querySelector(`input[value="${['all', '20', 'abc'].includes(log.set) ? log.set : 'tone'}"]`).checked = true;
   p.addEventListener('change', e => { log.set = e.target.value; keep(); });
   const b = el('button', 'go', 'Start'); b.onclick = () => begin(); p.append(b);
   main.replaceChildren(p);
 }
 /* One word per tone pair, so every round covers all twenty. "only" = just these pairs, from the full list. */
 function begin(only){
-  if(!only && log.set === 'tone') return beginTone();
-  if(!only && !['all', '20'].includes(log.set)) return beginABC();
+  if(!only && log.set === 'abc') return beginABC();
+  if(!only && !['all', '20'].includes(log.set)) return beginTone();
   const pool = !only && log.set !== 'all' ? Q.filter(w => w.y) : Q;
   round = shuffle((only || PAIRS).map(p => any(pool.filter(w => key(w) === p)))).map(w => ({w, clip: any(w.a)}));
   at = 0; done = []; ask();
@@ -248,16 +248,21 @@ function beginABC(only){
 const voiceOf = f => f.slice(0, -4).split(/[_.]/).pop();
 const bare = w => w.s.map(x => x.normalize('NFD').replace(/[\u0304\u0301\u030c\u0300]/g, '').toLowerCase());
 const near = (p, q) => { const [a, b] = p.split('-'), [c, d] = q.split('-'); return !same(p, q) && (a === c) !== (b === d) && !(a === c && (b === '0' || d === '0')); };
-function toneSets(p){   // every fair [A, B, C, voice of A, voice of B and C] for a tone pair
-  const out = [], mine = Q.filter(w => key(w) === p), other = Q.filter(w => near(p, key(w)));
-  const apart = (x, y) => !bare(x).some(z => bare(y).includes(z));
-  for(const a of mine) for(const b of mine) if(b !== a && apart(a, b)) for(const c of other) if(apart(a, c) && apart(b, c))
-    for(const bf of b.a){ const v = voiceOf(bf), cf = c.a.find(f => voiceOf(f) === v); if(cf) for(const af of a.a) if(voiceOf(af) !== v) out.push({a, b, c, af, bf, cf}); }
-  return out;
+const by = {};   // tone pair -> its words
+const apart = (x, y) => !bare(x).some(z => bare(y).includes(z));
+function toneSet(p, foil){   // [A, B, C] and their clips, drawn at random until every rule holds; null if none turns up
+  for(let i = 0; i < 2000; i++){
+    const a = any(by[p]), b = any(by[p]), c = any(by[foil]);
+    if(a === b || !apart(a, b) || !apart(a, c) || !apart(b, c)) continue;
+    const bf = any(b.a), v = voiceOf(bf), cf = c.a.find(f => voiceOf(f) === v), af = any(a.a.filter(f => voiceOf(f) !== v));
+    if(cf && af) return {a, b, c, af, bf, cf};
+  }
+  return null;
 }
 function beginTone(only){
   round = shuffle(only || PAIRS).slice(0, 12).map(p => {
-    const all = toneSets(p), c = any([...new Set(all.map(x => key(x.c)))]), x = any(all.filter(y => key(y.c) === c)), flip = Math.random() < .5;
+    let x = null; for(const f of shuffle(PAIRS.filter(q => near(p, q)))) if((x = toneSet(p, f))) break;
+    const flip = Math.random() < .5;
     return {a: x.a, af: x.af, o: flip ? [x.c, x.b] : [x.b, x.c], of: flip ? [x.cf, x.bf] : [x.bf, x.cf], right: flip ? 1 : 0, tone: p};
   });
   at = 0; done = []; askABC();
@@ -326,7 +331,7 @@ function finish(){
   const a = el('button', 'go', 'New round'); a.onclick = start; f.append(a); p.append(f);
   main.replaceChildren(p); scrollTo(0, 0); h.focus({preventScroll: true});
 }
-Promise.all(['quiz.json', 'pairs.json'].map(f => fetch(f).then(r => { if(!r.ok) throw 0; return r.json(); }))).then(d => { [Q, P] = d; start(); })
+Promise.all(['quiz.json', 'pairs.json'].map(f => fetch(f).then(r => { if(!r.ok) throw 0; return r.json(); }))).then(d => { [Q, P] = d; for(const w of Q) (by[key(w)] = by[key(w)] || []).push(w); start(); })
   .catch(() => { main.replaceChildren(el('p', 'hint', 'The words did not load. Refresh to try again.')); });
 </script>
 </body>

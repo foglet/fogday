@@ -23,8 +23,9 @@ LIMIT_W, LIMIT_M = .42, .36
 # Bonus cards, and words whose usual recordings do not show their tones clearly: 什么 (rises like a question),
 # 喜欢 (second syllable as high as a first tone), 妈妈 (barely falls), 高兴 (its fourth tone does not fall).
 SKIP = {"自摸", "我不在乎", "什么", "喜欢", "妈妈", "高兴"}
-# The 20: the Yoyo chart, with 北京 (3-1) and 朋友 (2-0) for 喜欢 and 什么.
-SWAP = {"喜欢": "北京", "什么": "朋友"}
+# The 20: the Yoyo chart, with 北京 (3-1), 朋友 (2-0) and 星期 (1-1) for 喜欢, 什么 and 今天 (whose
+# two first tones fall away).
+SWAP = {"喜欢": "北京", "什么": "朋友", "今天": "星期"}
 MARK = {"\u0304": 1, "\u0301": 2, "\u030c": 3, "\u0300": 4}
 
 
@@ -59,26 +60,63 @@ def far(a, b, w=2):   # distance between two contour shapes, allowing small timi
     return D[n, n] / n
 
 
-words = {w["w"]: w for w in json.loads((HERE / "words.json").read_text(encoding="utf-8")) if w["w"] not in SKIP}
+# Every two-character word recorded on the site (Hokkien aside), first deck first.
+DECKS = ["words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "health", "tea", "double", "opposites", "patterns", "frames"]
+words, main = {}, set()
+for d in DECKS:
+    for w in json.loads((HERE / f"{d}.json").read_text(encoding="utf-8")):
+        if isinstance(w, dict) and re.fullmatch(r"[\u3400-\u9fff]{2}", w["w"]) and w.get("p") and len(w["s"]) == 2 and w["w"] in CLIPS and "nan" not in (w.get("tags") or []) and w["w"] not in SKIP:
+            if d == "words": main.add(w["w"])
+            words.setdefault(w["w"], w)
 twenty = [SWAP.get(w, w) for w in json.loads((HERE / "yoyo.json").read_text(encoding="utf-8"))]
-out, left = [], []
-for k, w in words.items():
-    got = {}
-    for v in WOMEN + MEN:
-        fs = [f for f in CLIPS[k] if voice(f) == v]
-        c = contour(fs[-1], v in MEN) if fs else None
-        if c is not None: got[v] = (fs[-1], c)
+pair = {k: tuple(map(tone, w["s"])) for k, w in words.items()}
+heard = lambda t: (2, 3) if t == (3, 3) else t   # 3-3 is said 2-3
+
+
+def measure(a):
+    k, v, f = a
+    return k, v, f, contour(f, v in MEN)
+
+
+def typical(got):   # a word's usual contour; None with too few voices to say
     ladies = [v for v in WOMEN if v in got]
+    if len(ladies) < 4: return None
     mid = lambda v: np.median([far(got[v][1], got[u][1]) for u in ladies if u != v])
-    typical = np.median([got[v][1] - got[v][1].mean() for v in sorted(ladies, key=mid)[:4]], axis=0)
-    good = [v for v in got if far(got[v][1], typical) <= (LIMIT_M if v in MEN else LIMIT_W)]
-    left += [f"{k} {v}" for v in got if v not in good and v in WOMEN[:2] + MEN[:1]]
-    pick = [v for v in good if v in WOMEN][:2] + [v for v in good if v in MEN][:1]
-    out.append({"w": k, "p": w["p"], "s": w["s"], "t": [tone(s) for s in w["s"]], "en": re.split(r"; | — ", w["en"])[0],
-                **({"y": 1} if k in twenty else {}), "a": [got[v][0] if "/" in got[v][0] else "zh/" + got[v][0] for v in pick]})
-pairs = sorted(tuple(w["t"]) for w in out if w.get("y"))
-assert len(set(pairs)) == len(pairs) == 20, pairs
-assert all(len(w["t"]) == 2 and len(w["a"]) >= 2 for w in out), [w["w"] for w in out if len(w["a"]) < 2]
-(HERE.parent / "quiz/quiz.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-print(len(out), "words,", sum(len(w["a"]) for w in out), "clips; no man's voice:", [w["w"] for w in out if len(w["a"]) < 3])
-print("left out:", ", ".join(left))
+    return np.median([got[v][1] - got[v][1].mean() for v in sorted(ladies, key=mid)[:4]], axis=0)
+
+
+def shapes(ks):   # the typical contour of each tone pair
+    return {t: np.median([usual[k] for k in ks if pair[k] == t], axis=0) for t in {pair[k] for k in ks}}
+
+
+def clear(k):   # does the word sound like its own tone pair? At most one other pair may fit better.
+    d = {t: far(usual[k], m) for t, m in M.items()}
+    own = min(x for t, x in d.items() if heard(t) == heard(pair[k]))
+    return own <= .3 and sum(x < own for t, x in d.items() if heard(t) != heard(pair[k])) <= 1
+
+
+if __name__ == "__main__":
+    from concurrent.futures import ProcessPoolExecutor
+    jobs = [(k, v, [f for f in CLIPS[k] if voice(f) == v][-1]) for k in words for v in WOMEN + MEN if any(voice(f) == v for f in CLIPS[k])]
+    got = {k: {} for k in words}
+    with ProcessPoolExecutor() as ex:
+        for k, v, f, c in ex.map(measure, jobs, chunksize=20):
+            if c is not None: got[k][v] = (f, c)
+    usual = {k: c for k in words if (c := typical(got[k])) is not None}
+    M = shapes([k for k in usual if k in main])
+    for _ in range(3): M = shapes([k for k in usual if clear(k)])
+    out, left = [], []
+    for k in usual:
+        if not clear(k) and k not in twenty: left.append(k); continue   # the 20 were checked one by one
+        good = [v for v in got[k] if far(got[k][v][1], usual[k]) <= (LIMIT_M if v in MEN else LIMIT_W)]
+        pick = [v for v in good if v in WOMEN][:2] + [v for v in good if v in MEN][:1]
+        if len(pick) < 2: left.append(k); continue
+        w = words[k]
+        out.append({"w": k, "p": w["p"], "s": w["s"], "t": list(pair[k]), "en": re.split(r"; | — | \(", w["en"])[0][:60],
+                    **({"y": 1} if k in twenty else {}), "a": [got[k][v][0] if "/" in got[k][v][0] else "zh/" + got[k][v][0] for v in pick]})
+    pairs = sorted(tuple(w["t"]) for w in out if w.get("y"))
+    assert len(set(pairs)) == len(pairs) == 20, pairs
+    (HERE.parent / "quiz/quiz.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    n = {p: sum(tuple(w["t"]) == p for w in out) for p in pairs}
+    print(len(out), "words,", sum(len(w["a"]) for w in out), "clips; per pair", min(n.values()), "to", max(n.values()))
+    print("left out:", " ".join(left))
