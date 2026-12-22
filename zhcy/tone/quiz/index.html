@@ -28,7 +28,6 @@ h1{position:relative;min-width:0}#ttl{display:block;overflow:hidden;text-overflo
 .seal{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:var(--red);color:#fffdf7;font:500 20px/1 var(--song)}
 h1{flex:1;margin:0;font:600 18px/1.1 var(--font);letter-spacing:.06em;text-transform:uppercase}
 #lang{min-width:44px;height:44px;margin-right:-6px;color:var(--ink-2)}
-#count{color:var(--ink-2);font-variant-numeric:tabular-nums}
 main{flex:1;display:flex;flex-direction:column}
 .stage{flex:1;min-height:236px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 .hint{margin:14px 0 0;color:var(--ink-2)}
@@ -63,7 +62,7 @@ main{flex:1;display:flex;flex-direction:column}
 </head>
 <body>
 <div class="wrap">
-<header><a class="home" href="../" aria-label="Back to Tone Pairs"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M165.7 202.3a8 8 0 0 1-11.4 11.4l-80-80a8 8 0 0 1 0-11.4l80-80a8 8 0 0 1 11.4 11.4L91.3 128Z"/></svg><span class="seal" lang="zh-Hans" aria-hidden="true">成</span></a><h1><a href="../" tabindex="-1" aria-hidden="true"></a><span id="ttl">Ear Training</span></h1><span id="count"></span><button id="lang" type="button"></button></header>
+<header><a class="home" href="../" aria-label="Back to Tone Pairs"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M165.7 202.3a8 8 0 0 1-11.4 11.4l-80-80a8 8 0 0 1 0-11.4l80-80a8 8 0 0 1 11.4 11.4L91.3 128Z"/></svg><span class="seal" lang="zh-Hans" aria-hidden="true">成</span></a><h1><a href="../" tabindex="-1" aria-hidden="true"></a><span id="ttl">Ear Training</span></h1><button id="lang" type="button"></button></header>
 <p class="vh" id="live" aria-live="polite"></p>
 <main id="main"><noscript>This quiz needs JavaScript.</noscript></main>
 </div>
@@ -76,10 +75,15 @@ const any = a => a[Math.random() * a.length | 0];
 const key = w => w.t.join('-');
 /* A third tone before a third tone is said as a second, so 3-3 and 2-3 sound the same and never appear together. */
 const same = (a, b) => a === b || (a === '2-3' && b === '3-3') || (a === '3-3' && b === '2-3');
-/* ---------- what you mix up, kept on this device: t = "pair>pair" -> times ---------- */
+/* ---------- tone pairs to repeat, kept on this device: r = pair -> {left: times still to hear it right, foil: the pair it was
+   confused with} ---------- */
 const LOG = 'tone:quiz';
-let log = {t: {}};
+let log = {};
 try{ const l = JSON.parse(localStorage.getItem(LOG)); if(l && typeof l === 'object') log = l; }catch(e){}
+if(!log.r){   // earlier visits kept counts of mix-ups in t: start from the three most frequent
+  log.r = {}; Object.entries(log.t || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(([k]) => { const [a, b] = k.split('>'); log.r[a] = {left: 2, foil: b}; });
+}
+log = {r: log.r};
 const keep = () => { try{ localStorage.setItem(LOG, JSON.stringify(log)); }catch(e){} };
 /* ---------- audio: the Tone Pairs way (see its template). Web Audio, so iPhone shows no media player; made inside a
    tap; dropped when the page is hidden; an <audio> player as the fallback. Every play here comes from a tap. ---------- */
@@ -132,32 +136,32 @@ const stored = k => { try{ return JSON.parse(localStorage.getItem(k)); }catch(e)
 let LANG = [stored('tone:lang'), stored('lang')].find(l => LANGS.includes(l)) || 'en';
 const TXT = {
   en: {title: 'Ear Training', tap: 'Tap to listen', prompt: 'Tap the tones that match',
-    count: (a, b) => `${a} of ${b} right`, none: 'None', check: 'Done', retry: 'Try again', show: 'Show me',
+    none: 'None', check: 'Done', retry: 'Try again', show: 'Show me',
     right: 'Right. ', noneIs: 'None match.', allAre: p => `All four are ${p}.`, are: (a, p) => `${a} are ${p}.`, and: ' and ', next: 'Next',
     back: 'Back to Tone Pairs',
     noClip: 'That clip did not play. Tap to try again.', noLoad: 'The words did not load. Refresh to try again.', lang: 'Language: English'},
   fr: {title: 'Écoute', tap: 'Touche pour écouter', prompt: 'Touche ceux qui ont les mêmes tons',
-    count: (a, b) => `${a} sur ${b}`, none: 'Aucun', check: 'Valider', retry: 'Réessaie', show: 'Montre-moi',
+    none: 'Aucun', check: 'Valider', retry: 'Réessaie', show: 'Montre-moi',
     right: 'Exact. ', noneIs: 'Tous différents.', allAre: p => `Les quatre sont ${p}.`, are: (a, p) => `${a} sont ${p}.`, and: ' et ', next: 'Suivant',
     back: 'Retour à Tone Pairs',
     noClip: 'Le son ne s’est pas lancé. Touche pour réessayer.', noLoad: 'Les mots ne se sont pas chargés. Actualise la page.', lang: 'Langue : français'},
   es: {title: 'Oído', tap: 'Toca para escuchar', prompt: 'Toca las que tienen los mismos tonos',
-    count: (a, b) => `${a} de ${b}`, none: 'Ninguna', check: 'Listo', retry: 'Inténtalo otra vez', show: 'Muéstramelo',
+    none: 'Ninguna', check: 'Listo', retry: 'Inténtalo otra vez', show: 'Muéstramelo',
     right: 'Correcto. ', noneIs: 'Ninguna coincide.', allAre: p => `Las cuatro son ${p}.`, are: (a, p) => `${a} son ${p}.`, and: ' y ', next: 'Siguiente',
     back: 'Volver a Tone Pairs',
     noClip: 'El audio no sonó. Toca para reintentar.', noLoad: 'Las palabras no se cargaron. Actualiza la página.', lang: 'Idioma: español'},
   de: {title: 'Hörtraining', tap: 'Tippen zum Anhören', prompt: 'Tippe auf alle mit denselben Tönen',
-    count: (a, b) => `${a} von ${b}`, none: 'Keine', check: 'Fertig', retry: 'Versuch es noch einmal', show: 'Zeig es mir',
+    none: 'Keine', check: 'Fertig', retry: 'Versuch es noch einmal', show: 'Zeig es mir',
     right: 'Richtig. ', noneIs: 'Keine sind gleich.', allAre: p => `Alle vier sind ${p}.`, are: (a, p) => `${a} sind ${p}.`, and: ' und ', next: 'Weiter',
     back: 'Zurück zu Tone Pairs',
     noClip: 'Der Ton wurde nicht abgespielt. Tippe noch einmal.', noLoad: 'Die Wörter wurden nicht geladen. Lade die Seite neu.', lang: 'Sprache: Deutsch'},
   zh: {title: '听力训练', tap: '点一下开始听', prompt: '点选声调相同的词',
-    count: (a, b) => `答对 ${a}/${b}`, none: '没有', check: '完成', retry: '再试一次', show: '看答案',
+    none: '没有', check: '完成', retry: '再试一次', show: '看答案',
     right: '对了。', noneIs: '都不相同。', allAre: p => `四个都是 ${p}。`, are: (a, p) => `${a} 是 ${p}。`, and: ' 和 ', next: '下一题',
     back: '返回声调组合',
     noClip: '没有播放成功，请再点一次。', noLoad: '词语没有加载成功，请刷新页面。', lang: '语言：简体中文'},
   zht: {title: '聽力訓練', tap: '點一下開始聽', prompt: '點選聲調相同的詞',
-    count: (a, b) => `答對 ${a}/${b}`, none: '沒有', check: '完成', retry: '再試一次', show: '看答案',
+    none: '沒有', check: '完成', retry: '再試一次', show: '看答案',
     right: '對了。', noneIs: '都不相同。', allAre: p => `四個都是 ${p}。`, are: (a, p) => `${a} 是 ${p}。`, and: ' 和 ', next: '下一題',
     back: '返回聲調組合',
     noClip: '沒有播放成功，請再點一次。', noLoad: '詞語沒有載入成功，請重新整理頁面。', lang: '語言：繁體中文'}};
@@ -169,7 +173,7 @@ function applyLang(){
 }
 $('#lang').onclick = () => { LANG = LANGS[(LANGS.indexOf(LANG) + 1) % LANGS.length]; try{ localStorage.setItem('tone:lang', JSON.stringify(LANG)); }catch(e){}
   applyLang(); if(screen) screen(); $('#lang').focus({preventScroll: true}); };
-let round = [], at = 0, done = [], answered = false, seq = 0;
+let round = [], at = 0, answered = false, seq = 0;
 /* Match: four words in random order; none, two, three or all four share a tone pair, and the rest each have another pair one
    syllable away, so the whole pattern has to be heard. Never two pairs that sound the same (2-3 and 3-3), never neutral against
    a full tone after the same first tone (too close to be fair), no shared syllables, and four different voices. */
@@ -179,9 +183,9 @@ const clash = (p, q) => same(p, q) || (p[0] === q[0] && (p[2] === '0') !== (q[2]
 const near = (p, q) => { const [a, b] = p.split('-'), [c, d] = q.split('-'); return !same(p, q) && (a === c) !== (b === d) && !(a === c && (b === '0' || d === '0')); };
 const by = {};   // tone pair -> its words
 const apart = (x, y) => !bare(x).some(z => bare(y).includes(z));
-function toneSet(p, n){   // [[word, clip] x 4]: n words of p (n = 1: none match), the rest each of a different pair; else null
+function toneSet(p, n, foil){   // [[word, clip] x 4]: n words of p (n = 1: none match), the rest each of a different pair (foil first); else null
   for(let i = 0; i < 6000; i++){
-    const ks = Array(n).fill(p);
+    const ks = Array(n).fill(p); if(foil && n < 4 && !clash(p, foil)) ks.push(foil);
     for(const f of shuffle(PAIRS.filter(q => near(p, q)))) if(ks.length < 4 && !ks.some(k => clash(k, f))) ks.push(f);
     if(ks.length < 4) continue;
     const ws = ks.map(k => any(by[k]));
@@ -191,18 +195,33 @@ function toneSet(p, n){   // [[word, clip] x 4]: n words of p (n = 1: none match
   }
   return null;
 }
-function makeSet(p){
-  return shuffle(toneSet(p, any([1, 1, 2, 2, 2, 2, 3, 3, 3, 4])) || toneSet(p, 2));
+function makeSet(p, foil){
+  const n = foil ? any([1, 2, 2, 2, 3, 3]) : any([1, 1, 2, 2, 2, 2, 3, 3, 3, 4]), q = shuffle(toneSet(p, n, foil) || toneSet(p, 2));
+  q.of = p; return q;
 }
-/* Match has no end: questions are made as you go, one for each of the twenty tone pairs in random order, then again. */
-let bag = [];
-function more(){ while(round.length < at + 2){ if(!bag.length) bag = shuffle(PAIRS); round.push(makeSet(bag.pop())); } }
+/* No end and no score. Questions are made as you go, one for each of the twenty tone pairs in random order, then again. A pair
+   missed on the first try comes back three questions later with new words and the pair it was confused with, then again, until it
+   has been heard right twice. Never two repeats in a row, so the others keep coming too. */
+let bag = [], last = false;
+const due = {};   // pair -> the question it may come back at
+Object.keys(log.r).forEach((p, i) => { due[p] = 1 + i * 2; });
+function more(){
+  while(round.length < at + 2){
+    const n = round.length, prev = n && round[n - 1].of, back = last ? null : Object.keys(log.r).filter(p => (due[p] || 0) <= n && p !== prev).sort((a, b) => (due[a] || 0) - (due[b] || 0))[0];
+    if(back){ due[back] = n + 6; last = true; round.push(makeSet(back, log.r[back].foil || pickFoil(back))); continue; }
+    if(!bag.length) bag = shuffle(PAIRS);
+    last = false; round.push(makeSet(bag.pop()));
+  }
+}
+const pickFoil = p => any(PAIRS.filter(x => near(p, x)));
+function missed(p, foil){ log.r[p] = {left: 2, foil: foil || (log.r[p] || {}).foil}; due[p] = at + 3; keep(); }
+function heardRight(p){ const x = log.r[p]; if(!x) return; if(--x.left > 0) due[p] = at + 5; else{ delete log.r[p]; delete due[p]; } keep(); }
 let heard = false;   // phones allow sound only after a touch: until then the first question waits, and any tap plays it
 /* quiet: draw the same question again (a language change) without playing; shown: with its answer open. */
 function ask(quiet, shown){
   more(); screen = () => ask(true); const q = round[at], st = el('section', 'stage four'), row = el('div', 'opts'), cards = [];
   for(const k of [...bytes.keys()].slice(0, Math.max(0, bytes.size - 60))) bytes.delete(k);   // long sessions: keep only recent clips
-  answered = false; $('#count').textContent = done.length ? X.count(done.filter(d => d.ok).length, done.length) : '';
+  answered = false;
   const items = q;
   const light = i => cards.forEach((c, j) => c.firstChild.classList.toggle('on', j === i));
   const one = i => { const n = ++seq; light(i); play(items[i][1], () => { if(n === seq) light(-1); }); };
@@ -238,15 +257,16 @@ function ask(quiet, shown){
   }
   function answer(on, give){   // a wrong answer shows nothing: "Try again". Only first tries score; after two misses, "Show me".
     if(answered) return;
-    const [p, all, t] = match(); log.t = log.t || {};
+    const [p, all, t] = match();
     if(on.join() !== all.join() && !give){
-      if(!q.tries++){ const ks = [...new Set(on.map(x => t[x]))].sort(); ks.forEach((a, i) => ks.slice(i + 1).forEach(b => { log.t[a + '>' + b] = (log.t[a + '>' + b] || 0) + 1; })); keep(); }
+      if(!q.tries++){   // the pair to repeat: the one that matched, or with no match one of those marked
+        const marked = [...new Set(on.map(x => t[x]))]; const aim = p || marked[0] || q.of; missed(aim, marked.find(x => x !== aim));
+      }
       prompt.textContent = X.retry; prompt.classList.add('no'); $('#live').textContent = ''; setTimeout(() => tell(X.retry), 50);
       if(q.tries === 2) offer();
       return;
     }
-    answered = true;
-    done.push({ok: !q.tries});
+    answered = true; if(!q.tries) heardRight(p || q.of);
     draw(give);
   }
   function draw(give){
@@ -255,7 +275,7 @@ function ask(quiet, shown){
     show((give ? '' : X.right) + (!p ? X.noneIs : all.length === 4 ? X.allAre(p) : X.are(names, p)), x => all.includes(x) ? 'm1' : 'rest');
   }
   function show(text, mark){
-    keep(); tools.replaceChildren();
+    tools.replaceChildren();
     items.forEach(([o], j) => {
       cards[j].firstChild.removeAttribute('aria-pressed');
       if(mark(j)) cards[j].classList.add(mark(j));
@@ -263,7 +283,6 @@ function ask(quiet, shown){
       d.lastChild.textContent = mean(o); cards[j].append(d);
     });
     st.classList.add('shown');
-    $('#count').textContent = X.count(done.filter(d => d.ok).length, done.length);
     const nx = el('button', 'go', X.next);
     nx.onclick = () => { heard = true; seq++; at++; ask(); };
     ft.replaceChildren(nx); nx.focus({preventScroll: true});
