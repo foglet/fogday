@@ -1425,16 +1425,22 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:20px 10px;justify-items:center;width:100%}
 .opt{min-width:0;max-width:170px}
 .n3 .opt:first-child{grid-column:1/-1}   /* three: one above two */
-.ltr{display:grid;place-items:center;width:132px;height:132px;border-radius:50%;background:var(--surface-2);font:var(--qw,400) 46px/1.1 var(--qf,var(--cy));transition:background-color .15s,transform .2s}
-.ltr[aria-pressed="true"]{background:var(--accent);color:var(--on-primary)}
-.ltr.on{transform:scale(1.08)}
+.ltr{display:grid;place-items:center;width:132px;height:132px;border-radius:50%;background:var(--surface-2);font:var(--qw,400) 46px/1.1 var(--qf,var(--cy));transition:background-color .15s}
+/* Marked: the site's three-stop red (tone 1 on the big card). Matching: three stops around the page's green. */
+.ltr[aria-pressed="true"]{background:var(--accent) radial-gradient(circle farthest-side at center,#c42d42,#e23b4f,#f45d6b);color:var(--on-primary)}
+/* While a word sounds, the start screen's pulse (stBreathe) goes around its circle: a 1px ring at 30%, 2px outside the circle at rest, that swells and
+   returns in one breath, as long as the clip. */
+.ltr::before{content:"";position:absolute;inset:-3px;border:1px solid rgba(196,30,58,.3);border-radius:50%;opacity:0;pointer-events:none}
+.m1 .ltr::before{border-color:rgba(31,92,74,.3)}
+.ltr.beat::before{opacity:1;animation:earBreathe var(--beat,1.2s) ease-in-out both}
+@keyframes earBreathe{0%,100%{transform:none;opacity:.55}50%{transform:scale(1.18);opacity:1}}
 .shown .opts{gap:10px}.shown .ltr{margin:0 auto}
 /* The answer shows the hints that are on in the 調 menu; with none on, the circles keep their size. */
 #main:not([data-bare="1"]) .shown .ltr{width:106px;height:106px;font-size:36px}
 #main[data-py="0"] .py,#main[data-zy="0"] .zy,#main[data-tn="0"] .tn,#main[data-df="0"] .rev small,#main[data-bare="1"] .rev{display:none}
 @media (max-height:600px){#main:not([data-bare="1"]) .shown .ltr{width:90px;height:90px;font-size:31px}}
-.m1 .ltr{background:var(--primary);color:var(--on-primary)}
-.rev{margin-top:4px;color:var(--ink-2);font-size:14px;line-height:1.35}.rev>*{display:block}
+.m1 .ltr{background:var(--primary) radial-gradient(circle farthest-side at center,#17493b,#1f6b55,#35907a);color:var(--on-primary)}
+.rev{margin-top:15px;color:var(--ink-2);font-size:14px;line-height:1.35}.rev>*{display:block}
 .rev .py{color:var(--primary)}.rev .zy{font-size:12px}.rev .zy b{font-weight:400}.rev .zy b+b{margin-left:.5em}
 /* The tone marks sit in the top of the circle, one over each character. */
 .ltr{position:relative}.ltr svg{position:absolute;left:50%;top:.42em;width:2em;height:.5em;margin-left:-1em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}.ltr circle{fill:currentColor;stroke:none}
@@ -1462,7 +1468,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .hand.once svg{opacity:1;animation:swB 4.8s ease-in-out infinite}
 #main[data-kb="1"] .hand svg{opacity:1}@media (hover:hover) and (pointer:fine){.hand svg{opacity:1}}
 @keyframes swB{0%{opacity:0;transform:translateX(26px)}10%{opacity:1;transform:translateX(26px)}30%{opacity:1;transform:translateX(-26px)}38%{opacity:0;transform:translateX(-26px)}50%{opacity:0;transform:translateX(-26px)}60%{opacity:1;transform:translateX(-26px)}80%{opacity:1;transform:translateX(26px)}88%,100%{opacity:0;transform:translateX(26px)}}
-@media (prefers-reduced-motion:reduce){.ltr{transition:none}.hand.once svg{animation:none}}
+@media (prefers-reduced-motion:reduce){.ltr{transition:none}.ltr.beat::before{animation:none}.hand.once svg{animation:none}}
 .vh{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 `;
 const BASE = '/assets/echo/'; let $ = () => null, main = null;
@@ -1502,11 +1508,11 @@ function unlock(){
   if(ctx && ctx.state !== 'running'){ try{ const p = ctx.resume(); if(p) p.catch(() => {}); }catch(e){} }
 }
 function hush(){ token++; try{ if(node) node.stop(); }catch(e){} node = null; if(player && !player.src.startsWith('data:')) player.pause(); }
-async function play(f, then){   // then: called when the clip has played to its end
+async function play(f, then, begin){   // begin(seconds): called as the sound starts; then: when the clip has played to its end
   hush(); unlock(); const t = token, c = ctx;
   const fail = () => { if(t === token) tell(X.noClip, true); };
   const rate = (() => { try{ return +localStorage.getItem('zh:rate') || 1; }catch(e){ return 1; } })();   // the footer's speed
-  const viaPlayer = () => { player.onended = () => { if(t === token && then) then(); }; player.src = url(f); player.preservesPitch = true; player.defaultPlaybackRate = player.playbackRate = rate; const p = player.play(); if(p) p.catch(e => { if(e.name !== 'AbortError') fail(); }); };
+  const viaPlayer = () => { player.onplaying = () => { if(t === token && begin) begin(player.duration / rate); }; player.onended = () => { if(t === token && then) then(); }; player.src = url(f); player.preservesPitch = true; player.defaultPlaybackRate = player.playbackRate = rate; const p = player.play(); if(p) p.catch(e => { if(e.name !== 'AbortError') fail(); }); };
   if(rate !== 1) return viaPlayer();   // Web Audio would change the pitch with the speed
   const a = await fetchClip(f); if(t !== token) return;
   if(!a) return fail();
@@ -1517,7 +1523,7 @@ async function play(f, then){   // then: called when the clip has played to its 
   if(t !== token) return;
   if(!b || c.state !== 'running') return viaPlayer();
   node = c.createBufferSource(); node.buffer = b; node.connect(c.destination);
-  node.onended = () => { if(t === token && then) then(); }; node.start();
+  node.onended = () => { if(t === token && then) then(); }; node.start(); if(begin) begin(b.duration);
 }
 const drop = () => { hush(); if(ctx){ try{ ctx.close(); }catch(e){} ctx = null; } };
 document.addEventListener('visibilitychange', () => { if(document.hidden) drop(); });
@@ -1647,10 +1653,11 @@ function ask(quiet, shown){
   revoice = () => { const was = q.map(x => x[1]); fit(q); q.forEach((x, i) => { if(x[1] !== was[i]) known.delete(i); }); turn = q.map(() => 0); said = q.map(([o, f]) => [f, ...shuffle(voices(o).filter(x => x !== f)).sort((a, b) => PAGE.regional(b) - PAGE.regional(a))]); };
   revoice();
   const clip = i => { known.add(i); return said[i][turn[i]]; }, ahead = i => { const l = said[i]; fetchClip(l[(turn[i] + 1) % l.length]); };
-  const light = i => cards.forEach((c, j) => c.firstChild.classList.toggle('on', j === i));
-  const one = i => { const n = ++seq; if(known.has(i)) turn[i] = (turn[i] + 1) % said[i].length; light(i); play(clip(i), () => { if(n === seq) light(-1); }); ahead(i); };
+  const light = i => cards.forEach((c, j) => { c.firstChild.classList.toggle('on', j === i); c.firstChild.classList.remove('beat'); });
+  const beat = i => d => { const b = cards[i].firstChild; b.style.setProperty('--beat', (d > 0 && d < 20 ? d : 1.2) + 's'); b.classList.remove('beat'); void b.offsetWidth; b.classList.add('beat'); };   // the pulse, from the moment the sound starts
+  const one = i => { const n = ++seq; if(known.has(i)) turn[i] = (turn[i] + 1) % said[i].length; light(i); play(clip(i), () => { if(n === seq) light(-1); }, beat(i)); ahead(i); };
   const all = () => { heard = true; main.removeEventListener('click', first); if(!answered && !q.tries) prompt.textContent = X.prompt;
-    const n = ++seq; let i = 0; const go = () => { if(n !== seq) return; if(i === items.length) return light(-1); light(i); ahead(i); play(clip(i++), () => setTimeout(go, 250)); }; go(); };
+    const n = ++seq; let i = 0; const go = () => { if(n !== seq) return; if(i === items.length) return light(-1); light(i); ahead(i); play(clip(i++), () => setTimeout(go, 250), beat(i - 1)); }; go(); };
   const first = e => { if(!e.target.closest('button')) all(); };
   /* The circles, each with its characters. A tap plays one and marks it as matching; another tap plays it and takes the mark
      off. The first tap of a visit only starts the sound. */
@@ -1766,7 +1773,7 @@ return {
     load().then(() => { if(!open) return; restore(); const q = round[at]; if(q && q.done) ask(true, q.done); else ask(); }, () => { if(open) main.replaceChildren(el('p', 'hint', X.noLoad)); }); },
   leave(){ open = false; seq++; hush(); },
   lang(l){ LANG = l; X = TXT[l]; if(open && screen) screen(); },
-  accent(){ if(open && revoice){ seq++; hush(); $('.on') && $('.on').classList.remove('on'); revoice(); save(); } },   // 方 changed: marks and answer stay
+  accent(){ if(open && revoice){ seq++; hush(); $('.on') && $('.on').classList.remove('on', 'beat'); revoice(); save(); } },   // 方 changed: marks and answer stay
   again(){ if(open && replay && heard) replay(); }   // the speed button: the words at the new speed
 };
 })();
@@ -4707,4 +4714,4 @@ if(ASKED === '#lib') openLib(); else if(/^#w=/.test(ASKED) && !DEEP){ let k = ''
 </script>
 </body>
 </html>
-<!-- built 02ad2f106611311674bc5c8b49fddfbfde4a150dc3debc09ce4f77c27e094fed -->
+<!-- built 3e489df588ea87955689620db1d3a7e937e521499c81afaa7c102646d85c6926 -->
