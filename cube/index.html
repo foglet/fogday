@@ -430,7 +430,7 @@ const follow=dt=>{if(!tracking||!pose)return false;if(!seenPose){seenPose=pose;r
 // ---------- music: the microphone hears the room; nothing is recorded or sent anywhere.
 // Beats swell the shape, nudge its spin and move its colors on; voices and melody bend the light; high notes glint on the edges
 const snd={live:0,dip:0,high:0,mid:0,bass:0,punch:0,hue:0,hueTo:0},film0=film.map(c=>[...c]),calmer=matchMedia('(prefers-reduced-motion:reduce)');
-let ear=null; // while listening: {st, ac, an, f, t, last, ...}
+let swapping=false,ear=null; // while listening: {st, ac, an, f, t, last, ...}
 const hueOf=(c,h)=>{const M=Math.max(...c),m=Math.min(...c),d=M-m,a=(M===c[0]?(c[1]-c[2])/d+6:M===c[1]?(c[2]-c[0])/d+2:(c[0]-c[1])/d+4)+h/60;return[5,3,1].map(n=>{const k=(n+a)%6;return M-d*Math.max(0,Math.min(1,k,4-k))})};
 const newEar=()=>({floor:-64,pk:[1e-4,1e-4,1e-4],was:null,avg:0,since:9,wait:0,n:0});
 // one look at the sound: levels per band against their own recent peak, and whether a beat just landed
@@ -462,18 +462,24 @@ const hiFi={echoCancellation:false,noiseSuppression:false,autoGainControl:false}
 // listen to this microphone stream, in place of any earlier one
 const hear=(e,st)=>{const old=e.st;e.st=st;st.getAudioTracks()[0].addEventListener('ended',()=>{if(ear===e&&e.st===st){deaf();say('The microphone stopped.',3000)}});
  if(e.an){e.src.disconnect();e.src=e.ac.createMediaStreamSource(st);e.src.connect(e.an)}old?.getTracks().forEach(t=>t.stop())};
-const hark=async()=>{const e=ear=newEar();$('snd').setAttribute('aria-pressed',true);$('tim').hidden=false;wake();$('tip').textContent='';
+// iPhone may leave a sound engine asleep unless a touch opened it, or silent if it was open before the microphone was.
+// So: open it in the tap, look whether sound really arrives, build a fresh one if not, and at worst use the next touch
+const tune=(e,ac)=>{const old=e.ac;if(old&&old!==ac)old.close().catch(()=>{});e.ac=ac||new(window.AudioContext||window.webkitAudioContext)();const an=e.ac.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;an.minDecibels=-120;
+ e.src=e.ac.createMediaStreamSource(e.st);e.src.connect(an);e.f=new Float32Array(an.frequencyBinCount);e.t=new Float32Array(an.fftSize);e.an=an;e.was=null;e.ac.resume().catch(()=>{})};
+const check=(e,again)=>setTimeout(()=>{if(ear!==e||document.hidden)return;e.an.getFloatTimeDomainData(e.t);if(e.ac.state==='running'&&e.t.some(v=>v))return;
+ if(again){try{tune(e)}catch(x){}return check(e,false)}e.dead=true;say('No sound yet. Tap the screen once to start listening.',8000)},1200);
+const hark=async()=>{const e=ear=newEar();try{e.ac=new(window.AudioContext||window.webkitAudioContext)();e.ac.resume().catch(()=>{})}catch(x){}$('snd').setAttribute('aria-pressed',true);$('tim').hidden=false;wake();$('tip').textContent='';
  try{ // the phone's call filters would treat music as noise and scrub it out
   // iPhone can black out a camera that is already on when the microphone is asked for by itself, so ask for both and swap
-  const both=!!stream,all=await navigator.mediaDevices.getUserMedia(both?{audio:hiFi,video:wide}:{audio:hiFi}),st=new MediaStream(all.getAudioTracks());
+  const both=!!stream;if(both)swapping=true;let all;try{all=await navigator.mediaDevices.getUserMedia(both?{audio:hiFi,video:wide}:{audio:hiFi})}finally{swapping=false}const st=new MediaStream(all.getAudioTracks());
   if(both){if(stream)await adopt(all);else all.getVideoTracks().forEach(t=>t.stop())}
   if(ear!==e)return st.getTracks().forEach(t=>t.stop());
   hear(e,st);
-  const ac=e.ac=new(window.AudioContext||window.webkitAudioContext)(),an=ac.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;an.minDecibels=-120;e.src=ac.createMediaStreamSource(e.st);e.src.connect(an);e.f=new Float32Array(an.frequencyBinCount);e.t=new Float32Array(an.fftSize);e.an=an;ac.resume().catch(()=>{});
+  tune(e,e.ac);check(e,true);
   say('Listening. Play some music.',4000)}
  catch(x){if(ear!==e)return;deaf();say(x.name==='NotFoundError'?'No microphone found.':x.name==='NotAllowedError'?'Microphone is blocked. Allow it in your browser settings.':'The microphone wouldn’t start. Try again.',6000)}};
 // a call or a locked phone pauses listening: pick it up again on return, or at the next touch
-const rouse=()=>{if(ear?.ac&&ear.ac.state!=='running'&&!document.hidden)ear.ac.resume().catch(()=>{})};
+const rouse=v=>{if(ear?.dead&&v?.type==='pointerup'){ear.dead=false;try{tune(ear)}catch(x){}check(ear,false)}else if(ear?.ac&&ear.ac.state!=='running'&&!document.hidden)ear.ac.resume().catch(()=>{})};
 document.addEventListener('visibilitychange',rouse);addEventListener('pointerup',rouse);addEventListener('pagehide',deaf);
 $('snd').onclick=()=>{if(ear){info(false);deaf();say('Sound off',1500)}else hark()};
 // ---------- motion
@@ -546,12 +552,12 @@ const allowed=async()=>{try{return(await navigator.permissions.query({name:'came
 // the camera, together with the microphone if that is on (see hark)
 const shoot=async()=>{const e=ear?.an?ear:null;if(!e)return navigator.mediaDevices.getUserMedia({audio:false,video:wide});
  const all=await navigator.mediaDevices.getUserMedia({audio:hiFi,video:wide}),st=new MediaStream(all.getAudioTracks());if(ear===e)hear(e,st);else st.getTracks().forEach(t=>t.stop());return all};
-const adopt=async all=>{const old=stream,st=new MediaStream(all.getVideoTracks()),tr=st.getVideoTracks()[0];stream=st;tr.addEventListener('ended',()=>{if(stream===st)off()});vd.srcObject=st;seenT=-1;await vd.play();mirror=tr.getSettings().facingMode==='user';old?.getTracks().forEach(t=>t.stop())};
+const adopt=async all=>{const old=stream,st=new MediaStream(all.getVideoTracks()),tr=st.getVideoTracks()[0];stream=st;tr.addEventListener('ended',()=>{if(stream===st&&!swapping)off()});vd.srcObject=st;seenT=-1;await Promise.race([vd.play().catch(()=>{}),new Promise(k=>setTimeout(k,3000))]);mirror=tr.getSettings().facingMode==='user';old?.getTracks().forEach(t=>t.stop())};
 // a camera that sees nothing (phone lying on a table, or the picture lost) would leave a black screen: go back to white
 // until there is something to see, and ask for the picture again if the phone took it away
 {let bad=0,lastT=-1,tries=0;const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});c.width=c.height=16;
  const show=el=>{if((feedEl===vd)===!!el)return;mode(el);$('cam').setAttribute('aria-pressed',true)};
- setInterval(async()=>{if(!stream||busy||document.hidden||ear&&!ear.an){bad=0;return}
+ setInterval(async()=>{if(!stream||busy||swapping||document.hidden||ear&&!ear.an){bad=0;return}
   const lost=stream.getVideoTracks()[0].muted||vd.currentTime===lastT;lastT=vd.currentTime;if(vd.paused)vd.play().catch(()=>{});
   let top=0;if(!lost)try{x.drawImage(vd,0,0,16,16);const d=x.getImageData(0,0,16,16).data;for(let i=0;i<1024;i+=4)top=Math.max(top,d[i],d[i+1],d[i+2])}catch(e){top=255}
   if(!lost&&top>(feedEl?18:34)){bad=tries=0;return show(vd)}
@@ -666,7 +672,7 @@ kindsInfo.forEach((v,i)=>$('k'+i).onclick=()=>{choose(i);shapes(false)});
  for(const b of opts)b.onclick=()=>{every=+b.dataset.s;try{localStorage.setItem('cube:every',every)}catch(e){}show();again()};
  for(const t of['pointerdown','pointerup','keydown'])addEventListener(t,again,true);
  setInterval(()=>{if(kind!==on){on=kind;bag=bag.filter(k=>k!==kind);again()}
-  if(!every||!ear?.an||document.hidden||held||placing||!$('info').hidden||!$('swap').hidden||!$('films').hidden)return again();
+  if(!every||!ear?.an||document.hidden||held||sliding||placing||!$('info').hidden||!$('swap').hidden||!$('films').hidden)return again();
   if(--left>0)return;if(!bag.length)bag=kindsInfo.map((v,i)=>i).filter(i=>i!==kind);
   choose(on=bag.splice(Math.floor(Math.random()*bag.length),1)[0]);again()},1000)}
 if(gl){init();cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false});cv.addEventListener('webglcontextrestored',()=>{init();seenT=-1;size();dirty=true})}else $('tip').textContent='This browser can’t draw the cube (WebGL 2 is off).';
@@ -710,6 +716,10 @@ const glide=o=>{const foot=o.row,all=o.all,main=foot.id==='foot',calm=matchMedia
   if(was){eat=e.timeStamp;const took=e.type==='pointerup'&&!far;o.end?.(took);if(took)b.click()}
   setTimeout(settle,was?0:160)};
  addEventListener('pointerup',end);addEventListener('pointercancel',end);
+ // if the phone never reports the lift (a swipe from the screen's edge, a call), end the slide anyway, or the picture stays hidden
+ const lose=()=>{if(down)end({pointerId:id,type:'pointercancel',timeStamp:performance.now(),clientY:sy})};
+ for(const t of['touchend','touchcancel'])addEventListener(t,e=>{if(!e.touches.length&&down){const mine=id;setTimeout(()=>{if(down&&id===mine)lose()},60)}});
+ addEventListener('blur',lose);document.addEventListener('visibilitychange',lose);
  // the browser's own click after a slide belongs to the icon it started on: drop it
  addEventListener('click',e=>{if(e.isTrusted&&e.detail&&e.timeStamp-eat<400&&foot.contains(e.target)){e.stopPropagation();e.preventDefault()}},true);
  new MutationObserver(settle).observe(foot,{subtree:true,attributes:true,attributeFilter:['aria-expanded','aria-pressed']});
