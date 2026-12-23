@@ -60,7 +60,7 @@ main{position:absolute;inset:auto 0 0;color:var(--ink);text-shadow:var(--glowt);
 #how{color:var(--soft)}
 #ctl{display:flex;justify-content:center;margin:4px 0 0}
 #ctl button,#ctl button[aria-pressed=true]{flex:0 1 56px;width:56px;min-height:44px;padding:0;background:none;color:inherit;box-shadow:none;display:grid;place-items:center}
-#ctl svg{width:28px;height:28px}#mot svg,#pri svg{width:27px;height:27px}body:not(.live) #ctl svg{filter:none}
+#ctl svg{width:28px;height:28px}#mot svg,#pri svg,#snd svg{width:27px;height:27px}body:not(.live) #ctl svg{filter:none}
 #ctl .f{fill:none;stroke:none}#ctl [aria-pressed=true] .f{fill:currentColor}
 .row{display:flex;gap:4px}
 button svg *{stroke-width:1px;vector-effect:non-scaling-stroke}
@@ -105,6 +105,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--paper);text-shadow:n
 <div id="ctl">
 <!-- animation and prism, Gentleface (gentleface.com), MIT, (c) 2026 Alexander Kiselev; redrawn as hairlines -->
 <button id="mot" aria-pressed="false" aria-label="Motion" title="Motion"><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="f" cx="9.5" cy="5.5" r="4"/><path d="M13.500 5.500a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3.600 6.600A4 4 0 0 0 8.400 11.400M1.600 8.600A4 4 0 0 0 6.400 13.400" fill="none" stroke="currentColor" stroke-linecap="round"/></svg></button>
+<button id="snd" aria-pressed="false" aria-label="Move to music" title="Move to music"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="f" d="M6 11.800a2 1.700 0 1 1-4 0 2 1.700 0 0 1 4 0M13.500 10.300a2 1.700 0 1 1-4 0 2 1.700 0 0 1 4 0"/><path d="M6 11.800a2 1.700 0 1 1-4 0 2 1.700 0 0 1 4 0V4l7.500-1.500v7.800a2 1.700 0 1 1-4 0 2 1.700 0 0 1 4 0M6 6.500 13.500 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <button id="pri" aria-pressed="true" aria-label="Light through the shape" title="Light through the shape"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="f" d="M6.500 3.500l4 8h-8z"/><path d="M6.500 3.500l4 8h-8zM1.500 9 4.350 7.800M7.400 5.300 13.500 2.500M8.500 7.500h5M9.500 9.500l4 2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <div class="row" id="views" role="group" aria-label="View"><button id="pFlat" aria-label="Flat view" title="Flat view"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 9.5h11.5V21H3zM3 9.5 9.5 4H21l-6.5 5.5M21 4v11.5L14.500 21" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"/></svg></button><button id="pFace" aria-label="Face view" title="Face view"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 4h16v16H4z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"/></svg></button><button id="pEdge" aria-label="Edge view" title="Edge view"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M2.500 6 12 4l9.500 2v12L12 20l-9.500-2zM12 4v16" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"/></svg></button></div>
 </div>
@@ -183,7 +184,7 @@ bool run(inout vec3 p,inout vec3 d,inout vec3 T,inout float E){vec3 a;
   T*=c*c;d=safe(reflect(d,nn));}
  return false;}
 // light from the lamp in view, after its trip through the shape, landing on a surface just below it
-uniform sampler2D spill;uniform float lit,floorY;
+uniform sampler2D spill;uniform float lit,floorY,glint;
 vec3 glow(vec3 p,vec3 d){if(lit<.01||d.y>-.02||p.y<floorY)return vec3(0);vec2 h=(p+d*(p.y-floorY)/-d.y).xz;float r=length(h);if(max(abs(h.x),abs(h.y))>3.95)return vec3(0);
  float l=.8+1.5*clamp(r-.5,0.,1.8),e=.0045*exp2(l);
  vec3 g=(textureLod(spill,h/8.+.5+vec2(e,e*.4)*.5,l).rgb+textureLod(spill,h/8.+.5+vec2(-e*.4,e)*.5,l).rgb+textureLod(spill,h/8.+.5+vec2(-e,-e*.4)*.5,l).rgb+textureLod(spill,h/8.+.5+vec2(e*.4,-e)*.5,l).rgb)*.25*exp(-.2*r)*lit;return g*1.5/(1.+.75*max(g.r,max(g.g,g.b)));}
@@ -239,7 +240,7 @@ void main(){if(fine>.5&&texelFetch(mask,ivec2(gl_FragCoord.xy),0).r<.5)discard;
   // near edges: a clear bevel with no film, bending the view behind it
   if(e0>0.){vec3 nb=normalize(listed()?nn+rim0:kind==3?nn+(tri(a)?step(vec3(.48),abs(h))*sgn(h):.57735*sgn(h)):step(vec3(.487),abs(h))*sgn(h)+nn*.001);col=mix(col,room(R*h+c,R*refract(d,nb,1./n))*((kind==1||kind==2)&&cam<.5?.95/max(room(R*h+c,R*refract(d,nb,1./n)).r,.02):1.)*(.86+.14*abs(dot(nb,d))),e0);}
   // edges catch the lamp, so clear glass still shows in a dark room
-  col+=lit*cam*(.3*e0+.09*E);}
+  col+=cam*(lit*(.3*e0+.09*E)+glint*(.4*e0+.12*E));}
  o=vec4(clamp(col,0.,1.),1);}`; // clamped per sample, or bright edges turn jagged
 const spillV=`#version 300 es
 layout(location=0)in vec2 p;layout(location=1)in vec3 c;out vec3 k;void main(){k=c;gl_Position=vec4(p/4.,0,1);}`,spillF=`#version 300 es
@@ -288,7 +289,7 @@ const draw=(fine=0)=>{const R=mat(q),u=P.u;gl.viewport(0,0,cv.width,cv.height);g
  gl.uniform3fv(u.ab,film.flatMap((c,k)=>on[k]?c:[.985,.985,.985]));gl.uniform1i(u.kind,kind);if(kind===1||kind===4){const f=facesOf(kind);gl.uniform1i(u.nf,f.length);gl.uniform4fv(u.fp,f.flatMap(z=>[...z[0],z[1]]));gl.uniform1iv(u.fc,f.map(z=>filmAt(z[2])))}gl.uniformMatrix3fv(u.R,false,R.flat());
  // fill the stage with the picture, cropping the longer side
  const va=feedEl?(feedEl.videoWidth||feedEl.width)/(feedEl.videoHeight||feedEl.height):1,sa=W/H,kx=va>sa?1/va:1/sa,ky=va>sa?1:va/sa;
- gl.uniform2f(u.off,ox,oy);gl.uniform1f(u.cam,feedEl?1:0);gl.uniform2f(u.cov,mirror?-kx:kx,ky);gl.uniform1i(u.vid,1);gl.uniform1i(u.spill,3);gl.uniform1f(u.lit,feedEl?lamp.on:0);gl.uniform1f(u.floorY,table());gl.uniform1i(u.pic,2);const Z=[0,0,0];gl.uniform3fv(u.pn,pic?pic.n:Z);gl.uniform3fv(u.pr,pic?pic.right:Z);gl.uniform3fv(u.pu,pic?pic.up:Z);gl.uniform4fv(u.pm,pic?[...pic.mid,...pic.scale]:[0,0,1,1]);
+ gl.uniform2f(u.off,ox,oy);gl.uniform1f(u.cam,feedEl?1:0);gl.uniform2f(u.cov,mirror?-kx:kx,ky);gl.uniform1i(u.vid,1);gl.uniform1i(u.spill,3);gl.uniform1f(u.lit,feedEl?lamp.on:0);gl.uniform1f(u.floorY,table());gl.uniform1f(u.glint,snd.live*snd.high);gl.uniform1i(u.pic,2);const Z=[0,0,0];gl.uniform3fv(u.pn,pic?pic.n:Z);gl.uniform3fv(u.pr,pic?pic.right:Z);gl.uniform3fv(u.pu,pic?pic.up:Z);gl.uniform4fv(u.pm,pic?[...pic.mid,...pic.scale]:[0,0,1,1]);
  gl.drawArrays(gl.TRIANGLES,0,3);n++;gl.disable(gl.BLEND)};
 const mark=()=>{gl.bindFramebuffer(gl.FRAMEBUFFER,mf);gl.useProgram(M.p);gl.drawArrays(gl.TRIANGLES,0,3)};
 const present=()=>{
@@ -328,11 +329,14 @@ const room=()=>{const c=getComputedStyle($('safe')),m=$('info').hidden?{width:0,
  SIDE=beside.matches?m.width:0;HEAD=10+(parseFloat(c.paddingTop)||0);FOOT=40+under+p+s;set('--b',under+p);set('--e',SIDE);set('--s',s);set('--h',h-p);dirty=true};
 // size and centre are fixed by the ball the corners sweep, so turning never changes either: the shape
 // spins about its own middle, and no corner can leave the view
+let base=[.4,0,0];
 const fit=dt=>{const c=add([0,height(),0],eye,-1),D=len(c),z0=dot(c,F),R0=radii[kind],t=R0/Math.sqrt(D*D-R0*R0);
  const z=H*2*t/Math.min(.985*(W-SIDE),.985*(H-HEAD-FOOT)),tx=dot(c,X)/z0+SIDE/2/H*z,ty=dot(c,U)/z0+(HEAD-FOOT)/2/H*z;
- if(!fitted){fitted=true;zoom=z;ox=tx;oy=ty;return true}
- if(Math.abs(z-zoom)+Math.abs(tx-ox)+Math.abs(ty-oy)<3e-4)return false;
- const k=1-Math.exp(-(z>zoom?14:5)*dt);zoom+=(z-zoom)*k;ox+=(tx-ox)*k;oy+=(ty-oy)*k;return true};
+ // music makes it a little smaller, so each beat has room to swell without a corner leaving the view
+ const mid=[dot(c,X)/z0,dot(c,U)/z0],beat=()=>{const m=1+snd.dip;zoom=base[0]*m;ox=mid[0]+(base[1]-mid[0])*m;oy=mid[1]+(base[2]-mid[1])*m;return true};
+ if(!fitted){fitted=true;base=[z,tx,ty];return beat()}
+ if(Math.abs(z-base[0])+Math.abs(tx-base[1])+Math.abs(ty-base[2])<3e-4)return Math.abs(base[0]*(1+snd.dip)-zoom)>1e-5&&beat();
+ const k=1-Math.exp(-(z>base[0]?14:5)*dt);base=base.map((v,i)=>v+([z,tx,ty][i]-v)*k);return beat()};
 const mix={'':['Clear','#e9eaea'],c:['Cyan','#2ec4f0'],m:['Magenta','#ee2ad5'],y:['Yellow','#f0d428'],cm:['Blue','#322bea'],cy:['Green','#37f129'],my:['Red','#ea2d2c'],cmy:['Orange','#ee7859']};
 const nm=i=>i==='photo'?i:on[i]?names[i]:'clear';let last='';
 const css=T=>{const m=Math.max(...T);return'rgb('+T.map(v=>Math.round(255*(.97*(v/m)**1.8)**(1/2.2)))+')'};
@@ -416,6 +420,49 @@ const follow=dt=>{if(!tracking||!pose)return false;if(!seenPose){seenPose=pose;r
  const gap=2*Math.acos(c);if(gap<(chasing?.0006:.007))return chasing=false;chasing=true;
  const next=norm(add(seenPose,add(to,seenPose,-1),1-Math.exp(-22*dt))),D=qm(qm(V,qm(conj(next),seenPose)),conj(V));
  seenPose=next;q=norm(qm(D,q));w=rot(D,w);if(goal)goal=norm(qm(D,goal));return true};
+// ---------- music: the microphone hears the room; nothing is recorded or sent anywhere.
+// Beats swell the shape, nudge its spin and move its colors on; voices and melody bend the light; high notes glint on the edges
+const snd={live:0,dip:0,high:0,mid:0,bass:0,punch:0,hue:0,hueTo:0},film0=film.map(c=>[...c]),calmer=matchMedia('(prefers-reduced-motion:reduce)');
+let ear=null; // while listening: {st, ac, an, f, t, last, ...}
+const hueOf=(c,h)=>{const M=Math.max(...c),m=Math.min(...c),d=M-m,a=(M===c[0]?(c[1]-c[2])/d+6:M===c[1]?(c[2]-c[0])/d+2:(c[0]-c[1])/d+4)+h/60;return[5,3,1].map(n=>{const k=(n+a)%6;return M-d*Math.max(0,Math.min(1,k,4-k))})};
+const newEar=()=>({floor:-64,pk:[1e-4,1e-4,1e-4],was:null,avg:0,since:9,wait:0,n:0});
+// one look at the sound: levels per band against their own recent peak, and whether a beat just landed
+const listen=(E,dt)=>{E.an.getFloatTimeDomainData(E.t);E.an.getFloatFrequencyData(E.f);
+ let e=0;for(const v of E.t)e+=v*v;const db=10*Math.log10(e/E.t.length+1e-10),hz=E.ac.sampleRate/E.an.fftSize;
+ // the room's own hum sets the floor. It climbs slowly and never far, so a long loud song stays loud
+ E.floor=Math.max(-85,Math.min(-60,db<E.floor?E.floor+(db-E.floor)*Math.min(1,dt*4):E.floor+dt*1.5));
+ const lv=[[40,160],[250,2200],[4000,11000]].map(([a,b],i)=>{let s=0,n=0;for(let k=Math.max(1,Math.round(a/hz));k<=b/hz&&k<E.f.length;k++){s+=10**(Math.max(-120,E.f[k])/20);n++}s/=n||1;E.pk[i]=Math.max(s,E.pk[i]*Math.exp(-dt/6),1e-6);return s/E.pk[i]});
+ // a beat is a sudden rise in many narrow bands at once, low ones counting most, so it still works where bass is weak
+ const now=[];for(let a=40;a<9000;a*=1.35){let s=0,n=0;for(let k=Math.max(1,Math.floor(a/hz));k<=Math.ceil(a*1.35/hz)&&k<E.f.length;k++){s+=10**(Math.max(-120,E.f[k])/10);n++}now.push(Math.log10(s/n+1e-10))}
+ let up=0;if(E.was)now.forEach((v,i)=>up+=Math.max(0,v-E.was[i])*(i<6?2:1));up/=now.length;E.was=now;E.since+=dt;E.n++;
+ const open=Math.max(0,Math.min(1,(db-E.floor-6)/8)),hit=E.n>8&&open>.2&&E.since>.27&&up>E.avg*1.7+.1;E.avg+=(up-E.avg)*(1-Math.exp(-dt*1.5));
+ const hard=hit?Math.min(1,.45+up*.7):0;if(hit)E.since=0;return{open,lv,hard}};
+const music=(now,dt)=>{if(!ear&&snd.live<.002&&Math.abs(snd.hue)<.05){if(snd.live||snd.hue){snd.live=snd.dip=snd.hue=snd.hueTo=0;film0.forEach((c,i)=>film[i]=c);ior=kindsInfo[kind][2];dirty=true}return}
+ let h=null;if(ear?.an){ear.wait+=dt;if(ear.wait>.014){h=listen(ear,ear.wait);ear.wait=0;ear.h=h}}
+ const o=ear?.h||{open:0,lv:[0,0,0]},ease=(a,b,k)=>a+(b-a)*(1-Math.exp(-k*dt)),calm=calmer.matches,reading=!$('more').hidden;
+ snd.live=ease(snd.live,ear?o.open:0,ear&&o.open>snd.live?5:1.6);['bass','mid','high'].forEach((n,i)=>snd[n]=ease(snd[n],o.lv[i],o.lv[i]>snd[n]?26:9));
+ snd.punch*=Math.exp(-6.5*dt);
+ if(h?.hard){snd.punch=Math.max(snd.punch,h.hard);if(!reading)snd.hueTo+=(calm?12:46)*h.hard;
+  if(!calm&&!held&&!goal&&len(w)<4.5){const t=now/1000;w=add(w,norm([.8*Math.sin(t*.23),1,.6*Math.cos(t*.17)]),1.5*h.hard)}}
+ // colors glide, never flash; they go home when the music stops, or while INFO names them
+ if(snd.live<.05||reading)snd.hueTo=Math.round(snd.hue/360)*360;
+ snd.hue=ease(snd.hue,snd.hueTo,snd.hueTo>snd.hue&&snd.live>.05?5:3);if(snd.hue>359.95){snd.hue=Math.max(0,snd.hue-360);snd.hueTo=Math.max(0,snd.hueTo-360)}
+ const t=Math.min(1,Math.max(snd.punch*1.1,.3*snd.bass));snd.dip=calm?0:ease(snd.dip,.2*snd.live*(1-t),30);
+ film0.forEach((c,i)=>film[i]=hueOf(c,(snd.hue+360)%360));ior=kindsInfo[kind][2]+(calm?0:snd.live*(snd.mid-.35)*.16);
+ if(snd.live>.004||Math.abs(snd.hue)>.05)dirty=true};
+const deaf=()=>{if(!ear)return;const e=ear;ear=null;e.st?.getTracks().forEach(t=>t.stop());e.ac?.close().catch(()=>{});$('snd').setAttribute('aria-pressed',false)};
+const hark=async()=>{const e=ear=newEar();$('snd').setAttribute('aria-pressed',true);$('tip').textContent='';
+ try{ // the phone's call filters would treat music as noise and scrub it out
+  const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  if(ear!==e)return st.getTracks().forEach(t=>t.stop());
+  e.st=st;st.getAudioTracks()[0].addEventListener('ended',()=>{if(ear===e){deaf();say('The microphone stopped.',3000)}});
+  const ac=e.ac=new(window.AudioContext||window.webkitAudioContext)(),an=ac.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;an.minDecibels=-120;e.src=ac.createMediaStreamSource(st);e.src.connect(an);e.f=new Float32Array(an.frequencyBinCount);e.t=new Float32Array(an.fftSize);e.an=an;ac.resume().catch(()=>{});
+  say('Listening. Play some music.',4000)}
+ catch(x){if(ear!==e)return;deaf();say(x.name==='NotFoundError'?'No microphone found.':x.name==='NotAllowedError'?'Microphone is blocked. Allow it in your browser settings.':'The microphone wouldn’t start. Try again.',6000)}};
+// a call or a locked phone pauses listening: pick it up again on return, or at the next touch
+const rouse=()=>{if(ear?.ac&&ear.ac.state!=='running'&&!document.hidden)ear.ac.resume().catch(()=>{})};
+document.addEventListener('visibilitychange',rouse);addEventListener('pointerup',rouse);addEventListener('pagehide',deaf);
+$('snd').onclick=()=>{info(false);if(ear){deaf();say('Sound off',1500)}else hark()};
 // ---------- motion
 const step=dt=>{let moved=follow(dt);
  if(goal){let d=q.reduce((s,v,i)=>s+v*goal[i],0);const g=d<0?mul(goal,-1):goal;d=Math.abs(d);if(d>.999999){q=g;goal=null}else q=norm(add(q,add(g,q,-1),1-Math.exp(-4.5*dt)));moved=true}
@@ -436,7 +483,7 @@ let prev=0,dirty=true,seen=true;
 const frame=now=>{requestAnimationFrame(frame);const dt=Math.min((now-prev)/1000,.04),gap=now-prev;prev=now;if(!ok||!seen||gl.isContextLost())return;
  if(feedEl===vd&&vd.readyState>1&&vd.currentTime!==seenT){seenT=vd.currentTime;upload();dirty=true}
  if(feedEl){seek(now);const k=1-Math.exp(-6*dt),was=lamp.on;lamp.on+=(lamp.to-lamp.on)*k;lamp.x+=(lamp.tx-lamp.x)*k;lamp.y+=(lamp.ty-lamp.y)*k;lamp.c=lamp.c.map((v,i)=>v+(lamp.tc[i]-v)*k);if(Math.abs(was-lamp.on)>.002||lamp.on>.01&&Math.abs(lamp.tx-lamp.x)+Math.abs(lamp.ty-lamp.y)>.004)dirty=true}
- const q0=q,a=step(dt),b=fit(dt),m=a||b||dirty;axis(dt);
+ music(now,dt);const q0=q,a=step(dt),b=fit(dt),m=a||b||dirty;axis(dt);
  if(m){n=0;idle=0;dirty=false;label();const late=gap>42&&gap<400;slow=late?slow+1:Math.max(0,slow-1);quick=late?0:quick+1; // 42ms: a phone in Low Power Mode runs at 33 and is not struggling
   // resolution is the last thing to give up, and it comes back when the phone catches up
   if(slow>14&&scale>.7){scale=Math.max(.7,scale*.85);slow=0;still=false;size()}else if(still&&scale<1){still=false;size()}
@@ -456,7 +503,7 @@ cv.addEventListener('touchstart',stop,hard);cv.addEventListener('contextmenu',st
 // one finger turns, a flick spins, two fingers twist
 const pts=new Map();let spun=false,aim=null,tr=[],moved=0,ang=0,cx=0,cy=0;
 const grip=()=>{const a=[...pts.values()];cx=a.reduce((s,p)=>s+p[0],0)/a.length;cy=a.reduce((s,p)=>s+p[1],0)/a.length;ang=a[1]?Math.atan2(a[1][1]-a[0][1],a[1][0]-a[0][0]):0};
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);if(!pts.size){moved=0;tr=[]}else moved=99;pts.set(e.pointerId,[e.clientX,e.clientY]);if(!held){spun=len(w)>.6;aim=goal}held=true;goal=null;w=[0,0,0];grip()});
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);if(!pts.size){moved=0;tr=[]}else moved=99;pts.set(e.pointerId,[e.clientX,e.clientY]);if(!held){spun=len(w)>(snd.live>.05?6:.6);aim=goal}held=true;goal=null;w=[0,0,0];grip()});
 cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const ox=cx,oy=cy,oa=ang;pts.set(e.pointerId,[e.clientX,e.clientY]);grip();
  const dx=cx-ox,dy=cy-oy,k=3.6/Math.min(W,H);moved+=Math.hypot(dx,dy);if(moved<6)return;
  let v=add(mul(U,dx*k),X,dy*k);if(pts.size>1){let t=ang-oa;t-=6.28318*Math.round(t/6.28318);v=add(v,F,t)}
@@ -521,7 +568,7 @@ $('mot').onclick=async()=>{info(false);settled=true;$('tip').textContent='';if(t
 // iPhone shows its question only in answer to a touch, so there the first touch asks, once
 let settled=wish()==='off'||matchMedia('(prefers-reduced-motion:reduce)').matches;
 const quiet=()=>{if(tracking)return;settled=true;track(true);setTimeout(()=>{if(tracking&&!pose)track(false)},1500)};
-let asking=false;const auto=async e=>{if(settled||asking||e?.target.closest?.('#mot,#cam,#pho'))return;
+let asking=false;const auto=async e=>{if(settled||asking||e?.target.closest?.('#mot,#cam,#pho,#snd'))return;
  try{const ask=window.DeviceOrientationEvent?.requestPermission;if(!window.DeviceOrientationEvent)return settled=true;
   if(!ask)return e?undefined:quiet();
   asking=true;const a=await ask.call(DeviceOrientationEvent);asking=false;if(settled)return;if(a==='granted')quiet();else if(e)settled=true}
