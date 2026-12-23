@@ -202,9 +202,10 @@ vec3 feed(vec3 p,vec3 d){float k=dot(d,F);vec3 r=p-eye;vec2 s;
  vec3 c=pow(texture(vid,.5+s*cov).rgb,vec3(2.2));if(lit<.01)return c;
  // like a lens closing down for a bright lamp: the room dims, the lamp stays, and the colors show
  float y=dot(c,vec3(.3,.6,.1));return c*mix(1.,.3+.7*smoothstep(.55,.95,y),lit)+glow(p,d)*(.35+.65*sqrt(c));}
+float see=0.; // 1: look at the camera picture, 0: at the plain white room
 float lam=.5; // which color of light is being followed, red 0 to violet 1
 // plain white all round, a touch softer from below so faces read as solid
-vec3 room(vec3 p,vec3 d){if(cam>.5)return feed(p,d);
+vec3 room(vec3 p,vec3 d){if(see>.5)return feed(p,d);
  // the prism has no color of its own, so it needs a white screen behind and a dimmer room around
  if(kind==1)return vec3(.02+.98*smoothstep(.1,.9,.5+.5*cos(3.2*dot(d,X)+4.6*dot(d,U)-3.6*lam+.9))); // a soft spectrum behind the wedge: each color is brightest in its own direction
  return kind==2?vec3(mix(.02,1.,smoothstep(-.15,.7,dot(d,F)))):vec3(.93+.07*d.y);}
@@ -226,7 +227,9 @@ vec3 prism(vec3 h,vec3 d,vec3 nn,vec3 c,inout float E){vec3 col=vec3(0);
    g=safe(reflect(g,o));}}
  return col;}
 uniform sampler2D mask;uniform float fine;
-void main(){if(fine>.5&&texelFetch(mask,ivec2(gl_FragCoord.xy),0).r<.5)discard;
+// how much of its own light the shape needs: none in a bright room, plenty in a dark one
+float need(vec3 b){return .36*(1.-smoothstep(0.,.4,max(b.r,max(b.g,b.b))));}
+void main(){see=cam;if(fine>.5&&texelFetch(mask,ivec2(gl_FragCoord.xy),0).r<.5)discard;
  vec2 u=(gl_FragCoord.xy+jit-.5*res)/res.y*zoom+off;vec3 rd=normalize(F+X*u.x+U*u.y),c=vec3(0,hgt,0);
  vec3 p=(eye-c)*R,d=safe(rd*R),a,col;float t=enter(p,d,a);
  if(t<0.)col=cam>.5?feed(eye,rd):vec3(1);
@@ -235,12 +238,15 @@ void main(){if(fine>.5&&texelFetch(mask,ivec2(gl_FragCoord.xy),0).r<.5)discard;
   if(isPic(nn)){col=photo(h);e0=edge(h,a,.009);}
   else if(kind==1||kind==2){col=kind==1?rainbow(h,d,nn,c,E):prism(h,d,nn,c,E);
    if(cam<.5&&!onPic)col=.97*pow(col/max(max(col.r,max(col.g,col.b)),.001),vec3(kind==1?1.6:1.7));
+   if(cam>.5&&!onPic){float k=need(col);if(k>.01){float e=0.;see=0.;vec3 v=kind==1?rainbow(h,d,nn,c,e):prism(h,d,nn,c,e);see=1.;if(!onPic)col+=k*pow(v/max(max(v.r,max(v.g,v.b)),.001),vec3(1.7));}}
    col=mix(col,vec3(cam>.5?dot(col,vec3(.33)):.97),E*.6);}
   else{bool ok=run(q,g,T,E);
   // full light: keep each window's hue but lift it to full brightness
   T=.97*pow(T/max(max(T.r,max(T.g,T.b)),1e-20),vec3(cam>.5?1.4:1.8)); // the power deepens the color
   vec3 b=onPic?photo(q):ok?room(R*q+c,R*g):vec3(cam>.5?.3:.93);
-  col=T*b*(1.+(.25+.8*lit)*cam);
+  // a room lit in one tint holds none of the other colors, and those panes would go black: even it out a little
+  float own=0.;if(cam>.5&&!onPic){own=need(b);b=mix(b,vec3(max(b.r,max(b.g,b.b))),.35);}
+  col=T*(b*(1.+(.25+.8*lit)*cam)+own);
   // far edges carry no film either: uncolored light comes through them
   col=mix(col,b*.94,E*.7);}
   col=mix(col,room(R*h+c,R*rf),f*mix(.35,1.,cam));
@@ -435,12 +441,12 @@ const hueOf=(c,h)=>{const M=Math.max(...c),m=Math.min(...c),d=M-m,a=(M===c[0]?(c
 const newEar=()=>({floor:-64,pk:[1e-4,1e-4,1e-4],was:null,avg:0,since:9,wait:0,n:0});
 // one look at the sound: levels per band against their own recent peak, and whether a beat just landed
 const listen=(E,dt)=>{E.an.getFloatTimeDomainData(E.t);E.an.getFloatFrequencyData(E.f);
- let e=0;for(const v of E.t)e+=v*v;const db=10*Math.log10(e/E.t.length+1e-10),hz=E.ac.sampleRate/E.an.fftSize;
+ let e=0;for(const v of E.t)e+=v*v||0;const db=10*Math.log10(e/E.t.length+1e-10),hz=E.ac.sampleRate/E.an.fftSize;
  // the room's own hum sets the floor. It climbs slowly and never far, so a long loud song stays loud
  E.floor=Math.max(-85,Math.min(-60,db<E.floor?E.floor+(db-E.floor)*Math.min(1,dt*4):E.floor+dt*1.5));
- const lv=[[40,160],[250,2200],[4000,11000]].map(([a,b],i)=>{let s=0,n=0;for(let k=Math.max(1,Math.round(a/hz));k<=b/hz&&k<E.f.length;k++){s+=10**(Math.max(-120,E.f[k])/20);n++}s/=n||1;E.pk[i]=Math.max(s,E.pk[i]*Math.exp(-dt/6),1e-6);return s/E.pk[i]});
+ const lv=[[40,160],[250,2200],[4000,11000]].map(([a,b],i)=>{let s=0,n=0;for(let k=Math.max(1,Math.round(a/hz));k<=b/hz&&k<E.f.length;k++){s+=10**(Math.max(-120,E.f[k]||-120)/20);n++}s/=n||1;E.pk[i]=Math.max(s,E.pk[i]*Math.exp(-dt/6),1e-6);return s/E.pk[i]});
  // a beat is a sudden rise in many narrow bands at once, low ones counting most, so it still works where bass is weak
- const now=[];for(let a=40;a<9000;a*=1.35){let s=0,n=0;for(let k=Math.max(1,Math.floor(a/hz));k<=Math.ceil(a*1.35/hz)&&k<E.f.length;k++){s+=10**(Math.max(-120,E.f[k])/10);n++}now.push(Math.log10(s/n+1e-10))}
+ const now=[];for(let a=40;a<9000;a*=1.35){let s=0,n=0;for(let k=Math.max(1,Math.floor(a/hz));k<=Math.ceil(a*1.35/hz)&&k<E.f.length;k++){s+=10**(Math.max(-120,E.f[k]||-120)/10);n++}now.push(Math.log10(s/n+1e-10))}
  let up=0;if(E.was)now.forEach((v,i)=>up+=Math.max(0,v-E.was[i])*(i<6?2:1));up/=now.length;E.was=now;E.since+=dt;E.n++;
  const open=Math.max(0,Math.min(1,(db-E.floor-6)/8)),hit=E.n>8&&open>.2&&E.since>.27&&up>E.avg*1.7+.1;E.avg+=(up-E.avg)*(1-Math.exp(-dt*1.5));
  const hard=hit?Math.min(1,.45+up*.7):0;if(hit)E.since=0;return{open,lv,hard}};
@@ -456,6 +462,7 @@ const music=(now,dt)=>{if(!ear&&snd.live<.002&&Math.abs(snd.hue)<.05){if(snd.liv
  snd.hue=ease(snd.hue,snd.hueTo,snd.hueTo>snd.hue&&snd.live>.05?5:3);if(snd.hue>359.95){snd.hue=Math.max(0,snd.hue-360);snd.hueTo=Math.max(0,snd.hueTo-360)}
  const t=Math.min(1,Math.max(snd.punch*1.1,.3*snd.bass));snd.dip=calm?0:ease(snd.dip,.2*snd.live*(1-t),30);
  film0.forEach((c,i)=>film[i]=hueOf(c,(snd.hue+360)%360));ior=kindsInfo[kind][2]+(calm?0:snd.live*(snd.mid-.35)*.16);
+ if(!isFinite(ior+snd.dip+snd.live+snd.hue+snd.high)){for(const k in snd)snd[k]=0;film0.forEach((c,i)=>film[i]=c);ior=kindsInfo[kind][2];if(ear)Object.assign(ear,newEar(),{h:null});dirty=true}
  if(snd.live>.004||Math.abs(snd.hue)>.05)dirty=true};
 const deaf=()=>{if(!ear)return;const e=ear;ear=null;e.st?.getTracks().forEach(t=>t.stop());e.ac?.close().catch(()=>{});$('snd').setAttribute('aria-pressed',false);$('tim').hidden=true};
 const hiFi={echoCancellation:false,noiseSuppression:false,autoGainControl:false},wide={facingMode:'environment',width:{ideal:1280},height:{ideal:720}};
@@ -468,16 +475,23 @@ const tune=(e,ac)=>{const old=e.ac;if(old&&old!==ac)old.close().catch(()=>{});e.
  e.src=e.ac.createMediaStreamSource(e.st);e.src.connect(an);e.f=new Float32Array(an.frequencyBinCount);e.t=new Float32Array(an.fftSize);e.an=an;e.was=null;e.ac.resume().catch(()=>{})};
 const check=(e,again)=>setTimeout(()=>{if(ear!==e||document.hidden)return;e.an.getFloatTimeDomainData(e.t);if(e.ac.state==='running'&&e.t.some(v=>v))return;
  if(again){try{tune(e)}catch(x){}return check(e,false)}e.dead=true;say('No sound yet. Tap the screen once to start listening.',8000)},1200);
+const ways=async list=>{let err;for(const c of list)try{return await navigator.mediaDevices.getUserMedia(c)}catch(x){err=err||x;if(x.name==='NotAllowedError')break}throw err};
 const hark=async()=>{const e=ear=newEar();try{e.ac=new(window.AudioContext||window.webkitAudioContext)();e.ac.resume().catch(()=>{})}catch(x){}$('snd').setAttribute('aria-pressed',true);$('tim').hidden=false;wake();$('tip').textContent='';
  try{ // the phone's call filters would treat music as noise and scrub it out
   // iPhone can black out a camera that is already on when the microphone is asked for by itself, so ask for both and swap
-  const both=!!stream;if(both)swapping=true;let all;try{all=await navigator.mediaDevices.getUserMedia(both?{audio:hiFi,video:wide}:{audio:hiFi})}finally{swapping=false}const st=new MediaStream(all.getAudioTracks());
-  if(both){if(stream)await adopt(all);else all.getVideoTracks().forEach(t=>t.stop())}
+  // Then, in turn: without the special settings, by itself, and last with the camera let go first
+  if(!navigator.mediaDevices?.getUserMedia)throw{name:'none'};
+  const both=!!stream;let all,solo=false;swapping=true;
+  try{all=await ways(both?[{audio:hiFi,video:wide},{audio:true,video:wide},{audio:hiFi},{audio:true}]:[{audio:hiFi},{audio:true}])}
+  catch(x){if(!both||x.name==='NotAllowedError')throw x;if(stream)off();await new Promise(k=>setTimeout(k,300));try{all=await ways([{audio:hiFi},{audio:true}]);solo=true}catch(y){setTimeout(()=>{if(!stream&&!busy)live(true)},50);throw y}}
+  finally{swapping=false}
+  const st=new MediaStream(all.getAudioTracks());
+  if(all.getVideoTracks().length){if(stream)await adopt(all);else all.getVideoTracks().forEach(t=>t.stop())}
   if(ear!==e)return st.getTracks().forEach(t=>t.stop());
   hear(e,st);
-  tune(e,e.ac);check(e,true);
-  say('Listening. Play some music.',4000)}
- catch(x){if(ear!==e)return;deaf();say(x.name==='NotFoundError'?'No microphone found.':x.name==='NotAllowedError'?'Microphone is blocked. Allow it in your browser settings.':'The microphone wouldn’t start. Try again.',6000)}};
+  try{tune(e,e.ac)}catch(x){tune(e)}check(e,true);
+  say(solo?'Listening. The camera had to go off for the microphone.':'Listening. Play some music.',solo?6000:4000)}
+ catch(x){if(ear!==e)return;deaf();say(x.name==='NotFoundError'?'No microphone found.':x.name==='NotAllowedError'?'Microphone is blocked. Allow it in your browser settings.':x.name==='none'?'This browser can’t use the microphone. Open the page in Safari or Chrome.':`The microphone wouldn’t start (${x.name||'unknown'}). Try again.`,x.name==='NotAllowedError'||x.name==='NotFoundError'?6000:12000)}};
 // a call or a locked phone pauses listening: pick it up again on return, or at the next touch
 const rouse=v=>{if(ear?.dead&&v?.type==='pointerup'){ear.dead=false;try{tune(ear)}catch(x){}check(ear,false)}else if(ear?.ac&&ear.ac.state!=='running'&&!document.hidden)ear.ac.resume().catch(()=>{})};
 document.addEventListener('visibilitychange',rouse);addEventListener('pointerup',rouse);addEventListener('pagehide',deaf);
@@ -551,7 +565,7 @@ const off=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vd.
 const allowed=async()=>{try{return(await navigator.permissions.query({name:'camera'})).state==='granted'}catch(e){return false}};
 // the camera, together with the microphone if that is on (see hark)
 const shoot=async()=>{const e=ear?.an?ear:null;if(!e)return navigator.mediaDevices.getUserMedia({audio:false,video:wide});
- const all=await navigator.mediaDevices.getUserMedia({audio:hiFi,video:wide}),st=new MediaStream(all.getAudioTracks());if(ear===e)hear(e,st);else st.getTracks().forEach(t=>t.stop());return all};
+ const all=await ways([{audio:hiFi,video:wide},{audio:false,video:wide}]),st=new MediaStream(all.getAudioTracks());if(!st.getTracks().length)return all;if(ear===e)hear(e,st);else st.getTracks().forEach(t=>t.stop());return all};
 const adopt=async all=>{const old=stream,st=new MediaStream(all.getVideoTracks()),tr=st.getVideoTracks()[0];stream=st;tr.addEventListener('ended',()=>{if(stream===st&&!swapping)off()});vd.srcObject=st;seenT=-1;await Promise.race([vd.play().catch(()=>{}),new Promise(k=>setTimeout(k,3000))]);mirror=tr.getSettings().facingMode==='user';old?.getTracks().forEach(t=>t.stop())};
 // a camera that sees nothing (phone lying on a table, or the picture lost) would leave a black screen: go back to white
 // until there is something to see, and ask for the picture again if the phone took it away
