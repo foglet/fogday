@@ -34,13 +34,14 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .m1 .ltr{background:var(--primary);color:var(--on-primary)}
 .rev{margin-top:10px;color:var(--ink-2);font-size:14px;line-height:1.35}.rev>*{display:block}
 .rev .py{color:var(--primary)}.rev .zy{font-size:12px}.rev .zy b{font-weight:400}.rev .zy b+b{margin-left:.5em}
-/* The tone marks sit in the top of the circle, one over each character; the neutral tone has none. */
-.ltr{position:relative}.ltr svg{position:absolute;left:50%;top:.42em;width:2em;height:.5em;margin-left:-1em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
-#main:not([data-tn="0"]) .shown .ltr{padding-top:.42em}#main[data-tn="0"] .ltr svg{display:none}
+/* The tone marks sit above the circle (2026-12-23, were inside it), one over each character, clear of the ring that pulses round it; the
+   neutral tone has none. #009E73, the tone's colour with 彩, the 讀 colour while the word plays. */
+.ltr{position:relative}.ltr svg{position:absolute;left:50%;bottom:calc(100% + 7px);width:2em;height:.5em;margin-left:-1em;color:#009E73;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+#main:not([data-tn="0"]) .shown .ltr{margin-top:calc(.5em + 9px)}#main:not([data-tc="1"]) .ltr.on svg{color:var(--hl)}#main[data-tn="0"] .ltr svg{display:none}
 .rev small{font-size:13px;line-height:1.3}
-/* 彩: each syllable, and its line, in its tone's colour (white marks on the green circles). Else 讀: the word being played, in the highlight colour. */
+/* 彩: each syllable, and its line, in its tone's colour. Else 讀: the word being played, in the highlight colour. */
 #main:not([data-tc="1"]) .ltr.on+.rev .py{color:var(--hl)}
-#main[data-tc="1"] :is(.rev,.opt:not(.m1) .ltr) [data-t="1"]{color:var(--tc1)}#main[data-tc="1"] :is(.rev,.opt:not(.m1) .ltr) [data-t="2"]{color:var(--tc2)}#main[data-tc="1"] :is(.rev,.opt:not(.m1) .ltr) [data-t="3"]{color:var(--tc3)}#main[data-tc="1"] :is(.rev,.opt:not(.m1) .ltr) [data-t="4"]{color:var(--tc4)}#main[data-tc="1"] :is(.rev,.opt:not(.m1) .ltr) [data-t="0"]{color:var(--tc5)}
+#main[data-tc="1"] :is(.rev,.ltr) [data-t="1"]{color:var(--tc1)}#main[data-tc="1"] :is(.rev,.ltr) [data-t="2"]{color:var(--tc2)}#main[data-tc="1"] :is(.rev,.ltr) [data-t="3"]{color:var(--tc3)}#main[data-tc="1"] :is(.rev,.ltr) [data-t="4"]{color:var(--tc4)}#main[data-tc="1"] :is(.rev,.ltr) [data-t="0"]{color:var(--tc5)}
 .foot{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;min-height:72px;padding-bottom:10px}
 .askp{margin:0;color:var(--ink-2);font-size:14px;line-height:1.3;text-align:center}
 .askp.no{color:var(--accent)}
