@@ -323,7 +323,8 @@ function ask(quiet, shown){
       cards[j].firstChild.removeAttribute('aria-pressed');
       if(mark(j)) cards[j].classList.add(mark(j));
       const [x, y] = o.t, z = PAGE.zy(o.w), two = (c, a) => a ? a.map((v, i) => `<${c} data-t="${o.t[i]}">${v}</${c}>`).join('') : '';
-      const syl = o.s.join('') === o.p ? two('span', o.s) : o.p;
+      const [s1, s2] = o.s, gap = o.p.slice(s1.length, o.p.length - s2.length);   // what stands between the syllables: nothing, or the apostrophe of nǚ'ér
+      const syl = o.p.toLowerCase() === (s1 + gap + s2).toLowerCase() && /^['’ -]?$/.test(gap) ? two('span', [o.p.slice(0, s1.length) + gap, o.p.slice(s1.length + gap.length)]) : o.p;
       const d = el('div', 'rev', `<span class="py">${syl}</span><span class="zy" lang="zh-Bopo">${two('b', z)}</span><small></small>`);
       cards[j].firstChild.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 72 18" aria-hidden="true"><g data-t="${x}">${LINE[x](9.5)}</g><g data-t="${y}">${LINE[y](45.5)}</g></svg>`);
       d.lastChild.textContent = mean(o); cards[j].append(d);
