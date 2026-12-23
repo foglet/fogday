@@ -464,7 +464,7 @@ const music=(now,dt)=>{if(!ear&&snd.live<.002&&Math.abs(snd.hue)<.05){if(snd.liv
  film0.forEach((c,i)=>film[i]=hueOf(c,(snd.hue+360)%360));ior=kindsInfo[kind][2]+(calm?0:snd.live*(snd.mid-.35)*.16);
  if(!isFinite(ior+snd.dip+snd.live+snd.hue+snd.high)){for(const k in snd)snd[k]=0;film0.forEach((c,i)=>film[i]=c);ior=kindsInfo[kind][2];if(ear)Object.assign(ear,newEar(),{h:null});dirty=true}
  if(snd.live>.004||Math.abs(snd.hue)>.05)dirty=true};
-const deaf=()=>{if(!ear)return;const e=ear;ear=null;e.st?.getTracks().forEach(t=>t.stop());e.ac?.close().catch(()=>{});$('snd').setAttribute('aria-pressed',false);$('tim').hidden=true};
+const deaf=()=>{if(!ear)return;const e=ear;ear=null;e.st?.getTracks().forEach(t=>t.stop());e.ac?.close().catch(()=>{});session('auto');$('snd').setAttribute('aria-pressed',false);$('tim').hidden=true};
 const hiFi={echoCancellation:false,noiseSuppression:false,autoGainControl:false},wide={facingMode:'environment',width:{ideal:1280},height:{ideal:720}};
 // listen to this microphone stream, in place of any earlier one
 const hear=(e,st)=>{const old=e.st;e.st=st;st.getAudioTracks()[0].addEventListener('ended',()=>{if(ear===e&&e.st===st){deaf();say('The microphone stopped.',3000)}});
@@ -475,8 +475,11 @@ const tune=(e,ac)=>{const old=e.ac;if(old&&old!==ac)old.close().catch(()=>{});e.
  e.src=e.ac.createMediaStreamSource(e.st);e.src.connect(an);e.f=new Float32Array(an.frequencyBinCount);e.t=new Float32Array(an.fftSize);e.an=an;e.was=null;e.ac.resume().catch(()=>{})};
 const check=(e,again)=>setTimeout(()=>{if(ear!==e||document.hidden)return;e.an.getFloatTimeDomainData(e.t);if(e.ac.state==='running'&&e.t.some(v=>v))return;
  if(again){try{tune(e)}catch(x){}return check(e,false)}e.dead=true;say('No sound yet. Tap the screen once to start listening.',8000)},1200);
-const ways=async list=>{let err;for(const c of list)try{return await navigator.mediaDevices.getUserMedia(c)}catch(x){err=err||x;if(x.name==='NotAllowedError')break}throw err};
-const hark=async()=>{const e=ear=newEar();try{e.ac=new(window.AudioContext||window.webkitAudioContext)();e.ac.resume().catch(()=>{})}catch(x){}$('snd').setAttribute('aria-pressed',true);$('tim').hidden=false;wake();$('tip').textContent='';
+// iPhone keeps one sound mode for the whole site. Another page here (the Chinese audio pages) may have left it on
+// 'playback', and then every request for the microphone is refused with InvalidStateError. Set it before each request
+const session=v=>{try{if(navigator.audioSession){navigator.audioSession.type='auto';if(v!=='auto')navigator.audioSession.type=v}}catch(x){}};
+const ways=async list=>{let err;for(const c of list)try{if(c.audio)session(err?.name==='InvalidStateError'?'auto':'play-and-record');return await navigator.mediaDevices.getUserMedia(c)}catch(x){err=err||x;if(x.name==='NotAllowedError')break}throw err};
+const hark=async()=>{const e=ear=newEar();session('play-and-record');try{e.ac=new(window.AudioContext||window.webkitAudioContext)();e.ac.resume().catch(()=>{})}catch(x){}$('snd').setAttribute('aria-pressed',true);$('tim').hidden=false;wake();$('tip').textContent='';
  try{ // the phone's call filters would treat music as noise and scrub it out
   // iPhone can black out a camera that is already on when the microphone is asked for by itself, so ask for both and swap
   // Then, in turn: without the special settings, by itself, and last with the camera let go first
