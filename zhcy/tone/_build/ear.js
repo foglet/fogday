@@ -29,7 +29,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .shown .opts{gap:10px}.shown .ltr{margin:0 auto}
 /* The answer shows the hints that are on in the 調 menu; with none on, the circles keep their size. */
 #main:not([data-bare="1"]) .shown .ltr{--out:1.0893;width:106px;height:106px;font-size:36px}
-#main[data-py="0"] .py,#main[data-zy="0"] .zy,#main[data-tn="0"] .tn,#main[data-df="0"] .rev small,#main[data-bare="1"] .rev{display:none}
+#main[data-py="0"] .py,#main[data-zy="0"] .zy,#main[data-df="0"] .rev small,#main[data-bare="1"] .rev{display:none}
 @media (max-height:600px){#main:not([data-bare="1"]) .shown .ltr{--out:1.1042;width:90px;height:90px;font-size:31px}}
 .m1 .ltr{background:var(--primary);color:var(--on-primary)}
 .rev{margin-top:10px;color:var(--ink-2);font-size:14px;line-height:1.35}.rev>*{display:block}
@@ -37,8 +37,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 /* The tone marks sit in the top of the circle, one over each character; the neutral tone has none. */
 .ltr{position:relative}.ltr svg{position:absolute;left:50%;top:.42em;width:2em;height:.5em;margin-left:-1em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 #main:not([data-tn="0"]) .shown .ltr{padding-top:.42em}#main[data-tn="0"] .ltr svg{display:none}
-.rev .py,.rev .tn{display:inline}.rev .py+.tn{margin-left:.45em}#main[data-py="0"] .rev .py{display:none}#main[data-tn="0"] .rev .tn{display:none}
-.rev .tn{font-variant-numeric:tabular-nums}.m1 .rev .tn{color:var(--primary)}.rev small{font-size:13px;line-height:1.3}
+.rev small{font-size:13px;line-height:1.3}
 /* 彩: each syllable, and its line, in its tone's colour (white marks on the green circles). Else 讀: the word being played, in the highlight colour. */
 #main:not([data-tc="1"]) .ltr.on+.rev .py{color:var(--hl)}
 #main[data-tc="1"] :is(.rev,.opt:not(.m1) .ltr) [data-t="1"]{color:var(--tc1)}#main[data-tc="1"] :is(.rev,.opt:not(.m1) .ltr) [data-t="2"]{color:var(--tc2)}#main[data-tc="1"] :is(.rev,.opt:not(.m1) .ltr) [data-t="3"]{color:var(--tc3)}#main[data-tc="1"] :is(.rev,.opt:not(.m1) .ltr) [data-t="4"]{color:var(--tc4)}#main[data-tc="1"] :is(.rev,.opt:not(.m1) .ltr) [data-t="0"]{color:var(--tc5)}
@@ -325,7 +324,7 @@ function ask(quiet, shown){
       if(mark(j)) cards[j].classList.add(mark(j));
       const [x, y] = o.t, z = PAGE.zy(o.w), two = (c, a) => a ? a.map((v, i) => `<${c} data-t="${o.t[i]}">${v}</${c}>`).join('') : '';
       const syl = o.s.join('') === o.p ? two('span', o.s) : o.p;
-      const d = el('div', 'rev', `<span class="py">${syl}</span><span class="tn">${x}-${y}</span><span class="zy" lang="zh-Bopo">${two('b', z)}</span><small></small>`);
+      const d = el('div', 'rev', `<span class="py">${syl}</span><span class="zy" lang="zh-Bopo">${two('b', z)}</span><small></small>`);
       cards[j].firstChild.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 72 18" aria-hidden="true"><g data-t="${x}">${LINE[x](9.5)}</g><g data-t="${y}">${LINE[y](45.5)}</g></svg>`);
       d.lastChild.textContent = mean(o); cards[j].append(d);
     });
