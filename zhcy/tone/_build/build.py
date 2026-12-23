@@ -139,13 +139,25 @@ def zhcy_parts():
                  "if(axis !== 'x' || reduce.matches || (window.rowSwipe && window.rowSwipe(dx))) return;")
     header = sub(header, "url = axis === 'x' && Math.abs(dx) > 50 ? dest(dx) : null;",
                  "url = axis === 'x' && Math.abs(dx) > 50 ? (window.rowSwipe && window.rowSwipe(dx) ? null : dest(dx)) : null;")
-    # No bottom-row swipe off Tone Pairs: a swipe past either end of the row stays here (the title menu still leads
-    # to Chengyu and 36).
+    # No bottom-row swipe off Tone Pairs: a swipe past either end of the row stays here.
     header = sub(header, "const dest = () => PG === 'tone' ? backUrl() : TONE;",
                  "const dest = () => PG === 'tone' ? null : TONE;   // Tone Pairs: no swipe back to Chengyu or 36")
-    header = sub(header, 'data-pg="s36" href="./#36-1"', 'data-pg="s36" href="../#36-1"')
-    header = sub(header, 'data-pg="cy" href="./" aria-checked="true"', 'data-pg="cy" href="../" aria-checked="false"')
-    header = sub(header, 'data-pg="tone" href="tone/" aria-checked="false"', 'data-pg="tone" href="./" aria-checked="true"')
+    # (2026-12-22) No title menu here: the title is plain text, and 36 and Chengyu are decks in the 20 menu. The seal leads
+    # back to the grid. /zhcy keeps its menu. Its markup and its half of the shared header script are cut out.
+    def cut(h, a, b, new=""):   # from a up to (not including) b
+        i = h.find(a); j = h.find(b, i + 1)
+        if i < 0 or j < 0:
+            raise SystemExit("zhcy template changed, cannot find the title menu: " + a[:60])
+        return h[:i] + new + h[j:]
+    header = cut(header, '<button class="pick" id="pick"', '<span class="ttl">', '<div class="pick" id="pick">\n        ')
+    header = cut(header, '<svg class="ph caret"', '\n      <div class="pmenu"', '</div>')
+    header = cut(header, '\n      <div class="pmenu"', '\n    </div>\n    <nav')
+    header = cut(header, "  const btn = top.querySelector('#pick'), menu =", "  const reduce = matchMedia(")
+    header = cut(header, "  function openMenu(last){", "  // Leaving for the other group")
+    header = cut(header, "  menu.addEventListener('click', e => {", "  // Bottom row swipe.")
+    header = sub(header, "if(!row || e.touches.length !== 1 || !menu.hidden){", "if(!row || e.touches.length !== 1){")
+    if re.search(r"\bmenu\b|pmenu|\bbtn\b", re.sub(r"/\*.*?\*/|//[^\n]*", "", header[header.index("<script>"):], flags=re.S)):
+        raise SystemExit("zhcy template changed, the title menu is still used in the header script")
     header = sub(header, '<b data-t="brand">Chengyu</b> <small lang="zh-Hans" class="sub" id="sub">每日成语</small>',
                  '<b>Tone Pairs</b> <small lang="zh-Hans" class="sub" id="sub">声调组合</small>')
     # Books icon (Phosphor books, as on fogday.com/cn-dr), left of the detective: here it opens Search across every deck.
