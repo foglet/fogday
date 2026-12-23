@@ -18,10 +18,11 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .n3 .opt:first-child{grid-column:1/-1}   /* three: one above two */
 .ltr{display:grid;place-items:center;width:132px;height:132px;border-radius:50%;background:var(--surface-2);font:var(--qw,400) 46px/1.1 var(--qf,var(--cy));transition:background-color .15s}
 .ltr[aria-pressed="true"]{background:var(--accent);color:var(--on-primary)}
-/* While a word sounds, the start screen's pulse (stBreathe) goes around its circle: a 1px ring at 30%, 2px outside the circle at rest, that radiates
+/* While a word sounds, the start screen's pulse (stBreathe) goes around its circle: a 1px green ring at 75%, 2px outside the circle at rest, that radiates
    5px out and returns in one breath, as long as the clip. --out: that 5px as a scale, for each circle size (132, 106, 90px). */
-.ltr::before{content:"";position:absolute;inset:-3px;border:1px solid rgba(196,30,58,.3);border-radius:50%;opacity:0;pointer-events:none}
-.m1 .ltr::before{border-color:rgba(31,92,74,.3)}
+.ltr::before{content:"";position:absolute;inset:-3px;border:1px solid rgba(31,92,74,.75);border-radius:50%;opacity:0;pointer-events:none}
+/* On a question the circle being played is green too, then goes back to red (marked) or beige. Not on the answer, where green means a match. */
+.stage:not(.shown) .ltr.on{background:var(--primary);color:var(--on-primary)}
 .ltr.beat::before{opacity:1;animation:earBreathe var(--beat,1.2s) ease-in-out both}
 @keyframes earBreathe{0%,100%{transform:none;opacity:.55}50%{transform:scale(var(--out,1.0725));opacity:1}}
 .shown .opts{gap:10px}.shown .ltr{margin:0 auto}
@@ -100,7 +101,7 @@ function unlock(){
 function hush(){ token++; try{ if(node) node.stop(); }catch(e){} node = null; if(player && !player.src.startsWith('data:')) player.pause(); }
 async function play(f, then, begin){   // begin(seconds): called as the sound starts; then: when the clip has played to its end
   hush(); unlock(); const t = token, c = ctx;
-  const fail = () => { if(t === token) tell(X.noClip, true); };
+  const fail = () => { if(t === token){ dark(); tell(X.noClip, true); } };
   const rate = (() => { try{ return +localStorage.getItem('zh:rate') || 1; }catch(e){ return 1; } })();   // the footer's speed
   const viaPlayer = () => { player.onplaying = () => { if(t === token && begin) begin(player.duration / rate); }; player.onended = () => { if(t === token && then) then(); }; player.src = url(f); player.preservesPitch = true; player.defaultPlaybackRate = player.playbackRate = rate; const p = player.play(); if(p) p.catch(e => { if(e.name !== 'AbortError') fail(); }); };
   if(rate !== 1) return viaPlayer();   // Web Audio would change the pitch with the speed
@@ -115,7 +116,8 @@ async function play(f, then, begin){   // begin(seconds): called as the sound st
   node = c.createBufferSource(); node.buffer = b; node.connect(c.destination);
   node.onended = () => { if(t === token && then) then(); }; node.start(); if(begin) begin(b.duration);
 }
-const drop = () => { hush(); if(ctx){ try{ ctx.close(); }catch(e){} ctx = null; } };
+const dark = () => { const o = $('.ltr.on'); if(o) o.classList.remove('on', 'beat'); };
+const drop = () => { hush(); dark(); if(ctx){ try{ ctx.close(); }catch(e){} ctx = null; } };
 document.addEventListener('visibilitychange', () => { if(document.hidden) drop(); });
 addEventListener('pagehide', drop);
 addEventListener('pageshow', e => { if(e.persisted) primed = false; });
