@@ -109,18 +109,42 @@
   function show(k){
     if(k === shown) return; const w = want; back(); want = w; if(!k) return;
     const i = k.indexOf(':'), kind = k.slice(0, i), v = k.slice(i + 1);
-    if(kind === 'deck' && v === 'lib' && !LIB.ready){ LIB.load().then(() => { if(want === k) show(k); }, () => {}); return; }
+    if(kind === 'deck' && v === 'lib' && !LIB.ready){ if(page.load !== k){ page.load = k; LIB.load().then(() => { page.load = ''; }, () => { page.load = ''; if(want === k) want = shown; }); } return; }   // the page stays faded until it is here
     robotStop(); shot = snap(); shown = k; quiet(() => ASK[kind](v));
   }
   /* asks() reads the page as it was, not the preview. */
-  function follow(b){
-    const live = shot && {DECK, VIEW}; if(live){ DECK = shot.deck; VIEW = shot.view; }
-    const k = asks(b); if(live){ DECK = live.DECK; VIEW = live.VIEW; }
-    if(k === want) return; want = k; clearTimeout(wantT); wantT = setTimeout(() => show(k), b && b.parentElement !== row ? 60 : 110);
+  const askOf = b => { const live = shot && {DECK, VIEW}; if(live){ DECK = shot.deck; VIEW = shot.view; } const k = asks(b); if(live){ DECK = live.DECK; VIEW = live.VIEW; } return k; };
+  /* The page moves with the pill, as in the Claude app: leaving an icon it fades and drifts up to 60px the other way, is
+     swapped at the halfway point, unseen, and fades in from the other side. Changes to the same page (a font, a reading, a
+     tone pair, a language) only dip. A fast sweep swaps nothing until the finger slows. */
+  const whole = k => /^(deck|view)/.test(k), page = {r: 1, o: 1, x: 0, y: 0, low: 0, since: 0, load: ''};
+  function follow(b){ const k = askOf(b); if(k === want) return; want = k; page.since = performance.now(); page.low = whole(k) || whole(shown) ? 0 : .3; }
+  function pageStep(now, dt){
+    const held = id !== null && slid;
+    if(want !== shown && held){
+      if(calm() || (Math.min(page.r, page.o) < .06 && now - page.since > 30 && Math.abs(speed()) < .7)) show(want);
+    }
+    page.r = Math.max(0, Math.min(1, page.r + (want === shown ? dt / .2 : -dt / .09)));
+    let o = 1, x = 0, y = 0;
+    if(held && at && at.isConnected){
+      const c = at.getBoundingClientRect(), inRow = at.parentElement === row, dx = (inRow ? px : p.x) - c.left - c.width / 2, dy = p.y - c.top - c.height / 2;
+      if(inRow){   // tied to the finger itself: both sides of the halfway point meet at nothing
+        const u = usable(), nb = u[u.indexOf(at) + (dx > 0 ? 1 : -1)], k = nb ? askOf(nb) : want;
+        if(k !== want && (whole(k) || whole(want))){ const t = Math.min(1, Math.abs(dx) / (c.width / 2)), e = Math.pow(t, 1.8); o = 1 - e; x = -60 * e * Math.sign(dx); }
+      } else if(at.closest('.sl-tray')){
+        if(want !== shown){ const k = 1 - Math.exp(-22 * dt); x = page.x + (.35 * dx - page.x) * k; y = page.y + (.35 * dy - page.y) * k; }   // the old page leaves one way,
+        else { o = 1 - Math.min(1, Math.hypot(dx / c.width, dy / c.height)); x = -.6 * dx; y = -.6 * dy; }                                      // the new one arrives from the other
+      }
+      page.o = o; page.x = x; page.y = y;
+    } else { const k = 1 - Math.exp(-14 * dt); page.o += (1 - page.o) * k; page.x -= page.x * k; page.y -= page.y * k; }
+    const e = page.r * page.r * (3 - 2 * page.r), v = page.o * (page.low + (1 - page.low) * e), still = page.r === 1 && page.o > .995 && Math.abs(page.x) + Math.abs(page.y) < .3 && want === shown;
+    H.classList.toggle('pv', !still && !calm());
+    if(!still){ H.style.setProperty('--po', v.toFixed(3)); H.style.setProperty('--px', Math.max(-60, Math.min(60, page.x)).toFixed(1) + 'px'); H.style.setProperty('--pyy', Math.max(-30, Math.min(30, page.y)).toFixed(1) + 'px'); }
+    return still;
   }
   function takeDeck(d){   // the deck already on the page becomes the real one
     if(d === 'lib' && !LIB.ready){ back(); trayPanel(false); openLib(); return; }
-    robotStop(); stopAll(); const k = 'deck:' + d; if(shown !== k) show(k); clearTimeout(wantT);
+    robotStop(); stopAll(); const k = 'deck:' + d; if(shown !== k){ page.low = 0; page.r = 0; show(k); } clearTimeout(wantT); go();
     quiet(() => { trayPanel(false); if(part){ W = DECKS[d]; cur = loadCur(); list(); scrollTo(0, 0); } });
     shot = null; shown = want = ''; part = false; store.set('tone:deck', d); queued = false;
     try{ history.replaceState(null, '', d === 'yoyo' ? location.pathname + location.search : '#' + d); }catch(e){}
@@ -201,21 +225,22 @@
     bub.style.transform = `translate(${bx.toFixed(1)}px,${by.toFixed(1)}px)`;
     const rowOn = p.on && at && at.parentElement === row;
     for(const b of btns){ const r = b.getBoundingClientRect(), n = rowOn ? Math.max(0, 1 - Math.abs(p.x - r.left - r.width / 2) / 46) : 0; b.style.setProperty('--f', (n * n * (3 - 2 * n)).toFixed(3)); }
-    raf = p.on || id !== null ? requestAnimationFrame(step) : 0;
+    const still = pageStep(now, dt);
+    raf = p.on || id !== null || !still ? requestAnimationFrame(step) : 0;
   }
   const go = () => { if(!raf){ then = 0; raf = requestAnimationFrame(step); } };
 
   addEventListener('pointerdown', e => {
     if(!e.isPrimary || e.button || id !== null) return;
     const b = e.target.closest?.('#row10>button, #dlist button, .sl-tray button, #rlist button, #tgrid button, #fgrid button'); if(!b || b.disabled) return;
-    id = e.pointerId; t0 = performance.now(); sx = px = dx0 = e.clientX; sy = py = dy0 = e.clientY; slid = rested = false; talk = false; edgeT = 0; eat = -1e9; armT = 0; trail = []; soft = strip.scrollLeft;
+    id = e.pointerId; t0 = e.timeStamp; sx = px = dx0 = e.clientX; sy = py = dy0 = e.clientY; slid = rested = false; talk = false; edgeT = 0; eat = -1e9; armT = 0; trail = []; soft = strip.scrollLeft;
     fromMenu = inMenu = b.parentElement !== row; owner = openOwner(); at = b; cap = ''; clearTimeout(offT);
     if(!fromMenu && owner !== b) owner = null;
     const r = b.getBoundingClientRect(); p.x = r.left + r.width / 2; p.y = r.top + r.height / 2; p.w = fromMenu ? r.width : 48; p.h = fromMenu ? r.height : 32; p.vx = p.vy = 0;   // it pops up under the finger
     p.on = true; H.classList.add('sliding'); go(); if(!fromMenu) hover();
   }, true);
   addEventListener('pointermove', e => {
-    if(e.pointerId !== id) return; px = e.clientX; py = e.clientY; trail.push([performance.now(), px]); if(trail.length > 12) trail.shift();
+    if(e.pointerId !== id) return; px = e.clientX; py = e.clientY; trail.push([e.timeStamp, px]); if(trail.length > 12) trail.shift();
     if(!slid){
       const up = !fromMenu && MENU.has(at) && sy - py > 12, side = Math.abs(px - sx) > 7, any = fromMenu && Math.hypot(px - sx, py - sy) > 7;
       if(!up && !side && !any) return;
@@ -226,26 +251,27 @@
   }, {passive: true});
   /* A flick is a finger still moving fast as it lifts (px per ms over the last 70 ms); one that slows down onto an icon picks it. */
   let trail = [];
-  const speed = () => { const n = performance.now(), q = trail.filter(a => n - a[0] < 70); return q.length < 2 ? 0 : (q[q.length - 1][1] - q[0][1]) / Math.max(8, n - q[0][0]); };
-  function done(ok){
+  const speed = (now = performance.now()) => { const l = trail[trail.length - 1]; if(!l || now - l[0] > 60) return 0;   // timed by the touches themselves, so a busy page cannot make a quick finger look slow
+    const q = trail.filter(a => l[0] - a[0] < 90); return q.length < 2 ? 0 : (l[1] - q[0][1]) / Math.max(8, l[0] - q[0][0]); };
+  function done(ok, when){
     if(id === null) return; id = null; clearTimeout(dwell); edgeT = 0;
     const b = at, max = strip.scrollWidth - strip.clientWidth, dx = px - sx, menu = inMenu, own = owner;
     const opened = !fromMenu && own && own === b && (rested || slid);                       // rested on it: the menu is open and stays open
-    const flick = ok && slid && !fromMenu && !menu && !opened && performance.now() - t0 < 450 && Math.abs(dx) > 45 && Math.abs(speed()) > .4 && speed() * dx > 0 && (dx < 0 ? strip.scrollLeft < max - 2 : strip.scrollLeft > 2);
+    const flick = ok && slid && !fromMenu && !menu && !opened && (when || performance.now()) - t0 < 450 && Math.abs(dx) > 45 && Math.abs(speed(when)) > .4 && speed(when) * dx > 0 && (dx < 0 ? strip.scrollLeft < max - 2 : strip.scrollLeft > 2);
     say(false); p.on = false; at = null; pill.classList.remove('on'); offT = setTimeout(() => H.classList.remove('sliding'), 160);
     if(own && own.id === 'fchev' && fpOpen){ clearTimeout(fpIdle); fpIdle = setTimeout(() => fontPanel(false), 3000); }
     if(slid || opened) eat = performance.now();
     const hasty = menu && armT && performance.now() < armT + 120;                 // lifted before the item could be read: the menu just stays open
     if(slid && !flick && ok && b && !opened && !hasty) take(b);                          // the button's own handler does the work
     else if(slid && !fromMenu && !hasty && (menu && !b || !ok)) closeMenu();                           // let go away from the menu: nothing picked
-    if(shot || want) back();                                                      // not taken: the page as it was
+    if(shot || want){ back(); page.r = 0; }                                                      // not taken: the page as it was
     if(!menu && !fromMenu && slid){                                                // settle on whole icons
       const w = btns[0].offsetWidth, to = flick ? (dx < 0 ? max : 0) : Math.round(strip.scrollLeft / w) * w;
       if(Math.abs(to - strip.scrollLeft) > 1) strip.scrollTo({left: to, behavior: calm() ? 'auto' : 'smooth'});
     }
     slid = inMenu = fromMenu = false; owner = null; go();
   }
-  addEventListener('pointerup', e => { if(e.pointerId === id){ px = e.clientX; py = e.clientY; if(slid) place(); done(true); } });
+  addEventListener('pointerup', e => { if(e.pointerId === id){ px = e.clientX; py = e.clientY; if(slid) place(); done(true, e.timeStamp); } });
   addEventListener('pointercancel', e => { if(e.pointerId === id) done(false); });
   /* A lift the phone never reports (a call, an app switch) still ends the slide, and picks nothing. */
   for(const t of ['touchend', 'touchcancel']) addEventListener(t, e => { if(!e.touches.length && id !== null){ const mine = id; setTimeout(() => { if(id === mine) done(false); }, 60); } });
