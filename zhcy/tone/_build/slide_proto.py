@@ -27,6 +27,8 @@ swap("  if(calm() || Math.abs(dx) <= Math.abs(dy)) return;\n  const max = STRIP.
 swap("let v0 = null; try{ v0 = sessionStorage.getItem('tone:view')", (HERE / "slide_proto.js").read_text(encoding="utf-8") + "let v0 = null; try{ v0 = sessionStorage.getItem('tone:view')")
 # A page that scrolls by itself (the robot, a word brought into view) must not take the nav away mid-slide.
 swap("if(y < 40 || panel()){", "if(y < 40 || panel() || /\\b(sliding|tray)\\b/.test(document.documentElement.className)){")
+# The grid's and the card's own pinch stand aside while Safari has the page zoomed.
+swap("const live = () => VIEW === 'home' || VIEW === 'books';", "const live = () => (VIEW === 'home' || VIEW === 'books') && !pageZoomed();")
 # While the page follows the pill (window.PVON) it changes at once: no twinkling in, no audio fetched ahead.
 swap("function sprinkle(els, spread){\n  if(calm()) return;", "function sprinkle(els, spread){\n  if(calm() || window.PVON) return;")
 swap("  const tw = true; twinkleIn = false;", "  if(window.PVON){ twinkleIn = false; return; }\n  const tw = true; twinkleIn = false;")

@@ -1196,8 +1196,8 @@ body.ear .ttl>.et{display:inline}
 #strip,#strip *,.rlist,.rlist *,.tgrid,.tgrid *,.fgrid,.fgrid *,.dlist.fit,.dlist.fit *{touch-action:none}
 .actions,.actions *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .sl-pill,.sl-bub{position:fixed;left:0;top:0;z-index:60;pointer-events:none;opacity:0;transition:opacity 160ms ease-out;will-change:transform}
-.sl-pill{border-radius:20px;background:rgba(42,36,32,.1)}
-.sl-bub{z-index:61;height:30px;padding:0 12px;border-radius:15px;background:var(--ink);color:var(--paper);font:600 14px/30px var(--font);font-style:normal;white-space:nowrap}
+.sl-pill{border-radius:20px;background:rgba(150,120,60,.17)}   /* over the paper: the menus' tan */
+.sl-bub{z-index:61;height:30px;padding:0 12px;border-radius:10px;background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px rgba(42,36,32,.08),0 6px 20px rgba(42,36,32,.18);font:400 14px/30px var(--font);font-style:normal;white-space:nowrap}   /* the site's menu look: warm surface, soft shadow, no black */
 .sl-pill.on,.sl-bub.on{opacity:1}
 .row10>button{scale:calc(1 + .12*var(--f,0));-webkit-text-stroke:calc(.7px*var(--f,0)) currentColor}
 .row10 svg.ph path{stroke:currentColor;stroke-width:calc(12*var(--f,0))}
@@ -1222,6 +1222,8 @@ body.ear .ttl>.et{display:inline}
 .sl-tray .tn2:lang(zh){font-size:12px}
 .sl-tray button[aria-pressed="true"] .tn2{color:inherit;font-weight:700}
 @media (min-width:600px){.sl-tray{grid-template-columns:repeat(8,minmax(0,1fr))}}
+html,body{touch-action:pan-x pan-y}   /* scrolling only: no page zoom by pinch or double tap, blank areas included */
+html.zoomed,html.zoomed *{touch-action:auto!important}   /* zoomed all the same: the browser's pinch gets you back out */
 </style>
 <script>/* Start screen: decided before the first paint, so the page never flashes under it (same rule as startShow). */
 try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 0) >= 36e5) document.documentElement.dataset.start = '1'; }catch(e){ document.documentElement.dataset.start = '1'; }</script>
@@ -4616,7 +4618,7 @@ function rdEnter(was, now){
    Both views then come in with their usual sprinkle-of-stars entrance (no extra zoom animation). */
 (() => {
   let p = null, eatClick = 0;
-  const live = () => VIEW === 'home' || VIEW === 'books';
+  const live = () => (VIEW === 'home' || VIEW === 'books') && !pageZoomed();
   /* Rubber band: past a limit the word keeps following, but slower and slower (never a hard stop). */
   const band = (r, lo, hi) => r > hi ? hi + (1 - 1 / (1 + (r - hi) * 2)) * .15 : r < lo ? lo - (1 - 1 / (1 + (lo - r) * 4)) * .08 : r;
   /* Spring: ease in, overshoot the rest point, bounce back a little, settle (ease out). k is the size of the overshoot. */
@@ -4999,6 +5001,19 @@ applyLang();
     const h = Math.floor((parseFloat(getComputedStyle(H).getPropertyValue('--dmax')) - 18) / rows);
     L.classList.toggle('fit', h >= 32); L.style.setProperty('--dr', Math.min(52, h) + 'px');
   }).observe($('#dpanel'), {attributes: true, attributeFilter: ['class']});
+})();
+/* Safari's own page zoom (2026-12-24): off everywhere (touch-action on html), not only over the grid and the card; it
+   pushed half the bottom row off the screen. If the page is zoomed all the same, it is eased back to size, and until
+   then a pinch belongs to the browser, so there is always a way out. */
+var pageZoomed = () => !!window.visualViewport && visualViewport.scale > 1.02;
+(() => {
+  const vv = window.visualViewport, m = document.querySelector('meta[name="viewport"]'), base = m.content; if(!vv) return;
+  let t = 0, down = false;
+  const check = () => { document.documentElement.classList.toggle('zoomed', pageZoomed()); clearTimeout(t);
+    if(pageZoomed() && !down) t = setTimeout(() => { m.content = base + ',minimum-scale=1,maximum-scale=1'; setTimeout(() => { m.content = base; }, 350); }, 250); };
+  vv.addEventListener('resize', check); addEventListener('pageshow', check);
+  document.addEventListener('touchstart', () => { down = true; }, {passive: true, capture: true});
+  for(const n of ['touchend', 'touchcancel']) document.addEventListener(n, e => { if(!e.touches.length){ down = false; check(); } }, {passive: true, capture: true});
 })();
 let v0 = null; try{ v0 = sessionStorage.getItem('tone:view'); }catch(e){}
 if(DEEP){   // a related-term link: straight to the card, no opening screen

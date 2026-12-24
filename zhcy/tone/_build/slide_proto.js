@@ -263,3 +263,16 @@
     L.classList.toggle('fit', h >= 32); L.style.setProperty('--dr', Math.min(52, h) + 'px');
   }).observe($('#dpanel'), {attributes: true, attributeFilter: ['class']});
 })();
+/* Safari's own page zoom (2026-12-24): off everywhere (touch-action on html), not only over the grid and the card; it
+   pushed half the bottom row off the screen. If the page is zoomed all the same, it is eased back to size, and until
+   then a pinch belongs to the browser, so there is always a way out. */
+var pageZoomed = () => !!window.visualViewport && visualViewport.scale > 1.02;
+(() => {
+  const vv = window.visualViewport, m = document.querySelector('meta[name="viewport"]'), base = m.content; if(!vv) return;
+  let t = 0, down = false;
+  const check = () => { document.documentElement.classList.toggle('zoomed', pageZoomed()); clearTimeout(t);
+    if(pageZoomed() && !down) t = setTimeout(() => { m.content = base + ',minimum-scale=1,maximum-scale=1'; setTimeout(() => { m.content = base; }, 350); }, 250); };
+  vv.addEventListener('resize', check); addEventListener('pageshow', check);
+  document.addEventListener('touchstart', () => { down = true; }, {passive: true, capture: true});
+  for(const n of ['touchend', 'touchcancel']) document.addEventListener(n, e => { if(!e.touches.length){ down = false; check(); } }, {passive: true, capture: true});
+})();
