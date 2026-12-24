@@ -50,4 +50,4 @@ Tone Pairs: the /zh20 word card and meaning-language menu inside the /zhcy heade
 - 2026-12-24: Ear Training circles dip to 96% while pressed (.1s in, .3s out) and a new question's circles arrive on the same curve, `cubic-bezier(0,0,.5,1)` (was `ease-in`). Off with reduced motion.
 - 2026-12-24: Ear Training: a circle marked while its word sounds gets a red ring to match its red fill (was green); a marked circle played again is still green, ring and fill.
 - 2026-12-24: the card's star sits on a 36px floating disc (surface and shadow of the bottom bar), so it stays clear when example sentences run behind it.
-- 2026-12-24: `/zhcy/tone/hint/` is a prototype: thin arrows in the margin beside the bottom bar show that the row has more icons. `hint_proto.py` writes it from the built `index.html`; run it after `build.py`.
+- 2026-12-24: thin arrows in the margin beside the bottom bar show that the row has more icons (tried out at `/zhcy/tone/hint/`, which now forwards here). They go for good once the row has been slid by hand once each way (`tone:slid`); a tap on an arrow, or the row going home by itself, does not count.

@@ -3030,7 +3030,7 @@ STRIP.addEventListener('scroll', () => { if(!pgIdle || STRIP.scrollLeft < 2) pgB
 STRIP.addEventListener('scrollend', () => pgBump(), {passive: true});
 $('#row10').addEventListener('click', ev => { const b = ev.target.closest('button');
   if(b && b.id !== 'fchev' && [...$('#row10').children].indexOf(b) >= 5) pgBump(5000); });
-document.addEventListener('pointerdown', ev => { if(STRIP.scrollLeft > 2 && !ev.target.closest('#strip,#fpanel,#rpanel')) stripHome(); }, true);
+document.addEventListener('pointerdown', ev => { if(STRIP.scrollLeft > 2 && !ev.target.closest('#strip,#fpanel,#rpanel,.more')) stripHome(); }, true);
 let tx0 = 0, ty0 = 0;
 let band = 0, lastX = 0;
 STRIP.addEventListener('touchstart', ev => { swipeFrom = STRIP.scrollLeft; clearTimeout(pgIdle); tx0 = lastX = ev.touches[0].clientX; ty0 = ev.touches[0].clientY;
@@ -3052,6 +3052,32 @@ const letGo = () => { if(band){ const t = stretch(band); band = 0; rowSpring(t);
 STRIP.addEventListener('touchend', letGo, {passive: true}); STRIP.addEventListener('touchcancel', letGo, {passive: true});
 /* The shared footer swipe asks first: the row keeps every swipe left, and a swipe right unless it began at the start. */
 window.rowSwipe = dx => dx < 0 || swipeFrom > 2;
+/* Hint that the row has more icons (2026-12-24): a thin arrow outside the bar, › at the start, ‹ at the far end, both in
+   between. Shown until the row has been slid once each way by hand, then never again on this device ('tone:slid').
+   A tap on an arrow turns to the other five icons; it does not count as a slide, nor does the row going home by itself. */
+{ const bar = $('.actions'), slid = Object.assign({l: 0, r: 0}, store.get('tone:slid', {}) || {});
+  const NAME = {en: ['Back to the first icons', 'More icons'], fr: ['Retour aux premières icônes', 'Plus d’icônes'], es: ['Volver a los primeros iconos', 'Más iconos'], de: ['Zurück zu den ersten Symbolen', 'Weitere Symbole'], zh: ['返回前面的图标', '更多图标'], zht: ['返回前面的圖示', '更多圖示']};
+  const make = (c, d) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'more off ' + c;
+    b.innerHTML = '<svg viewBox="0 0 8 14" aria-hidden="true"><path d="' + d + '"/></svg>'; bar.append(b); return b; };
+  if(!(slid.l && slid.r)){
+    const L = make('l', 'M6.5 1.5 1.5 7l5 5.5'), R = make('r', 'M1.5 1.5 6.5 7l-5 5.5'), far = () => ROW.scrollWidth - STRIP.clientWidth;   // the row's own width: springing home shifts it, which shrinks the strip's
+    const paint = () => { const x = STRIP.scrollLeft, m = far(), more = m > 2 && !(slid.l && slid.r);
+      [[L, more && x > 2], [R, more && x < m - 2]].forEach(([b, on], i) => { b.classList.toggle('off', !on); b.tabIndex = on ? 0 : -1; b.setAttribute('aria-hidden', String(!on)); b.setAttribute('aria-label', (NAME[LANG] || NAME.en)[i]); }); };
+    const turn = x => STRIP.scrollTo({left: x, behavior: calm() ? 'auto' : 'smooth'});
+    L.addEventListener('click', () => turn(0)); R.addEventListener('click', () => turn(far()));
+    /* One slide: from the touch on the row to where the row has settled, at least half an icon away. */
+    let from = null, t = 0;
+    const end = () => { clearTimeout(t); if(from === null) return; const d = STRIP.scrollLeft - from, half = STRIP.clientWidth / 10; from = null;
+      if(Math.abs(d) < half) return; slid[d > 0 ? 'r' : 'l'] = 1; store.set('tone:slid', slid); paint(); };
+    const soon = () => { if(from !== null){ clearTimeout(t); t = setTimeout(end, 700); } };
+    /* On window, so it runs before the page's own tap-elsewhere-goes-home. In full screen a slide may start in the 64px above
+       the row (pill.js); the row has just gone home then, so it starts from 0. */
+    addEventListener('pointerdown', ev => { end(); const on = ev.target.closest && ev.target.closest('#strip'), y = STRIP.getBoundingClientRect().top;
+      if(on) from = STRIP.scrollLeft; else if(!ev.target.closest?.('.actions') && ev.clientY > y - 64 && ev.clientY < y + 4) from = 0; }, true);
+    ['pointerup', 'pointercancel', 'touchend'].forEach(e => addEventListener(e, soon, {capture: true, passive: true}));
+    STRIP.addEventListener('wheel', () => { if(from === null) from = STRIP.scrollLeft; soon(); }, {passive: true});
+    STRIP.addEventListener('scroll', paint, {passive: true}); new ResizeObserver(paint).observe(STRIP); $('#lang').addEventListener('click', () => setTimeout(paint)); paint();
+  } }
 $('#lang').addEventListener('click', () => {
   LANG = LANGS[(LANGS.indexOf(LANG) + 1) % LANGS.length]; store.set('tone:lang', LANG);
   applyLang(); note(LANG_NAME[LANG]);
