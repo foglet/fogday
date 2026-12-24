@@ -1207,6 +1207,16 @@ body.ear .ttl>.et{display:inline}
 .dlist.fit>.dcy{padding:0}
 @media (hover:hover){html.sliding :is(.dlist,.dcy,.rlist,.tgrid,.fgrid)>button:not([aria-pressed="true"]):hover{background:none}}
 @media (prefers-reduced-motion:reduce){.sl-pill,.sl-bub{transition:none}.row10>button{scale:none}}
+/* A finger's target is always the button itself: the page repaints what is inside while the finger is down. */
+#row10>button *,.sl-tray button *,.rlist>button *,.tgrid>button *,.fgrid>button *{pointer-events:none}
+.sl-tray{position:absolute;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));padding:6px 0 2px;background:var(--paper);border-radius:14px 14px 0 0;box-shadow:0 -6px 20px -8px rgba(0,0,0,.22);touch-action:none;animation:slT 140ms ease-out}
+@keyframes slT{from{opacity:0;transform:translateY(12px)}}
+.sl-tray[hidden]{display:none}
+.sl-tray button{display:grid;place-items:center;height:44px;min-width:0;padding:0;border:0;border-radius:20px;background:none;color:var(--ink);font:400 15px/1 var(--hei);font-variant-numeric:tabular-nums;cursor:pointer;touch-action:none}
+.sl-tray svg{width:23px;height:23px;fill:currentColor}
+.sl-tray button[aria-pressed="true"]{color:#c41e3a}
+.sl-tray button:focus{outline:none}.sl-tray button:focus-visible{background:var(--surface-2)}
+@media (prefers-reduced-motion:reduce){.sl-tray{animation:none}}
 </style>
 <script>/* Start screen: decided before the first paint, so the page never flashes under it (same rule as startShow). */
 try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 0) >= 36e5) document.documentElement.dataset.start = '1'; }catch(e){ document.documentElement.dataset.start = '1'; }</script>
@@ -2229,9 +2239,9 @@ function prefetchAround(){ const L = W.length; prefetch(cur); prefetch((cur + 1)
 let queued = false;
 function prefetchAll(){   // a few at a time
   if(DECK === 'lib') return;   // 1,015 words: each voice loads when its word is tapped
-  if(queued) return; queued = true;
-  const todo = W.map((_, k) => k); let live = 0;
-  const pump = () => { while(live < 3 && todo.length){ const w = W[todo.shift()]; if(!(CLIPS[w.w] || []).length) continue;
+  if(queued || window.PVON) return; queued = true;
+  const L = W, todo = W.map((_, k) => k); let live = 0;
+  const pump = () => { while(live < 3 && todo.length){ const w = L[todo.shift()]; if(!(CLIPS[w.w] || []).length) continue;
     live++; fetchClip(srcOf(w, nextIdx(w))).finally(() => { live--; pump(); }); } };
   pump();
 }
@@ -3804,7 +3814,7 @@ let tileIO = null;
    the header and nav, the start screen, and the readings (rdEnter). */
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function sprinkle(els, spread){
-  if(calm()) return;
+  if(calm() || window.PVON) return;
   [...els].forEach(e => e && e.animate(
     [{opacity: 0, transform: 'scale(.6)'}, {opacity: 1, transform: 'scale(1.12)', offset: .7}, {opacity: 1, transform: 'none'}],
     {duration: 380 + Math.random() * 320, delay: Math.random() * spread, easing: 'cubic-bezier(.42,0,1,1)', fill: 'backwards'}));
@@ -3813,6 +3823,7 @@ let twinkleIn = false;
 function twinkle(t, spread){ t.style.opacity = ''; sprinkle(t.querySelectorAll('.tn,.hz,.py'), spread); }
 function enterTiles(){
   if(tileIO){ tileIO.disconnect(); tileIO = null; }
+  if(window.PVON){ twinkleIn = false; return; }
   const tw = true; twinkleIn = false;   // every grid entrance twinkles
   if(matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
   const tiles = [...document.querySelectorAll('#list .tp-tile')];
@@ -4709,7 +4720,7 @@ function rdEnter(was, now){
   };
   addEventListener('scroll', () => {
     const y = scrollY, dy = y - y0; y0 = y;
-    if(y < 40 || panel() || document.documentElement.classList.contains('sliding')){ bars(false); acc = 0; return; }
+    if(y < 40 || panel() || /\b(sliding|tray)\b/.test(document.documentElement.className)){ bars(false); acc = 0; return; }
     acc = Math.sign(dy) === Math.sign(acc) ? acc + dy : dy;   // a run of scrolling one way
     if(acc > 12) bars(true); else if(acc < -8) bars(false);
   }, {passive: true});
@@ -4724,7 +4735,9 @@ applyLang();
    20, tone pairs, 字 and 調 have menus: slide up from the icon (or rest on it) and the menu opens under the same finger;
    slide on to an item and lift. Lift anywhere else and nothing is picked. Taps and double taps are untouched.
    The row has ten icons and shows five: push against its edge and it moves on; a quick flick turns to the other five.
-   Nothing changes before the lift: these are tools and switches, not pages, so only the label previews. */
+   The page follows the pill: the deck, card, tone pair, font, reading or language under the finger shows at once, and
+   goes back exactly as it was when the finger moves on. Nothing is saved, and no sound plays, before the lift.
+   A slide up from 20 opens a tray of deck icons, so the page stays in view; a double tap still opens the full list. */
 (() => {
   const strip = $('#strip'), row = $('#row10'), btns = [...row.querySelectorAll('button')], H = document.documentElement;
   const mk = c => { const n = document.createElement('i'); n.className = c; n.setAttribute('aria-hidden', 'true'); document.body.append(n); return n; };
@@ -4738,12 +4751,12 @@ applyLang();
   const deckName = d => { const L = DECK_MENU[d === 'lib' ? 'fifty' : d] || DECK_MENU.yoyo; return L[LANG] || L.en; };
   const label = b => {
     if(b.closest('#row10')){
-      if(b.id === 'lang') return LANG_NAME[LANG];
-      if(b.id === 'yoyo') return owner === b ? deckName(DECK) : deckName(DECK) + ' → ' + deckName(NEXT_DECK[DECK] || 'yoyo');
+      if(b.id === 'lang') return LANG_NAME[LANG] + ' → ' + LANG_NAME[LANGS[(LANGS.indexOf(LANG) + 1) % LANGS.length]];
+      if(b.id === 'yoyo') return owner === b ? deckName(DECK) : deckName(DECK) + ' → ' + deckName(nextDeck());
       if(b.id === 'bfc') return pick6(VIEW === 'home' ? GRID : CARD);
       return pick6(NAMES[b.id] || [b.getAttribute('aria-label')]);
     }
-    if(b.dataset.d) return b.closest('.dps') ? b.getAttribute('aria-label') : deckName(b.dataset.d);
+    if(b.dataset.d) return b.closest('.dps') ? b.getAttribute('aria-label') : deckLabel(b.dataset.d);
     if(b.dataset.f) return FONT_NAMES[b.dataset.f];
     if(b.closest('#rlist')){
       if(!b.dataset.k) return rdBare(rdf) ? '全部 ✓' : '全部 ✕';
@@ -4752,33 +4765,134 @@ applyLang();
     }
     return b.textContent.trim() || b.getAttribute('aria-label');
   };
+  /* The tray: every deck's icon, eight across, just above the bottom row. */
+  const tray = document.createElement('div'); let trayOn = false; tray.className = 'sl-tray'; tray.hidden = true; tray.setAttribute('role', 'group'); tray.setAttribute('aria-label', 'Decks'); $('#trow').append(tray);
+  function trayPanel(open){
+    if(open === trayOn || (open && $('#trow').hidden)) return; trayOn = open; H.classList.toggle('tray', open);
+    if(open){ fontPanel(false); tonePanel(false); readPanel(false); deckPanel(false);
+      tray.replaceChildren(...DECK_ORDER.flatMap(d => d === 'fifty' ? ['fifty', 'lib'] : [d]).filter(d => d === 'lib' || (DECKS[d] && DECKS[d].length)).map(d => {
+        const b = document.createElement('button'), ic = $('#yoyo .dk-' + d); b.type = 'button'; b.dataset.d = d; b.setAttribute('aria-label', deckLabel(d)); b.setAttribute('aria-pressed', String(d === DECK));
+        if(d === 'lib') b.textContent = LIBN; else if(d === 'sandhi') b.innerHTML = SAND_DOLLAR; else if(d === 'all') b.innerHTML = ARROW_CW;
+        else if(ic){ const c = ic.cloneNode(true); c.removeAttribute('class'); if(c.tagName === 'svg') c.setAttribute('class', 'ph'); b.append(c); }
+        return b; })); }
+    tray.hidden = !open;
+  }
+  tray.addEventListener('click', e => { const b = e.target.closest('button'); if(b) takeDeck(b.dataset.d); });
+  document.addEventListener('click', e => { if(trayOn && !e.target.closest('.sl-tray,#yoyo')) trayPanel(false); });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape' && trayOn){ trayPanel(false); $('#yoyo').focus(); } });
+  $('#yoyo').addEventListener('click', () => trayPanel(false));
+  const deckLabel = d => d === 'lib' ? (isZh() ? (LANG === 'zht' ? '成語庫' : '成语库') : 'Library') + ' ' + LIBN : deckName(d);
+  const nextDeck = () => { let d = NEXT_DECK[DECK] || 'yoyo'; while(!(DECKS[d] && DECKS[d].length)) d = NEXT_DECK[d] || 'yoyo'; return d; };
+
+  /* ---- The live page. shot: the page as it was; want: what the pill asks for; shown: what is on now. ---- */
+  let shot = null, shown = '', want = '', wantT = 0, part = false;
+  const quiet = f => { window.PVON = true; try{ f(); } finally { cardIn = false; for(const v of ['#vHome', '#vBooks']) $(v).classList.remove('in'); window.PVON = false; } };
+  const snap = () => ({deck: DECK, w: W, words: [...W], cur, tone: TONE, view: VIEW, lang: LANG, vert: VERT, rdf, tc: tcOn, hl: HL, font: document.body.dataset.font, y: scrollY,
+    kids: [...$('#list').childNodes], cls: $('#list').className, field: {...FIELD, queue: [...FIELD.queue]}, nav: navOrder, lit, looks: [...$('#list').children].map(e => [e, e.className, e.style.cssText]), feat: featLi, fkey: featKey});
+  const tint = () => { document.body.dataset.tc = String(tcOn); document.body.dataset.hl = HL; };
+  const reads = () => { rdBody(); bpmf = !!rdf.zy; if(VIEW === 'home') render(0); paintTile(lit); };
+  const setFont = f => { document.body.dataset.font = f; document.querySelectorAll('.tp-word,.tp-tile .hz').forEach(el => fontFor(el, el.textContent.replace(/[^\u3400-\u9fff]/g, ''))); };
+  function back(){   // everything as it was: the same tiles, the same place on the page
+    const S = shot, moved = /^(deck|view|tone|lang)/.test(shown); clearTimeout(wantT); want = shown = ''; if(!S) return; shot = null; part = false;
+    quiet(() => {
+      if(TONE !== S.tone) setTone(S.tone);
+      const deck = DECK !== S.deck; DECK = S.deck; W = S.w; W.splice(0, W.length, ...S.words); cur = S.cur; if(deck) paintDeck();
+      rdf = S.rdf; tcOn = S.tc; HL = S.hl; tint(); rdBody(); bpmf = !!rdf.zy;
+      if(document.body.dataset.font !== S.font) setFont(S.font);
+      if(VERT !== S.vert){ VERT = S.vert; paintVert(); }
+      if(LANG !== S.lang){ LANG = S.lang; applyLang(); }
+      if(VIEW !== S.view) view(S.view); else if(VIEW === 'home') render(0);
+      if(moved){ const g = $('#list'); g.className = S.cls; g.replaceChildren(...S.kids); Object.assign(FIELD, S.field); navOrder = S.nav;
+        S.looks.forEach(([e, c, k]) => { e.className = c; e.style.cssText = k; }); featLi = S.feat; featKey = S.fkey; if(featLi) paintTile(featLi);   // the 2 x 2 tile too
+        g.querySelectorAll('.tp-tile').forEach(t => { t.style.opacity = ''; }); }
+      lit = S.lit; if(VIEW === 'books') paintTile(lit); scrollTo(0, S.y);
+    });
+  }
+  /* Very long decks (中, the Library): the first screens only while sliding, in the grid's own order. */
+  const heads = {}, plain = w => (w.p || '').normalize('NFD').toLowerCase().replace(/u\u0308/g, 'v').replace(/[^a-z]/g, '');
+  const head = d => heads[d] ||= DECKS[d].map(w => [plain(w), w]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).slice(0, 48).map(x => x[1]);
+  function deckOn(d){
+    if(TONE) setTone(''); part = DECKS[d].length > 200; DECK = d; W = part ? head(d) : DECKS[d]; cur = part ? 0 : loadCur(); paintDeck();
+    if(VIEW !== 'books') view('books'); else list(); scrollTo(0, 0);
+  }
+  const ASK = {   // what each kind of item shows
+    deck: d => deckOn(d),
+    view: () => view(VIEW === 'home' ? 'books' : 'home'),
+    lang: () => { LANG = LANGS[(LANGS.indexOf(LANG) + 1) % LANGS.length]; applyLang(); },
+    vert: () => { VERT = !VERT; paintVert(); render(0); },
+    tone: t => { setTone(t); if(VIEW === 'books') list(); else view('books'); if(t) showPair(); },
+    font: f => setFont(f),
+    read: k => {
+      if(k === 'tc'){ tcOn = tcOn ? 0 : 1; if(!tcOn) HL = 'a'; tint(); return; }
+      if(k === 'hl'){ if(tcOn) tcOn = 0; else HL = HL === 'r' ? 'a' : 'r'; tint(); return; }
+      const v = rdf[k] ? 0 : 1, o = {tn: 'mk', mk: 'tn'}[k]; rdf = k ? {...rdf, [k]: v, ...(v && o ? {[o]: 0} : {})} : rdBare(rdf) ? {...RD_ALL} : {...RD_NONE}; reads(); }
+  };
+  function asks(b){   // the page an item stands for, as 'kind:value'; '' for none
+    if(!b || (VIEW !== 'home' && VIEW !== 'books')) return '';
+    if(b.parentElement === row){ if(robo) return '';
+      if(b.id === 'bfc') return 'view:'; if(b.id === 'lang') return 'lang:'; if(b.id === 'vrt') return 'vert:';
+      if(b.id === 'yoyo' && !trayOn) return 'deck:' + nextDeck(); return ''; }
+    if(b.closest('.sl-tray')) return 'deck:' + b.dataset.d;
+    if(b.closest('#tgrid')) return 'tone:' + (b.dataset.t || ''); if(b.closest('#fgrid')) return 'font:' + b.dataset.f;
+    if(b.closest('#rlist')) return 'read:' + (b.dataset.k || ''); return '';
+  }
+  function show(k){
+    if(k === shown) return; const w = want; back(); want = w; if(!k) return;
+    const i = k.indexOf(':'), kind = k.slice(0, i), v = k.slice(i + 1);
+    if(kind === 'deck' && v === 'lib' && !LIB.ready){ LIB.load().then(() => { if(want === k) show(k); }, () => {}); return; }
+    robotStop(); shot = snap(); shown = k; quiet(() => ASK[kind](v));
+  }
+  /* asks() reads the page as it was, not the preview. */
+  function follow(b){
+    const live = shot && {DECK, VIEW}; if(live){ DECK = shot.deck; VIEW = shot.view; }
+    const k = asks(b); if(live){ DECK = live.DECK; VIEW = live.VIEW; }
+    if(k === want) return; want = k; clearTimeout(wantT); wantT = setTimeout(() => show(k), b && b.parentElement !== row ? 60 : 110);
+  }
+  function takeDeck(d){   // the deck already on the page becomes the real one
+    if(d === 'lib' && !LIB.ready){ back(); trayPanel(false); openLib(); return; }
+    robotStop(); stopAll(); const k = 'deck:' + d; if(shown !== k) show(k); clearTimeout(wantT);
+    quiet(() => { trayPanel(false); if(part){ W = DECKS[d]; cur = loadCur(); list(); scrollTo(0, 0); } });
+    shot = null; shown = want = ''; part = false; store.set('tone:deck', d); queued = false;
+    try{ history.replaceState(null, '', d === 'yoyo' ? location.pathname + location.search : '#' + d); }catch(e){}
+    prefetchAll();
+  }
+  function take(b){   // the lift
+    const k = shown || want;
+    if(b.id === 'yoyo'){ takeDeck(k.startsWith('deck:') ? k.slice(5) : nextDeck()); b.classList.add('hot'); setTimeout(() => b.classList.remove('hot'), 250); return; }
+    if(b.closest('.sl-tray')){ takeDeck(b.dataset.d); return; }
+    if(shown){ back(); quiet(() => b.click()); if(VIEW === 'books') prefetchAll(); else prefetchAround(); }   // put back, then the button's own handler: no frame in between
+    else { back(); b.click(); }
+  }
+
   const MENU = new Map([
-    [$('#yoyo'), {el: $('#dpanel'), is: () => dpOpen, set: deckPanel}],
+    [$('#yoyo'), {el: tray, arm: 130, is: () => trayOn, set: trayPanel}],
+    [$('#dlist'), {el: $('#dpanel'), is: () => dpOpen, set: deckPanel}],
     [$('#rd'), {el: $('#rpanel'), is: () => rpOpen, set: readPanel}],
     [$('#fchev'), {el: $('#fpanel'), is: () => fpOpen, set: o => { tonePanel(false); fontPanel(o); }}],
     [$('#tnb'), {el: $('#tpanel'), is: () => tpOpen, set: o => { if(!(VIEW === 'find' && $('#fq').value.trim())) tonePanel(o); }}]]);
   const openOwner = () => { for(const [b, m] of MENU) if(m.is()) return b; return null; };
 
-  let id = null, t0 = 0, sx = 0, sy = 0, px = 0, py = 0, slid = false, inMenu = false, fromMenu = false, cur = null, owner = null;
-  let dwell = 0, dx0 = 0, dy0 = 0, eat = -1e9, raf = 0, then = 0, edgeT = 0, talk = false, rested = false, armT = 0;
+  let id = null, t0 = 0, sx = 0, sy = 0, px = 0, py = 0, slid = false, inMenu = false, fromMenu = false, at = null, owner = null;
+  let dwell = 0, dx0 = 0, dy0 = 0, eat = -1e9, raf = 0, then = 0, edgeT = 0, talk = false, rested = false, armT = 0, offT = 0;
   const p = {x: 0, y: 0, w: 62, h: 40, vx: 0, vy: 0, on: false};   // the one pill: it leaves the row and becomes the size of the menu item
 
   const usable = () => btns.filter(b => !b.disabled && b.offsetWidth);
   const nearest = x => usable().map(b => { const r = b.getBoundingClientRect(); return [Math.abs(r.left + r.width / 2 - x), b]; }).sort((a, b) => a[0] - b[0])[0][1];
-  const say = on => { talk = on; bub.classList.toggle('on', !!(on && cur)); if(on && cur){ const s = label(cur); if(bub.textContent !== s) bub.textContent = s; } };
-  const aim = b => { if(b === cur) return; const had = cur; cur = b; if(slid) say(true); if(had && b && slid) navigator.vibrate?.(8); };
+  const say = on => { talk = on; bub.classList.toggle('on', !!(on && at)); if(on && at){ if(!cap) cap = label(at); if(bub.textContent !== cap) bub.textContent = cap; } };
+  let cap = '';   // the label is read once, before the page changes under it
+  const aim = b => { if(b === at) return; const had = at; at = b; cap = ''; if(slid){ if(shot && b){ const D = DECK, V = VIEW, L = LANG; DECK = shot.deck; VIEW = shot.view; LANG = shot.lang; cap = label(b); DECK = D; VIEW = V; LANG = L; } say(true); follow(b); } if(had && b && slid) navigator.vibrate?.(8); };
   /* A menu opened by the finger is not live until it has finished opening: a short swipe up opens it and picks nothing. */
   const armed = () => performance.now() >= armT;
   const openMenu = b => { const m = MENU.get(b); if(!m) return false;
-    if(!m.is()){ m.set(true); armT = performance.now() + 300; setTimeout(() => { if(id !== null && inMenu) place(); }, 310); } if(!m.is()) return false;
-    owner = b; if(b.id === 'fchev') clearTimeout(fpIdle); say(talk); return true; };
+    if(!m.is()){ m.set(true); armT = performance.now() + (m.arm || 300); setTimeout(() => { if(id !== null && inMenu) place(); }, (m.arm || 300) + 10); } if(!m.is()) return false;
+    owner = b; if(b.id === 'fchev') clearTimeout(fpIdle); if(at === b){ cap = ''; follow(null); } say(talk); return true; };
   const closeMenu = () => { const b = openOwner(); if(b) MENU.get(b).set(false); owner = null; };
   const hover = () => {   // resting on an icon that has a menu opens it
-    clearTimeout(dwell); dwell = setTimeout(() => { if(id === null || inMenu || !cur || edgeT) return; if(!slid){ slid = false; say(true); } if(MENU.has(cur) && !MENU.get(cur).is() && openMenu(cur)) rested = true; }, slid ? 420 : 360); };
+    clearTimeout(dwell); dwell = setTimeout(() => { if(id === null || inMenu || !at || edgeT) return; if(!slid){ slid = false; say(true); } if(MENU.has(at) && !MENU.get(at).is() && openMenu(at)) rested = true; }, slid ? 420 : 360); };
 
   function place(){   // what is under the finger now
     const st = strip.getBoundingClientRect(), m = owner && MENU.get(owner);
-    if(!inMenu && !fromMenu && py < st.top - 14 && cur && MENU.has(cur) && (owner === cur || openMenu(cur))) inMenu = true;
+    if(!inMenu && !fromMenu && py < st.top - 14 && at && MENU.has(at) && (owner === at || openMenu(at))) inMenu = true;
     if(inMenu && !fromMenu && py > st.top - 2) inMenu = false;
     if(inMenu){
       clearTimeout(dwell); edgeT = 0; if(!armed()) return;
@@ -4793,7 +4907,7 @@ applyLang();
     if(sy - py > 110 && !m){ aim(null); say(true); return; }   // well above the row: cancel
     const n = nearest(px);
     if(owner && n !== owner) closeMenu();
-    if(n !== cur){ aim(n); hover(); }
+    if(n !== at){ aim(n); hover(); }
     else if(Math.hypot(px - dx0, py - dy0) > 5){ dx0 = px; dy0 = py; hover(); }
     const max = strip.scrollWidth - strip.clientWidth, z = 26, R = px - (st.right - z), L = st.left + z - px;
     edgeT = R > 0 && strip.scrollLeft < max - 1 ? Math.min(1, R / z) : L > 0 && strip.scrollLeft > 1 ? -Math.min(1, L / z) : 0;
@@ -4804,18 +4918,18 @@ applyLang();
     const dt = Math.min(.033, then ? (now - then) / 1000 : .016); then = now;
     if(id !== null && edgeT){ if(Math.abs(soft - strip.scrollLeft) > 2) soft = strip.scrollLeft; soft += Math.sign(edgeT) * (160 + 420 * Math.abs(edgeT)) * dt; strip.scrollLeft = soft; place(); }
     let tx = p.x, ty = p.y, tw = p.w, th = p.h;
-    if(cur && p.on){ const r = cur.getBoundingClientRect(), st = strip.getBoundingClientRect(), inRow = cur.parentElement === row;
+    if(at && p.on){ const r = at.getBoundingClientRect(), st = strip.getBoundingClientRect(), inRow = at.parentElement === row;
       tw = inRow ? 62 : r.width; th = inRow ? 40 : r.height; ty = inRow ? st.top + st.height / 2 : r.top + r.height / 2;
       tx = inRow && slid && id !== null && !owner ? Math.max(st.left + 25, Math.min(st.right - 25, px)) : r.left + r.width / 2; }
     if(calm()){ p.x = tx; p.y = ty; p.w = tw; p.h = th; p.vx = p.vy = 0; }
     else { for(let i = 0; i < 4; i++){ const h = dt / 4; p.vx += ((tx - p.x) * 620 - p.vx * 46) * h; p.x += p.vx * h; p.vy += ((ty - p.y) * 620 - p.vy * 46) * h; p.y += p.vy * h; }
       const k = 1 - Math.exp(-20 * dt); p.w += (tw - p.w) * k; p.h += (th - p.h) * k; }
-    pill.classList.toggle('on', p.on && !!cur);
+    pill.classList.toggle('on', p.on && !!at);
     pill.style.width = p.w.toFixed(1) + 'px'; pill.style.height = p.h.toFixed(1) + 'px';
     pill.style.transform = `translate(${(p.x - p.w / 2).toFixed(1)}px,${(p.y - p.h / 2).toFixed(1)}px)`;
     const bw = bub.offsetWidth, bx = Math.max(6, Math.min(innerWidth - bw - 6, p.x - bw / 2)), by = Math.max(6, p.y - p.h / 2 - 40);
     bub.style.transform = `translate(${bx.toFixed(1)}px,${by.toFixed(1)}px)`;
-    const rowOn = p.on && cur && cur.parentElement === row;
+    const rowOn = p.on && at && at.parentElement === row;
     for(const b of btns){ const r = b.getBoundingClientRect(), n = rowOn ? Math.max(0, 1 - Math.abs(p.x - r.left - r.width / 2) / 46) : 0; b.style.setProperty('--f', (n * n * (3 - 2 * n)).toFixed(3)); }
     raf = p.on || id !== null ? requestAnimationFrame(step) : 0;
   }
@@ -4823,34 +4937,38 @@ applyLang();
 
   addEventListener('pointerdown', e => {
     if(!e.isPrimary || e.button || id !== null) return;
-    const b = e.target.closest?.('#row10>button, #dlist button, #rlist button, #tgrid button, #fgrid button'); if(!b || b.disabled) return;
-    id = e.pointerId; t0 = performance.now(); sx = px = dx0 = e.clientX; sy = py = dy0 = e.clientY; slid = rested = false; talk = false; edgeT = 0; eat = -1e9; armT = 0; soft = strip.scrollLeft;
-    fromMenu = inMenu = b.parentElement !== row; owner = openOwner(); cur = b;
+    const b = e.target.closest?.('#row10>button, #dlist button, .sl-tray button, #rlist button, #tgrid button, #fgrid button'); if(!b || b.disabled) return;
+    id = e.pointerId; t0 = performance.now(); sx = px = dx0 = e.clientX; sy = py = dy0 = e.clientY; slid = rested = false; talk = false; edgeT = 0; eat = -1e9; armT = 0; trail = []; soft = strip.scrollLeft;
+    fromMenu = inMenu = b.parentElement !== row; owner = openOwner(); at = b; cap = ''; clearTimeout(offT);
     if(!fromMenu && owner !== b) owner = null;
     const r = b.getBoundingClientRect(); p.x = r.left + r.width / 2; p.y = r.top + r.height / 2; p.w = fromMenu ? r.width : 48; p.h = fromMenu ? r.height : 32; p.vx = p.vy = 0;   // it pops up under the finger
     p.on = true; H.classList.add('sliding'); go(); if(!fromMenu) hover();
   }, true);
   addEventListener('pointermove', e => {
-    if(e.pointerId !== id) return; px = e.clientX; py = e.clientY;
+    if(e.pointerId !== id) return; px = e.clientX; py = e.clientY; trail.push([performance.now(), px]); if(trail.length > 12) trail.shift();
     if(!slid){
-      const up = !fromMenu && MENU.has(cur) && sy - py > 12, side = Math.abs(px - sx) > 7, any = fromMenu && Math.hypot(px - sx, py - sy) > 7;
+      const up = !fromMenu && MENU.has(at) && sy - py > 12, side = Math.abs(px - sx) > 7, any = fromMenu && Math.hypot(px - sx, py - sy) > 7;
       if(!up && !side && !any) return;
-      slid = true; clearTimeout(dwell); say(true); if(up && !side) openMenu(cur); if(!fromMenu) hover();
+      slid = true; clearTimeout(dwell); say(true); if(!up || side) follow(at); if(up && !side) openMenu(at); if(!fromMenu) hover();
     }
     if(owner && owner.id === 'fchev') clearTimeout(fpIdle);
     place();
   }, {passive: true});
+  /* A flick is a finger still moving fast as it lifts (px per ms over the last 70 ms); one that slows down onto an icon picks it. */
+  let trail = [];
+  const speed = () => { const n = performance.now(), q = trail.filter(a => n - a[0] < 70); return q.length < 2 ? 0 : (q[q.length - 1][1] - q[0][1]) / Math.max(8, n - q[0][0]); };
   function done(ok){
     if(id === null) return; id = null; clearTimeout(dwell); edgeT = 0;
-    const b = cur, max = strip.scrollWidth - strip.clientWidth, dx = px - sx, menu = inMenu, own = owner;
+    const b = at, max = strip.scrollWidth - strip.clientWidth, dx = px - sx, menu = inMenu, own = owner;
     const opened = !fromMenu && own && own === b && (rested || slid);                       // rested on it: the menu is open and stays open
-    const flick = ok && slid && !fromMenu && !menu && !opened && performance.now() - t0 < 230 && Math.abs(dx) > 50 && (dx < 0 ? strip.scrollLeft < max - 2 : strip.scrollLeft > 2);
-    say(false); p.on = false; cur = null; pill.classList.remove('on'); H.classList.remove('sliding');
+    const flick = ok && slid && !fromMenu && !menu && !opened && performance.now() - t0 < 450 && Math.abs(dx) > 45 && Math.abs(speed()) > .4 && speed() * dx > 0 && (dx < 0 ? strip.scrollLeft < max - 2 : strip.scrollLeft > 2);
+    say(false); p.on = false; at = null; pill.classList.remove('on'); offT = setTimeout(() => H.classList.remove('sliding'), 160);
     if(own && own.id === 'fchev' && fpOpen){ clearTimeout(fpIdle); fpIdle = setTimeout(() => fontPanel(false), 3000); }
     if(slid || opened) eat = performance.now();
     const hasty = menu && armT && performance.now() < armT + 120;                 // lifted before the item could be read: the menu just stays open
-    if(slid && !flick && ok && b && !opened && !hasty) b.click();                          // the button's own handler does the work
-    else if(slid && menu && !b && !fromMenu && !hasty) closeMenu();                           // let go away from the menu: nothing picked
+    if(slid && !flick && ok && b && !opened && !hasty) take(b);                          // the button's own handler does the work
+    else if(slid && !fromMenu && !hasty && (menu && !b || !ok)) closeMenu();                           // let go away from the menu: nothing picked
+    if(shot || want) back();                                                      // not taken: the page as it was
     if(!menu && !fromMenu && slid){                                                // settle on whole icons
       const w = btns[0].offsetWidth, to = flick ? (dx < 0 ? max : 0) : Math.round(strip.scrollLeft / w) * w;
       if(Math.abs(to - strip.scrollLeft) > 1) strip.scrollTo({left: to, behavior: calm() ? 'auto' : 'smooth'});

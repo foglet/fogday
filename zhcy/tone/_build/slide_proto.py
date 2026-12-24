@@ -26,7 +26,13 @@ swap("    row = e.target.closest('.actions');\n", "    row = null;   // slide pr
 swap("  if(calm() || Math.abs(dx) <= Math.abs(dy)) return;\n  const max = STRIP.scrollWidth", "  return;   // slide prototype\n  const max = STRIP.scrollWidth")
 swap("let v0 = null; try{ v0 = sessionStorage.getItem('tone:view')", (HERE / "slide_proto.js").read_text(encoding="utf-8") + "let v0 = null; try{ v0 = sessionStorage.getItem('tone:view')")
 # A page that scrolls by itself (the robot, a word brought into view) must not take the nav away mid-slide.
-swap("if(y < 40 || panel()){", "if(y < 40 || panel() || document.documentElement.classList.contains('sliding')){")
+swap("if(y < 40 || panel()){", "if(y < 40 || panel() || /\\b(sliding|tray)\\b/.test(document.documentElement.className)){")
+# While the page follows the pill (window.PVON) it changes at once: no twinkling in, no audio fetched ahead.
+swap("function sprinkle(els, spread){\n  if(calm()) return;", "function sprinkle(els, spread){\n  if(calm() || window.PVON) return;")
+swap("  const tw = true; twinkleIn = false;", "  if(window.PVON){ twinkleIn = false; return; }\n  const tw = true; twinkleIn = false;")
+swap("  if(queued) return; queued = true;\n  const todo", "  if(queued || window.PVON) return; queued = true;\n  const L = W, todo")
+# The audio preloader keeps to the deck it began with (on the live page a quick deck switch stops it with an error).
+swap("const w = W[todo.shift()];", "const w = L[todo.shift()];")
 i = s.index("</style>", s.index(".rlist>.rall"))
 s = s[:i] + (HERE / "slide_proto.css").read_text(encoding="utf-8") + s[i:]
 swap('<meta name="theme-color"', '<meta name="robots" content="noindex">\n<!-- Prototype: sliding pill on the bottom nav (2026-12-24). Live page: /zhcy/tone/ -->\n<meta name="theme-color"')
