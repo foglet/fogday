@@ -25,7 +25,7 @@ s = re.sub(r"fetch\('(?=[a-z]+[./])", "fetch('../", s)
 swap("    row = e.target.closest('.actions');\n", "    row = null;   // slide prototype\n")
 swap("  if(calm() || Math.abs(dx) <= Math.abs(dy)) return;\n  const max = STRIP.scrollWidth", "  return;   // slide prototype\n  const max = STRIP.scrollWidth")
 swap("let v0 = null; try{ v0 = sessionStorage.getItem('tone:view')", (HERE / "slide_proto.js").read_text(encoding="utf-8") + "let v0 = null; try{ v0 = sessionStorage.getItem('tone:view')")
-# One deck menu: the double tap on 20 opens the pill's own tray, and the old two-column list goes.
+# The double tap on 20 opens the pill's own tray; with a mouse, the tall two-column list as before (deckTray).
 swap("tapT = 0; deckPanel(!dpOpen); return; }", "tapT = 0; deckTray(); return; }")
 swap("y.setAttribute('aria-controls', 'dpanel');", "y.setAttribute('aria-controls', 'dtray');")
 # The readings menu ends at 義: no 全部 row (a double tap on 調 still turns everything off or on).

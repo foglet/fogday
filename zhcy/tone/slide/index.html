@@ -1193,7 +1193,7 @@ body.ear .ttl>.et{display:inline}
 .fhd>.ph2{margin:0}
 .fhd>#bInfo{margin:-10px -10px -10px 0}
 /* Sliding pill (prototype, 2026-12-24) */
-#strip,#strip *,.rlist,.rlist *,.tgrid,.tgrid *,.fgrid,.fgrid *{touch-action:none}
+#strip,#strip *,.rlist,.rlist *,.tgrid,.tgrid *,.fgrid,.fgrid *,.dlist.fit,.dlist.fit *{touch-action:none}
 .actions,.actions *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .sl-pill,.sl-bub{position:fixed;left:0;top:0;z-index:60;pointer-events:none;opacity:0;transition:opacity 160ms ease-out;will-change:transform}
 .sl-pill{border-radius:20px;background:rgba(150,120,60,.17)}   /* over the paper: the menus' tan */
@@ -1202,7 +1202,10 @@ body.ear .ttl>.et{display:inline}
 .row10>button{scale:calc(1 + .12*var(--f,0));-webkit-text-stroke:calc(.7px*var(--f,0)) currentColor}
 .row10 svg.ph path{stroke:currentColor;stroke-width:calc(12*var(--f,0))}
 .row10 .tn4{stroke-width:calc(1.75 + 1.1*var(--f,0))}
-@media (hover:hover){html.sliding :is(.rlist,.tgrid,.fgrid)>button:not([aria-pressed="true"]):hover{background:none}}
+.dlist.fit{gap:0 4px;overflow:hidden}
+.dlist.fit>button,.dlist.fit>.dcy>button{min-height:0;height:var(--dr);padding:0 8px;align-content:center}
+.dlist.fit>.dcy{padding:0}
+@media (hover:hover){html.sliding :is(.dlist,.dcy,.rlist,.tgrid,.fgrid)>button:not([aria-pressed="true"]):hover{background:none}}
 @media (prefers-reduced-motion:reduce){.sl-pill,.sl-bub{transition:none}.row10>button{scale:none}}
 /* A finger's target is always the button itself: the page repaints what is inside while the finger is down. */
 #row10>button *,.sl-tray button *,.rlist>button *,.tgrid>button *,.fgrid>button *{pointer-events:none}
@@ -1252,8 +1255,8 @@ html.hold #vBooks{height:var(--hb)}   /* the grid runs on behind the floating ba
    finger or the mouse. No outlines. */
 :root{--sh:2px 4px 12px rgba(0,0,0,.08);--sh2:2px 4px 16px rgba(0,0,0,.16)}
 .fpanel{border-radius:14px;background:var(--surface);overflow:hidden}   /* the menus float too: rounded all round, the bar's own surface */
-.sl-tray{background:var(--surface)}
-.fpanel.open,.pmenu,#vFind .fmenu,dialog{box-shadow:var(--sh)}
+.fpanel :is(.dlist,.dcy)>button:not([aria-pressed="true"]),.sl-tray{background:var(--surface)}
+.fpanel.open,.dpanel.open,.pmenu,#vFind .fmenu,dialog{box-shadow:var(--sh)}
 .actions>.strip{transition:box-shadow 200ms ease-out}
 html.sliding .actions>.strip,.actions>.strip:active{box-shadow:var(--sh2)}
 @media (hover:hover){.actions>.strip:hover,.fpanel.open:hover,.sl-tray:hover,.pmenu:hover,#vFind .fmenu:hover{box-shadow:var(--sh2)}}
@@ -4780,8 +4783,8 @@ applyLang();
    The row has ten icons and shows five: push against its edge and it moves on; a quick flick turns to the other five.
    The page follows the pill: the deck, card, tone pair, font, reading or language under the finger shows at once, and
    goes back exactly as it was when the finger moves on. Nothing is saved, and no sound plays, before the lift.
-   A slide up from 20, or a double tap on it, opens a tray of named deck icons, so the page stays in view. It is the only
-   deck menu: the old two-column list (#dpanel) never opens. */
+   A slide up from 20, or a double tap on it, opens a tray of named deck icons, so the page stays in view. With a
+   mouse the double tap opens the tall two-column list (#dpanel) instead. */
 (() => {
   const strip = $('#strip'), row = $('#row10'), btns = [...row.querySelectorAll('button')], H = document.documentElement;
   const mk = c => { const n = document.createElement('i'); n.className = c; n.setAttribute('aria-hidden', 'true'); document.body.append(n); return n; };
@@ -4800,7 +4803,7 @@ applyLang();
       if(b.id === 'bfc') return pick6(VIEW === 'home' ? GRID : CARD);
       return pick6(NAMES[b.id] || [b.getAttribute('aria-label')]);
     }
-    if(b.dataset.d) return deckLabel(b.dataset.d);
+    if(b.dataset.d) return b.closest('.dps') ? b.getAttribute('aria-label') : deckLabel(b.dataset.d);
     if(b.dataset.f) return FONT_NAMES[b.dataset.f];
     if(b.closest('#rlist')){
       const n = b.querySelector('.rn').textContent; if(b.dataset.k === 'hl') return n;
@@ -4812,7 +4815,7 @@ applyLang();
   const tray = document.createElement('div'); let trayOn = false; tray.className = 'sl-tray'; tray.id = 'dtray'; tray.hidden = true; tray.setAttribute('role', 'group'); tray.setAttribute('aria-label', 'Decks'); $('#trow').append(tray);
   function trayPanel(open){
     if(open === trayOn || (open && $('#trow').hidden)) return; trayOn = open; H.classList.toggle('tray', open); $('#yoyo').setAttribute('aria-expanded', String(open));
-    if(open){ fontPanel(false); tonePanel(false); readPanel(false); robotStop();
+    if(open){ fontPanel(false); tonePanel(false); readPanel(false); deckPanel(false); robotStop();
       tray.replaceChildren(...DECK_ORDER.flatMap(d => d === 'fifty' ? ['fifty', 'lib'] : [d]).filter(d => d === 'lib' || (DECKS[d] && DECKS[d].length)).map(d => {
         const b = document.createElement('button'), ic = $('#yoyo .dk-' + d); b.type = 'button'; b.dataset.d = d; b.setAttribute('aria-label', deckLabel(d)); b.setAttribute('aria-pressed', String(d === DECK));
         if(d === 'lib') b.textContent = LIBN; else if(d === 'sandhi') b.innerHTML = SAND_DOLLAR; else if(d === 'all') b.innerHTML = ARROW_CW;
@@ -4826,7 +4829,8 @@ applyLang();
   document.addEventListener('click', e => { if(trayOn && !e.target.closest('.sl-tray,#yoyo')) trayPanel(false); });
   document.addEventListener('keydown', e => { if(e.key === 'Escape' && trayOn){ trayPanel(false); $('#yoyo').focus(); } });
   $('#yoyo').addEventListener('click', () => trayPanel(false));
-  window.deckTray = () => trayPanel(!trayOn);   // the double tap on 20
+  const DESK = matchMedia('(hover:hover) and (pointer:fine)');   // a computer: the main pointer is a mouse or trackpad
+  window.deckTray = () => { if(DESK.matches && !trayOn){ $('#yoyo').setAttribute('aria-controls', 'dpanel'); deckPanel(!dpOpen); } else { $('#yoyo').setAttribute('aria-controls', 'dtray'); trayPanel(!trayOn); } };   // the double tap on 20
   const deckLabel = d => d === 'lib' ? (isZh() ? (LANG === 'zht' ? '成語庫' : '成语库') : 'Library') + ' ' + LIBN : deckName(d);
   const nextDeck = () => { let d = NEXT_DECK[DECK] || 'yoyo'; while(!(DECKS[d] && DECKS[d].length)) d = NEXT_DECK[d] || 'yoyo'; return d; };
 
@@ -4953,6 +4957,7 @@ applyLang();
 
   const MENU = new Map([
     [$('#yoyo'), {el: tray, arm: 130, is: () => trayOn, set: trayPanel}],
+    [$('#dlist'), {el: $('#dpanel'), is: () => dpOpen, set: deckPanel}],
     [$('#rd'), {el: $('#rpanel'), is: () => rpOpen, set: readPanel}],
     [$('#fchev'), {el: $('#fpanel'), is: () => fpOpen, set: o => { tonePanel(false); fontPanel(o); }}],
     [$('#tnb'), {el: $('#tpanel'), is: () => tpOpen, set: o => { if(!(VIEW === 'find' && $('#fq').value.trim())) tonePanel(o); }}]]);
@@ -5047,7 +5052,7 @@ applyLang();
   addEventListener('pointermove', bandMove, {passive: true});
   addEventListener('pointerdown', e => {
     if(!e.isPrimary || e.button || id !== null) return; off = 0; bandDown(e);
-    const b = e.target.closest?.('#row10>button, .sl-tray button, #rlist button, #tgrid button, #fgrid button'); if(!b || b.disabled) return;
+    const b = e.target.closest?.('#row10>button, #dlist button, .sl-tray button, #rlist button, #tgrid button, #fgrid button'); if(!b || b.disabled) return;
     id = e.pointerId; t0 = e.timeStamp; sx = px = dx0 = e.clientX; sy = py = dy0 = e.clientY; slid = rested = false; talk = false; edgeT = 0; eat = -1e9; armT = 0; trail = []; soft = strip.scrollLeft;
     fromMenu = inMenu = b.parentElement !== row; owner = openOwner(); at = b; cap = ''; clearTimeout(offT);
     if(!fromMenu && owner !== b) owner = null;
@@ -5094,6 +5099,15 @@ applyLang();
   /* The browser's own click after a slide belongs to the icon it began on: drop it. */
   addEventListener('click', e => { if(e.isTrusted && e.detail && performance.now() - eat < 400 && e.target.closest?.('.actions')){ e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   strip.addEventListener('contextmenu', e => e.preventDefault());
+
+  /* The deck list fits the screen whole, so a slide never has to scroll it: rows of 32 to 52px. Too little room
+     (a phone on its side): it scrolls as before. */
+  new MutationObserver(() => {
+    const L = $('#dlist'); if(!dpOpen) return;
+    const n = [...L.children].filter(x => !x.classList.contains('dcy')).length - 3, rows = 2 + Math.floor(n / 2) + 1;
+    const h = Math.floor((parseFloat(getComputedStyle(H).getPropertyValue('--dmax')) - 18) / rows);
+    L.classList.toggle('fit', h >= 32); L.style.setProperty('--dr', Math.min(52, h) + 'px');
+  }).observe($('#dpanel'), {attributes: true, attributeFilter: ['class']});
 })();
 /* Safari's own page zoom (2026-12-24): off everywhere (touch-action on html), not only over the grid and the card; it
    pushed half the bottom row off the screen. If the page is zoomed all the same, it is eased back to size, and until
