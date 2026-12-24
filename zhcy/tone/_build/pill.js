@@ -318,6 +318,7 @@
   function settle(to, now){
     clearTimeout(settleT); if(id !== null) return; const w = strip.getBoundingClientRect().width / 5; if(!w) return;
     if(to === undefined) to = Math.round(Math.round(strip.scrollLeft / w) * w);
+    const n = Math.round(to / w); btns.forEach((b, i) => { b.dataset.s = ((i - n) % 5 + 5) % 5; });   // each slot has its own nudge, over Safari's icons (pill.css)
     if(Math.abs(to - strip.scrollLeft) >= 1) strip.scrollTo({left: to, behavior: now || calm() ? 'auto' : 'smooth'});
   }
   strip.addEventListener('scroll', () => { clearTimeout(settleT); settleT = setTimeout(settle, 180); }, {passive: true});

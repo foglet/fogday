@@ -189,7 +189,7 @@ def zhcy_parts():
     # Footer row: the 36 slot holds the deck button. Taps cycle 中 (every word, the default) → Yoyo 20 → 點心 (bowl) → 海鲜 (shrimp) → cities
     # (Temple of Heaven) → 中; it shows the current deck's mark.
     # (2026-12-02) Layout: language · 拼注音 · 單 · deck · 聲 in the bottom row; the robot sits in the top row, left of speed.
-    DECK_BTN = ('<button class="n36 nfc yoyo" id="yoyo" type="button" aria-pressed="false" aria-label="Yoyo 20">'
+    DECK_BTN = ('<button class="n36 nfc yoyo" id="yoyo" data-d="yoyo" type="button" aria-pressed="false" aria-label="Yoyo 20">'
                   '<span class="dk-yoyo">20</span><span class="dk-s36">36</span><span class="dk-fifty" aria-hidden="true"><svg viewBox="0 0 64 64" width="24" height="24" fill="currentColor"><rect x="6" y="6" width="52" height="52" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><text x="32" y="28" text-anchor="middle" font-size="23">成</text><text x="32" y="51" text-anchor="middle" font-size="23">語</text></svg></span><svg class="ph dk-lotus" viewBox="0 0 256 256" aria-hidden="true"><path d="' + LOTUS + '"/></svg><svg class="ph dk-colloq" viewBox="0 0 256 256" aria-hidden="true"><path d="' + SPARKLE + '"/></svg><svg class="ph dk-glossary" viewBox="0 0 256 256" aria-hidden="true"><path d="' + NOTEBOOK + '"/></svg>'
                   '<svg class="ph dk-dimsum" viewBox="0 0 256 256" aria-hidden="true"><path d="' + BOWL + '"/></svg>'
                   '<svg class="ph dk-new" viewBox="0 0 256 256" aria-hidden="true"><path d="' + METEOR + '"/></svg>'
