@@ -906,6 +906,8 @@ def main():
                .replace("/*CLIPS*/{}", json.dumps(clip, ensure_ascii=False, separators=(",", ":")))
                .replace("/*GAPS*/{}", json.dumps({k: v for k, v in json.loads((HERE / "font_gaps.json").read_text(encoding="utf-8")).items()
                                                   if not k.startswith("_")}, ensure_ascii=False)))
+    import pill   # the sliding pill on the bottom row and its menus (pill.js, pill.css)
+    html = pill.apply(html)
     OUT.write_text(seal.seal(html), encoding="utf-8")
     cy_index()
     import chars   # chars.json (Search modes 部 旁 频 ⿰ 笔 ㄅ): refreshed only when a character or card is new

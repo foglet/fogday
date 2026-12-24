@@ -1,4 +1,4 @@
-/* Sliding pill (prototype, 2026-12-24): one gesture for the whole bottom nav and its menus.
+/* Sliding pill (2026-12-24): one gesture for the whole bottom nav and its menus.
    Touch an icon and slide: a pill follows the finger, the icon under it thickens, a label names it; lift picks it.
    20, tone pairs, 字 and 調 have menus: slide up from the icon (or rest on it) and the menu opens under the same finger;
    slide on to an item and lift. Lift anywhere else and nothing is picked. Taps and double taps are untouched.
@@ -365,10 +365,4 @@ function tucked(){
   const H = document.documentElement;
   const set = () => { if(/\b(sliding|hold)\b/.test(H.className)){ setTimeout(set, 250); return; } H.classList.toggle('tucked', tucked()); };   // never moves under a finger
   addEventListener('resize', set); if(window.visualViewport) visualViewport.addEventListener('resize', set); set();
-  /* slide/?touch : a ruler from the bottom of the screen, and the lowest touch that reached the page in full screen. */
-  if(!/[?&]touch\b/.test(location.search)) return;
-  const r = document.createElement('div'), t = document.createElement('b'); r.className = 'sl-ruler'; let low = 999;
-  for(let y = 20; y <= 120; y += 20){ const l = document.createElement('i'); l.style.bottom = y + 'px'; l.textContent = y; r.append(l); }
-  t.textContent = 'Touch near the bottom'; r.append(t); document.body.append(r);
-  addEventListener('pointerdown', e => { const y = Math.round(innerHeight - e.clientY), f = tucked(); if(f) low = Math.min(low, y); t.textContent = (f ? 'full screen' : 'toolbar showing') + ' · touch at ' + y + (low < 999 ? ' · lowest in full screen ' + low : ''); }, true);
 })();
