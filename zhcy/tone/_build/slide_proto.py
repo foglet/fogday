@@ -33,6 +33,8 @@ swap("n.textContent = msg; clearTimeout(noteTimer);", "n.textContent = msg; plac
 # A preview never scrolls the page (window.HELD): see hold() in slide_proto.js.
 swap("function keepInView(li, center){\n", "function keepInView(li, center){\n  if(window.HELD) return;\n")
 swap("function list(keep){ ", "function list(keep){ if(window.KEEP) keep = true; ")
+# At the very end of the page the menus come back by themselves.
+swap("if(acc > 12) bars(true); else if(acc < -8) bars(false);", "const end = y + innerHeight >= document.documentElement.scrollHeight - 4; if(end || acc < -8) bars(false); else if(acc > 12) bars(true);")
 # While the page follows the pill (window.PVON) it changes at once: no twinkling in, no audio fetched ahead.
 swap("function sprinkle(els, spread){\n  if(calm()) return;", "function sprinkle(els, spread){\n  if(calm() || window.PVON) return;")
 swap("  const tw = true; twinkleIn = false;", "  if(window.PVON){ twinkleIn = false; return; }\n  const tw = true; twinkleIn = false;")

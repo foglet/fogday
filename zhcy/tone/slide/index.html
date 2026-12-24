@@ -1234,10 +1234,19 @@ html.zoomed,html.zoomed *{touch-action:auto!important}   /* zoomed all the same:
 /* The page behind the pill: faded and shifted by script, frame by frame (pageStep). */
 html.pv :is(#vHome,#vBooks){opacity:var(--po,1);transform:translate(var(--px,0),var(--pyy,0));will-change:opacity,transform}
 html.hold :is(#vHome,#vBooks){position:fixed!important;top:var(--ht);left:var(--hl);width:var(--hw);height:var(--hh);min-height:0;margin:0;box-sizing:border-box;overflow:hidden;z-index:1}
-/* Safari keeps the lowest 44px of the screen for itself while its toolbar is tucked away: a touch there brings the toolbar
-   back instead of reaching the page. The row then stands 16px higher, clear of it. With the toolbar showing the inset is 0
-   and nothing moves; nor does it as a Home Screen app. */
-@media not all and (display-mode:standalone){main .actions,.actions{padding-bottom:calc(env(safe-area-inset-bottom) + min(16px,env(safe-area-inset-bottom)))}}
+#svh{position:absolute;left:0;top:0;width:0;height:100svh;visibility:hidden;pointer-events:none}   /* the screen's height with Safari's toolbar showing: see tucked() */
+/* Full screen (Safari's toolbar away): the same flat row, 82px up, clear of the strip where Safari keeps the touches: 44px
+   above the home bar's 34. A tap on an icon in that strip only opened Safari's toolbar (Fogfish's phone, 2026-12-24). */
+html.tucked:not(.float) main .actions{padding-bottom:max(82px,calc(env(safe-area-inset-bottom) + 48px))}
+/* slide/?float, to compare. Full screen (Safari's toolbar away): the row floats as a bar of its own, 82px up, over the strip where Safari keeps the
+   touches (44px above the home bar's 34). The words pass behind and below it. */
+html.float.tucked main .actions{padding-bottom:max(82px,calc(env(safe-area-inset-bottom) + 48px));background:none;pointer-events:none}
+html.float.tucked .actions>.rule{visibility:hidden}
+html.float.tucked .actions>.strip{pointer-events:auto;background:var(--surface)!important;border-radius:22px;box-shadow:0 0 0 1px rgba(42,36,32,.08),0 6px 20px rgba(42,36,32,.16)}
+html.float.tucked .sl-tray{border-radius:14px;bottom:-6px}
+.sl-ruler{position:fixed;left:0;right:0;bottom:0;height:140px;z-index:90;pointer-events:none;font:600 13px/1 var(--font);color:var(--accent)}
+.sl-ruler i{position:absolute;left:0;right:0;border-top:1px solid rgba(196,30,58,.35);font-style:normal;font-size:9px}
+.sl-ruler b{position:absolute;left:8px;top:-34px;padding:6px 10px;border-radius:10px;background:var(--surface);box-shadow:0 0 0 1px rgba(42,36,32,.1)}
 html.sliding,html.sliding *,html.hold,html.hold *{overflow-anchor:none}   /* the browser must not nudge the scroll while a preview is swapped */
 </style>
 <script>/* Start screen: decided before the first paint, so the page never flashes under it (same rule as startShow). */
@@ -4745,7 +4754,7 @@ function rdEnter(was, now){
     const y = scrollY, dy = y - y0; y0 = y;
     if(y < 40 || panel() || /\b(sliding|tray)\b/.test(document.documentElement.className)){ bars(false); acc = 0; return; }
     acc = Math.sign(dy) === Math.sign(acc) ? acc + dy : dy;   // a run of scrolling one way
-    if(acc > 12) bars(true); else if(acc < -8) bars(false);
+    const end = y + innerHeight >= document.documentElement.scrollHeight - 4; if(end || acc < -8) bars(false); else if(acc > 12) bars(true);
   }, {passive: true});
 })();
 addEventListener('pageshow', e => { if(e.persisted) try{ sessionStorage.removeItem('tone:order'); }catch(x){} });   // back from the grid with the page kept as it was: nothing to restore
@@ -4957,7 +4966,7 @@ applyLang();
 
   function place(){   // what is under the finger now
     const st = strip.getBoundingClientRect(), m = owner && MENU.get(owner);
-    if(!inMenu && !fromMenu && py < st.top - 14 && at && MENU.has(at) && (owner === at || openMenu(at))) inMenu = true;
+    if(!inMenu && !fromMenu && py < st.top - 14 && at && MENU.has(at) && (owner === at || openMenu(at))){ inMenu = true; py -= off; off = 0; }   // in a menu the finger itself points
     if(inMenu && !fromMenu && py > st.top - 2) inMenu = false;
     if(inMenu){
       clearTimeout(dwell); edgeT = 0; if(!armed()) return;
@@ -5001,8 +5010,26 @@ applyLang();
   }
   const go = () => { if(!raf){ then = 0; raf = requestAnimationFrame(step); } };
 
+  /* Full screen on an iPhone: Safari keeps touches on the row itself, so the slide may begin in the 64px above it. A sideways
+     drag there takes the row's nearest icon, and the pill runs along the row under the finger; a tap or an up-and-down
+     scroll there still belongs to the words. */
+  let band = null, off = 0;
+  const bandDown = e => { const st = strip.getBoundingClientRect(); band = H.classList.contains('tucked') && !H.classList.contains('float') && !document.body.classList.contains('bars-off') && !openOwner() && !e.target.closest?.('.actions,header.top')
+    && e.clientY < st.top + 4 && e.clientY > st.top - 64 ? {id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp} : null; };
+  const bandMove = e => {
+    if(!band || id !== null || e.pointerId !== band.id) return; const dx = e.clientX - band.x, dy = e.clientY - band.y;
+    if(Math.hypot(dx, dy) < 9) return; if(Math.abs(dx) < 1.3 * Math.abs(dy)){ band = null; return; }
+    const b = nearest(band.x), c = b.getBoundingClientRect(); off = c.top + c.height / 2 - band.y;
+    id = band.id; t0 = band.t; sx = dx0 = band.x; px = e.clientX; sy = dy0 = py = band.y + off; slid = rested = false; talk = false; edgeT = 0; eat = -1e9; armT = 0; trail = [[band.t, band.x]]; soft = strip.scrollLeft;
+    fromMenu = inMenu = false; owner = null; at = b; cap = ''; clearTimeout(offT); p.x = c.left + c.width / 2; p.y = c.top + c.height / 2; p.w = 48; p.h = 32; p.vx = p.vy = 0;
+    p.on = true; H.classList.add('sliding'); go();
+  };
+  const mine = () => band && id !== null && id === band.id;
+  addEventListener('touchmove', e => { if(mine()){ if(e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); } }, {passive: false, capture: true});   // not a scroll, not a card swipe
+  addEventListener('touchend', e => { if(band && band.done){ e.stopImmediatePropagation(); band = null; } }, true);
+  addEventListener('pointermove', bandMove, {passive: true});
   addEventListener('pointerdown', e => {
-    if(!e.isPrimary || e.button || id !== null) return;
+    if(!e.isPrimary || e.button || id !== null) return; off = 0; bandDown(e);
     const b = e.target.closest?.('#row10>button, #dlist button, .sl-tray button, #rlist button, #tgrid button, #fgrid button'); if(!b || b.disabled) return;
     id = e.pointerId; t0 = e.timeStamp; sx = px = dx0 = e.clientX; sy = py = dy0 = e.clientY; slid = rested = false; talk = false; edgeT = 0; eat = -1e9; armT = 0; trail = []; soft = strip.scrollLeft;
     fromMenu = inMenu = b.parentElement !== row; owner = openOwner(); at = b; cap = ''; clearTimeout(offT);
@@ -5011,7 +5038,7 @@ applyLang();
     p.on = true; H.classList.add('sliding'); go(); if(!fromMenu) hover();
   }, true);
   addEventListener('pointermove', e => {
-    if(e.pointerId !== id) return; px = e.clientX; py = e.clientY; trail.push([e.timeStamp, px]); if(trail.length > 12) trail.shift();
+    if(e.pointerId !== id) return; px = e.clientX; py = e.clientY + off; trail.push([e.timeStamp, px]); if(trail.length > 12) trail.shift();
     if(!slid){
       const up = !fromMenu && MENU.has(at) && sy - py > 12, side = Math.abs(px - sx) > 7, any = fromMenu && Math.hypot(px - sx, py - sy) > 7;
       if(!up && !side && !any) return;
@@ -5042,7 +5069,7 @@ applyLang();
     }
     slid = inMenu = fromMenu = false; owner = null; go();
   }
-  addEventListener('pointerup', e => { if(e.pointerId === id){ px = e.clientX; py = e.clientY; if(slid) place(); done(true, e.timeStamp); } });
+  addEventListener('pointerup', e => { if(e.pointerId === id){ if(mine()) band.done = true; px = e.clientX; py = e.clientY + off; if(slid) place(); done(true, e.timeStamp); } });
   addEventListener('pointercancel', e => { if(e.pointerId === id) done(false); });
   /* A lift the phone never reports (a call, an app switch) still ends the slide, and picks nothing. */
   for(const t of ['touchend', 'touchcancel']) addEventListener(t, e => { if(!e.touches.length && id !== null){ const mine = id; setTimeout(() => { if(id === mine) done(false); }, 60); } });
@@ -5081,6 +5108,26 @@ function placeNote(n){
   const a = $('.actions').getBoundingClientRect(), b = noteBtn.getBoundingClientRect(), w = n.offsetWidth / 2 + 6, x = Math.max(w, Math.min(innerWidth - w, b.left + b.width / 2));
   n.style.setProperty('--nx', (x - a.left).toFixed(1) + 'px');
 }
+/* Full screen on an iPhone: with its toolbar tucked away Safari keeps touches at the bottom of the screen for itself (the
+   first one only brings the toolbar back), and no page can show, hide or switch that off. So while it is away a slide
+   may begin just above the row (bandDown), or, at slide/?float, the row floats above that strip. The window is then taller than 100svh, its height with the toolbar showing. */
+const IOS_TAB = CSS.supports('-webkit-touch-callout', 'none') && !matchMedia('(display-mode:standalone)').matches;
+function tucked(){
+  if(!IOS_TAB || pageZoomed()) return false;
+  let d = $('#svh'); if(!d){ d = document.createElement('div'); d.id = 'svh'; d.setAttribute('aria-hidden', 'true'); document.body.append(d); }
+  return d.offsetHeight > 0 && innerHeight - d.offsetHeight > 30;
+}
+(() => {
+  const H = document.documentElement; if(/[?&]float\b/.test(location.search)) H.classList.add('float');
+  const set = () => { if(/\b(sliding|hold)\b/.test(H.className)){ setTimeout(set, 250); return; } H.classList.toggle('tucked', tucked()); };   // never moves under a finger
+  addEventListener('resize', set); if(window.visualViewport) visualViewport.addEventListener('resize', set); set();
+  /* slide/?touch : a ruler from the bottom of the screen, and the lowest touch that reached the page in full screen. */
+  if(!/[?&]touch\b/.test(location.search)) return;
+  const r = document.createElement('div'), t = document.createElement('b'); r.className = 'sl-ruler'; let low = 999;
+  for(let y = 20; y <= 120; y += 20){ const l = document.createElement('i'); l.style.bottom = y + 'px'; l.textContent = y; r.append(l); }
+  t.textContent = 'Touch near the bottom'; r.append(t); document.body.append(r);
+  addEventListener('pointerdown', e => { const y = Math.round(innerHeight - e.clientY), f = tucked(); if(f) low = Math.min(low, y); t.textContent = (f ? 'full screen' : 'toolbar showing') + ' · touch at ' + y + (low < 999 ? ' · lowest in full screen ' + low : ''); }, true);
+})();
 let v0 = null; try{ v0 = sessionStorage.getItem('tone:view'); }catch(e){}
 if(DEEP){   // a related-term link: straight to the card, no opening screen
   store.set('tone:start', Date.now());
