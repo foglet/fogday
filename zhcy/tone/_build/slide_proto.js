@@ -67,7 +67,7 @@
   function hold(){
     if(window.HELD) return; const v = box(), r = v.getBoundingClientRect(), c = getComputedStyle(v), hd = document.querySelector('header.top'), top = hd.offsetParent ? Math.max(0, hd.getBoundingClientRect().bottom) : 0;
     spacer.style.height = r.height + (parseFloat(c.marginTop) || 0) + (parseFloat(c.marginBottom) || 0) + 'px'; v.before(spacer);
-    for(const [k, n] of [['--ht', top], ['--hl', r.left], ['--hw', r.width], ['--hh', Math.max(120, $('.actions').getBoundingClientRect().top - top)]]) H.style.setProperty(k, n + 'px');
+    for(const [k, n] of [['--ht', top], ['--hl', r.left], ['--hw', r.width], ['--hh', Math.max(120, $('.actions').getBoundingClientRect().top - top)], ['--hb', innerHeight - top]]) H.style.setProperty(k, n + 'px');
     H.classList.add('hold'); window.HELD = true;
   }
   function release(){ if(!window.HELD) return; window.HELD = false; H.classList.remove('hold'); spacer.remove(); $('#vHome').scrollTop = $('#vBooks').scrollTop = 0; }
