@@ -250,7 +250,7 @@
      drag there takes the row's nearest icon, and the pill runs along the row under the finger; a tap or an up-and-down
      scroll there still belongs to the words. */
   let band = null, off = 0;
-  const bandDown = e => { const st = strip.getBoundingClientRect(); band = H.classList.contains('tucked') && !H.classList.contains('float') && !document.body.classList.contains('bars-off') && !openOwner() && !e.target.closest?.('.actions,header.top')
+  const bandDown = e => { const st = strip.getBoundingClientRect(); band = H.classList.contains('tucked') && !document.body.classList.contains('bars-off') && !openOwner() && !e.target.closest?.('.actions,header.top')
     && e.clientY < st.top + 4 && e.clientY > st.top - 64 ? {id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp} : null; };
   const bandMove = e => {
     if(!band || id !== null || e.pointerId !== band.id) return; const dx = e.clientX - band.x, dy = e.clientY - band.y;
@@ -345,8 +345,8 @@ function placeNote(n){
   n.style.setProperty('--nx', (x - a.left).toFixed(1) + 'px');
 }
 /* Full screen on an iPhone: with its toolbar tucked away Safari keeps touches at the bottom of the screen for itself (the
-   first one only brings the toolbar back), and no page can show, hide or switch that off. So while it is away a slide
-   may begin just above the row (bandDown), or, at slide/?float, the row floats above that strip. The window is then taller than 100svh, its height with the toolbar showing. */
+   first one only brings the toolbar back), and no page can show, hide or switch that off. So while it is away the row
+   floats above that strip (html.tucked), and a slide may also begin just above it (bandDown). The window is then taller than 100svh, its height with the toolbar showing. */
 const IOS_TAB = CSS.supports('-webkit-touch-callout', 'none') && !matchMedia('(display-mode:standalone)').matches;
 function tucked(){
   if(!IOS_TAB || pageZoomed()) return false;
@@ -354,7 +354,7 @@ function tucked(){
   return d.offsetHeight > 0 && innerHeight - d.offsetHeight > 30;
 }
 (() => {
-  const H = document.documentElement; if(/[?&]float\b/.test(location.search)) H.classList.add('float');
+  const H = document.documentElement;
   const set = () => { if(/\b(sliding|hold)\b/.test(H.className)){ setTimeout(set, 250); return; } H.classList.toggle('tucked', tucked()); };   // never moves under a finger
   addEventListener('resize', set); if(window.visualViewport) visualViewport.addEventListener('resize', set); set();
   /* slide/?touch : a ruler from the bottom of the screen, and the lowest touch that reached the page in full screen. */
