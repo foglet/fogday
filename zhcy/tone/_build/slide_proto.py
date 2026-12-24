@@ -25,6 +25,9 @@ s = re.sub(r"fetch\('(?=[a-z]+[./])", "fetch('../", s)
 swap("    row = e.target.closest('.actions');\n", "    row = null;   // slide prototype\n")
 swap("  if(calm() || Math.abs(dx) <= Math.abs(dy)) return;\n  const max = STRIP.scrollWidth", "  return;   // slide prototype\n  const max = STRIP.scrollWidth")
 swap("let v0 = null; try{ v0 = sessionStorage.getItem('tone:view')", (HERE / "slide_proto.js").read_text(encoding="utf-8") + "let v0 = null; try{ v0 = sessionStorage.getItem('tone:view')")
+# One deck menu: the double tap on 20 opens the pill's own tray, and the old two-column list goes.
+swap("tapT = 0; deckPanel(!dpOpen); return; }", "tapT = 0; deckTray(); return; }")
+swap("y.setAttribute('aria-controls', 'dpanel');", "y.setAttribute('aria-controls', 'dtray');")
 # A page that scrolls by itself (the robot, a word brought into view) must not take the nav away mid-slide.
 swap("if(y < 40 || panel()){", "if(y < 40 || panel() || /\\b(sliding|tray)\\b/.test(document.documentElement.className)){")
 # The grid's and the card's own pinch stand aside while Safari has the page zoomed.
