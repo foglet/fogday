@@ -1224,6 +1224,13 @@ body.ear .ttl>.et{display:inline}
 @media (min-width:600px){.sl-tray{grid-template-columns:repeat(8,minmax(0,1fr))}}
 html,body{touch-action:pan-x pan-y}   /* scrolling only: no page zoom by pinch or double tap, blank areas included */
 html.zoomed,html.zoomed *{touch-action:auto!important}   /* zoomed all the same: the browser's pinch gets you back out */
+/* The page's short messages (language, accents and the rest): the same small label as the icon tips, over the icon tapped. */
+.actions .note{left:var(--nx,50%);right:auto;bottom:calc(100% - 11px);z-index:8;box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);min-height:0;transform:translateX(-50%);
+  padding:6px 12px;border-radius:10px;background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px rgba(42,36,32,.08),0 6px 20px rgba(42,36,32,.18);font:400 14px/18px var(--font);animation:noteIn 160ms ease-out}
+.actions .note:empty{display:none}
+.actions .note:lang(zh){font-family:var(--hei)}
+@keyframes noteIn{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.actions .note{animation:none}}
 </style>
 <script>/* Start screen: decided before the first paint, so the page never flashes under it (same rule as startShow). */
 try{ if(Date.now() - (+JSON.parse(localStorage.getItem('tone:start') || '0') || 0) >= 36e5) document.documentElement.dataset.start = '1'; }catch(e){ document.documentElement.dataset.start = '1'; }</script>
@@ -2138,7 +2145,7 @@ applyFont();
 addEventListener('storage', e => { if(e.key === 'zhcy:font2') applyFont(); });
 
 let noteTimer;
-function note(msg){ const n = $('#note'); n.textContent = msg; clearTimeout(noteTimer); if(msg) noteTimer = setTimeout(() => n.textContent = '', 2500); }
+function note(msg){ const n = $('#note'); n.textContent = msg; placeNote(n); clearTimeout(noteTimer); if(msg) noteTimer = setTimeout(() => n.textContent = '', 2500); }
 
 const form = w => LANG === 'zh' ? w.hs : LANG === 'zht' ? w.ht : w.w;
 const mean = w => (!isZh() && w[LANG]) || w.en;
@@ -5015,6 +5022,14 @@ var pageZoomed = () => !!window.visualViewport && visualViewport.scale > 1.02;
   document.addEventListener('touchstart', () => { down = true; }, {passive: true, capture: true});
   for(const n of ['touchend', 'touchcancel']) document.addEventListener(n, e => { if(!e.touches.length){ down = false; check(); } }, {passive: true, capture: true});
 })();
+/* A message from an icon's tap sits over that icon, kept 6px inside the screen; any other sits in the middle. */
+var noteBtn = null;
+$('#row10').addEventListener('click', e => { noteBtn = e.target.closest('button'); setTimeout(() => { noteBtn = null; }, 0); }, true);
+function placeNote(n){
+  n.style.removeProperty('--nx'); if(!n.textContent || !noteBtn) return;
+  const a = $('.actions').getBoundingClientRect(), b = noteBtn.getBoundingClientRect(), w = n.offsetWidth / 2 + 6, x = Math.max(w, Math.min(innerWidth - w, b.left + b.width / 2));
+  n.style.setProperty('--nx', (x - a.left).toFixed(1) + 'px');
+}
 let v0 = null; try{ v0 = sessionStorage.getItem('tone:view'); }catch(e){}
 if(DEEP){   // a related-term link: straight to the card, no opening screen
   store.set('tone:start', Date.now());

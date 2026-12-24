@@ -276,3 +276,11 @@ var pageZoomed = () => !!window.visualViewport && visualViewport.scale > 1.02;
   document.addEventListener('touchstart', () => { down = true; }, {passive: true, capture: true});
   for(const n of ['touchend', 'touchcancel']) document.addEventListener(n, e => { if(!e.touches.length){ down = false; check(); } }, {passive: true, capture: true});
 })();
+/* A message from an icon's tap sits over that icon, kept 6px inside the screen; any other sits in the middle. */
+var noteBtn = null;
+$('#row10').addEventListener('click', e => { noteBtn = e.target.closest('button'); setTimeout(() => { noteBtn = null; }, 0); }, true);
+function placeNote(n){
+  n.style.removeProperty('--nx'); if(!n.textContent || !noteBtn) return;
+  const a = $('.actions').getBoundingClientRect(), b = noteBtn.getBoundingClientRect(), w = n.offsetWidth / 2 + 6, x = Math.max(w, Math.min(innerWidth - w, b.left + b.width / 2));
+  n.style.setProperty('--nx', (x - a.left).toFixed(1) + 'px');
+}

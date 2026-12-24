@@ -29,6 +29,7 @@ swap("let v0 = null; try{ v0 = sessionStorage.getItem('tone:view')", (HERE / "sl
 swap("if(y < 40 || panel()){", "if(y < 40 || panel() || /\\b(sliding|tray)\\b/.test(document.documentElement.className)){")
 # The grid's and the card's own pinch stand aside while Safari has the page zoomed.
 swap("const live = () => VIEW === 'home' || VIEW === 'books';", "const live = () => (VIEW === 'home' || VIEW === 'books') && !pageZoomed();")
+swap("n.textContent = msg; clearTimeout(noteTimer);", "n.textContent = msg; placeNote(n); clearTimeout(noteTimer);")
 # While the page follows the pill (window.PVON) it changes at once: no twinkling in, no audio fetched ahead.
 swap("function sprinkle(els, spread){\n  if(calm()) return;", "function sprinkle(els, spread){\n  if(calm() || window.PVON) return;")
 swap("  const tw = true; twinkleIn = false;", "  if(window.PVON){ twinkleIn = false; return; }\n  const tw = true; twinkleIn = false;")
