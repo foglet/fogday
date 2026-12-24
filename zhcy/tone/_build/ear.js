@@ -28,6 +28,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 /* On a question the circle being played is green too, then goes back to red (marked) or beige; at once if a
    double tap has just changed it (.set). Not on the answer, where green means a match. */
 .stage:not(.shown) .ltr.on:not(.set){background:var(--primary);color:var(--on-primary)}
+/* Marked by a double tap while it sounds: the circle is red, so its ring is too (2026-12-24). */
+.stage:not(.shown) .ltr.set[aria-pressed="true"]::before{border-color:color-mix(in srgb,var(--accent) 75%,transparent)}
 .ltr.beat::before{opacity:1;animation:earBreathe var(--beat,1.2s) ease-in-out both}
 @keyframes earBreathe{0%,100%{transform:none;opacity:.55}50%{transform:scale(var(--out,1.0725));opacity:1}}
 .shown .opts{row-gap:var(--rg)}.shown .n4 .opt:nth-child(-n+2),.shown .n3 .opt:first-child{min-height:calc(var(--step) - var(--rg))}.shown .ltr{margin:0 auto}
