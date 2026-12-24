@@ -33,7 +33,7 @@
     }
     return b.textContent.trim() || b.getAttribute('aria-label');
   };
-  /* The tray: every deck's icon, eight across, just above the bottom row. */
+  /* The tray: every deck's icon over its name, four across (eight on a wide screen), just above the bottom row. */
   const tray = document.createElement('div'); let trayOn = false; tray.className = 'sl-tray'; tray.hidden = true; tray.setAttribute('role', 'group'); tray.setAttribute('aria-label', 'Decks'); $('#trow').append(tray);
   function trayPanel(open){
     if(open === trayOn || (open && $('#trow').hidden)) return; trayOn = open; H.classList.toggle('tray', open);
@@ -42,6 +42,8 @@
         const b = document.createElement('button'), ic = $('#yoyo .dk-' + d); b.type = 'button'; b.dataset.d = d; b.setAttribute('aria-label', deckLabel(d)); b.setAttribute('aria-pressed', String(d === DECK));
         if(d === 'lib') b.textContent = LIBN; else if(d === 'sandhi') b.innerHTML = SAND_DOLLAR; else if(d === 'all') b.innerHTML = ARROW_CW;
         else if(ic){ const c = ic.cloneNode(true); c.removeAttribute('class'); if(c.tagName === 'svg') c.setAttribute('class', 'ph'); b.append(c); }
+        const m = document.createElement('span'), n = document.createElement('span'); m.className = 'tm'; m.append(...b.childNodes); n.className = 'tn2'; n.lang = isZh() ? LT() : LANG;
+        n.textContent = d === 'lib' ? deckLabel(d).replace(' ' + LIBN, '') : deckName(d).replace(/ \/ .*/, ''); b.append(m, n);   // Dim Sum / Snacks: the first name; the label has it all
         return b; })); }
     tray.hidden = !open;
   }
