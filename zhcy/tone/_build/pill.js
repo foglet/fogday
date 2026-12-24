@@ -353,8 +353,8 @@ function placeNote(n){
   n.style.setProperty('--nx', (x - a.left).toFixed(1) + 'px');
 }
 /* Full screen on an iPhone: with its toolbar tucked away Safari keeps touches at the bottom of the screen for itself (the
-   first one only brings the toolbar back), and no page can show, hide or switch that off. So while it is away the row
-   floats above that strip (html.tucked), and a slide may also begin just above it (bandDown). The window is then taller than 100svh, its height with the toolbar showing. */
+   first one only brings the toolbar back), and no page can show, hide or switch that off. So the row
+   floats above that strip (html.steady), and while the toolbar is away (html.tucked) a slide may also begin just above it (bandDown). The window is then taller than 100svh, its height with the toolbar showing. */
 const IOS_TAB = CSS.supports('-webkit-touch-callout', 'none') && !matchMedia('(display-mode:standalone)').matches;
 function tucked(){
   if(!IOS_TAB || pageZoomed()) return false;
@@ -363,6 +363,8 @@ function tucked(){
 }
 (() => {
   const H = document.documentElement;
+  H.classList.toggle('steady', IOS_TAB);   // the bar keeps one place on the screen: pill.css
+  if(IOS_TAB) new ResizeObserver(() => { const a = $('.actions'); if(a.offsetHeight) H.style.setProperty('--ah', a.offsetHeight + 'px'); }).observe($('.actions'));
   const set = () => { if(/\b(sliding|hold)\b/.test(H.className)){ setTimeout(set, 250); return; } H.classList.toggle('tucked', tucked()); };   // never moves under a finger
   addEventListener('resize', set); if(window.visualViewport) visualViewport.addEventListener('resize', set); set();
 })();
