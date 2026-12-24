@@ -11,9 +11,11 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 /* The focus ring is for keyboards only: iPhone also draws it when the page itself moves the focus after a tap or swipe. */
 :focus,:focus-visible{outline:none}#main[data-kb="1"] :focus-visible{outline:1px solid var(--line-strong);outline-offset:3px}
 #main{flex:1;display:flex;flex-direction:column;width:100%;max-width:30rem;margin:0 auto;color:var(--ink);font:400 16px/1.45 var(--font)}
-.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:8px;padding-top:8px;text-align:center}
+.stage{container-type:inline-size;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:8px;padding-top:8px;text-align:center}
 .hint{margin:auto;color:var(--ink-2)}
-.opts{display:grid;grid-template-columns:1fr 1fr;gap:20px 10px;justify-items:center;width:100%}
+/* The circles are as far apart down as across (2026-12-23), circle to circle: rows step by --step, the distance from one column to the next.
+   In the results the text under a circle and the marks over the next one sit inside that same gap. */
+.opts{--step:calc(50cqi + 5px);--rg:10px;display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--step) - 132px) 10px;justify-items:center;width:100%}
 .opt{min-width:0;max-width:170px}
 .n3 .opt:first-child{grid-column:1/-1}   /* three: one above two */
 .ltr{display:grid;place-items:center;width:132px;height:132px;border-radius:50%;background:var(--surface-2);font:var(--qw,400) 46px/1.1 var(--qf,var(--cy));transition:background-color .15s}
@@ -26,11 +28,14 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .stage:not(.shown) .ltr.on:not(.set){background:var(--primary);color:var(--on-primary)}
 .ltr.beat::before{opacity:1;animation:earBreathe var(--beat,1.2s) ease-in-out both}
 @keyframes earBreathe{0%,100%{transform:none;opacity:.55}50%{transform:scale(var(--out,1.0725));opacity:1}}
-.shown .opts{gap:10px}.shown .ltr{margin:0 auto}
+.shown .opts{row-gap:var(--rg)}.shown .n4 .opt:nth-child(-n+2),.shown .n3 .opt:first-child{min-height:calc(var(--step) - var(--rg))}.shown .ltr{margin:0 auto}
 /* The answer shows the hints that are on in the 調 menu; with none on, the circles keep their size. */
 #main:not([data-bare="1"]) .shown .ltr{--out:1.0893;width:106px;height:106px;font-size:36px}
 #main[data-py="0"] .py,#main[data-zy="0"] .zy,#main[data-df="0"] .rev small,#main[data-bare="1"] .rev{display:none}
-@media (max-height:600px){#main:not([data-bare="1"]) .shown .ltr{--out:1.1042;width:90px;height:90px;font-size:31px}}
+/* Pinyin and zhuyin both on: a line more, so a little tighter and the circles a touch smaller, to keep the gaps equal. */
+#main[data-py="1"][data-zy="1"] .shown .opts{--rg:5px}#main[data-py="1"][data-zy="1"] .rev{margin-top:7px}
+#main[data-py="1"][data-zy="1"] .shown .ltr{--out:1.0943;width:100px;height:100px;font-size:34px}
+@media (max-height:600px){#main:not([data-bare="1"]) .shown .ltr.ltr{--out:1.1042;width:90px;height:90px;font-size:31px}}
 .m1 .ltr{background:var(--primary);color:var(--on-primary)}
 .rev{margin-top:10px;color:var(--ink-2);font-size:14px;line-height:1.35}.rev>*{display:block}
 .rev .py{color:var(--primary)}.rev .zy{font-size:12px}.rev .zy b{font-weight:400}.rev .zy b+b{margin-left:.5em}
