@@ -308,12 +308,21 @@
     if(slid && !flick && ok && b && !opened && !hasty) take(b);                          // the button's own handler does the work
     else if(slid && !fromMenu && !hasty && (menu && !b || !ok)) closeMenu();                           // let go away from the menu: nothing picked
     if(shot || want){ back(); page.r = 0; }                                                      // not taken: the page as it was
-    if(!menu && !fromMenu && slid){                                                // settle on whole icons
-      const w = btns[0].offsetWidth, to = flick ? (dx < 0 ? max : 0) : Math.round(strip.scrollLeft / w) * w;
-      if(Math.abs(to - strip.scrollLeft) > 1) strip.scrollTo({left: to, behavior: calm() ? 'auto' : 'smooth'});
-    }
+    settle(flick ? (dx < 0 ? max : 0) : undefined);
     slid = inMenu = fromMenu = false; owner = null; go();
   }
+  /* The row always comes to rest on whole icons, so the middle one of the five is on the page's centre line: after every
+     lift (one inside a menu too), and once more when anything else has moved it (a slide cut short, a new screen width).
+     Positions come from the strip's exact width: a button's own is rounded, up to 1.5px off by the fifth icon. */
+  let settleT = 0;
+  function settle(to, now){
+    clearTimeout(settleT); if(id !== null) return; const w = strip.getBoundingClientRect().width / 5; if(!w) return;
+    if(to === undefined) to = Math.round(Math.round(strip.scrollLeft / w) * w);
+    if(Math.abs(to - strip.scrollLeft) >= 1) strip.scrollTo({left: to, behavior: now || calm() ? 'auto' : 'smooth'});
+  }
+  strip.addEventListener('scroll', () => { clearTimeout(settleT); settleT = setTimeout(settle, 180); }, {passive: true});
+  { let w0 = 0; new ResizeObserver(() => { const w = strip.clientWidth; if(!w || w === w0) return;   // same icons in view at the new width
+      const n = w0 ? Math.round(strip.scrollLeft / (w0 / 5)) : 0; w0 = w; settle(Math.round(n * strip.getBoundingClientRect().width / 5), true); }).observe(strip); }
   addEventListener('pointerup', e => { if(e.pointerId === id){ if(mine()) band.done = true; px = e.clientX; py = e.clientY + off; if(slid) place(); done(true, e.timeStamp); } });
   addEventListener('pointercancel', e => { if(e.pointerId === id) done(false); });
   /* A lift the phone never reports (a call, an app switch) still ends the slide, and picks nothing. */

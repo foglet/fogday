@@ -4032,10 +4032,10 @@ function rowSpring(from){
 }
 ROW.addEventListener('transitionend', e => { if(e.target === ROW) ROW.classList.remove('spring'); });
 /* Back to the start: jump the scroll, hold the row where it was with a transform, then spring it home. */
-const stripHome = () => { clearTimeout(pgIdle); const x = STRIP.scrollLeft; if(x < 1) return; STRIP.scrollLeft = 0; rowSpring(-x); };
+const stripHome = () => { clearTimeout(pgIdle); pgIdle = 0; const x = STRIP.scrollLeft; if(x < 1) return; STRIP.scrollLeft = 0; rowSpring(-x); };
 /* ms: back to the start after ms (15s untouched, 5s after a setting); no timer at the start or with the font panel open. */
 function pgBump(ms = 15000){
-  clearTimeout(pgIdle); if(STRIP.scrollLeft < 2 || !ms || (typeof fpOpen !== 'undefined' && fpOpen) || (typeof rpOpen !== 'undefined' && rpOpen)) return;
+  clearTimeout(pgIdle); pgIdle = 0; if(STRIP.scrollLeft < 2 || !ms || (typeof fpOpen !== 'undefined' && fpOpen) || (typeof rpOpen !== 'undefined' && rpOpen)) return;
   pgIdle = setTimeout(stripHome, ms);
 }
 STRIP.addEventListener('scroll', () => { if(!pgIdle || STRIP.scrollLeft < 2) pgBump(); }, {passive: true});
@@ -4045,7 +4045,7 @@ $('#row10').addEventListener('click', ev => { const b = ev.target.closest('butto
 document.addEventListener('pointerdown', ev => { if(STRIP.scrollLeft > 2 && !ev.target.closest('#strip,#fpanel,#rpanel,.more')) stripHome(); }, true);
 let tx0 = 0, ty0 = 0;
 let band = 0, lastX = 0;
-STRIP.addEventListener('touchstart', ev => { swipeFrom = STRIP.scrollLeft; clearTimeout(pgIdle); tx0 = lastX = ev.touches[0].clientX; ty0 = ev.touches[0].clientY;
+STRIP.addEventListener('touchstart', ev => { swipeFrom = STRIP.scrollLeft; clearTimeout(pgIdle); pgIdle = 0; tx0 = lastX = ev.touches[0].clientX; ty0 = ev.touches[0].clientY;
   band = 0; ROW.classList.remove('spring'); ROW.style.transform = ''; }, {passive: true});
 /* Rubber band: once the row is at an end, further pull stretches it with growing resistance (at most about 70px). */
 const stretch = d => Math.sign(d) * 70 * (1 - 1 / (Math.abs(d) * .55 / 70 + 1));
@@ -5148,12 +5148,21 @@ applyLang();
     if(slid && !flick && ok && b && !opened && !hasty) take(b);                          // the button's own handler does the work
     else if(slid && !fromMenu && !hasty && (menu && !b || !ok)) closeMenu();                           // let go away from the menu: nothing picked
     if(shot || want){ back(); page.r = 0; }                                                      // not taken: the page as it was
-    if(!menu && !fromMenu && slid){                                                // settle on whole icons
-      const w = btns[0].offsetWidth, to = flick ? (dx < 0 ? max : 0) : Math.round(strip.scrollLeft / w) * w;
-      if(Math.abs(to - strip.scrollLeft) > 1) strip.scrollTo({left: to, behavior: calm() ? 'auto' : 'smooth'});
-    }
+    settle(flick ? (dx < 0 ? max : 0) : undefined);
     slid = inMenu = fromMenu = false; owner = null; go();
   }
+  /* The row always comes to rest on whole icons, so the middle one of the five is on the page's centre line: after every
+     lift (one inside a menu too), and once more when anything else has moved it (a slide cut short, a new screen width).
+     Positions come from the strip's exact width: a button's own is rounded, up to 1.5px off by the fifth icon. */
+  let settleT = 0;
+  function settle(to, now){
+    clearTimeout(settleT); if(id !== null) return; const w = strip.getBoundingClientRect().width / 5; if(!w) return;
+    if(to === undefined) to = Math.round(Math.round(strip.scrollLeft / w) * w);
+    if(Math.abs(to - strip.scrollLeft) >= 1) strip.scrollTo({left: to, behavior: now || calm() ? 'auto' : 'smooth'});
+  }
+  strip.addEventListener('scroll', () => { clearTimeout(settleT); settleT = setTimeout(settle, 180); }, {passive: true});
+  { let w0 = 0; new ResizeObserver(() => { const w = strip.clientWidth; if(!w || w === w0) return;   // same icons in view at the new width
+      const n = w0 ? Math.round(strip.scrollLeft / (w0 / 5)) : 0; w0 = w; settle(Math.round(n * strip.getBoundingClientRect().width / 5), true); }).observe(strip); }
   addEventListener('pointerup', e => { if(e.pointerId === id){ if(mine()) band.done = true; px = e.clientX; py = e.clientY + off; if(slid) place(); done(true, e.timeStamp); } });
   addEventListener('pointercancel', e => { if(e.pointerId === id) done(false); });
   /* A lift the phone never reports (a call, an app switch) still ends the slide, and picks nothing. */
@@ -5225,4 +5234,4 @@ if(ASKED === '#lib') openLib(); else if(/^#w=/.test(ASKED) && !DEEP){ let k = ''
 </script>
 </body>
 </html>
-<!-- built b4e3157e929889e2226b8c88770b0a31f33cbfae14f2c22ccc110887a824868e -->
+<!-- built 882e3edc925669366c6a12fc1733009f2ddefe2fe90763e3bacee9dfc8f558fa -->
