@@ -49,3 +49,4 @@ Tone Pairs: the /zh20 word card and meaning-language menu inside the /zhcy heade
 - 2026-12-24: tone menu: the pairs are drawn as marks (`toneMarks`, the neutral tone is a dot); the bottom-left button switches the menu to numbers and back (`tone:tnum`, marks by default). The bottom row always shows a chosen pair as marks. 台 and the word 全部 are gone from the menu; the arrow alone resets. Taiwan words are in the Taiwan deck and Search.
 - 2026-12-24: Ear Training circles dip to 96% while pressed (.1s in, .3s out) and a new question's circles arrive on the same curve, `cubic-bezier(0,0,.5,1)` (was `ease-in`). Off with reduced motion.
 - 2026-12-24: Ear Training: a circle marked while its word sounds gets a red ring to match its red fill (was green); a marked circle played again is still green, ring and fill.
+- 2026-12-24: the card's star sits on a 36px floating disc (surface and shadow of the bottom bar), so it stays clear when example sentences run behind it.
