@@ -28,7 +28,6 @@
     if(b.dataset.d) return deckLabel(b.dataset.d);
     if(b.dataset.f) return FONT_NAMES[b.dataset.f];
     if(b.closest('#rlist')){
-      if(!b.dataset.k) return rdBare(rdf) ? '全部 ✓' : '全部 ✕';
       const n = b.querySelector('.rn').textContent; if(b.dataset.k === 'hl') return n;
       return n + (b.getAttribute('aria-checked') === 'true' ? ' → ✕' : ' → ✓');   // what the lift will do
     }

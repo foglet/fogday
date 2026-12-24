@@ -28,6 +28,8 @@ swap("let v0 = null; try{ v0 = sessionStorage.getItem('tone:view')", (HERE / "sl
 # One deck menu: the double tap on 20 opens the pill's own tray, and the old two-column list goes.
 swap("tapT = 0; deckPanel(!dpOpen); return; }", "tapT = 0; deckTray(); return; }")
 swap("y.setAttribute('aria-controls', 'dpanel');", "y.setAttribute('aria-controls', 'dtray');")
+# The readings menu ends at 義: no 全部 row (a double tap on 調 still turns everything off or on).
+swap("$('#rlist').lastChild.setAttribute('role', 'menuitem'); $('#rlist').lastChild.setAttribute('aria-label', 'Reset: all off, or all on');", "$('#rlist').lastChild.remove();")
 # A page that scrolls by itself (the robot, a word brought into view) must not take the nav away mid-slide.
 swap("if(y < 40 || panel()){", "if(y < 40 || panel() || /\\b(sliding|tray)\\b/.test(document.documentElement.className)){")
 # The grid's and the card's own pinch stand aside while Safari has the page zoomed.
