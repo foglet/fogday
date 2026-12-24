@@ -59,6 +59,20 @@
   const quiet = f => { window.PVON = true; try{ f(); } finally { cardIn = false; for(const v of ['#vHome', '#vBooks']) $(v).classList.remove('in'); window.PVON = false; } };
   const snap = () => ({deck: DECK, w: W, words: [...W], cur, tone: TONE, view: VIEW, lang: LANG, vert: VERT, rdf, tc: tcOn, hl: HL, font: document.body.dataset.font, y: scrollY,
     kids: [...$('#list').childNodes], cls: $('#list').className, field: {...FIELD, queue: [...FIELD.queue]}, nav: navOrder, lit, looks: [...$('#list').children].map(e => [e, e.className, e.style.cssText]), feat: featLi, fkey: featKey});
+  /* While a preview is up the page itself does not scroll or change height: the view is lifted into a frame between the
+     header and the bottom row, and a spacer holds its place. Otherwise a short deck or the card would leave nothing to
+     scroll, and Safari would bring its toolbar back under the finger. */
+  const spacer = document.createElement('div'); spacer.className = 'sl-hold'; spacer.setAttribute('aria-hidden', 'true');
+  const box = () => $(VIEW === 'home' ? '#vHome' : '#vBooks');
+  function hold(){
+    if(window.HELD) return; const v = box(), r = v.getBoundingClientRect(), c = getComputedStyle(v), hd = document.querySelector('header.top'), top = hd.offsetParent ? Math.max(0, hd.getBoundingClientRect().bottom) : 0;
+    spacer.style.height = r.height + (parseFloat(c.marginTop) || 0) + (parseFloat(c.marginBottom) || 0) + 'px'; v.before(spacer);
+    for(const [k, n] of [['--ht', top], ['--hl', r.left], ['--hw', r.width], ['--hh', Math.max(120, $('.actions').getBoundingClientRect().top - top)]]) H.style.setProperty(k, n + 'px');
+    H.classList.add('hold'); window.HELD = true;
+  }
+  function release(){ if(!window.HELD) return; window.HELD = false; H.classList.remove('hold'); spacer.remove(); $('#vHome').scrollTop = $('#vBooks').scrollTop = 0; }
+  const centre = li => { const v = $('#vBooks'); if(li && window.HELD){ const a = li.getBoundingClientRect(), b = v.getBoundingClientRect(); v.scrollTop += a.top + a.height / 2 - b.top - b.height / 2; } };
+  const sameWords = f => { window.KEEP = true; try{ f(); } finally { window.KEEP = false; } };   // a new language, the same words in the same places (20 is not dealt again)
   const tint = () => { document.body.dataset.tc = String(tcOn); document.body.dataset.hl = HL; };
   const reads = () => { rdBody(); bpmf = !!rdf.zy; if(VIEW === 'home') render(0); paintTile(lit); };
   const setFont = f => { document.body.dataset.font = f; document.querySelectorAll('.tp-word,.tp-tile .hz').forEach(el => fontFor(el, el.textContent.replace(/[^\u3400-\u9fff]/g, ''))); };
@@ -70,11 +84,13 @@
       rdf = S.rdf; tcOn = S.tc; HL = S.hl; tint(); rdBody(); bpmf = !!rdf.zy;
       if(document.body.dataset.font !== S.font) setFont(S.font);
       if(VERT !== S.vert){ VERT = S.vert; paintVert(); }
-      if(LANG !== S.lang){ LANG = S.lang; applyLang(); }
+      if(LANG !== S.lang){ LANG = S.lang; sameWords(applyLang); }
       if(VIEW !== S.view) view(S.view); else if(VIEW === 'home') render(0);
+      W.splice(0, W.length, ...S.words); cur = S.cur;   // again: drawing the 20 grid deals itself fresh words
       if(moved){ const g = $('#list'); g.className = S.cls; g.replaceChildren(...S.kids); Object.assign(FIELD, S.field); navOrder = S.nav;
         S.looks.forEach(([e, c, k]) => { e.className = c; e.style.cssText = k; }); featLi = S.feat; featKey = S.fkey; if(featLi) paintTile(featLi);   // the 2 x 2 tile too
         g.querySelectorAll('.tp-tile').forEach(t => { t.style.opacity = ''; }); }
+      release();
       lit = S.lit; if(VIEW === 'books') paintTile(lit); scrollTo(0, S.y);
     });
   }
@@ -83,14 +99,14 @@
   const head = d => heads[d] ||= DECKS[d].map(w => [plain(w), w]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).slice(0, 48).map(x => x[1]);
   function deckOn(d){
     if(TONE) setTone(''); part = DECKS[d].length > 200; DECK = d; W = part ? head(d) : DECKS[d]; cur = part ? 0 : loadCur(); paintDeck();
-    if(VIEW !== 'books') view('books'); else list(); scrollTo(0, 0);
+    if(VIEW !== 'books') view('books'); else list(); if(window.HELD) $('#vBooks').scrollTop = 0; else scrollTo(0, 0);
   }
   const ASK = {   // what each kind of item shows
     deck: d => deckOn(d),
-    view: () => view(VIEW === 'home' ? 'books' : 'home'),
-    lang: () => { LANG = LANGS[(LANGS.indexOf(LANG) + 1) % LANGS.length]; applyLang(); },
+    view: () => { view(VIEW === 'home' ? 'books' : 'home'); if(VIEW === 'books') centre(lit); },
+    lang: () => { LANG = LANGS[(LANGS.indexOf(LANG) + 1) % LANGS.length]; sameWords(applyLang); },
     vert: () => { VERT = !VERT; paintVert(); render(0); },
-    tone: t => { setTone(t); if(VIEW === 'books') list(); else view('books'); if(t) showPair(); },
+    tone: t => { setTone(t); if(VIEW === 'books') list(); else view('books'); if(t) centre(lit && lit.dataset.m === '1' ? lit : $('#list').querySelector('li[data-m="1"]')); },
     font: f => setFont(f),
     read: k => {
       if(k === 'tc'){ tcOn = tcOn ? 0 : 1; if(!tcOn) HL = 'a'; tint(); return; }
@@ -110,7 +126,7 @@
     if(k === shown) return; const w = want; back(); want = w; if(!k) return;
     const i = k.indexOf(':'), kind = k.slice(0, i), v = k.slice(i + 1);
     if(kind === 'deck' && v === 'lib' && !LIB.ready){ if(page.load !== k){ page.load = k; LIB.load().then(() => { page.load = ''; }, () => { page.load = ''; if(want === k) want = shown; }); } return; }   // the page stays faded until it is here
-    robotStop(); shot = snap(); shown = k; quiet(() => ASK[kind](v));
+    robotStop(); shot = snap(); shown = k; if(/^(deck|view|tone)$/.test(kind)) hold(); quiet(() => ASK[kind](v));
   }
   /* asks() reads the page as it was, not the preview. */
   const askOf = b => { const live = shot && {DECK, VIEW}; if(live){ DECK = shot.deck; VIEW = shot.view; } const k = asks(b); if(live){ DECK = live.DECK; VIEW = live.VIEW; } return k; };
@@ -145,17 +161,17 @@
   function takeDeck(d){   // the deck already on the page becomes the real one
     if(d === 'lib' && !LIB.ready){ back(); trayPanel(false); openLib(); return; }
     robotStop(); stopAll(); const k = 'deck:' + d; if(shown !== k){ page.low = 0; page.r = 0; show(k); } clearTimeout(wantT); go();
-    quiet(() => { trayPanel(false); if(part){ W = DECKS[d]; cur = loadCur(); list(); scrollTo(0, 0); } });
+    quiet(() => { trayPanel(false); release(); if(part){ W = DECKS[d]; cur = loadCur(); list(); } scrollTo(0, 0); });
     shot = null; shown = want = ''; part = false; store.set('tone:deck', d); queued = false;
     try{ history.replaceState(null, '', d === 'yoyo' ? location.pathname + location.search : '#' + d); }catch(e){}
     prefetchAll();
   }
   function take(b){   // the lift
-    const k = shown || want;
+    const k = shown || want, press = () => b.id === 'lang' ? sameWords(() => b.click()) : b.click();
     if(b.id === 'yoyo'){ takeDeck(k.startsWith('deck:') ? k.slice(5) : nextDeck()); b.classList.add('hot'); setTimeout(() => b.classList.remove('hot'), 250); return; }
     if(b.closest('.sl-tray')){ takeDeck(b.dataset.d); return; }
-    if(shown){ back(); quiet(() => b.click()); if(VIEW === 'books') prefetchAll(); else prefetchAround(); }   // put back, then the button's own handler: no frame in between
-    else { back(); b.click(); }
+    if(shown){ back(); quiet(press); if(VIEW === 'books') prefetchAll(); else prefetchAround(); }   // put back, then the button's own handler: no frame in between
+    else { back(); press(); }
   }
 
   const MENU = new Map([
