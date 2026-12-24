@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Color cube optics · Fogday Studios</title>
+<meta name="description" content="Six light solids to spin: two color cubes, an X-cube prism, a rainbow prism, an octahedron and a cuboctahedron. See the room through them with your live camera.">
+<link rel="canonical" href="https://fogday.com/cube/">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Color Cube">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Hind:wght@500&display=swap">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#15171a;--soft:#555b62;--line:#c9cccf;--paper:#fff;--pill:#00000010;--cut:#efefef;--glow:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px #fff);--glowt:0 0 2px #fff,0 0 3px #fff,0 0 6px #fff}
+/* over the camera everything turns white, with a thin dark glow so it also reads against a bright wall */
+body.live{--bg:#000;--ink:#fff;--soft:#fff;--paper:#000;--pill:#ffffff3d;--cut:#444;--glow:drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000c);--glowt:0 0 2px #000,0 0 4px #000,0 0 8px #000}
+*{box-sizing:border-box;min-width:0}
+/* a play surface: no double-tap or pinch zoom, text selection, long-press menu, tap flash or bounce */
+html,body,body *{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html{height:100%;overscroll-behavior:none;-webkit-text-size-adjust:100%}main,main *{touch-action:pan-y}
+body{position:fixed;inset:0;margin:0;height:100vh;height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+h1,h2,p{margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+/* the picture fills the whole screen, under the browser's own bars too; every control floats on it with no backing.
+   --b, --e: room taken at the bottom and right; --s: home bar; --h: height left for the shape. Set by room() */
+#stage{position:absolute;inset:0 0 auto;height:100%;height:100lvh;container-type:size;overflow:hidden}
+#safe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+#stage canvas,#stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+#stage canvas{touch-action:none;cursor:grab}#stage canvas:active{cursor:grabbing}
+#stage svg{pointer-events:none}
+#axis{color:var(--ink);opacity:0}.live #axis{filter:var(--glow)}
+#foot svg,main svg{filter:var(--glow)}
+#stage:not(.info) #ray{display:none} /* the traced light path belongs to INFO */
+/* Hind Medium: the closest Google font to Frutiger Medium */
+h1{text-align:center;font:500 16px/1.2 Hind,"Segoe UI",sans-serif;text-transform:uppercase;margin-bottom:6px}
+#tip{position:absolute;inset:auto calc(62px + var(--e,0px)) calc(62px + var(--b,0px) + var(--s,0px)) 62px;width:fit-content;margin:0 auto;padding:5px 0;text-align:center;font-weight:600;text-shadow:var(--glowt);font-size:12px;line-height:1.35;color:var(--ink);pointer-events:none}#tip:empty{display:none}#stage:has(#films:not([hidden])) #tip{left:calc((100% - var(--e,0px))/2 - 36px);right:calc(var(--e,0px) + 12px)}
+#foot{position:absolute;inset:auto calc(var(--e,0px) + env(safe-area-inset-right,0px)) var(--b,0px) env(safe-area-inset-left,0px);padding:0 0 max(6px,var(--s,0px));color:var(--ink);/* five equal slots, close together, camera dead center */display:grid;grid-template-columns:repeat(5,56px);justify-content:center;justify-items:center;align-items:center;align-content:start;min-height:44px;font-size:12px;pointer-events:none}
+#inf{box-shadow:none;width:56px;min-height:44px;padding:0;border:0;background:none;color:inherit;display:grid;place-items:center;pointer-events:auto}
+#stage #inf[aria-expanded=true]{background:none;color:inherit}
+#shape{position:relative;display:flex;pointer-events:auto}
+#shp{box-shadow:none;position:relative;width:56px;min-height:44px;padding:0;background:none;color:inherit;display:grid;place-items:center}
+#stage #shp svg{position:static;width:32px;height:32px}
+#stage #inf svg{position:static;width:26px;height:19.5px;transform:translateY(-.4px)}
+</style>
+<div id="stage"><canvas id="c" role="img" aria-label="A clear floating cube with colored films. Drag to turn it, tap it for the next shape"></canvas><svg id="axis" aria-hidden="true"></svg><svg id="ray" aria-hidden="true"></svg>
+<div id="ghost" aria-hidden="true"></div>
+<p id="tip" role="status"></p>
+<div id="foot"><i class="pill" aria-hidden="true"></i><button class="go" data-n="Controls" id="inf" aria-expanded="false" aria-controls="info" aria-label="Controls" title="Controls"><svg viewBox="0 0 32 24" width="32" height="24" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="b" stroke="currentColor" d="M10 5h12c4.500 0 6.600 3.200 7.500 8 .7 3.700.2 7-2.700 7-2.600 0-3.600-4-6-4h-9.600c-2.400 0-3.400 4-6 4-2.900 0-3.400-3.300-2.700-7C3.400 8.200 5.500 5 10 5z"/><path class="d" stroke="currentColor" d="M10.500 8v5M8 10.500h5M21 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0M24.5 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg></button><div id="tint"><div class="row" id="films" hidden role="group" aria-label="Films on the faces"><button id="fG" aria-pressed="true" aria-label="Orange film" hidden></button><button id="fC" aria-pressed="true" aria-label="Cyan film"></button><button id="fY" aria-pressed="true" aria-label="Yellow film"></button><button id="fM" aria-pressed="true" aria-label="Magenta film"></button></div><button class="go" data-n="Colors" id="fil" aria-expanded="false" aria-controls="films" aria-label="Color filters" title="Color filters"><!-- color-filter, Gentleface (gentleface.com), MIT, (c) 2026 Alexander Kiselev; its three rings redrawn as hairlines --><svg viewBox="0 0 16 16" width="28" height="28" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="8" cy="6" r="4.5"/><circle cx="6" cy="9" r="4.5"/><circle cx="10" cy="9" r="4.5"/></g></svg></button></div><button class="pic go" data-n="Camera" data-off="Camera off" id="cam" aria-pressed="false" aria-label="Live camera" title="Live camera"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path class="f" d="M6 9H9.500L11.500 6.500H16.500L18.500 9H22A2 2 0 0 1 24 11V20.500A2 2 0 0 1 22 22.500H6A2 2 0 0 1 4 20.500V11A2 2 0 0 1 6 9z"/><path d="M6 9H9.500L11.500 6.500H16.500L18.500 9H22A2 2 0 0 1 24 11V20.500A2 2 0 0 1 22 22.500H6A2 2 0 0 1 4 20.500V11A2 2 0 0 1 6 9zM18.200 15.500A4.200 4.200 0 1 1 9.800 15.500 4.200 4.200 0 0 1 18.200 15.500" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="pic go" data-n="Photo" data-off="Remove photo" id="pho" aria-pressed="false" aria-label="Photo on a side" title="Photo on a side"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path class="f" d="M6 5.500H22A2 2 0 0 1 24 7.500V20.500A2 2 0 0 1 22 22.500H6A2 2 0 0 1 4 20.500V7.500A2 2 0 0 1 6 5.500z"/><path d="M6 5.500H22A2 2 0 0 1 24 7.500V20.500A2 2 0 0 1 22 22.500H6A2 2 0 0 1 4 20.500V7.500A2 2 0 0 1 6 5.500zM4 19 10 13.500 15 18.500 18.500 15.500 24 20.500M19.500 10.500A1.500 1.500 0 1 1 16.500 10.500 1.500 1.500 0 0 1 19.500 10.500" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button><input id="file" type="file" accept="image/*" hidden><div id="shape"><button class="go" data-n="Shapes" id="shp" aria-expanded="false" aria-controls="swap" aria-label="Choose cube" title="Choose cube"></button></div><span class="bub" aria-hidden="true"></span></div></div>
+<style>
+.sheet{position:absolute;inset:auto 0 0;color:var(--ink);text-shadow:var(--glowt);max-height:70%;overflow-y:auto;max-width:760px;margin:0 auto;padding:8px max(5vw,16px) max(10px,env(safe-area-inset-bottom,0px));font-size:12px;line-height:1.4}
+#out{min-height:34px}
+#sw{display:inline-block;width:10px;height:10px;border-radius:3px;border:1px solid #0003;vertical-align:-1px;margin-right:5px}
+#nm{font-weight:600;margin-right:5px}
+#how{color:var(--soft)}
+/* rows under the bar look like the bar: 56px slots, line icons, and a pill with a filled icon for what is on or picked */
+.menu{display:flex;justify-content:center;position:relative}#swap.menu{position:absolute;overflow:visible}#swap .pill{top:8px}.menu,.menu *{touch-action:none}.menu .pill{opacity:0;transition:opacity .16s ease-out}.menu .pill.on{opacity:1}#swap[hidden]{display:none}
+.menu button,.menu button[aria-pressed=true],#tim button,#tim button[aria-pressed=true]{position:relative;flex:0 1 56px;width:56px;min-height:44px;padding:0;background:none;color:inherit;text-shadow:inherit;box-shadow:none;display:grid;place-items:center}
+#ctl button::before,#tim button::before{content:"";position:absolute;inset:0 1px;border-radius:22px;background:var(--pill);opacity:0;transition:opacity .16s ease-out}
+#ctl button[aria-pressed=true]::before,#tim button[aria-pressed=true]::before,#tim button:active::before{opacity:1}
+.menu svg{position:relative;width:28px;height:28px;filter:var(--glow)}#swap svg{width:30px;height:30px}body:not(.live) .menu svg{filter:none}
+.row{display:flex;gap:4px}
+#tim{justify-content:center;align-items:center;gap:0;font-weight:600}#tim[hidden]{display:none}#tim span{flex:0 1 56px;text-align:center}#tim button{font-weight:600}
+button svg *{stroke-width:1px;vector-effect:non-scaling-stroke}
+button{min-height:36px;padding:0 7px;font:500 12px "Instrument Sans",system-ui,sans-serif;color:var(--ink);text-shadow:inherit;background:none;border:0;box-shadow:0 0 0 1px var(--ink);border-radius:6px;cursor:pointer}
+button:focus-visible{outline:3px solid #0092c8;outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--paper);text-shadow:none}
+#fG{--c:#f28a1c}#fC{--c:#2ec4f0}#fM{--c:#ee2ad5}#fY{--c:#f0d428}
+#views{flex:0 1 168px;gap:0}
+.pic,.pic[aria-pressed=true]{pointer-events:auto;box-shadow:none;width:56px;min-height:44px;padding:0;background:none;color:inherit;display:grid;place-items:center}
+#stage .pic svg{position:static;width:30px;height:30px}#stage #cam svg{transform:translateY(-.5px)}#pho[aria-pressed=true]{--on:.25}
+#tint{position:relative;display:flex;pointer-events:auto}#films[hidden]{display:none}#tint[hidden]{display:flex;visibility:hidden} /* no films on glass: the icon goes, its slot stays */
+#films{position:absolute;left:6px;bottom:calc(100% + 2px);display:flex;flex-direction:column;gap:0}
+#fil{box-shadow:none;width:56px;min-height:44px;padding:0;background:none;color:inherit;display:grid;place-items:center}#stage #fil svg{position:static;width:26px;height:26px;transform:translateY(.8px)}
+#films button,#films button[aria-pressed=true]{box-shadow:none;width:44px;min-height:0;height:clamp(24px,calc(var(--h,600px)*.08),40px);padding:0;border:0;background:none;display:grid;place-items:center}#films button[hidden]{display:none!important}
+#films button::before{content:"";box-sizing:border-box;width:19px;height:19px;border-radius:50%;box-shadow:0 0 0 1px var(--ink),0 0 3px 1px var(--paper);background:color-mix(in srgb,var(--c) 16%,transparent)}
+#films button[aria-pressed=true]::before{background:var(--c)}
+#det{box-shadow:none;display:flex;align-items:center;gap:4px;min-height:40px;padding:0;margin-bottom:-6px;border:0;background:none}
+#det svg{transition:transform .2s}#det[aria-expanded=true] svg{transform:rotate(180deg)}
+#more{padding:2px 0 4px}
+#why{padding-top:4px;display:grid;gap:3px;color:var(--soft)}
+#why b{color:var(--ink);font-weight:600}
+@media(max-height:480px) and (orientation:landscape){.sheet{inset:0 0 0 auto;width:44%;height:fit-content;margin:auto 0;max-height:100%;padding-right:max(16px,env(safe-area-inset-right,0px))}}
+/* menus ease out: 'hidden' takes effect at once for taps, while the fade finishes */
+#swap,#films,main,#more{transition:opacity .24s ease-out,transform .24s ease-out,display .24s allow-discrete}
+#swap[hidden],#films[hidden],main[hidden],#more[hidden]{opacity:0;pointer-events:none}#swap[hidden],#films[hidden],main[hidden]{transform:translateY(8px)}
+#swap[hidden] *,#films[hidden] *,main[hidden] *{pointer-events:none}
+@starting-style{#swap,#films,main,#more{opacity:0}}
+/* the pill marks what is open or on. Slide a finger along the row: it follows, icons fill as it reaches them,
+   a label names the one you'd get, and letting go picks it. --f: how full an icon is, 0 to 1, set by the script */
+.pill,.bub{position:absolute;left:0;top:0;pointer-events:none}
+.pill{width:62px;height:44px;margin-left:-31px;border-radius:22px;background:var(--pill);will-change:transform}
+.bub{top:-40px;padding:0 12px;height:29px;border-radius:15px;background:var(--ink);color:var(--paper);font:600 13px/29px "Instrument Sans",system-ui,sans-serif;white-space:nowrap;opacity:0;transition:opacity .16s ease-out;box-shadow:0 1px 5px #0002;will-change:transform}
+.slide .bub,.bub.on{opacity:1}.slide #tip{opacity:0}
+.bub{text-shadow:none;z-index:2}body>.bub{position:fixed}
+/* while a finger slides along the bar, the picture gives way to a big faint icon of the place it is over */
+#stage canvas,#stage #axis,#ghost{transition:opacity .18s ease-out}#stage.peek canvas,#stage.peek #axis,#stage.peek #ray{opacity:0!important}
+#ghost{position:absolute;inset:0;display:grid;place-items:center;opacity:0;pointer-events:none;color:var(--ink);--cut:var(--bg)}.peek #ghost{opacity:.13}.live .peek #ghost{opacity:.3}
+#stage #ghost svg{position:static;width:112px;height:112px;animation:ghost .2s ease-out}@keyframes ghost{from{opacity:0;transform:scale(.86)}}
+body.sub #foot{opacity:.12}#foot{transition:bottom .24s ease-out,opacity .16s ease-out}
+#foot .go{position:relative}body:not(.live) #foot .go svg{filter:none}
+#foot .go svg,.menu button svg{scale:calc(1 + .1*var(--f,0)*var(--lift,0));rotate:calc(var(--f,0)*var(--tilt,0deg))}
+.go .f,.go .b,.go circle,.menu .f{fill:currentColor;fill-opacity:max(var(--f,0),var(--on,0));stroke:none}
+.go .b,.go circle,.go svg :not(.f):not(g),.menu svg :not(.f){stroke:color-mix(in srgb,var(--cut) calc(var(--f,0)*100%),currentColor)}
+#ctl svg :not(.f){stroke:currentColor} /* these icons have lines outside the filled part */
+</style>
+<div id="safe"></div>
+<main id="info" class="sheet" hidden aria-label="Controls">
+<div id="ctl" class="menu">
+<!-- animation and prism, Gentleface (gentleface.com), MIT, (c) 2026 Alexander Kiselev; redrawn as hairlines -->
+<button data-n="Motion" data-off="Motion off" id="mot" aria-pressed="false" aria-label="Motion" title="Motion"><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="f" cx="9.5" cy="5.5" r="4"/><path d="M13.500 5.500a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3.600 6.600A4 4 0 0 0 8.400 11.400M1.600 8.600A4 4 0 0 0 6.400 13.400" fill="none" stroke="currentColor" stroke-linecap="round"/></svg></button>
+<button data-n="Music" data-off="Music off" id="snd" aria-pressed="false" aria-label="Move to music" title="Move to music"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="f" d="M6 11.800a2 1.700 0 1 1-4 0 2 1.700 0 0 1 4 0M13.500 10.300a2 1.700 0 1 1-4 0 2 1.700 0 0 1 4 0"/><path d="M6 11.800a2 1.700 0 1 1-4 0 2 1.700 0 0 1 4 0V4l7.500-1.500v7.800a2 1.700 0 1 1-4 0 2 1.700 0 0 1 4 0M6 6.500 13.500 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button data-n="Light" data-off="Light off" id="pri" aria-pressed="true" aria-label="Light through the shape" title="Light through the shape"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="f" d="M6.500 3.500l4 8h-8z"/><path d="M6.500 3.500l4 8h-8zM1.500 9 4.350 7.800M7.400 5.300 13.500 2.500M8.500 7.500h5M9.500 9.500l4 2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<div class="row" id="views" role="group" aria-label="View"><button data-n="Flat" id="pFlat" aria-label="Flat view" title="Flat view"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 9.5h11.5V21H3zM3 9.5 9.5 4H21l-6.5 5.5M21 4v11.5L14.500 21" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"/></svg></button><button data-n="Face" id="pFace" aria-label="Face view" title="Face view"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 4h16v16H4z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"/></svg></button><button data-n="Edge" id="pEdge" aria-label="Edge view" title="Edge view"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M2.500 6 12 4l9.500 2v12L12 20l-9.500-2zM12 4v16" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"/></svg></button></div>
+</div>
+<div id="tim" class="row" role="group" aria-label="Seconds between shapes" hidden><span aria-hidden="true">Timer</span><button data-s="0" aria-pressed="false" aria-label="Do not switch">Off</button><button data-s="5" aria-pressed="false" aria-label="Every 5 seconds">5s</button><button data-s="15" aria-pressed="false" aria-label="Every 15 seconds">15s</button><button data-s="30" aria-pressed="false" aria-label="Every 30 seconds">30s</button><button data-s="60" aria-pressed="false" aria-label="Every 60 seconds">60s</button></div>
+<button id="det" aria-expanded="false" aria-controls="more">INFO<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<div id="more" hidden>
+<h1>Color cube optics</h1>
+<div id="out" aria-live="polite"><span id="sw"></span><span id="nm"></span><span id="how"></span></div>
+<div id="why" aria-live="off">
+<p><b>Walls</b> mirror light at shallow angles. Steeper, it leaks out.</p>
+<p><b>Films</b> remove light. Two leave one color. Three leave orange.</p>
+</div>
+</div>
+</main>
+<div id="swap" class="sheet menu" hidden role="group" aria-label="Shape"><button data-n="Color cube" id="k0" aria-pressed="true" aria-label="Color cube" title="Color cube"><svg viewBox="-13 -13 26 26" width="30" height="30" aria-hidden="true"><path class="f" transform="rotate(-9)" d="M0-9 8-4.5V4.5L0 9-8 4.5V-4.5z"/><path transform="rotate(-9)" d="M0-9 8-4.500V4.500L0 9-8 4.500V-4.500zM0 0V9M0 0-8-4.500M0 0 8-4.500" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button data-n="Four color cube" id="k5" aria-pressed="false" aria-label="Four color cube" title="Four color cube"><svg viewBox="-13 -13 26 26" width="30" height="30" aria-hidden="true"><path class="f" transform="rotate(7)" d="M0-9 8-4.500V4.500L0 9-8 4.500V-4.500z"/><path transform="rotate(7)" d="M0-9 8-4.500V4.500L0 9-8 4.500V-4.500zM0 0V9M0 0-8-4.500M0 0 8-4.500M-4-2.250V6.750M4-2.250V6.750M-8 0 0 4.500 8 0M-4-6.750 4-2.250M4-6.750-4-2.250" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button data-n="X-cube prism" id="k2" aria-pressed="false" aria-label="X-cube prism" title="X-cube prism"><svg viewBox="-13 -13 26 26" width="30" height="30" aria-hidden="true"><path class="f" transform="rotate(-5)" d="M0-9 8-4.5V4.5L0 9-8 4.5V-4.5z"/><path transform="rotate(-5)" d="M0-9 8-4.500V4.500L0 9-8 4.500V-4.500zM0 0V9M0 0-8-4.500M0 0 8-4.500M-4-6.750 4-2.250M4-6.750-4-2.250" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button data-n="Triangular prism" id="k1" aria-pressed="false" aria-label="Triangular prism" title="Triangular prism"><svg viewBox="-13 -13 26 26" width="30" height="30" aria-hidden="true"><path class="f" d="M5.2 -3.1L8.8 3.9L1.7 6.6L-8.8 3.1L-5.2 -6.6z"/><path d="M5.2 -3.1L1.7 6.6M5.2 -3.1L8.8 3.9M5.2 -3.1L-5.2 -6.6M1.7 6.6L8.8 3.9M1.7 6.6L-8.8 3.1M-5.2 -6.6L-8.8 3.1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button data-n="Octahedron" id="k4" aria-pressed="false" aria-label="Octahedron" title="Octahedron"><svg viewBox="-13 -13 26 26" width="30" height="30" aria-hidden="true"><path class="f" d="M9.2 1L0 -9.6L-9.2 -1L0 9.6z"/><path d="M9.2 1L0 -9.6M9.2 1L0 9.6M9.2 1L-3.9 2.4M-9.2 -1L0 -9.6M-9.2 -1L0 9.6M-9.2 -1L-3.9 2.4M0 -9.6L-3.9 2.4M0 9.6L-3.9 2.4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button data-n="Cuboctahedron" id="k3" aria-pressed="false" aria-label="Cuboctahedron" title="Cuboctahedron"><svg viewBox="-13 -13 26 26" width="30" height="30" aria-hidden="true"><path class="f" transform="rotate(8)" d="M9 0 4.5 7.8H-4.5L-9 0-4.5-7.8H4.5z"/><path transform="rotate(8)" d="M9 0 4.5 7.8H-4.5L-9 0-4.5-7.8H4.5zM0-5.2-4.5 2.6H4.5zM4.5-7.8 0-5.2-4.5-7.8M-9 0-4.5 2.6V7.8M9 0 4.5 2.6V7.8" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('c'),gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:true});
+// ---------- shared state. Local axes: x = yellow pair, y = cyan pair, z = magenta pair
+const film=[[.97,.90,.15],[.26,.82,.93],[.91,.20,.85],[.98,.58,.14]],names=['yellow','cyan','magenta','orange'],on=[1,1,1,1];
+let kind=0; // 0 color cube, 1 triangular prism, 2 glass X-cube prism, 3 cuboctahedron, 4 octahedron, 5 four color cube
+let ior=1.33,held=false,q=[0,0,0,1],w=[0,0,0],goal=null,probe=[0,0];
+const add=(a,b,s=1)=>a.map((v,i)=>v+b[i]*s),mul=(a,s)=>a.map(v=>v*s),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],len=a=>Math.hypot(...a),norm=a=>mul(a,1/(len(a)||1)),
+qm=(a,b)=>[...add(add(mul(b.slice(0,3),a[3]),a,b[3]).slice(0,3),cross(a,b)),a[3]*b[3]-dot(a,b)],
+aa=(ax,t)=>[...mul(norm(ax),Math.sin(t/2)),Math.cos(t/2)],
+ft=(a,b)=>{a=norm(a);b=norm(b);return norm([...cross(a,b),1+dot(a,b)])},
+// columns are the cube's axes in world space
+mat=q=>{const[x,y,z,s]=q;return[[1-2*(y*y+z*z),2*(x*y+s*z),2*(x*z-s*y)],[2*(x*y-s*z),1-2*(x*x+z*z),2*(y*z+s*x)],[2*(x*z+s*y),2*(y*z-s*x),1-2*(x*x+y*y)]]},
+toW=(R,v)=>[0,1,2].map(i=>R[0][i]*v[0]+R[1][i]*v[1]+R[2][i]*v[2]),toL=(R,v)=>R.map(c=>dot(c,v)),
+height=()=>1.02;
+const eye=[0,3.15,4.6],at=[0,.77,.22],F=norm(add(at,eye,-1)),X=[1,0,0],U=cross(X,F),back=mul(F,-1);
+let W=1,H=1,zoom=.4,ox=0,oy=0,fitted=false;
+// pCorner (view 4: one corner toward you, tipped slightly) has no button: it is the position every random opening shape comes to rest in
+const poses={pFlat:aa([0,1,0],.56),pFace:ft([0,0,1],back),pEdge:ft([1,0,1],back),pCorner:qm(aa(back,.2),ft([1,1.12,.9],back))};
+q=qm(aa([.3,1,.1],-1.3),poses.pCorner);goal=poses.pCorner;
+if(matchMedia('(prefers-reduced-motion:reduce)').matches){q=goal;goal=null}
+
+// ---------- picture: every pixel is a ray followed through the solid cube
+const vs=`#version 300 es
+void main(){gl_Position=vec4(vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.,0,1);}`;
+const fs=`#version 300 es
+precision highp float;
+uniform vec2 res,jit;uniform float zoom,n,hgt;uniform vec3 eye,X,U,F,ab[4];uniform int kind;uniform mat3 R;uniform float cam;uniform vec2 off;uniform vec2 cov;uniform sampler2D vid,pic;uniform vec3 pn,pr,pu;uniform vec4 pm;out vec4 o;
+vec3 sgn(vec3 v){return vec3(v.x<0.?-1.:1.,v.y<0.?-1.:1.,v.z<0.?-1.:1.);}
+vec3 safe(vec3 d){return sgn(d)*max(abs(d),1e-5);}
+// a photo stuck on one face: solid, seen clearly from outside and tinted from inside
+bool onPic=false;bool isPic(vec3 nn){return dot(nn,pn)>.99;}
+vec3 photo(vec3 p){return pow(textureLod(pic,(vec2(dot(p,pr),dot(p,pu))-pm.xy)*pm.zw+.5,0.).rgb,vec3(2.2));}
+// wedge and octahedron: any solid given as a list of faces (outward normal, distance)
+uniform vec4 fp[8];uniform int nf,fc[8];int lastF=0;vec3 nbr=vec3(0);
+bool listed(){return kind==1||kind==4;}
+void solid(vec3 p,vec3 d,out float t0,out float t1,out vec3 a0,out vec3 a1,out int f0,out int f1){t0=-1e9;t1=1e9;a0=a1=vec3(0);f0=f1=0;
+ for(int i=0;i<nf;i++){float k=dot(d,fp[i].xyz),t=(fp[i].w-dot(p,fp[i].xyz))/(abs(k)<1e-6?1e-6:k);if(k<0.){if(t>t0){t0=t;f0=i;a0=-fp[i].xyz*sgn(d);}}else if(t<t1){t1=t;f1=i;a1=fp[i].xyz*sgn(d);}}}
+float rim(vec3 p){float m=1.;for(int i=0;i<nf;i++){float c=dot(fp[i].xyz,fp[lastF].xyz);if(i==lastF||c<-.999)continue;float e=(fp[i].w-dot(p,fp[i].xyz))/sqrt(1.-c*c);if(e<m){m=e;nbr=fp[i].xyz;}}return m;}
+bool tri(vec3 a){return abs(a.x)>.3&&abs(a.y)>.3;}
+// cuboctahedron: a cube's 3 slabs plus 4 diagonal ones that slice off its corners.
+// a*sgn(d) is the outward normal where the ray leaves, minus that where it enters
+void slabs(vec3 p,vec3 d,out float t0,out float t1,out vec3 a0,out vec3 a1){t0=-1e9;t1=1e9;a0=a1=vec3(0);
+ for(int i=0;i<7;i++){vec3 v=i==0?vec3(1,0,0):i==1?vec3(0,1,0):i==2?vec3(0,0,1):i==3?vec3(1):i==4?vec3(1,1,-1):i==5?vec3(1,-1,1):vec3(-1,1,1);
+  float h=i<3?.5:1.,k=dot(d,v),m=dot(p,v);if(abs(k)<1e-5)k=1e-5;float g=k<0.?-1.:1.,n0=(-g*h-m)/k,n1=(g*h-m)/k;vec3 u=v*g*(i<3?1.:.57735)*sgn(d);
+  if(n0>t0){t0=n0;a0=u;}if(n1<t1){t1=n1;a1=u;}}}
+// film color of the face on axis a
+vec3 axisCol(vec3 a,vec3 p){if(listed())return ab[fc[lastF]];int i=a.x>.5?0:a.y>.5?1:2;if(kind==5){vec2 u=i==0?p.yz:i==1?p.zx:p.xy;return ab[(i+int(u.x>0.)+2*int(u.y>0.))%4];}if(kind==3&&tri(a)){vec3 g=sgn(p);i=g.x==g.y?(g.y==g.z?1:0):g.x==g.z?2:3;}return ab[i];}
+// joints where the X-cube's glass wedges meet
+float seam(vec3 p,vec3 a,float w){float m=1.;if(kind==5){vec3 b=abs(p)+a;m=min(b.x,min(b.y,b.z));}else if(kind==2&&a.y>.5)m=abs(abs(p.x)-abs(p.z))*.7071;return 1.-step(w,m);}
+// nearest outside hit; a = axis of the face
+float enter(vec3 p,vec3 d,out vec3 a){if(listed()){float x,y;vec3 b;int e;solid(p,d,x,y,a,b,lastF,e);return x<y&&x>1e-4?x:-1.;}if(kind==3){float x,y;vec3 b;slabs(p,d,x,y,a,b);return x<y&&x>1e-4?x:-1.;}vec3 t0=(-.5*sgn(d)-p)/d,t1=(.5*sgn(d)-p)/d;float t=max(t0.x,max(t0.y,t0.z)),e=min(t1.x,min(t1.y,t1.z));
+ a=t0.x>=t?vec3(1,0,0):t0.y>=t?vec3(0,1,0):vec3(0,0,1);return t<e&&t>1e-4?t:-1.;}
+float leave(vec3 p,vec3 d,out vec3 a){if(listed()){float x,y;vec3 b;int e;solid(p,d,x,y,b,a,e,lastF);return y;}if(kind==3){float x,y;vec3 b;slabs(p,d,x,y,b,a);return y;}vec3 t1=(.5*sgn(d)-p)/d;float t=min(t1.x,min(t1.y,t1.z));
+ a=t1.x<=t?vec3(1,0,0):t1.y<=t?vec3(0,1,0):vec3(0,0,1);return t;}
+float fres(float c,float r){float g=r*r-1.+c*c;if(g<=0.)return 1.;g=sqrt(g);float A=(g-c)/(g+c),B=(c*(g+c)-1.)/(c*(g-c)+1.);return .5*A*A*(1.+B*B);}
+float edge(vec3 p,vec3 a,float w){if(listed())return 1.-step(w,rim(p));if(kind==3){vec3 q=abs(p);float m=tri(a)?(.5-max(q.x,max(q.y,q.z)))/.8165:(1.-q.x-q.y-q.z)*.7071;return 1.-step(w,m);}vec3 b=.5-abs(p)+a;return 1.-step(w,min(b.x,min(b.y,b.z)));}
+// follow a ray inside until it gets out; T collects film absorption
+bool run(inout vec3 p,inout vec3 d,inout vec3 T,inout float E){vec3 a;
+ for(int i=0;i<14;i++){float t=leave(p,d,a);p+=d*t;E=max(E,max(edge(p,a,.005),seam(p,a,.0025)));vec3 nn=a*sgn(d),c=axisCol(a,p);if(isPic(nn)){onPic=true;return true;}float k=dot(nn,d),f=fres(k,1./n);
+  if(f<.5){T*=c;d=safe(refract(d,-nn,n));return true;}
+  T*=c*c;d=safe(reflect(d,nn));}
+ return false;}
+// light from the lamp in view, after its trip through the shape, landing on a surface just below it
+uniform sampler2D spill;uniform float lit,floorY,glint;
+vec3 glow(vec3 p,vec3 d){if(lit<.01||d.y>-.02||p.y<floorY)return vec3(0);vec2 h=(p+d*(p.y-floorY)/-d.y).xz;float r=length(h);if(max(abs(h.x),abs(h.y))>3.95)return vec3(0);
+ float l=.8+1.5*clamp(r-.5,0.,1.8),e=.0045*exp2(l);
+ vec3 g=(textureLod(spill,h/8.+.5+vec2(e,e*.4)*.5,l).rgb+textureLod(spill,h/8.+.5+vec2(-e*.4,e)*.5,l).rgb+textureLod(spill,h/8.+.5+vec2(-e,-e*.4)*.5,l).rgb+textureLod(spill,h/8.+.5+vec2(e*.4,-e)*.5,l).rgb)*.25*exp(-.2*r)*lit;return g*1.5/(1.+.75*max(g.r,max(g.g,g.b)));}
+// camera picture, hung as a big screen behind the cube; rays that miss it fold back in
+vec3 feed(vec3 p,vec3 d){float k=dot(d,F);vec3 r=p-eye;vec2 s;
+ if(k>.05){vec3 h=r+d*max((8.5-dot(r,F))/k,0.);s=(vec2(dot(h,X),dot(h,U))/8.5-off)/zoom;}else s=vec2(dot(d,X),dot(d,U))*2.;
+ float l=length(s*cov);if(l>.7)s*=(.7+.4*(1.-exp(.7-l)))/l;
+ vec3 c=pow(texture(vid,.5+s*cov).rgb,vec3(2.2));if(lit<.01)return c;
+ // like a lens closing down for a bright lamp: the room dims, the lamp stays, and the colors show
+ float y=dot(c,vec3(.3,.6,.1));return c*mix(1.,.3+.7*smoothstep(.55,.95,y),lit)+glow(p,d)*(.35+.65*sqrt(c));}
+float see=0.; // 1: look at the camera picture, 0: at the plain white room
+float lam=.5; // which color of light is being followed, red 0 to violet 1
+// plain white all round, a touch softer from below so faces read as solid
+vec3 room(vec3 p,vec3 d){if(see>.5)return feed(p,d);
+ // the prism has no color of its own, so it needs a white screen behind and a dimmer room around
+ if(kind==1)return vec3(.02+.98*smoothstep(.1,.9,.5+.5*cos(3.2*dot(d,X)+4.6*dot(d,U)-3.6*lam+.9))); // a soft spectrum behind the wedge: each color is brightest in its own direction
+ return kind==2?vec3(mix(.02,1.,smoothstep(-.15,.7,dot(d,F)))):vec3(.93+.07*d.y);}
+// wedge: seven colors of light, red to violet, each bent a little more than the last
+vec3 rainbow(vec3 h,vec3 d,vec3 nn,vec3 c,inout float E){vec3 col=vec3(0),sum=vec3(0);
+ for(int j=0;j<7;j++){float x=float(j)/6.,m=n-.05+.13*x;lam=x;vec3 wt=exp(-pow((vec3(x)-vec3(.1,.48,.86))/.2,vec3(2)))+vec3(.18*x*x*x,0,0),q=h,g=safe(refract(d,nn,1./m)),a,L=vec3(0);
+  for(int i=0;i<10;i++){float t=leave(q,g,a);q+=g*t;vec3 o=a*sgn(g);if(j==3)E=max(E,edge(q,a,.005)*.6);
+   if(isPic(o)){onPic=true;L=photo(q);break;}
+   if(fres(dot(o,g),1./m)<.5){L=room(R*q+c,R*refract(g,-o,m));break;}g=safe(reflect(g,o));}
+  col+=L*wt;sum+=wt;}
+ lam=.5;return col/sum;}
+// X-cube: red turns at one diagonal coating, blue at the other, green runs straight through
+vec3 prism(vec3 h,vec3 d,vec3 nn,vec3 c,inout float E){vec3 col=vec3(0);
+ for(int ch=0;ch<3;ch++){float m=n+float(ch-1)*.01;vec3 q=h,g=safe(refract(d,nn,1./m)),a,w=ch==0?vec3(.70711,0,-.70711):vec3(.70711,0,.70711);
+  for(int i=0;i<12;i++){float t=leave(q,g,a);
+   if(ch!=1){float k=dot(g,w),s=-dot(q,w)/(abs(k)<1e-5?1e-5:k);if(s>1e-4&&s<t){q+=g*s;g=safe(reflect(g,w));continue;}}
+   q+=g*t;vec3 o=a*sgn(g);E=max(E,max(edge(q,a,.005),seam(q,a,.003))*.6);if(isPic(o)){onPic=true;col[ch]=photo(q)[ch];break;}
+   if(fres(dot(o,g),1./m)<.5){col[ch]=room(R*q+c,R*refract(g,-o,m))[ch];break;}
+   g=safe(reflect(g,o));}}
+ return col;}
+uniform sampler2D mask;uniform float fine;
+// how much of its own light the shape needs: none in a bright room, plenty in a dark one
+float need(vec3 b){return .36*(1.-smoothstep(0.,.4,max(b.r,max(b.g,b.b))));}
+void main(){see=cam;if(fine>.5&&texelFetch(mask,ivec2(gl_FragCoord.xy),0).r<.5)discard;
+ vec2 u=(gl_FragCoord.xy+jit-.5*res)/res.y*zoom+off;vec3 rd=normalize(F+X*u.x+U*u.y),c=vec3(0,hgt,0);
+ vec3 p=(eye-c)*R,d=safe(rd*R),a,col;float t=enter(p,d,a);
+ if(t<0.)col=cam>.5?feed(eye,rd):vec3(1);
+ else{vec3 nn=-a*sgn(d),h=p+d*t,T=axisCol(a,h);float f=fres(-dot(d,nn),n),E=0.,e0=max(edge(h,a,listed()?.008:.009),seam(h,a,.0045)*(kind==2?.5:1.));
+  vec3 rim0=nbr,rf=reflect(d,nn),q=h,g=safe(refract(d,nn,1./n));
+  if(isPic(nn)){col=photo(h);e0=edge(h,a,.009);}
+  else if(kind==1||kind==2){col=kind==1?rainbow(h,d,nn,c,E):prism(h,d,nn,c,E);
+   if(cam<.5&&!onPic)col=.97*pow(col/max(max(col.r,max(col.g,col.b)),.001),vec3(kind==1?1.6:1.7));
+   if(cam>.5&&!onPic){float k=need(col);if(k>.01){float e=0.;see=0.;vec3 v=kind==1?rainbow(h,d,nn,c,e):prism(h,d,nn,c,e);see=1.;if(!onPic)col+=k*pow(v/max(max(v.r,max(v.g,v.b)),.001),vec3(1.7));}}
+   col=mix(col,vec3(cam>.5?dot(col,vec3(.33)):.97),E*.6);}
+  else{bool ok=run(q,g,T,E);
+  // full light: keep each window's hue but lift it to full brightness
+  T=.97*pow(T/max(max(T.r,max(T.g,T.b)),1e-20),vec3(cam>.5?1.4:1.8)); // the power deepens the color
+  vec3 b=onPic?photo(q):ok?room(R*q+c,R*g):vec3(cam>.5?.3:.93);
+  // a room lit in one tint holds none of the other colors, and those panes would go black: even it out a little
+  float own=0.;if(cam>.5&&!onPic){own=need(b);b=mix(b,vec3(max(b.r,max(b.g,b.b))),.35);}
+  col=T*(b*(1.+(.25+.8*lit)*cam)+own);
+  // far edges carry no film either: uncolored light comes through them
+  col=mix(col,b*.94,E*.7);}
+  col=mix(col,room(R*h+c,R*rf),f*mix(.35,1.,cam));
+  // near edges: a clear bevel with no film, bending the view behind it
+  if(e0>0.){vec3 nb=normalize(listed()?nn+rim0:kind==3?nn+(tri(a)?step(vec3(.48),abs(h))*sgn(h):.57735*sgn(h)):step(vec3(.487),abs(h))*sgn(h)+nn*.001);col=mix(col,room(R*h+c,R*refract(d,nb,1./n))*((kind==1||kind==2)&&cam<.5?.95/max(room(R*h+c,R*refract(d,nb,1./n)).r,.02):1.)*(.86+.14*abs(dot(nb,d))),e0);}
+  // edges catch the lamp, so clear glass still shows in a dark room
+  col+=cam*(lit*(.3*e0+.09*E)+glint*(.4*e0+.12*E));}
+ o=vec4(clamp(col,0.,1.),1);}`; // clamped per sample, or bright edges turn jagged
+const spillV=`#version 300 es
+layout(location=0)in vec2 p;layout(location=1)in vec3 c;out vec3 k;void main(){k=c;gl_Position=vec4(p/4.,0,1);}`,spillF=`#version 300 es
+precision highp float;in vec3 k;out vec4 o;void main(){o=vec4(k,1);}`;
+const show=`#version 300 es
+precision highp float;uniform sampler2D t;out vec4 o;
+void main(){vec4 c=texelFetch(t,ivec2(gl_FragCoord.xy),0);o=vec4(pow(min(c.rgb/max(c.a,1.),1.),vec3(1./2.2)),1);}`;
+// marks the pixels that sit on an edge, so only those get the extra samples
+const find=`#version 300 es
+precision highp float;uniform sampler2D t;out vec4 o;
+vec3 g(ivec2 p){return sqrt(texelFetch(t,clamp(p,ivec2(0),textureSize(t,0)-1),0).rgb);}
+void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec3 c=g(p),m=vec3(0);for(int y=-1;y<2;y++)for(int x=-1;x<2;x++)m=max(m,abs(g(p+ivec2(x,y))-c));o=vec4(step(.035,max(m.r,max(m.g,m.b))));}`;
+let M,mt,mf,tries=0,quick=0,G,gv,gb,gt,gf,vao,P,S,tex,fb,n=0,maxN=64,still=true,idle=0,scale=1,slow=0,ok=false,float16=false;
+const prog=(v,f)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);gl.attachShader(p,h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS)&&!gl.isContextLost())console.error(gl.getShaderInfoLog(h))}
+ gl.linkProgram(p);const u={};for(let i=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i-->0;){const a=gl.getActiveUniform(p,i).name;u[a.replace('[0]','')]=gl.getUniformLocation(p,a)}return{p,u}};
+let feedEl=null,vtex,mirror=false,pic=null,ptex; // pic: {el, n, right, up, mid, scale}
+const uploadPic=()=>{gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,ptex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,pic.el);gl.activeTexture(gl.TEXTURE0)};
+const upload=()=>{gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,vtex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,feedEl);gl.activeTexture(gl.TEXTURE0)};
+const init=()=>{ptex=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,ptex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([200,200,200,255]));
+ for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);if(pic)uploadPic();
+ vtex=gl.createTexture();gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,vtex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([200,200,200,255]));
+ for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT],[gl.TEXTURE_WRAP_T,gl.MIRRORED_REPEAT]])gl.texParameteri(gl.TEXTURE_2D,k,v);gl.activeTexture(gl.TEXTURE0);
+ float16=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'));P=prog(vs,fs);S=prog(vs,show);M=prog(vs,find);mf=gl.createFramebuffer();G=prog(spillV,spillF);
+ gt=gl.createTexture();gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,gt);gl.texStorage2D(gl.TEXTURE_2D,10,float16?gl.RGBA16F:gl.RGBA8,512,512);
+ for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);gl.activeTexture(gl.TEXTURE0);
+ gf=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,gf);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,gt,0);
+ gv=gl.createVertexArray();gb=gl.createBuffer();gl.bindVertexArray(gv);gl.bindBuffer(gl.ARRAY_BUFFER,gb);gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(0,2,gl.FLOAT,false,20,0);gl.vertexAttribPointer(1,3,gl.FLOAT,false,20,8);
+ vao=gl.createVertexArray();gl.bindVertexArray(vao);fb=gl.createFramebuffer();ok=true};
+const size=()=>{const r=$('stage').getBoundingClientRect();W=r.width;H=r.height;fitted=false;
+ for(const v of['ray','axis'])$(v).setAttribute('viewBox',`0 0 ${W} ${H}`);if(!ok)return;
+ // match the screen's own pixels exactly, so nothing gets stretched
+ const dp=devicePixelRatio||1,d=Math.min(dp,Math.sqrt(4e6/(W*H)))*(still?1:scale);cv.width=Math.ceil(W*d);cv.height=Math.ceil(H*d);cv.style.width=cv.width/d+'px';cv.style.height=cv.height/d+'px';
+ gl.deleteTexture(mt);mt=gl.createTexture();gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,mt);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,cv.width,cv.height);
+ for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);gl.bindFramebuffer(gl.FRAMEBUFFER,mf);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,mt,0);gl.activeTexture(gl.TEXTURE0);
+ gl.deleteTexture(tex);tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+ float16?gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA16F,cv.width,cv.height):gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,cv.width,cv.height);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+ maxN=float16&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE?64:1;n=0};
+const hal=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b)}return r};
+const draw=(fine=0)=>{const R=mat(q),u=P.u;gl.viewport(0,0,cv.width,cv.height);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.useProgram(P.p);
+ if(!n){gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT)}
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);const i=n+1,j=n?[hal(i,2)-.5,hal(i,3)-.5]:[0,0];
+ gl.uniform2f(u.res,cv.width,cv.height);gl.uniform2fv(u.jit,j);gl.uniform1f(u.fine,fine);gl.uniform1i(u.mask,4);gl.uniform1f(u.zoom,zoom);gl.uniform1f(u.n,ior);gl.uniform1f(u.hgt,height(R)+.002);
+ gl.uniform3fv(u.eye,eye);gl.uniform3fv(u.X,X);gl.uniform3fv(u.U,U);gl.uniform3fv(u.F,F);
+ gl.uniform3fv(u.ab,film.flatMap((c,k)=>on[k]?c:[.985,.985,.985]));gl.uniform1i(u.kind,kind);if(kind===1||kind===4){const f=facesOf(kind);gl.uniform1i(u.nf,f.length);gl.uniform4fv(u.fp,f.flatMap(z=>[...z[0],z[1]]));gl.uniform1iv(u.fc,f.map(z=>filmAt(z[2])))}gl.uniformMatrix3fv(u.R,false,R.flat());
+ // fill the stage with the picture, cropping the longer side
+ const va=feedEl?(feedEl.videoWidth||feedEl.width)/(feedEl.videoHeight||feedEl.height):1,sa=W/H,kx=va>sa?1/va:1/sa,ky=va>sa?1:va/sa;
+ gl.uniform2f(u.off,ox,oy);gl.uniform1f(u.cam,feedEl?1:0);gl.uniform2f(u.cov,mirror?-kx:kx,ky);gl.uniform1i(u.vid,1);gl.uniform1i(u.spill,3);gl.uniform1f(u.lit,feedEl?lamp.on:0);gl.uniform1f(u.floorY,table());gl.uniform1f(u.glint,snd.live*snd.high);gl.uniform1i(u.pic,2);const Z=[0,0,0];gl.uniform3fv(u.pn,pic?pic.n:Z);gl.uniform3fv(u.pr,pic?pic.right:Z);gl.uniform3fv(u.pu,pic?pic.up:Z);gl.uniform4fv(u.pm,pic?[...pic.mid,...pic.scale]:[0,0,1,1]);
+ gl.drawArrays(gl.TRIANGLES,0,3);n++;gl.disable(gl.BLEND)};
+const mark=()=>{gl.bindFramebuffer(gl.FRAMEBUFFER,mf);gl.useProgram(M.p);gl.drawArrays(gl.TRIANGLES,0,3)};
+const present=()=>{
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(S.p);gl.drawArrays(gl.TRIANGLES,0,3)};
+
+// ---------- the traced ray, worked out again in script so it can be drawn and described
+const refr=(d,nn,e)=>{const c=-dot(d,nn),k=1-e*e*(1-c*c);return k<0?null:add(mul(d,e),nn,e*c-Math.sqrt(k))};
+const ax=(i,s)=>[0,1,2].map(k=>k===i?s:0),sg=v=>v<0?-1:1;
+const filmAt=(i,p)=>i>2?[1,0,2,3][i-3]:kind===5&&p?((p[(i+1)%3]>0)+2*(p[(i+2)%3]>0)+i)%4:i;
+// faces as [outward normal, distance from centre, pair]: opposite faces share a pair
+const box=[0,1,2].flatMap(i=>[1,-1].map(v=>[ax(i,v),.5,i])),T3=1/Math.sqrt(3),
+cut=h=>[...box,...[[1,1,1],[1,1,-1],[1,-1,1],[-1,1,1]].flatMap((v,i)=>[1,-1].map(g=>[mul(v,g*T3),h*T3,3+i]))],cubo=cut(1),octa=cut(.75).slice(6),wedge=[[[1,0,0],.6,0],[[-1,0,0],.6,0],[[0,-1,0],.25,0],[[0,.5,Math.sqrt(.75)],.25,0],[[0,.5,-Math.sqrt(.75)],.25,0]],radii=[.866,.781,.866,.7071,.75,.866],
+corners=k=>k===4?[0,1,2].flatMap(i=>[.75,-.75].map(v=>ax(i,v))):k===1?[.6,-.6].flatMap(x=>[[x,.5,0],[x,-.25,Math.sqrt(3)/4],[x,-.25,-Math.sqrt(3)/4]]):k===3?[0,1,2].flatMap(i=>[.5,-.5].flatMap(a=>[.5,-.5].map(b=>[0,1,2].map(j=>j===i?0:j===(i+1)%3?a:b)))):[0,1,2,3,4,5,6,7].map(k=>[k&1?.5:-.5,k&2?.5:-.5,k&4?.5:-.5]);
+const facesOf=k=>k===4?octa:k===3?cubo:k===1?wedge:box,isPic=n=>!!pic&&dot(n,pic.n)>.99;
+const trace=(x,y)=>{const R=mat(q),c=[0,height(),0],faces=facesOf(kind);let p=toL(R,add(eye,c,-1)),d=toL(R,norm(add(add(F,X,x),U,y))),t=-1e9,far=1e9,f=null;
+ for(const z of faces){const k=dot(d,z[0]),h=(z[1]-dot(p,z[0]))/(Math.abs(k)<1e-9?1e-9:k);if(k<0){if(h>t){t=h;f=z}}else if(h<far)far=h}
+ if(t>=far)return null;
+ const a0=f[2],pts=[],walls=[],fw=[];let a1=null,f1=null,out=null;p=add(p,d,t);pts.push(p);const f0=filmAt(a0,p);if(isPic(f[0]))return{pts:[add(toW(R,p),c)],front:true,face:f};d=refr(d,f[0],1/ior);
+ for(let n=0;n<14;n++){let m=1e9,g=null;for(const z of faces){const k=dot(d,z[0]);if(k>1e-9){const h=(z[1]-dot(p,z[0]))/k;if(h<m){m=h;g=z}}}
+  p=add(p,d,m);pts.push(p);if(isPic(g[0])){a1=g[2];f1='photo';break}out=refr(d,mul(g[0],-1),ior);if(out){a1=g[2];f1=filmAt(a1,p);break}walls.push(a1=g[2]);a1=null;fw.push(filmAt(g[2],p));d=add(d,g[0],-2*dot(d,g[0]))}
+ const wp=pts.map(v=>add(toW(R,v),c));if(out)wp.push(add(wp[wp.length-1],toW(R,out),.9));
+ return{pts:wp,a0,a1,walls,f0,f1,fw,out,face:f}};
+// one color of light through the X-cube
+const traceX=(x,y,ch)=>{const R=mat(q),c=[0,height(),0],m=ior+(ch-1)*.01,n=ch?[.70711,0,.70711]:[.70711,0,-.70711];let p=toL(R,add(eye,c,-1)),d=toL(R,norm(add(add(F,X,x),U,y))).map(v=>sg(v)*Math.max(Math.abs(v),1e-6)),turns=0;
+ const t0=p.map((v,i)=>(-.5*sg(d[i])-v)/d[i]),t1=p.map((v,i)=>(.5*sg(d[i])-v)/d[i]),t=Math.max(...t0);if(t>=Math.min(...t1))return null;
+ const a0=t0.indexOf(t),pts=[];p=add(p,d,t);pts.push(p);if(isPic(ax(a0,-sg(d[a0]))))return{pts:[add(toW(R,p),c)],front:true};d=refr(d,ax(a0,-sg(d[a0])),1/m);let out=null;
+ for(let k=0;k<12&&!out;k++){const tt=p.map((v,i)=>(.5*sg(d[i])-v)/d[i]),e=Math.min(...tt),i=tt.indexOf(e),s=-dot(p,n)/dot(d,n);
+  if(ch!==1&&s>1e-4&&s<e){p=add(p,d,s);d=add(d,n,-2*dot(d,n));turns++}else{p=add(p,d,e);if(isPic(ax(i,sg(d[i])))){pts.push(p);break}out=refr(d,ax(i,-sg(d[i])),m);if(!out)d=d.map((v,j)=>j===i?-v:v)}
+  pts.push(p)}
+ const wp=pts.map(v=>add(toW(R,v),c));if(out)wp.push(add(wp[wp.length-1],toW(R,out),.5));return{pts:wp,turns}};
+const proj=v=>{const r=add(v,eye,-1),z=dot(r,F);return[W/2+(dot(r,X)/z-ox)/zoom*H,H/2-(dot(r,U)/z-oy)/zoom*H]};
+// px kept clear at the top, for the bar and panel at the bottom, and for the panel beside it when sideways
+let HEAD=10,FOOT=40,SIDE=0;
+const beside=matchMedia('(max-height:480px) and (orientation:landscape)');
+const room=()=>{const c=getComputedStyle($('safe')),o=['info','swap'].find(v=>!$(v).hidden),m=o?$(o).getBoundingClientRect():{width:0,height:0},h=document.body.clientHeight,
+ under=Math.max(0,$('stage').clientHeight-h),p=beside.matches?0:m.height,s=p?0:parseFloat(c.paddingBottom)||0,set=(k,v)=>$('stage').style.setProperty(k,v+'px');
+ SIDE=beside.matches?m.width:0;HEAD=10+(parseFloat(c.paddingTop)||0);FOOT=40+under+p+s;set('--b',under+p);set('--e',SIDE);set('--s',s);set('--h',h-p);dirty=true};
+// size and centre are fixed by the ball the corners sweep, so turning never changes either: the shape
+// spins about its own middle, and no corner can leave the view
+let base=[.4,0,0];
+const fit=dt=>{const c=add([0,height(),0],eye,-1),D=len(c),z0=dot(c,F),R0=radii[kind],t=R0/Math.sqrt(D*D-R0*R0);
+ const z=H*2*t/Math.min(.985*(W-SIDE),.985*(H-HEAD-FOOT)),tx=dot(c,X)/z0+SIDE/2/H*z,ty=dot(c,U)/z0+(HEAD-FOOT)/2/H*z;
+ // music makes it a little smaller, so each beat has room to swell without a corner leaving the view
+ const mid=[dot(c,X)/z0,dot(c,U)/z0],beat=()=>{const m=1+snd.dip;zoom=base[0]*m;ox=mid[0]+(base[1]-mid[0])*m;oy=mid[1]+(base[2]-mid[1])*m;return true};
+ if(!fitted){fitted=true;base=[z,tx,ty];return beat()}
+ if(Math.abs(z-base[0])+Math.abs(tx-base[1])+Math.abs(ty-base[2])<3e-4)return Math.abs(base[0]*(1+snd.dip)-zoom)>1e-5&&beat();
+ const k=1-Math.exp(-(z>base[0]?14:5)*dt);base=base.map((v,i)=>v+([z,tx,ty][i]-v)*k);return beat()};
+const mix={'':['Clear','#e9eaea'],c:['Cyan','#2ec4f0'],m:['Magenta','#ee2ad5'],y:['Yellow','#f0d428'],cm:['Blue','#322bea'],cy:['Green','#37f129'],my:['Red','#ea2d2c'],cmy:['Orange','#ee7859']};
+const nm=i=>i==='photo'?i:on[i]?names[i]:'clear';let last='';
+const css=T=>{const m=Math.max(...T);return'rgb('+T.map(v=>Math.round(255*(.97*(v/m)**1.8)**(1/2.2)))+')'};
+const labelX=()=>{const rs=[0,1,2].map(ch=>traceX(...probe,ch)),svg=$('ray'),cs=['#f02020','#12b03a','#2540ff'];let k='x',a='White',b='Turn the cube to see how it splits light.';
+ if(!rs[0])svg.innerHTML='';
+ else if(rs[0].front){svg.innerHTML='';a='Photo';b='Your photo. Turn the shape to see it through the other sides.';k='p'}
+ else{svg.innerHTML=[1,0,2].map(ch=>{const L=rs[ch].pts.map(v=>proj(v).map(z=>z.toFixed(1)).join()).join(' ');return`<polyline points="${L}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${L}" fill="none" stroke="${cs[ch]}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`}).join('');
+  const w=t=>t?'turns':'goes straight';a='Light splits';b=`Red ${w(rs[0].turns)}, green goes straight, blue ${w(rs[2].turns)}.`;k=b}
+ if(k!==last){last=k;$('nm').textContent=a;$('how').textContent=b;$('sw').style.background=rs[0]?'linear-gradient(90deg,#f02020 33%,#12b03a 33% 66%,#2540ff 66%)':'#fff'}};
+const labelW=()=>{const keep=ior,ts=[-.05,.02,.08].map(v=>{ior=keep+v;const t=trace(...probe);ior=keep;return t}),svg=$('ray'),cs=['#f02020','#12b03a','#6a2cf0'];let k='x',a='White',b='Turn the prism to see how it spreads light.';
+ if(!ts[0]||!ts[1]||!ts[2])svg.innerHTML='';
+ else if(ts[1].front){svg.innerHTML='';a='Photo';b='Your photo. Turn the shape to see it through the other sides.';k='p'}
+ else{svg.innerHTML=ts.map((t,i)=>{const L=t.pts.map(v=>proj(v).map(z=>z.toFixed(1)).join()).join(' ');return`<polyline points="${L}" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><polyline points="${L}" fill="none" stroke="${cs[i]}" stroke-width="2.5" stroke-linejoin="round"/>`}).join('');
+  const n=ts[1].walls.length;a='Light fans out';b=`Violet bends more than red. ${n?`This ray bounces ${n===1?'once':n+' times'} inside first.`:'This ray goes straight through.'}`;k=b}
+ if(k!==last){last=k;$('nm').textContent=a;$('how').textContent=b;$('sw').style.background=k==='x'||k==='p'?'#fff':'linear-gradient(90deg,#f02020,#f0d020,#12b03a,#2060ff,#6a2cf0)'}};
+const label=()=>{if(kind===1)return labelW();if(kind===2)return labelX();const t=trace(...probe),svg=$('ray');let k,a,b,col='#8a8f94';
+ if(!t){svg.innerHTML='';k='x';a=feedEl?'Your view':'White';b='Turn the cube to see how a color is made.'}
+ else if(t.front){const[v]=t.pts.map(proj);svg.innerHTML=`<circle cx="${v[0].toFixed(1)}" cy="${v[1].toFixed(1)}" r="8" fill="none" stroke="#fff" stroke-width="3"/>`;a='Photo';b='Your photo. Turn the shape to see it through the other sides.';k='p'}
+ else{const all=[t.a0,...t.walls,...(t.out?[t.a1]:[])],set=[[1,'c'],[2,'m'],[0,'y']].filter(([i])=>on[i]&&all.includes(i)).map(v=>v[1]).join('');
+  const used=[t.f0,...t.fw,...(t.out?[t.f1]:[])];
+  if(kind){const T=[0,1,2].map(j=>{const v=i=>i!=='photo'&&on[i]?film[i][j]:.985;return v(t.f0)*t.fw.reduce((m,i)=>m*v(i)**2,1)*(t.f1===null?1:v(t.f1))}),u=[...new Set(used.map(nm))].filter(v=>v!=='clear');a=u.length?u.join(' + '):'clear';a=a[0].toUpperCase()+a.slice(1);col=css(T)}
+  else[a,col]=mix[set];
+  const w=t.fw.map(nm);
+  b=t.a1===null?`Light stays trapped, bouncing between walls.`:`In the ${nm(t.f1)} ${t.a1===t.a0?'back':'side'}, ${w.length>2?`${w.length} bounces inside`:w.length?`off the ${w.reverse().join(' and ')} wall${w.length>1?'s':''}`:t.a1===t.a0?'straight across':'across the corner'}, out the ${nm(t.f0)} front.`;
+  k=a+b;const s=t.pts.map(proj),inn=s.slice(0,t.out?-1:s.length),L=p=>p.map(v=>v.map(z=>z.toFixed(1)).join()).join(' ');
+  const tail=!t.out?'':`<polyline points="${L(s.slice(-2))}" fill="none" stroke="#15171a" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>`;
+  svg.innerHTML=tail+`<polyline points="${L(inn)}" fill="none" stroke="#15171a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${L(inn)}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`+inn.map((v,i)=>`<circle cx="${v[0].toFixed(1)}" cy="${v[1].toFixed(1)}" r="${i?5:8}" fill="${i?'#fff':col}" stroke="${i?'#15171a':'#fff'}" stroke-width="${i?2:3}"/>`).join('')}
+ if(k!==last){last=k;$('nm').textContent=a;$('how').textContent=b;$('sw').style.background=t?col:'#fff'}};
+
+// ---------- the lamp: the brightest thing the camera sees, sent through the shape
+let beam=true;try{beam=localStorage.getItem('cube:light')!=='off'}catch(e){}
+const lamp={on:0,to:0,x:0,y:.3,tx:0,ty:.3,c:[1,1,1],tc:[1,1,1],t:-1e9,fresh:true},eyeC=document.createElement('canvas'),eyeX=eyeC.getContext('2d',{willReadFrequently:true});eyeC.width=eyeC.height=40;
+// where it is (in half-screens from the middle), its tint, and how much it stands out from the rest
+const seek=now=>{if(now-lamp.t<110)return;lamp.t=now;let d;try{eyeX.drawImage(feedEl,0,0,40,40);d=eyeX.getImageData(0,0,40,40).data}catch(e){lamp.to=0;return}
+ let top=0,sum=0;const Y=new Float32Array(1600);for(let i=0;i<1600;i++){const y=Y[i]=(.3*d[i*4]+.6*d[i*4+1]+.1*d[i*4+2])/255;sum+=y;if(y>top)top=y}
+ // the bright patch with the most light in it: start from the best 5x5 block, then take its neighbourhood
+ const cut=Math.max(.6,top*.9);let best=0,bi=0;for(let y=0;y<40;y++)for(let x=0;x<40;x++){let s=0;for(let j=-2;j<3;j++)for(let i=-2;i<3;i++){const a=x+i,b=y+j;if(a>=0&&b>=0&&a<40&&b<40){const v=Y[b*40+a];if(v>cut)s+=v}}if(s>best){best=s;bi=y*40+x}}
+ let m=0,mx=0,my=0,c=[0,0,0];if(best)for(let y=0;y<40;y++)for(let x=0;x<40;x++){const i=y*40+x,v=Y[i];if(v>cut&&Math.hypot(x-bi%40,y-(bi/40|0))<8){m+=v;mx+=v*(x+.5);my+=v*(y+.5);for(let k=0;k<3;k++)c[k]+=d[i*4+k]}}
+ const ss=(a,b,v)=>{v=Math.min(1,Math.max(0,(v-a)/(b-a)));return v*v*(3-2*v)},mean=sum/1600;lamp.to=beam&&m?ss(.68,.88,top)*ss(.12,.32,top-mean):0;
+ if(lamp.to>.02){const va=(feedEl.videoWidth||feedEl.width)/(feedEl.videoHeight||feedEl.height),sa=W/H,kx=(va>sa?1/va:1/sa)*(mirror?-1:1),ky=va>sa?1:va/sa,q=Math.max(...c);
+  lamp.tx=(mx/m/40-.5)/kx*2;lamp.ty=(.5-my/m/40)/ky*2;lamp.tc=c.map(v=>(v/q)**2.2);if(lamp.fresh){lamp.fresh=false;lamp.x=lamp.tx;lamp.y=lamp.ty}}};
+// straight-sided beams stay straight-sided: follow each one whole, trimming it to every wall it meets
+const clipBy=(P,n,h)=>{const o=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],u=dot(a,n)-h,v=dot(b,n)-h;if(u<=0)o.push(a);if(u<0&&v>0||u>0&&v<0)o.push(add(a,add(b,a,-1),u/(u-v)))}return o};
+const areaOf=P=>{let s=[0,0,0];for(let i=2;i<P.length;i++)s=add(s,cross(add(P[i-1],P[0],-1),add(P[i],P[0],-1)));return len(s)/2};
+// the surface the shape would be standing on: level with its lowest corner
+const table=()=>{const R=mat(q);return 1.02-Math.max(...corners(kind).map(v=>-toW(R,v)[1]))-.01};
+const spread=()=>{const R=mat(q),c=[0,height(),0],fy=table(),tri=[];
+ // seen low in the view it's still a lamp above the table; to the left it shines from the left
+ const from=norm([Math.max(-1.5,Math.min(1.5,lamp.x*1.6)),.42+.18*Math.max(-1,Math.min(1,lamp.y)),-.85]),L=toL(R,mul(from,-1)),I0=lamp.c;
+ const fall=(P,d,I)=>{const D=toW(R,d);if(D[1]>-.05)return;const Q=P.map(v=>{const w=add(toW(R,v),c);return add(w,D,(w[1]-fy)/-D[1])}).map(v=>[v[0],v[2]]),e=-D[1]*2.1;
+  for(let i=2;i<Q.length;i++)for(const v of[Q[0],Q[i-1],Q[i]])tri.push(v[0],v[1],I[0]*e,I[1]*e,I[2]*e)};
+ const panes=(P,f)=>{if(kind!==5)return[P];const i=f[2],a=ax((i+1)%3,1),b=ax((i+2)%3,1),m=v=>mul(v,-1);return[clipBy(clipBy(P,a,0),b,0),clipBy(clipBy(P,m(a),0),b,0),clipBy(clipBy(P,a,0),m(b),0),clipBy(clipBy(P,m(a),0),m(b),0)].filter(p=>p.length>2)};
+ const mid=P=>mul(P.reduce((a,b)=>add(a,b)),1/P.length),tint=(I,f,P)=>{if(kind===1||kind===2)return I;const k=filmAt(f[2],mid(P));return on[k]?I.map((v,j)=>v*film[k][j]):I},
+ deep=I=>{const m=Math.max(...I);return m<1e-4?I:I.map(v=>m**.6*(v/m)**1.5)};
+ // F: the walls; n: how strongly this color bends; a wall marked 'm' is a mirror inside the glass
+ const send=(F,n,I0)=>{let left=260;const face=(f)=>{const u=norm(cross(f[0],Math.abs(f[0][0])<.8?[1,0,0]:[0,1,0])),v=cross(f[0],u),o=mul(f[0],f[1]);let P=[[1,1],[-1,1],[-1,-1],[1,-1]].map(([a,b])=>add(add(o,u,a*2),v,b*2));for(const g of F)if(g!==f)P=clipBy(P,g[0],g[1]);return P};
+  const go=(P,d,I,deepn)=>{for(const f of F){const k=dot(d,f[0]);if(k<1e-4||left<0)continue;let Q=P.map(v=>add(v,d,(f[1]-dot(v,f[0]))/k));for(const g of F)if(g!==f&&Q.length)Q=clipBy(Q,g[0],g[1]+1e-7);if(Q.length<3||areaOf(Q)<.0015)continue;
+    for(const S of panes(Q,f)){if(isPic(f[0])&&!f[3])continue;left--;const o=f[3]?null:refr(d,mul(f[0],-1),n);
+     if(o)fall(S,o,deep(tint(I,f,S)).map(v=>v*k/Math.max(.12,dot(o,f[0]))*(k>.8?.96:.85)));
+     else if(deepn<6)go(S,add(d,f[0],-2*k),f[3]?I:tint(tint(I,f,S),f,S),deepn+1)}}};
+  for(const f of F){const k=-dot(L,f[0]);if(f[3]||k<.02||isPic(f[0]))continue;const P=face(f);if(P.length<3)continue;const d=refr(L,f[0],1/n);
+   // a little bounces straight off the outside
+   if(ch0){const g=.05+.5*(1-k)**4;fall(P,add(L,f[0],2*k),I0.map(v=>v*g))}
+   for(const S of panes(P,f))go(S,d,tint(I0,f,S).map(v=>v*k/-dot(d,f[0])*.95),0)}};
+ let ch0=true;
+ if(kind===2){for(let j=0;j<3;j++){const I=[0,0,0];I[j]=I0[j];const m=ior+(j-1)*.01;ch0=false;if(j===1){send(box,m,I);continue}
+   const w=[Math.SQRT1_2,0,j?Math.SQRT1_2:-Math.SQRT1_2];for(const g of[1,-1])send([...box,[mul(w,g),0,0,'m']],m,I)}}
+ else if(kind===1){const wt=[0,1,2,3,4,5,6].map(j=>{const x=j/6;return[.1,.48,.86].map((v,i)=>Math.exp(-(((x-v)/.2)**2))+(i?0:.18*x*x*x))}),sum=[0,1,2].map(i=>wt.reduce((a,v)=>a+v[i],0));ch0=false;wt.forEach((v,j)=>send(wedge,ior-.14+.3*j/6,v.map((z,i)=>z/sum[i]*I0[i]*1.5)))}
+ else send(facesOf(kind),ior,I0);
+ gl.activeTexture(gl.TEXTURE3);gl.bindFramebuffer(gl.FRAMEBUFFER,gf);gl.viewport(0,0,512,512);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(G.p);gl.bindVertexArray(gv);gl.bindBuffer(gl.ARRAY_BUFFER,gb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tri),gl.STREAM_DRAW);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.drawArrays(gl.TRIANGLES,0,tri.length/5);gl.disable(gl.BLEND);gl.bindTexture(gl.TEXTURE_2D,gt);gl.generateMipmap(gl.TEXTURE_2D);gl.bindVertexArray(vao);gl.activeTexture(gl.TEXTURE0);return tri.length/15};
+// ---------- phone motion: the shape holds still in the room while the phone turns around it
+const V=ft([0,0,1],back),conj=a=>[-a[0],-a[1],-a[2],a[3]],rot=(a,v)=>qm(qm(a,[...v,0]),conj(a)).slice(0,3),rad=Math.PI/180;
+let pose=null,seenPose=null,tracking=false,chasing=false; // latest reading, and the smoothed one already applied
+const sense=e=>{if(e.beta===null||e.gamma===null)return;const turn=(screen.orientation?.angle??window.orientation??0)*rad;
+ // phone to room: heading, then tilt, then roll, then how the screen itself is turned
+ pose=[[[0,0,1],(e.alpha||0)*rad],[[1,0,0],e.beta*rad],[[0,1,0],e.gamma*rad],[[0,0,1],-turn]].map(([v,a])=>aa(v,a)).reduce(qm)};
+const follow=dt=>{if(!tracking||!pose)return false;if(!seenPose){seenPose=pose;return false}
+ let c=seenPose.reduce((m,v,i)=>m+v*pose[i],0);const to=c<0?mul(pose,-1):pose;c=Math.min(1,Math.abs(c));
+ // ignore sensor jitter, so a still phone gives a sharp picture: start on a real move, then follow it all the way
+ const gap=2*Math.acos(c);if(gap<(chasing?.0006:.007))return chasing=false;chasing=true;
+ const next=norm(add(seenPose,add(to,seenPose,-1),1-Math.exp(-22*dt))),D=qm(qm(V,qm(conj(next),seenPose)),conj(V));
+ seenPose=next;q=norm(qm(D,q));w=rot(D,w);if(goal)goal=norm(qm(D,goal));return true};
+// ---------- music: the microphone hears the room; nothing is recorded or sent anywhere.
+// Beats swell the shape, nudge its spin and move its colors on; voices and melody bend the light; high notes glint on the edges
+const snd={live:0,dip:0,high:0,mid:0,bass:0,punch:0,hue:0,hueTo:0},film0=film.map(c=>[...c]),calmer=matchMedia('(prefers-reduced-motion:reduce)');
+let swapping=false,ear=null; // while listening: {st, ac, an, f, t, last, ...}
+const hueOf=(c,h)=>{const M=Math.max(...c),m=Math.min(...c),d=M-m,a=(M===c[0]?(c[1]-c[2])/d+6:M===c[1]?(c[2]-c[0])/d+2:(c[0]-c[1])/d+4)+h/60;return[5,3,1].map(n=>{const k=(n+a)%6;return M-d*Math.max(0,Math.min(1,k,4-k))})};
+const newEar=()=>({floor:-64,pk:[1e-4,1e-4,1e-4],was:null,avg:0,since:9,wait:0,n:0});
+// one look at the sound: levels per band against their own recent peak, and whether a beat just landed
+const listen=(E,dt)=>{E.an.getFloatTimeDomainData(E.t);E.an.getFloatFrequencyData(E.f);
+ let e=0;for(const v of E.t)e+=v*v||0;const db=10*Math.log10(e/E.t.length+1e-10),hz=E.ac.sampleRate/E.an.fftSize;
+ // the room's own hum sets the floor. It climbs slowly and never far, so a long loud song stays loud
+ E.floor=Math.max(-85,Math.min(-60,db<E.floor?E.floor+(db-E.floor)*Math.min(1,dt*4):E.floor+dt*1.5));
+ const lv=[[40,160],[250,2200],[4000,11000]].map(([a,b],i)=>{let s=0,n=0;for(let k=Math.max(1,Math.round(a/hz));k<=b/hz&&k<E.f.length;k++){s+=10**(Math.max(-120,E.f[k]||-120)/20);n++}s/=n||1;E.pk[i]=Math.max(s,E.pk[i]*Math.exp(-dt/6),1e-6);return s/E.pk[i]});
+ // a beat is a sudden rise in many narrow bands at once, low ones counting most, so it still works where bass is weak
+ const now=[];for(let a=40;a<9000;a*=1.35){let s=0,n=0;for(let k=Math.max(1,Math.floor(a/hz));k<=Math.ceil(a*1.35/hz)&&k<E.f.length;k++){s+=10**(Math.max(-120,E.f[k]||-120)/10);n++}now.push(Math.log10(s/n+1e-10))}
+ let up=0;if(E.was)now.forEach((v,i)=>up+=Math.max(0,v-E.was[i])*(i<6?2:1));up/=now.length;E.was=now;E.since+=dt;E.n++;
+ const open=Math.max(0,Math.min(1,(db-E.floor-6)/8)),hit=E.n>8&&open>.2&&E.since>.27&&up>E.avg*1.7+.1;E.avg+=(up-E.avg)*(1-Math.exp(-dt*1.5));
+ const hard=hit?Math.min(1,.45+up*.7):0;if(hit)E.since=0;return{open,lv,hard}};
+const music=(now,dt)=>{if(!ear&&snd.live<.002&&Math.abs(snd.hue)<.05){if(snd.live||snd.hue){snd.live=snd.dip=snd.hue=snd.hueTo=0;film0.forEach((c,i)=>film[i]=c);ior=kindsInfo[kind][2];dirty=true}return}
+ let h=null;if(ear?.an){ear.wait+=dt;if(ear.wait>.014){h=listen(ear,ear.wait);ear.wait=0;ear.h=h}}
+ const o=ear?.h||{open:0,lv:[0,0,0]},ease=(a,b,k)=>a+(b-a)*(1-Math.exp(-k*dt)),calm=calmer.matches,reading=!$('more').hidden;
+ snd.live=ease(snd.live,ear?o.open:0,ear&&o.open>snd.live?5:1.6);['bass','mid','high'].forEach((n,i)=>snd[n]=ease(snd[n],o.lv[i],o.lv[i]>snd[n]?26:9));
+ snd.punch*=Math.exp(-6.5*dt);
+ if(h?.hard){snd.punch=Math.max(snd.punch,h.hard);if(!reading)snd.hueTo+=(calm?12:46)*h.hard;
+  if(!calm&&!held&&!goal&&len(w)<4.5){const t=now/1000;w=add(w,norm([.8*Math.sin(t*.23),1,.6*Math.cos(t*.17)]),1.5*h.hard)}}
+ // colors glide, never flash; they go home when the music stops, or while INFO names them
+ if(snd.live<.05||reading)snd.hueTo=Math.round(snd.hue/360)*360;
+ snd.hue=ease(snd.hue,snd.hueTo,snd.hueTo>snd.hue&&snd.live>.05?5:3);if(snd.hue>359.95){snd.hue=Math.max(0,snd.hue-360);snd.hueTo=Math.max(0,snd.hueTo-360)}
+ const t=Math.min(1,Math.max(snd.punch*1.1,.3*snd.bass));snd.dip=calm?0:ease(snd.dip,.2*snd.live*(1-t),30);
+ film0.forEach((c,i)=>film[i]=hueOf(c,(snd.hue+360)%360));ior=kindsInfo[kind][2]+(calm?0:snd.live*(snd.mid-.35)*.16);
+ if(!isFinite(ior+snd.dip+snd.live+snd.hue+snd.high)){for(const k in snd)snd[k]=0;film0.forEach((c,i)=>film[i]=c);ior=kindsInfo[kind][2];if(ear)Object.assign(ear,newEar(),{h:null});dirty=true}
+ if(snd.live>.004||Math.abs(snd.hue)>.05)dirty=true};
+const deaf=()=>{if(!ear)return;const e=ear;ear=null;e.st?.getTracks().forEach(t=>t.stop());e.ac?.close().catch(()=>{});session('auto');$('snd').setAttribute('aria-pressed',false);$('tim').hidden=true};
+const hiFi={echoCancellation:false,noiseSuppression:false,autoGainControl:false},wide={facingMode:'environment',width:{ideal:1280},height:{ideal:720}};
+// listen to this microphone stream, in place of any earlier one
+const hear=(e,st)=>{const old=e.st;e.st=st;st.getAudioTracks()[0].addEventListener('ended',()=>{if(ear===e&&e.st===st){deaf();say('The microphone stopped.',3000)}});
+ if(e.an){e.src.disconnect();e.src=e.ac.createMediaStreamSource(st);e.src.connect(e.an)}old?.getTracks().forEach(t=>t.stop())};
+// iPhone may leave a sound engine asleep unless a touch opened it, or silent if it was open before the microphone was.
+// So: open it in the tap, look whether sound really arrives, build a fresh one if not, and at worst use the next touch
+const tune=(e,ac)=>{const old=e.ac;if(old&&old!==ac)old.close().catch(()=>{});e.ac=ac||new(window.AudioContext||window.webkitAudioContext)();const an=e.ac.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;an.minDecibels=-120;
+ e.src=e.ac.createMediaStreamSource(e.st);e.src.connect(an);e.f=new Float32Array(an.frequencyBinCount);e.t=new Float32Array(an.fftSize);e.an=an;e.was=null;e.ac.resume().catch(()=>{})};
+const check=(e,again)=>setTimeout(()=>{if(ear!==e||document.hidden)return;e.an.getFloatTimeDomainData(e.t);if(e.ac.state==='running'&&e.t.some(v=>v))return;
+ if(again){try{tune(e)}catch(x){}return check(e,false)}e.dead=true;say('No sound yet. Tap the screen once to start listening.',8000)},1200);
+// iPhone keeps one sound mode for the whole site. Another page here (the Chinese audio pages) may have left it on
+// 'playback', and then every request for the microphone is refused with InvalidStateError. Set it before each request
+const session=v=>{try{if(navigator.audioSession){navigator.audioSession.type='auto';if(v!=='auto')navigator.audioSession.type=v}}catch(x){}};
+const ways=async list=>{let err;for(const c of list)try{if(c.audio)session(err?.name==='InvalidStateError'?'auto':'play-and-record');return await navigator.mediaDevices.getUserMedia(c)}catch(x){err=err||x;if(x.name==='NotAllowedError')break}throw err};
+const hark=async()=>{const e=ear=newEar();session('play-and-record');try{e.ac=new(window.AudioContext||window.webkitAudioContext)();e.ac.resume().catch(()=>{})}catch(x){}$('snd').setAttribute('aria-pressed',true);$('tim').hidden=false;wake();$('tip').textContent='';
+ try{ // the phone's call filters would treat music as noise and scrub it out
+  // iPhone can black out a camera that is already on when the microphone is asked for by itself, so ask for both and swap
+  // Then, in turn: without the special settings, by itself, and last with the camera let go first
+  if(!navigator.mediaDevices?.getUserMedia)throw{name:'none'};
+  const both=!!stream;let all,solo=false;swapping=true;
+  try{all=await ways(both?[{audio:hiFi,video:wide},{audio:true,video:wide},{audio:hiFi},{audio:true}]:[{audio:hiFi},{audio:true}])}
+  catch(x){if(!both||x.name==='NotAllowedError')throw x;if(stream)off();await new Promise(k=>setTimeout(k,300));try{all=await ways([{audio:hiFi},{audio:true}]);solo=true}catch(y){setTimeout(async()=>{const why=$('tip').textContent;if(!stream&&!busy){await live(true);say(why,12000)}},50);throw y}}
+  finally{swapping=false}
+  const st=new MediaStream(all.getAudioTracks());
+  if(all.getVideoTracks().length){if(stream)await adopt(all);else all.getVideoTracks().forEach(t=>t.stop())}
+  if(ear!==e)return st.getTracks().forEach(t=>t.stop());
+  hear(e,st);
+  try{tune(e,e.ac)}catch(x){tune(e)}check(e,true);
+  say(solo?'Listening. The camera had to go off for the microphone.':'Listening. Play some music.',solo?6000:4000)}
+ catch(x){if(ear!==e)return;deaf();say(x.name==='NotFoundError'?'No microphone found.':x.name==='NotAllowedError'?'Microphone is blocked. Allow it in your browser settings.':x.name==='none'?'This browser can’t use the microphone. Open the page in Safari or Chrome.':`The microphone wouldn’t start (${x.name||'unknown'}). Try again.`,x.name==='NotAllowedError'||x.name==='NotFoundError'?6000:12000)}};
+// a call or a locked phone pauses listening: pick it up again on return, or at the next touch
+const rouse=v=>{if(ear?.dead&&v?.type==='pointerup'){ear.dead=false;try{tune(ear)}catch(x){}check(ear,false)}else if(ear?.ac&&ear.ac.state!=='running'&&!document.hidden)ear.ac.resume().catch(()=>{})};
+document.addEventListener('visibilitychange',rouse);addEventListener('pointerup',rouse);addEventListener('pagehide',deaf);
+$('snd').onclick=()=>{if(ear){info(false);deaf();say('Sound off',1500)}else hark()};
+// ---------- motion
+const step=dt=>{let moved=follow(dt);
+ if(goal){let d=q.reduce((s,v,i)=>s+v*goal[i],0);const g=d<0?mul(goal,-1):goal;d=Math.abs(d);if(d>.999999){q=g;goal=null}else q=norm(add(q,add(g,q,-1),1-Math.exp(-4.5*dt)));moved=true}
+ else if(!held){
+  // floating: nothing pulls on it, it just coasts to a stop
+  w=mul(w,Math.exp(-(.45+.75*Math.exp(-len(w)/3))*dt));turn(mul(w,dt));
+  if(len(w)>.004)moved=true;else w=[0,0,0]}
+ return moved};
+const turn=v=>{const a=len(v);if(a>1e-7)q=norm(qm(aa(v,a),q))};
+const vd=document.createElement('video');vd.muted=true;vd.playsInline=true;vd.setAttribute('playsinline','');vd.loop=true;let seenT=-1;
+// a hard spin shows the axis it turns on; the line fades as the spin slows
+let glow=0;
+const axis=dt=>{const l=len(w),to=held||goal?0:Math.min(1,Math.max(0,(l-7)/6));glow+=(to-glow)*(1-Math.exp(-(to>glow?14:5)*dt));if(glow<.01){if($('axis').firstChild){$('axis').textContent='';$('axis').style.opacity=0}glow=to?glow:0;return}
+ if(l>.5){const c=[0,height(),0],n=mul(w,1/l),R0=radii[kind],P=[-1.7,-R0,R0,1.7].map(k=>proj(add(c,n,k)).map(v=>v.toFixed(1)).join(' ')),L=(a,b,x)=>`<path d="M${P[a]}L${P[b]}" fill="none" stroke="currentColor" stroke-width="1" ${x}/>`;
+  $('axis').innerHTML=L(0,1,'')+L(1,2,'stroke-dasharray="3 5" opacity=".7"')+L(2,3,'')}
+ $('axis').style.opacity=glow.toFixed(2)};
+let prev=0,dirty=true,seen=true;
+const frame=now=>{requestAnimationFrame(frame);const dt=Math.min((now-prev)/1000,.04),gap=now-prev;prev=now;if(!ok||!seen||gl.isContextLost())return;
+ if(feedEl===vd&&vd.readyState>1&&vd.currentTime!==seenT){seenT=vd.currentTime;upload();dirty=true}
+ if(feedEl){seek(now);const k=1-Math.exp(-6*dt),was=lamp.on;lamp.on+=(lamp.to-lamp.on)*k;lamp.x+=(lamp.tx-lamp.x)*k;lamp.y+=(lamp.ty-lamp.y)*k;lamp.c=lamp.c.map((v,i)=>v+(lamp.tc[i]-v)*k);if(Math.abs(was-lamp.on)>.002||lamp.on>.01&&Math.abs(lamp.tx-lamp.x)+Math.abs(lamp.ty-lamp.y)>.004)dirty=true}
+ music(now,dt);const q0=q,a=step(dt),b=fit(dt),m=a||b||dirty;axis(dt);
+ if(m){n=0;idle=0;dirty=false;label();const late=gap>42&&gap<400;slow=late?slow+1:Math.max(0,slow-1);quick=late?0:quick+1; // 42ms: a phone in Low Power Mode runs at 33 and is not struggling
+  // resolution is the last thing to give up, and it comes back when the phone catches up
+  if(slow>14&&scale>.7){scale=Math.max(.7,scale*.85);slow=0;still=false;size()}else if(still&&scale<1){still=false;size()}
+  else if(scale<1&&quick>120&&tries<3){scale=Math.min(1,scale/.85);tries++;quick=0;size()}
+  if(feedEl&&lamp.on>.01)spread();
+  // one sample everywhere, then more on the edges alone
+  draw();if(maxN>1){mark();for(let i=slow>3||scale<1?4:8;--i>0;)draw(1)}present();return}
+ if(!still&&++idle>8){still=true;if(scale<1)size()}
+ if(n<maxN){draw();present()}};
+new IntersectionObserver(e=>{seen=e[0].isIntersecting}).observe(cv);
+// Safari ignores some of the CSS above, so refuse its zoom gestures here too
+const stop=e=>{if(e.cancelable)e.preventDefault()},hard={passive:false};
+for(const t of['gesturestart','gesturechange','gestureend','dblclick'])document.addEventListener(t,stop,hard);
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)stop(e)},hard);
+let lastTap=0;document.addEventListener('touchend',e=>{const now=e.timeStamp;if(now-lastTap<350&&!e.target.closest('button'))stop(e);lastTap=now},hard);
+cv.addEventListener('touchstart',stop,hard);cv.addEventListener('contextmenu',stop);
+// one finger turns, a flick spins, two fingers twist
+const pts=new Map();let spun=false,aim=null,tr=[],moved=0,ang=0,cx=0,cy=0;
+const grip=()=>{const a=[...pts.values()];cx=a.reduce((s,p)=>s+p[0],0)/a.length;cy=a.reduce((s,p)=>s+p[1],0)/a.length;ang=a[1]?Math.atan2(a[1][1]-a[0][1],a[1][0]-a[0][0]):0};
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);if(!pts.size){moved=0;tr=[]}else moved=99;pts.set(e.pointerId,[e.clientX,e.clientY]);if(!held){spun=len(w)>(snd.live>.05?6:.6);aim=goal}held=true;goal=null;w=[0,0,0];grip()});
+cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const ox=cx,oy=cy,oa=ang;pts.set(e.pointerId,[e.clientX,e.clientY]);grip();
+ const dx=cx-ox,dy=cy-oy,k=3.6/Math.min(W,H);moved+=Math.hypot(dx,dy);if(moved<6)return;
+ let v=add(mul(U,dx*k),X,dy*k);if(pts.size>1){let t=ang-oa;t-=6.28318*Math.round(t/6.28318);v=add(v,F,t)}
+ turn(v);tr.push([e.timeStamp,v]);while(tr.length&&e.timeStamp-tr[0][0]>90)tr.shift();dirty=true});
+const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=false;dirty=true;
+ // speed over the last 90 ms of the swipe; hard flicks get extra kick
+ const a=tr.filter(t=>e.timeStamp-t[0]<90);if(moved>=6&&a.length){const T=Math.max((e.timeStamp-a[0][0])/1000,.03);w=mul(a.reduce((s,t)=>add(s,t[1]),[0,0,0]),1/T);const l=len(w);w=mul(w,Math.min(42/(l||1),1+Math.min(1.2,Math.max(0,l-9)/12)));}
+ else if(moved<6&&e.type==='pointerup'&&$('info').hidden){ // picks the window that INFO will explain
+  const r=cv.getBoundingClientRect();probe=[(e.clientX-r.left-W/2)/H*zoom+ox,-(e.clientY-r.top-H/2)/H*zoom+oy];
+  if(placing&&pic){const t=trace(...probe);if(t){place(t.face[0]);placing=false;say('')}}
+  else if(first());
+  else if(!spun&&$('swap').hidden&&$('films').hidden&&trace(...probe)){goal=aim;nextShape()}}};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+// choose a one-bounce window near the middle of the cube for a given pose
+const pick=p=>{const keep=q;q=p;const m=add([0,height(),0],eye,-1),bx=dot(m,X)/dot(m,F),by=dot(m,U)/dot(m,F);let best=9;
+ for(let i=-14;i<15;i++)for(let j=-14;j<15;j++){const x=bx+i*.0155,y=by+j*.0155,at=(a,b)=>{const t=trace(a,b);return t&&!t.front&&t.walls.length===1&&t.a1===t.a0},d=Math.hypot(i,j)*.0155;if(d<best&&at(x,y)&&(at(x+.0075,y)&&at(x-.0075,y)||at(x,y+.0075)&&at(x,y-.0075))){best=d;probe=[x,y]}}
+ q=keep;if(kind===2||best===9)probe=[bx+.03,by+.02]};
+const press=(id,v)=>$(id).setAttribute('aria-pressed',v);
+[['fY',0],['fC',1],['fM',2],['fG',3]].forEach(([id,i])=>$(id).onclick=()=>{on[i]^=1;press(id,!!on[i]);dirty=true});
+const looks={1:{pFace:[0,.5,.866],pEdge:[0,1,0],pCorner:[.8,.75,.65]},4:{pFace:[1,1,1],pEdge:[0,1,1],pCorner:[0,.001,1]}},poseOf=id=>{const v=looks[kind]?.[id];return v?ft(norm(v),back):poses[id]};
+for(const id in poses)if($(id))$(id).onclick=()=>{goal=poseOf(id);w=[0,0,0];pick(goal);info(false)};
+// ---------- what you see through the cube: plain white, or the live rear camera
+let stream=null,busy=false,litOnce=false;
+const mode=el=>{feedEl=el;Object.assign(lamp,{on:0,to:0,t:-1e9,fresh:true});seenT=-1;document.body.classList.toggle('live',!!el);document.querySelector('meta[name=theme-color]')?.setAttribute('content',el?'#000000':'#ffffff');$('cam').setAttribute('aria-pressed',!!el);last='';dirty=true};
+const off=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vd.pause();vd.srcObject=null;$('tip').textContent='';mode(null)};
+const allowed=async()=>{try{return(await navigator.permissions.query({name:'camera'})).state==='granted'}catch(e){return false}};
+// the camera, together with the microphone if that is on (see hark)
+const shoot=async()=>{const e=ear?.an?ear:null;if(!e)return navigator.mediaDevices.getUserMedia({audio:false,video:wide});
+ const all=await ways([{audio:hiFi,video:wide},{audio:false,video:wide}]),st=new MediaStream(all.getAudioTracks());if(!st.getTracks().length)return all;if(ear===e)hear(e,st);else st.getTracks().forEach(t=>t.stop());return all};
+const adopt=async all=>{const old=stream,st=new MediaStream(all.getVideoTracks()),tr=st.getVideoTracks()[0];stream=st;tr.addEventListener('ended',()=>{if(stream===st&&!swapping)off()});vd.srcObject=st;seenT=-1;await Promise.race([vd.play().catch(()=>{}),new Promise(k=>setTimeout(k,3000))]);mirror=tr.getSettings().facingMode==='user';old?.getTracks().forEach(t=>t.stop())};
+// a camera that sees nothing (phone lying on a table, or the picture lost) would leave a black screen: go back to white
+// until there is something to see, and ask for the picture again if the phone took it away
+{let bad=0,lastT=-1,tries=0;const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});c.width=c.height=16;
+ const show=el=>{if((feedEl===vd)===!!el)return;mode(el);$('cam').setAttribute('aria-pressed',true)};
+ setInterval(async()=>{if(!stream||busy||swapping||document.hidden||ear&&!ear.an){bad=0;return}
+  const lost=stream.getVideoTracks()[0].muted||vd.currentTime===lastT;lastT=vd.currentTime;if(vd.paused)vd.play().catch(()=>{});
+  let top=0;if(!lost)try{x.drawImage(vd,0,0,16,16);const d=x.getImageData(0,0,16,16).data;for(let i=0;i<1024;i+=4)top=Math.max(top,d[i],d[i+1],d[i+2])}catch(e){top=255}
+  if(!lost&&top>(feedEl?18:34)){bad=tries=0;return show(vd)}
+  if(++bad>2)show(null);
+  if(lost&&bad===5&&tries<2){tries++;bad=3;busy=true;try{const all=await shoot();if(stream)await adopt(all);else all.getVideoTracks().forEach(t=>t.stop())}catch(e){}busy=false}},500)}
+const live=async quiet=>{if(busy)return;busy=true;$('tip').textContent='';const known=quiet===true||await allowed();
+ try{await adopt(await shoot());mode(vd);info(false);if(!known)setTimeout(settingsTip,8500);if(!litOnce){litOnce=true;setTimeout(()=>{if(stream&&!$('tip').textContent)say(lamp.to>.3?'That light is shining through the shape.':'Point at a lamp or window to send its light through.',5000)},1500)}}
+ catch(e){off();const no=e.name==='NotAllowedError';if(no)keep('off');if(quiet==='tap'&&no)say('OK, no camera. Tap the shape for the next one.',5000);else if(quiet!==true)$('tip').textContent=e.name==='NotFoundError'?'No camera found.':'Camera is blocked. Allow it in your browser settings.'}busy=false};
+const info=o=>{if(!o&&$('info').contains(document.activeElement))$('inf').focus({preventScroll:true});$('info').hidden=!o;$('inf').setAttribute('aria-expanded',o);if(!o)details(false);room()};
+// second level: the explanation, with the light path drawn on the cube
+const details=o=>{$('more').hidden=!o;$('stage').classList.toggle('info',o);$('det').setAttribute('aria-expanded',o);room()};
+const films=o=>{if(!o&&$('films').contains(document.activeElement))$('fil').focus({preventScroll:true});$('films').hidden=!o;$('fil').setAttribute('aria-expanded',o)};
+$('fil').onclick=()=>{const o=$('films').hidden;info(false);films(o)};
+addEventListener('pointerup',e=>{if(!$('films').hidden&&!e.target.closest('#tint'))films(false)});
+// 2.5 seconds (6 with the timer row showing) without a touch, move or key and any open menu closes by itself. INFO is for reading, so it stays;
+// so does a menu being worked by keyboard
+let rest=0,sliding=false;const wake=()=>{clearTimeout(rest);rest=setTimeout(()=>{if(pts.size||sliding||document.querySelector('#swap :focus-visible,#films :focus-visible,main :focus-visible'))return wake();
+ if(!$('films').hidden)films(false);if(!$('swap').hidden)shapes(false);if(!$('info').hidden&&$('more').hidden)info(false)},$('tim').hidden||$('info').hidden?2500:6000)};
+for(const t of['pointerdown','pointermove','pointerup','click','keydown'])addEventListener(t,wake,true);
+$('det').onclick=()=>details($('more').hidden);
+$('inf').onclick=()=>info($('info').hidden);
+// a tap anywhere but on a button closes both accordions; a drag still turns the cube
+let tx=0,ty=0;
+addEventListener('pointerdown',e=>{if(e.isPrimary){if(e.target!==cv)moved=0;tx=e.clientX;ty=e.clientY}});
+addEventListener('pointerup',e=>{if(e.isPrimary&&!$('info').hidden&&!e.target.closest('button')&&moved<6&&Math.hypot(e.clientX-tx,e.clientY-ty)<8)info(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('swap').hidden&&!$('info').hidden)info(false)});
+const track=on=>{tracking=on;pose=seenPose=null;(on?addEventListener:removeEventListener)('deviceorientation',sense);$('mot').setAttribute('aria-pressed',on)};
+// the light that shines through the shape in the live view
+const shine=()=>$('pri').setAttribute('aria-pressed',beam);shine();
+$('pri').onclick=()=>{beam=!beam;try{localStorage.setItem('cube:light',beam?'on':'off')}catch(e){}shine();lamp.t=-1e9;lamp.fresh=true;info(false);dirty=true;say(!beam?'Light off':feedEl?'Light on. Point the camera at a lamp.':'Light on. You’ll see it with the camera.',beam?3000:1500)};
+const wish=v=>{try{if(v===undefined)return localStorage.getItem('cube:motion');v?localStorage.setItem('cube:motion',v):localStorage.removeItem('cube:motion')}catch(e){return null}};
+$('mot').onclick=async()=>{info(false);settled=true;$('tip').textContent='';if(tracking){wish('off');track(false);return say('Motion off',1500)}
+ const fail=t=>{track(false);$('tip').textContent=t};
+ try{if(window.claude?.use){const P=await Promise.race([claude.use('permissions'),new Promise(k=>setTimeout(k,2000))]);await P?.request?.(['motion'])}
+  // iPhone asks once, and only straight after a tap
+  const ask=window.DeviceOrientationEvent?.requestPermission;if(ask&&await ask.call(DeviceOrientationEvent)!=='granted')throw 0}
+ catch(e){return fail('Motion is blocked. Close this tab, open it again and allow motion.')}
+ wish('');track(true);setTimeout(()=>{if(!tracking)return;if(!pose)fail('No motion sensor found on this device.');else say('Motion on',1500)},900)};
+// Motion comes on by itself wherever the phone allows it, unless it was switched off here before.
+// iPhone shows its question only in answer to a touch, so there the first touch asks, once
+let settled=wish()==='off'||matchMedia('(prefers-reduced-motion:reduce)').matches;
+const quiet=()=>{if(tracking)return;settled=true;track(true);setTimeout(()=>{if(tracking&&!pose)track(false)},1500)};
+let asking=false;const auto=async e=>{if(settled||asking||e?.target.closest?.('#mot,#cam,#pho,#snd'))return;
+ try{const ask=window.DeviceOrientationEvent?.requestPermission;if(!window.DeviceOrientationEvent)return settled=true;
+  if(!ask)return e?undefined:quiet();
+  asking=true;const a=await ask.call(DeviceOrientationEvent);asking=false;if(settled)return;if(a==='granted')quiet();else if(e)settled=true}
+ catch(x){asking=false}}; // refused for want of a touch: the next one tries again
+(async()=>{if(window.claude?.use){const P=await claude.use('permissions').catch(()=>null);if(!P||await P.state?.('motion')!=='granted')return}
+ for(const t of['touchend','click'])addEventListener(t,auto,true);auto()})();
+// ---------- a photo on one face
+const place=n=>{const R=mat(q),faces=facesOf(kind),f=faces.reduce((a,b)=>dot(b[0],n)>dot(a[0],n)?b:a),vs=corners(kind).filter(v=>Math.abs(dot(v,f[0])-f[1])<1e-6);
+ // upright for the viewer, squared to the nearest edge
+ const vup=toL(R,U),other=facesOf(kind).filter(g=>g!==f),mids=vs.flatMap((a,i)=>vs.slice(i+1).filter(b=>other.some(g=>[a,b].every(v=>Math.abs(dot(v,g[0])-g[1])<1e-6))).map(b=>norm(add(mul(add(a,b),.5),f[0],-f[1])))),
+ up=mids.reduce((a,b)=>dot(b,vup)>dot(a,vup)?b:a),right=cross(up,f[0]),
+ us=vs.map(v=>dot(v,right)),ws=vs.map(v=>dot(v,up)),lo=[Math.min(...us),Math.min(...ws)],hi=[Math.max(...us),Math.max(...ws)],bw=hi[0]-lo[0],bh=hi[1]-lo[1],a=pic.el.width/pic.el.height;
+ Object.assign(pic,{n:f[0],right,up,mid:[(lo[0]+hi[0])/2,(lo[1]+hi[1])/2],scale:a>bw/bh?[1/(bh*a),1/bh]:[1/bw,a/bw]});last='';dirty=true};
+let placing=false,tipT=0;
+const say=(t,ms)=>{$('tip').textContent=t;clearTimeout(tipT);if(ms)tipT=setTimeout(()=>{$('tip').textContent='';placing=false},ms)};
+$('pho').onclick=()=>{if(pic){pic=null;placing=false;say('');$('pho').setAttribute('aria-pressed',false);last='';dirty=true}else $('file').click()};
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const url=URL.createObjectURL(f);
+ try{const im=new Image;im.src=url;await im.decode();const k=Math.min(1,1024/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);
+  ready=false;pic={el:c};uploadPic();if(goal){q=goal;goal=null}w=[0,0,0];place(toL(mat(q),norm(add(eye,[0,height(),0],-1))));$('pho').setAttribute('aria-pressed',true);info(false);placing=true;say('Tap a side to move the photo there.',9000)}
+ catch(x){say('That photo wouldn’t open. Try another.',5000)}
+ URL.revokeObjectURL(url)};
+// Safari on iPhone asks again on each visit unless told not to: say where that lives, once
+const settingsTip=()=>{const u=navigator.userAgent,ios=/iPhone|iPad/.test(u)||/Macintosh/.test(u)&&navigator.maxTouchPoints>1;
+ if(!stream||!ios||/CriOS|FxiOS|EdgiOS|GSA/.test(u)||window.claude||navigator.standalone||$('tip').textContent)return;
+ try{if(localStorage.getItem('cube:tip'))return;localStorage.setItem('cube:tip','1')}catch(e){return}
+ say('Tired of being asked? In the page menu: Website Settings, Camera, Allow.',8000)};
+const keep=v=>{try{localStorage.setItem('cube:cam',v)}catch(e){}};
+// Android can hide its browser bars from a page: the first touch does it. iPhone only does so from the Home Screen
+if(/Android/.test(navigator.userAgent)&&document.fullscreenEnabled&&!matchMedia('(display-mode:standalone)').matches){const go=e=>{if(e.target.closest?.('#pho,#cam'))return;removeEventListener('pointerup',go);document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>{})};addEventListener('pointerup',go)}
+$('cam').onclick=()=>{ready=false;if(stream){keep('off');off()}else{keep('on');live()}};
+// on launch: straight onto the camera where it's already allowed. Otherwise the first tap anywhere brings up the
+// phone's own camera question, unless the camera was refused or switched off here before
+let ready=false;
+if(!window.claude&&navigator.mediaDevices?.getUserMedia)(async()=>{let was=null,st='prompt';try{was=localStorage.getItem('cube:cam')}catch(e){}
+ try{st=(await navigator.permissions.query({name:'camera'})).state}catch(e){}
+ if(was==='off'||st==='denied'||stream||busy)return;if(st==='granted')return live(true);
+ ready=true;setTimeout(()=>{if(ready&&!$('tip').textContent)say('Tap anywhere to turn on the camera.')},900)})();
+const first=()=>{if(!ready||pic||!$('swap').hidden||!$('films').hidden)return false;ready=false;say('');
+ // one question at a time: iPhone's motion question, set off by this same touch, goes first
+ (async()=>{do await new Promise(k=>setTimeout(k,80));while(asking);keep('on');live('tap')})();return true};
+addEventListener('pagehide',()=>{if(stream)off()});
+// ---------- the three cubes: name, notes, how strongly each bends light
+const kindsInfo=[['Color cube',`<p><b>Walls</b> mirror light at shallow angles. Steeper, it leaks out.</p><p><b>Films</b> remove light. Two leave one color. Three leave orange.</p>`,1.33],
+['Triangular prism',`<p><b>Glass:</b> a clear wedge. It bends violet more than red, so light fans out.</p><p><b>White</b> mode puts a spectrum behind it, so it always glows. <b>Live</b> shows rainbow fringes, exaggerated to be seen.</p>`,1.52],
+['X-cube prism',`<p><b>Glass:</b> four clear wedges joined in an X. No colored films.</p><p><b>Coatings:</b> one diagonal reflects red, the other blue. Green passes.</p>`,1.517],
+['Cuboctahedron',`<p><b>Shape:</b> an Archimedean solid with 6 squares and 8 triangles.</p><p><b>Light</b> can enter a square and leave by a triangle, so colors shift fast.</p>`,1.33],
+['Octahedron',`<p><b>Shape:</b> 8 triangles, 4 pairs of films. Opposite sides share a color.</p><p><b>Look</b> straight into a side for one pure color, or at a point for four.</p>`,1.33],
+['Four color cube',`<p><b>Panes:</b> each side has four films, so a face can show many mixes.</p><p><b>Walls</b> mirror light, which picks up another color on each bounce.</p>`,1.33]];
+const shapes=o=>{if(!o&&$('swap').contains(document.activeElement))$('shp').focus({preventScroll:true,focusVisible:false});$('swap').hidden=!o;$('shp').setAttribute('aria-expanded',o);room()};
+$('shp').onclick=()=>{const o=$('swap').hidden;info(false);shapes(o)};
+addEventListener('pointerup',e=>{if(!$('swap').hidden&&!e.target.closest('#shape,#swap'))shapes(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape'){shapes(false);films(false)}});
+// tapping the shape itself steps through the list in the order shown, then starts over
+const nextShape=()=>{const b=[...$('swap').querySelectorAll('button')];choose(+b[(b.findIndex(x=>x.id==='k'+kind)+1)%b.length].id.slice(1))};
+const choose=(k,intro)=>{kind=k;ior=kindsInfo[k][2];$('why').innerHTML=kindsInfo[k][1];{const clear=k===1||k===2;$('tint').hidden=clear}$('fG').hidden=k<3;$('swap').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.id==='k'+k));$('shp').replaceChildren($('k'+k).querySelector('svg').cloneNode(true));
+ if(intro){const to=poseOf('pCorner');w=[0,0,0];if(matchMedia('(prefers-reduced-motion:reduce)').matches){q=to;goal=null}else{q=qm(aa([.3,1,.1],-1.3),to);goal=to}}
+ if(pic)place(pic.n);last='';pick(goal||q);dirty=true};
+kindsInfo.forEach((v,i)=>$('k'+i).onclick=()=>{choose(i);shapes(false)});
+// opens on a random shape, never the one it opened on last time
+{let was=null;try{was=localStorage.getItem('cube:first')}catch(e){}
+ const deck=kindsInfo.map((v,i)=>i).filter(i=>String(i)!==was),k=deck[Math.floor(Math.random()*deck.length)];
+ try{localStorage.setItem('cube:first',k)}catch(e){}
+ choose(k,true)}
+// while listening to music: another shape every so often (Controls sets how often), picked at random; all six come up
+// before any repeats. The count starts over after a touch or a change by hand, and waits while a menu or INFO is
+// open or a photo is being placed
+{let every=15,on=kind,bag=[];try{const v=localStorage.getItem('cube:every');if(v!==null&&[0,5,15,30,60].includes(+v))every=+v}catch(e){}
+ let left=every;const again=()=>{left=every},opts=[...$('tim').querySelectorAll('button')],show=()=>opts.forEach(b=>b.setAttribute('aria-pressed',+b.dataset.s===every));show();
+ for(const b of opts)b.onclick=()=>{every=+b.dataset.s;try{localStorage.setItem('cube:every',every)}catch(e){}show();again()};
+ for(const t of['pointerdown','pointerup','keydown'])addEventListener(t,again,true);
+ setInterval(()=>{if(kind!==on){on=kind;bag=bag.filter(k=>k!==kind);again()}
+  if(!every||!ear?.an||document.hidden||held||sliding||placing||!$('info').hidden||!$('swap').hidden||!$('films').hidden)return again();
+  if(--left>0)return;if(!bag.length)bag=kindsInfo.map((v,i)=>i).filter(i=>i!==kind);
+  choose(on=bag.splice(Math.floor(Math.random()*bag.length),1)[0]);again()},1000)}
+if(gl){init();cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false});cv.addEventListener('webglcontextrestored',()=>{init();seenT=-1;size();dirty=true})}else $('tip').textContent='This browser can’t draw the cube (WebGL 2 is off).';
+room();size();pick(goal||q);label();
+new ResizeObserver(()=>{room();size();dirty=true}).observe($('stage'));
+const ro=new ResizeObserver(room);ro.observe(document.body);ro.observe($('info'));ro.observe($('swap'));
+// ---------- the sliding row
+// o: row, its buttons, home() = where the pill rests (null: nowhere), start/over/end = what the picture does meanwhile
+const glide=o=>{const foot=o.row,all=o.all,main=foot.id==='foot',calm=matchMedia('(prefers-reduced-motion:reduce)');
+ let shown=false,x=0,v=0,g=1,gv=0,bx=0,lift=0,tilt=0,cur=null,down=null,slid=false,id=-1,sx=0,sy=0,px=0,hold=0,run=0,then=0,mid=new Map,eat=0,bw=0;
+ const make=(t,c,to)=>{const x=document.createElement(t);x.className=c;x.setAttribute('aria-hidden',true);to.prepend(x);return x},pill=foot.querySelector('.pill')||make('i','pill',foot),bub=foot.querySelector('.bub')||make('span','bub',document.body);
+ const usable=()=>all.filter(b=>!b.closest('[hidden]')),measure=()=>{const l=foot.getBoundingClientRect().left;for(const b of all){const c=b.getBoundingClientRect();mid.set(b,c.left+c.width/2-l)}},
+ // where the pill lives when nobody is touching: an open menu, else the camera while it's on, else the shape
+ home=o.home,
+ go=()=>{if(!run){then=0;run=requestAnimationFrame(step)}},
+ near=X=>usable().reduce((a,b)=>Math.abs(mid.get(b)-X)<Math.abs(mid.get(a)-X)?b:a),
+ name=b=>{const t=b.getAttribute('aria-pressed')==='true'&&b.dataset.off||b.dataset.n;if(bub.textContent!==t){bub.textContent=t;bw=bub.offsetWidth}},
+ show=v=>{if(v&&!shown){name(cur);bx=x}shown=v;sliding=v;if(main)$('stage').classList.toggle('slide',v);else{bub.classList.toggle('on',v);document.body.classList.toggle('sub',v)}},
+ spring=(p,vel,to,k,c,dt)=>{for(let i=0;i<4;i++){vel+=((to-p)*k-vel*c)*dt/4;p+=vel*dt/4}return[p,vel]};
+ function step(now){const dt=Math.min(.033,then?(now-then)/1000:.016);then=now;
+  const at0=cur||all[0],lo=mid.get(all[0]),hi=mid.get(all[all.length-1]),gap=slid&&all.reduce((a,b)=>Math.abs(mid.get(b)-px)<Math.abs(mid.get(a)-px)?b:a).closest('[hidden]'),to=slid&&!gap?Math.max(lo-6,Math.min(hi+6,px)):mid.get(at0),L=slid||hold===2?1:0;
+  if(calm.matches){x=to;v=0;g=1;gv=0;lift=L;tilt=0;bx=x}
+  else{[x,v]=spring(x,v,to,slid?620:380,slid?46:27,dt);[g,gv]=spring(g,gv,1,520,30,dt);lift+=(L-lift)*(1-Math.exp(-16*dt));bx+=(x-bx)*(1-Math.exp(-22*dt));tilt+=(Math.max(-9,Math.min(9,v*.02))-tilt)*(1-Math.exp(-14*dt))}
+  pill.style.transform=`translateX(${x.toFixed(2)}px) scale(${(g*(1+.08*lift)).toFixed(3)},${(g*(1+.06*lift)).toFixed(3)})`;
+  const fr=main?null:foot.getBoundingClientRect(),W0=main?foot.clientWidth:innerWidth,b2=bw/2;bub.style.transform=`translate(${Math.max(6,Math.min(W0-bw-6,bx+(fr?fr.left:0)-b2)).toFixed(2)}px,${fr?(fr.top+(foot.id==='swap'?8:0)).toFixed(1):0}px) scale(${(.8+.2*lift).toFixed(3)})`;
+  pill.classList.toggle('on',!!cur);
+  for(const b of all){const f=cur?Math.max(0,1-Math.abs(x-mid.get(b))/46):0;b.style.setProperty('--f',Math.max(o.many&&b.getAttribute('aria-pressed')==='true'?1:0,Math.min(1,f*f*(3-2*f)*Math.min(1,g*1.1))).toFixed(3))}
+  foot.style.setProperty('--lift',lift.toFixed(3));foot.style.setProperty('--tilt',tilt.toFixed(2)+'deg');
+  run=!down&&Math.abs(x-to)+Math.abs(v)*.02+Math.abs(1-g)+Math.abs(gv)*.02+Math.abs(lift-L)+Math.abs(tilt)*.1<.02?0:requestAnimationFrame(step)}
+ const settle=()=>{if(down)return;cur=home();go()};
+ // a press lights the icon under it at once; the pill pops up there rather than flying across
+ const at=b=>{cur=b;if(Math.abs(x-mid.get(b))>8){x=mid.get(b);v=0;g=calm.matches?1:.72;gv=0}go()};
+ foot.addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!all.includes(b))return;if(!b||down||!e.isPrimary||e.button)return;measure();down=b;id=e.pointerId;slid=false;sx=px=e.clientX;sy=e.clientY;at(b);
+  clearTimeout(hold);const mine=setTimeout(()=>{if(down&&!slid){hold=2;show(true);go()}},280);hold=mine;stopHold=()=>clearTimeout(mine)});
+ let stopHold=()=>{};
+ addEventListener('pointermove',e=>{if(!down||e.pointerId!==id)return;
+  if(!slid){if(Math.abs(e.clientX-sx)<7)return;slid=true;stopHold();try{foot.setPointerCapture(id)}catch(x){}o.start?.();measure();px=e.clientX-foot.getBoundingClientRect().left;show(true);cur=near(px);o.over?.(cur);name(cur)}
+  px=e.clientX-foot.getBoundingClientRect().left;const n=near(px);if(n!==cur){cur=n;name(n);o.over?.(n);navigator.vibrate?.(8)}});
+ const end=e=>{if(!down||e.pointerId!==id)return;const was=slid,b=cur,far=sy-e.clientY>110;stopHold();hold=0;down=null;slid=false;show(false);go();
+  // sliding well up and away, then letting go, picks nothing
+  if(was){eat=e.timeStamp;const took=e.type==='pointerup'&&!far;o.end?.(took);if(took)b.click()}
+  setTimeout(settle,was?0:160)};
+ addEventListener('pointerup',end);addEventListener('pointercancel',end);
+ // if the phone never reports the lift (a swipe from the screen's edge, a call), end the slide anyway, or the picture stays hidden
+ const lose=()=>{if(down)end({pointerId:id,type:'pointercancel',timeStamp:performance.now(),clientY:sy})};
+ for(const t of['touchend','touchcancel'])addEventListener(t,e=>{if(!e.touches.length&&down){const mine=id;setTimeout(()=>{if(down&&id===mine)lose()},60)}});
+ addEventListener('blur',lose);document.addEventListener('visibilitychange',lose);
+ // the browser's own click after a slide belongs to the icon it started on: drop it
+ addEventListener('click',e=>{if(e.isTrusted&&e.detail&&e.timeStamp-eat<400&&foot.contains(e.target)){e.stopPropagation();e.preventDefault()}},true);
+ new MutationObserver(settle).observe(foot,{subtree:true,attributes:true,attributeFilter:['aria-expanded','aria-pressed']});
+ new ResizeObserver(()=>{measure();x=mid.get(cur||home()||all[0]);v=0;settle()}).observe(foot);
+ measure();cur=home();x=mid.get(cur||all[0]);settle()};
+glide({row:$('foot'),all:['inf','fil','cam','pho','shp'].map($),
+ home:()=>['inf','fil','shp'].map($).find(b=>b.getAttribute('aria-expanded')==='true')||($('cam').getAttribute('aria-pressed')==='true'?$('cam'):$('shp')),
+ start(){films(false);shapes(false);info(false);$('stage').classList.add('peek')},over(b){$('ghost').className='go';$('ghost').style.setProperty('--f',1);$('ghost').replaceChildren(b.querySelector('svg').cloneNode(true))},end(){$('stage').classList.remove('peek')}});
+// along the shapes, the shape itself changes under the finger; sliding away and letting go puts the first one back
+{let was=0;glide({row:$('swap'),all:[...$('swap').querySelectorAll('button')],home:()=>$('k'+kind),start(){was=kind},over(b){const k=+b.id.slice(1);if(k!==kind)choose(k)},end(took){if(!took)choose(was)}})}
+// along Controls, the views turn the shape as they are reached; switches wait for the finger to lift
+{let was=null;glide({row:$('ctl'),many:true,all:['mot','snd','pri','pFlat','pFace','pEdge'].map($),home:()=>null,start(){was=goal||q},over(b){if(poses[b.id]){goal=poseOf(b.id);w=[0,0,0]}else goal=was},end(took){if(!took)goal=was}})}
+requestAnimationFrame(frame);
+}
+</script></body></html>

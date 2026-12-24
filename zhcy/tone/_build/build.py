@@ -139,13 +139,25 @@ def zhcy_parts():
                  "if(axis !== 'x' || reduce.matches || (window.rowSwipe && window.rowSwipe(dx))) return;")
     header = sub(header, "url = axis === 'x' && Math.abs(dx) > 50 ? dest(dx) : null;",
                  "url = axis === 'x' && Math.abs(dx) > 50 ? (window.rowSwipe && window.rowSwipe(dx) ? null : dest(dx)) : null;")
-    # No bottom-row swipe off Tone Pairs: a swipe past either end of the row stays here (the title menu still leads
-    # to Chengyu and 36).
+    # No bottom-row swipe off Tone Pairs: a swipe past either end of the row stays here.
     header = sub(header, "const dest = () => PG === 'tone' ? backUrl() : TONE;",
                  "const dest = () => PG === 'tone' ? null : TONE;   // Tone Pairs: no swipe back to Chengyu or 36")
-    header = sub(header, 'data-pg="s36" href="./#36-1"', 'data-pg="s36" href="../#36-1"')
-    header = sub(header, 'data-pg="cy" href="./" aria-checked="true"', 'data-pg="cy" href="../" aria-checked="false"')
-    header = sub(header, 'data-pg="tone" href="tone/" aria-checked="false"', 'data-pg="tone" href="./" aria-checked="true"')
+    # (2026-12-22) No title menu here: the title is plain text, and 36 and Chengyu are decks in the 20 menu. The seal leads
+    # back to the grid. /zhcy keeps its menu. Its markup and its half of the shared header script are cut out.
+    def cut(h, a, b, new=""):   # from a up to (not including) b
+        i = h.find(a); j = h.find(b, i + 1)
+        if i < 0 or j < 0:
+            raise SystemExit("zhcy template changed, cannot find the title menu: " + a[:60])
+        return h[:i] + new + h[j:]
+    header = cut(header, '<button class="pick" id="pick"', '<span class="ttl">', '<div class="pick" id="pick">\n        ')
+    header = cut(header, '<svg class="ph caret"', '\n      <div class="pmenu"', '</div>')
+    header = cut(header, '\n      <div class="pmenu"', '\n    </div>\n    <nav')
+    header = cut(header, "  const btn = top.querySelector('#pick'), menu =", "  const reduce = matchMedia(")
+    header = cut(header, "  function openMenu(last){", "  // Leaving for the other group")
+    header = cut(header, "  menu.addEventListener('click', e => {", "  // Bottom row swipe.")
+    header = sub(header, "if(!row || e.touches.length !== 1 || !menu.hidden){", "if(!row || e.touches.length !== 1){")
+    if re.search(r"\bmenu\b|pmenu|\bbtn\b", re.sub(r"/\*.*?\*/|//[^\n]*", "", header[header.index("<script>"):], flags=re.S)):
+        raise SystemExit("zhcy template changed, the title menu is still used in the header script")
     header = sub(header, '<b data-t="brand">Chengyu</b> <small lang="zh-Hans" class="sub" id="sub">每日成语</small>',
                  '<b>Tone Pairs</b> <small lang="zh-Hans" class="sub" id="sub">声调组合</small>')
     # Books icon (Phosphor books, as on fogday.com/cn-dr), left of the detective: here it opens Search across every deck.
@@ -158,6 +170,9 @@ def zhcy_parts():
     # (2026-12-21) Search shows the magnifying glass (Phosphor, regular), not the books; the Projects bento is gone.
     i = header.index('id="bFind"'); s0 = header.index("<svg", i); s1 = header.index("</svg>", s0) + 6
     header = header[:s0] + '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>' + header[s1:]
+    # (2026-12-22) Ear Training (ear.js, a view of this page): the Phosphor ear, top right, just left of Search.
+    i = header.index('<button class="ibtn tab" id="bFind"')
+    header = header[:i] + '<button class="ibtn tab" id="bEar" type="button" data-view="ear" aria-controls="vEar" aria-label="Ear training" title="Ear training"><svg class="ph" viewBox="0 0 16 16" aria-hidden="true"><!-- waveform, Gentleface (gentleface.com), MIT, (c) 2026 Alexander Kiselev --><path d="M2.115 5.923C2.24 5.623 2.442 5.388 2.719 5.219C2.997 5.05 3.298 4.979 3.622 5.005C3.946 5.031 4.231 5.151 4.478 5.363C4.724 5.575 4.885 5.839 4.96 6.155L6.013 10.615C6.041 10.732 6.103 10.827 6.199 10.899C6.295 10.972 6.403 11.005 6.523 10.999C6.643 10.994 6.748 10.951 6.837 10.87C6.926 10.789 6.978 10.688 6.995 10.569L8.015 3.292C8.065 2.929 8.228 2.625 8.501 2.381C8.775 2.137 9.095 2.01 9.462 2.001C9.828 1.991 10.154 2.101 10.44 2.331C10.726 2.561 10.904 2.856 10.973 3.216L12.009 8.595C12.03 8.703 12.081 8.794 12.162 8.869C12.244 8.943 12.339 8.986 12.449 8.997C12.559 9.009 12.661 8.986 12.756 8.93C12.851 8.873 12.919 8.794 12.962 8.692L13.538 7.308C13.578 7.214 13.639 7.139 13.722 7.083C13.805 7.028 13.898 7 14 7L14.5 7C14.641 7 14.759 7.048 14.856 7.144C14.952 7.241 15 7.359 15 7.5C15 7.641 14.952 7.759 14.856 7.856C14.759 7.952 14.641 8 14.5 8L14.333 8L13.885 9.077C13.757 9.382 13.552 9.62 13.267 9.789C12.983 9.958 12.676 10.026 12.347 9.992C12.018 9.958 11.731 9.83 11.487 9.606C11.243 9.383 11.09 9.109 11.027 8.784L9.991 3.405C9.968 3.285 9.909 3.187 9.813 3.11C9.718 3.034 9.609 2.997 9.487 3C9.365 3.003 9.258 3.046 9.167 3.127C9.076 3.208 9.022 3.31 9.005 3.431L7.985 10.708C7.935 11.065 7.777 11.366 7.51 11.609C7.244 11.852 6.93 11.982 6.57 11.998C6.209 12.015 5.885 11.915 5.597 11.698C5.309 11.48 5.123 11.196 5.04 10.845L3.987 6.385C3.962 6.28 3.908 6.192 3.826 6.121C3.744 6.05 3.649 6.01 3.541 6.002C3.433 5.993 3.332 6.017 3.24 6.073C3.147 6.129 3.08 6.208 3.038 6.308L2.462 7.692C2.422 7.786 2.361 7.861 2.278 7.917C2.195 7.972 2.102 8 2 8L1.5 8C1.359 8 1.241 7.952 1.144 7.856C1.048 7.759 1 7.641 1 7.5C1 7.359 1.048 7.241 1.144 7.144C1.241 7.048 1.359 7 1.5 7L1.667 7L2.115 5.923Z"/></svg></button>\n      ' + header[i:]
     # (2026-12-21) About shows the Phosphor info icon, not the detective.
     i = header.index('id="bInfo"'); s0 = header.index("<svg", i); s1 = header.index("</svg>", s0) + 6
     header = header[:s0] + '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-40a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176ZM112,84a12,12,0,1,1,12,12A12,12,0,0,1,112,84Z"/></svg>' + header[s1:]
@@ -831,7 +846,7 @@ def main():
     phash = hashlib.sha1(ptext.encode("utf-8")).hexdigest()[:8]
     pfiles = sorted(f"lionpoem/{p.name}" for p in (AUDIO / "lionpoem").glob(f"poem_{phash}_*.mp3")) if (AUDIO / "lionpoem").exists() else []
     poem = {"src": [f for f in pfiles if len(allmarks.get(f, [])) == len(HZ(ptext))], "m": {f: allmarks[f] for f in pfiles if f in allmarks}}
-    tpl = (HERE / "template.html").read_text(encoding="utf-8")
+    tpl = (HERE / "template.html").read_text(encoding="utf-8").replace("/*EAR*/", (HERE / "ear.js").read_text(encoding="utf-8"), 1)
     split, ungrouped = pinyin_words(), set()
     G = lambda d: grouped(d, split, ungrouped)
     # What the dataset adds under a card's meaning (stRow): m Chinese explanation, e English (when it says more), o origin,

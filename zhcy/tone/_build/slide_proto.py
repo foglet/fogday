@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Prototype: Tone Pairs with a sliding pill on the bottom nav and its menus (zhcy/tone/slide/, 2026-12-24).
+
+slide_proto.js and slide_proto.css go into a copy of the built page. The nav hides itself on a scroll down, as on the
+live page. Run after build.py:  python3 zhcy/tone/_build/slide_proto.py
+"""
+import re
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TONE = HERE.parent
+s = (TONE / "index.html").read_text(encoding="utf-8")
+
+
+def swap(old, new):
+    global s
+    assert s.count(old) == 1, (s.count(old), old)
+    s = s.replace(old, new)
+
+
+# One folder deeper: relative addresses climb one more level.
+s = s.replace('"../#', '"../../#').replace("url(../fonts/", "url(../../fonts/").replace("url(fonts/", "url(../fonts/")
+s = re.sub(r"fetch\('(?=[a-z]+[./])", "fetch('../", s)
+# The pill owns a sideways drag on the row: the old footer swipe and the rubber band stand down.
+swap("    row = e.target.closest('.actions');\n", "    row = null;   // slide prototype\n")
+swap("  if(calm() || Math.abs(dx) <= Math.abs(dy)) return;\n  const max = STRIP.scrollWidth", "  return;   // slide prototype\n  const max = STRIP.scrollWidth")
+swap("let v0 = null; try{ v0 = sessionStorage.getItem('tone:view')", (HERE / "slide_proto.js").read_text(encoding="utf-8") + "let v0 = null; try{ v0 = sessionStorage.getItem('tone:view')")
+# A page that scrolls by itself (the robot, a word brought into view) must not take the nav away mid-slide.
+swap("if(y < 40 || panel()){", "if(y < 40 || panel() || document.documentElement.classList.contains('sliding')){")
+i = s.index("</style>", s.index(".rlist>.rall"))
+s = s[:i] + (HERE / "slide_proto.css").read_text(encoding="utf-8") + s[i:]
+swap('<meta name="theme-color"', '<meta name="robots" content="noindex">\n<!-- Prototype: sliding pill on the bottom nav (2026-12-24). Live page: /zhcy/tone/ -->\n<meta name="theme-color"')
+(TONE / "slide").mkdir(exist_ok=True)
+(TONE / "slide" / "index.html").write_text(s, encoding="utf-8")
+print("slide/index.html", len(s))
