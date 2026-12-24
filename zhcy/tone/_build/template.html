@@ -90,10 +90,16 @@ html.plock{overflow:hidden;overscroll-behavior:none}   /* a bottom menu is open:
 @media (hover:hover){.tgrid>button:hover{background:var(--surface-2)}}
 .tgrid>button[aria-pressed="true"],.tgrid>button[aria-pressed="true"]:hover{background:#c41e3a;color:#fff;font-weight:700}   /* current pair: white bold on the logo's seal red */
 .tgrid>button:disabled{color:color-mix(in srgb,var(--ink-2) 35%,var(--paper));cursor:default;background:none}
-.tgrid>button[data-t="1-2-3-4"]{grid-column:2/4;grid-row:5;white-space:nowrap}
-.tgrid>.ttw{grid-column:1/2;grid-row:5}   /* 台: terms common in Taiwan, left of 全部 in the bottom row */
-.tgrid>.tall{grid-column:4/-1;grid-row:5;display:flex;align-items:center;justify-content:center;gap:6px}
-/* Reset (全部) is an action, not a state: never highlighted, not when all pairs show and not on hover. */
+.tgrid>button[data-t="1-2-3-4"]{grid-column:2/5;grid-row:5;white-space:nowrap}
+.tgrid>.tnum{grid-column:1/2;grid-row:5}   /* bottom left: marks or numbers in this menu; it shows the one a tap brings */
+/* Tone pairs drawn as marks (2026-12-24): the same strokes as the four-tones icon in the bottom row; the neutral tone is a dot. */
+.tms{display:block;height:17px;width:auto;margin:auto;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.tms circle{fill:currentColor;stroke:none}
+.tgrid>button .tms{pointer-events:none}
+.tgrid>button[aria-pressed="true"] .tms{stroke-width:2.4}
+.row10 .tnb .tms{height:16px;max-width:100%}
+.tgrid>.tall{grid-column:5/-1;grid-row:5;display:flex;align-items:center;justify-content:center;gap:6px}
+/* Reset (the arrow) is an action, not a state: never highlighted, not when all pairs show and not on hover. */
 .tgrid>.tall,.tgrid>.tall:hover,.tgrid>.tall[aria-pressed="true"],.tgrid>.tall[aria-pressed="true"]:hover{background:none;color:var(--ink);font-weight:400}
 .tgrid>.tall svg{width:22px;height:22px;fill:currentColor}
 .n36.tnb{font-variant-numeric:tabular-nums;font-weight:400}
@@ -1032,8 +1038,7 @@ const isNan = w => !!(w && w.tags && w.tags.includes('nan'));   // Taiwanese (Ho
 const isPair = w => ([...w.w].length === 2 || ([...w.w].length === 4)) && !isNan(w);
 const toneRaw = w => isNan(w) ? '' : w.s.map(x => { const d = x.normalize('NFD'); return d.includes('\u0304') ? 1 : d.includes('\u0301') ? 2 : d.includes('\u030C') ? 3 : d.includes('\u0300') ? 4 : 0; }).join('-');
 const TONES = [...[1, 2, 3, 4].flatMap(a => [1, 2, 3, 4, 0].map(b => a + '-' + b)), '1-2-3-4'];
-let TONE = '', offTaps = 0;   // TONE '' = all; '台' = the terms common in Taiwan (tag tw), lit like a pair;
-/* Is a word in the tone menu's choice: its tone pair, or (台) tagged tw. */
+let TONE = '', offTaps = 0;   // TONE '' = all
 /* Tone units of a 3- or 5+-character phrase (w.tp from the build: its words cut into pairs and singles, e.g. 能 便宜 一点 吗
    = [1,2,2,1]): the tone strings of each unit ('2', '2-0', '4-3', '0'). */
 const unitsOf = (w, raw) => { if(!w || !w.tp) return null; const a = raw.split('-'); let i = 0; return w.tp.map(n => { const u = a.slice(i, i + n).join('-'); i += n; return u; }); };
@@ -1057,7 +1062,7 @@ function paintToneMarks(el,w){
 }
 /* Any Mandarin word of two or more characters shows its tone marks (one character, or a Hokkien card, shows none). */
 const hasTones = w => [...w.w].length >= 2 && !isNan(w);
-const inSel = w => TONE === '台' ? !!(w && w.tags && w.tags.includes('tw')) : matchesTone(toneOf(w), TONE, w);
+const inSel = w => matchesTone(toneOf(w), TONE, w);
 // offTaps: words played in a row from outside the chosen pair
 const CK = () => DECK === 'tone' ? 'tone:cur' : 'tone:cur:' + DECK;
 const loadCur = () => Math.min(Math.max(+store.get(CK(), 0) || 0, 0), W.length - 1);
@@ -3498,21 +3503,35 @@ addEventListener('hashchange', () => {
   const d = hashDeck() || 'yoyo'; if(d !== DECK){ setDeck(d); if(VIEW === 'info') view('books'); } });
 paintDeck();
 /* Tone menu: 聲 opens it; pick a pair to bring its words to the front of the grid in red (opens the grid if needed),
-   or 全部 for all. The button shows the chosen pair. Resets to all when the deck changes. */
+   or the arrow for all. The button shows the chosen pair, always as marks. Resets to all when the deck changes. */
 let tpOpen = false;
 /* Phosphor arrow-clockwise (regular): the reset to all tone pairs, at the bottom of the tone menu. */
 const ARROW_CW = '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z"/></svg>';
+/* A tone pair as marks: 3-2 is ˇ ˊ, 1-0 is ˉ and a dot. The menu shows marks unless numbers are chosen (tone:tnum);
+   the bottom row always shows marks. */
+const TM = ['<circle cx="6" cy="7" r="1.5"/>', '<path d="M2 7H10"/>', '<path d="M2.5 10.5L9.5 3.5"/>', '<path d="M2 4.5L6 9.5L10 4.5"/>', '<path d="M2.5 3.5L9.5 10.5"/>'];
+const toneMarks = t => { const a = t.split('-'), n = 12 * a.length + 3 * (a.length - 1);
+  return `<svg class="tms" viewBox="0 0 ${n} 14" width="${n}" height="14" aria-hidden="true">${a.map((d, i) => `<g transform="translate(${15 * i})">${TM[d]}</g>`).join('')}</svg>`; };
+const TNAME = {num: {en: 'Show numbers', fr: 'Afficher les chiffres', es: 'Mostrar números', de: 'Zahlen zeigen', zh: '显示数字', zht: '顯示數字'},
+  mark: {en: 'Show tone marks', fr: 'Afficher les tons', es: 'Mostrar tonos', de: 'Tonzeichen zeigen', zh: '显示声调符号', zht: '顯示聲調符號'},
+  all: {en: 'All tone pairs', fr: 'Toutes les paires', es: 'Todos los pares', de: 'Alle Tonpaare', zh: '全部声调', zht: '全部聲調'}};
+let TNUM = store.get('tone:tnum', false) === true;
+/* Marks or numbers, changed in place: the menu stays open and keeps its focus. */
+function paintToneFace(){
+  $('#tgrid').querySelectorAll('button[data-t]:not(.tall)').forEach(b => { if(TNUM) b.textContent = b.dataset.t; else b.innerHTML = toneMarks(b.dataset.t); });
+  const n = $('#tgrid').querySelector('.tnum'), L = TNAME[TNUM ? 'mark' : 'num'];
+  if(TNUM) n.innerHTML = $('#tnb .tn4') ? $('#tnb .tn4').outerHTML : setTone.icon; else n.textContent = '123';
+  n.setAttribute('aria-label', L[LANG] || L.en); n.title = L[LANG] || L.en;
+}
 function paintTones(){
   const scope = VIEW === 'find' ? DECKS.all : W;
   const have = new Set(TONES.filter(t => scope.some(w => matchesTone(toneRaw(w), t, w))));   // the menu works on every word on the site
-  $('#tgrid').replaceChildren(...TONES.map(t => { const b = document.createElement('button'); b.type = 'button'; b.dataset.t = t; b.textContent = t;
-    b.disabled = !have.has(t); b.setAttribute('aria-pressed', String(t === TONE)); return b; }),
-    Object.assign(document.createElement('button'), {type: 'button', className: 'ttw', lang: 'zh-Hant', textContent: '台', title: 'Common in Taiwan',
-      disabled: !DECKS.all.some(w => w.tags && w.tags.includes('tw'))}),
-    Object.assign(document.createElement('button'), {type: 'button', className: 'tall', innerHTML: '<span lang="zh-Hant">全部</span>' + ARROW_CW}));
-  { const tw = $('#tgrid').querySelector('.ttw'); tw.dataset.t = '台'; tw.setAttribute('aria-pressed', String(TONE === '台')); tw.setAttribute('aria-label', 'Terms common in Taiwan'); }
-  $('#tgrid').lastChild.setAttribute('aria-label', 'All tone pairs');
-  $('#tgrid').lastChild.dataset.t = ''; $('#tgrid').lastChild.setAttribute('aria-pressed', String(!TONE));
+  const mk = c => Object.assign(document.createElement('button'), {type: 'button', className: c});
+  const all = mk('tall'); all.innerHTML = ARROW_CW; all.dataset.t = ''; all.setAttribute('aria-pressed', String(!TONE));
+  all.setAttribute('aria-label', TNAME.all[LANG] || TNAME.all.en);
+  $('#tgrid').replaceChildren(...TONES.map(t => { const b = mk(''); b.dataset.t = t; b.setAttribute('aria-label', t);
+    b.disabled = !have.has(t); b.setAttribute('aria-pressed', String(t === TONE)); return b; }), mk('tnum'), all);
+  paintToneFace();
 }
 function tonePanel(open){
   if(open === tpOpen) return; tpOpen = open; if(open){ fontPanel(false); if(rpOpen) readPanel(false); if(dpOpen) deckPanel(false); paintTones(); }
@@ -3520,9 +3539,8 @@ function tonePanel(open){
 }
 function setTone(t){
   TONE = t; offTaps = 0; const b = $('#tnb'); setTone.icon ||= b.innerHTML;   // the four-tones icon, kept on the first call
-  if(t) b.textContent = t; else b.innerHTML = setTone.icon; b.toggleAttribute('data-on', !!t);
-  b.setAttribute('aria-label', t === '台' ? 'Showing terms common in Taiwan' : t ? 'Tone pairs: ' + t : 'Tone pairs: all');
-  b.lang = t === '台' ? 'zh-Hant' : '';
+  b.innerHTML = t ? toneMarks(t) : setTone.icon; b.toggleAttribute('data-on', !!t);
+  b.setAttribute('aria-label', t ? 'Tone pairs: ' + t : 'Tone pairs: all');
 }
 $('#tnb').addEventListener('click', () => { if(VIEW === 'find' && $('#fq').value.trim()) return; tonePanel(!tpOpen); });
 $('#fchev').addEventListener('click', () => tonePanel(false));
@@ -3546,6 +3564,7 @@ $('#vrt').addEventListener('click', () => {
 });
 $('#tgrid').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if(!b || b.disabled) return;
+  if(b.classList.contains('tnum')){ TNUM = !TNUM; store.set('tone:tnum', TNUM); paintToneFace(); return; }
   /* Empty search uses the full collection. */
   if(VIEW === 'find'){ if($('#fq').value.trim()) return; if(DECK !== 'all') setDeck('all'); }
   setTone(b.dataset.t); tonePanel(false);

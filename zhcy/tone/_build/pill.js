@@ -121,6 +121,7 @@
       if(b.id === 'bfc') return 'view:'; if(b.id === 'lang') return 'lang:'; if(b.id === 'vrt') return 'vert:';
       if(b.id === 'yoyo' && !trayOn) return 'deck:' + nextDeck(); return ''; }
     if(b.closest('.sl-tray')) return 'deck:' + b.dataset.d;
+    if(b.classList.contains('tnum')) return '';   // marks or numbers: changes the menu, not the page
     if(b.closest('#tgrid')) return 'tone:' + (b.dataset.t || ''); if(b.closest('#fgrid')) return 'font:' + b.dataset.f;
     if(b.closest('#rlist')) return 'read:' + (b.dataset.k || ''); return '';
   }
