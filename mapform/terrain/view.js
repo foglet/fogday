@@ -1,3 +1,4 @@
+document.body.append(document.getElementById('key'));
 document.body.classList.toggle("sf",document.body.dataset.area==="");document.body.classList.toggle("hasAreas",!!document.getElementById("areas"))
 {const b=document.getElementById("infoBtn"),p=document.getElementById("infoPanel");if(b&&p)b.addEventListener("click",()=>{p.hidden=!p.hidden;b.setAttribute("aria-expanded",String(!p.hidden))});const r=document.getElementById("readout"),x=document.getElementById("extra");if(r&&x)x.after(r)}
 {const a=document.getElementById("area"),m=document.getElementById("more");if(a&&m)m.prepend(a)}
@@ -369,7 +370,8 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
    if(crowd&&!ok)t.p.style.visibility='hidden'
    if(ok)t.e.style.transform=`translate(${p[0]-a/2}px,${p[1]-b}px)`}
  }
- // fly to a hill, keeping the current angle
+ function focusAt(px,py){const d=156543*Math.cos(37.5*Math.PI/180)/1024*innerHeight*KM/(2*Math.tan(FOV/2));cam={...cam,d};matrices();const r=ground(innerWidth/2,innerHeight/2),P=[(px-CX)*KM,(CY-py)*KM,0],E=P.map((v,k)=>v-r[k]*d*LENS);cam.x=E[0]-cam.B[0]*d*LENS;cam.y=E[1]-cam.B[1]*d*LENS;cam.d=d;goal={...cam};from={...cam};moveT=1;dirty=true}
+// fly to a hill, keeping the current angle
  function go(t){
   const keep=cam,dk=$('dock').getBoundingClientRect(),y=(document.querySelector('header').getBoundingClientRect().bottom+dk.top)/2+30
   cam={...keep,d:Math.min(Math.max(1.6,4.2/Math.sqrt(K)),FINE?9*innerHeight*KM/(2*Math.tan(FOV/2)):9)};if(view!=='color'&&cam.pitch<.3)cam.pitch=VIEWS[view].pitch
@@ -389,7 +391,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
  function hillsOpen(o){if(o)layers?.close();$('hills').hidden=!o;$('hillBtn').setAttribute('aria-expanded',o);dirty=true}
  $('hillBtn').onclick=()=>{const o=$('hills').hidden;if(o&&innerWidth<1000)moreOpen(false);hillsOpen(o)}
  addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('hills').hidden){hillsOpen(false);$('hillBtn').focus()}})
- const ticks=()=>{if(view==='floor'){const a=[0,5,20,50,Math.round(FL.deep)];$('ticks').innerHTML=a.map((h,i)=>`<span style="left:${Math.sqrt(h/FL.deep)*100}%">${h}${i===4?' m deep':''}</span>`).join('');return}const sl=view==='slope',a=sl?[0,10,20,30,40]:M.ticks;$('ticks').innerHTML=a.map((h,i)=>`<span style="left:${sl?h*2.5:Math.min(100,Math.sqrt(h/M.max)*100)}%">${h}${i===a.length-1?(sl?'°+':' m'):sl?'°':''}</span>`).join('')}
+ const ticks=()=>{if(view==='floor'){const a=[0,5,20,50,Math.round(FL.deep)];$('ticks').innerHTML=a.map((h,i)=>`<span style="bottom:${Math.sqrt(h/FL.deep)*100}%">${h}${i===4?' m deep':''}</span>`).join('');return}const sl=view==='slope',a=sl?[0,10,20,30,40]:M.ticks;$('ticks').innerHTML=a.map((h,i)=>`<span style="bottom:${sl?h*2.5:Math.min(100,Math.sqrt(h/M.max)*100)}%">${h}${i===a.length-1?(sl?'°+':' m'):sl?'°':''}</span>`).join('')}
  // drawing
  const SPEED=2600*K
  function draw(){
@@ -457,7 +459,7 @@ $('moreBtn').onclick=()=>{const o=$('more').hidden;if(o&&innerWidth<1000){hillsO
 // a tap outside an open menu closes it; a tap inside keeps it open
 // a point is hidden when its county is unchecked (page grid cells, 140 m)
 function ckOut(x,y){if(!CMON||!CMASK)return false;const i=Math.floor(x/M.cell),j=Math.floor(y/M.cell);if(i<0||j<0||i>=CMW||j>=CMH_)return true;return !((chk>>CMASK[j*CMW+i])&1)}
-if(M.cmask)fetch('county.bin?v='+V).then(r=>r.arrayBuffer()).then(async buf=>{
+if(M.cmask)fetch(dir+'county.bin?v='+V).then(r=>r.arrayBuffer()).then(async buf=>{
  const raw=new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
  CMASK=raw;CMW=M.W;CMH_=M.H
  gl.activeTexture(gl.TEXTURE6);const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
@@ -486,7 +488,7 @@ function lens(on){iso=on;PF=on?ISO_FOV:FOV;LENS=on?Math.tan(FOV/2)/Math.tan(ISO_
 function setIso(on){
   if(!cam)return
   lens(on);cam.yaw=Math.atan2(Math.sin(cam.yaw),Math.cos(cam.yaw));if(on)cam.yaw=isoYaw(cam.yaw)
-  $('isoBtn').setAttribute('aria-pressed',on);try{localStorage.setItem('terrainIso',on?'1':'')}catch{}
+  $('isoBtn').setAttribute('aria-pressed',on);
   goal=home(view);from={...cam};moveT=0;drift=false;dirty=true}
 function show(v,jump){
   if(!VIEWS[v]||v==='fog'&&!FG||v==='floor'&&!FL)v='lines'
@@ -559,6 +561,6 @@ $('isoBtn').onclick=()=>setIso(!iso)
   clear(){drape=null;dirty=true},
   upload(c,win,cx,cy,fill){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,drapeT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
- now=performance.now();try{if(localStorage.getItem('terrainIso')==='1'){lens(true);$('isoBtn').setAttribute('aria-pressed','true')}}catch{}
-show(location.hash.slice(1)||M.defaultView||'lines',true);if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
+ now=performance.now();
+show(location.hash.slice(1)||M.defaultView||'lines',true);if(M.focus){focusAt(M.focus[0],M.focus[1]);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
 }
