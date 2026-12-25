@@ -334,6 +334,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  let kind='hills';const el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e},ft=h=>Math.round(h*3.28084)
  const make=(rows,on)=>rows.map(([n,x,y,h,rough,small])=>{const e=el('span'),b=el('b',n),p=el('i');b.append(el('small',small||Math.round(h)+' m'));e.append(b);e.hidden=p.hidden=!on;$('names').append(p,e);return{e,p,n,x,y,h,rough,small}})
  const hillTags=make(HILLS,true),hoodTags=FG?make(FG.hoods.map(([n,x,y,h])=>[n,x,y,hAt(x,y),0,`${Math.round(h)} h a day`]),false):[],floorTags=FL?make(FL.spots.map(([n,x,y,z])=>[n,x,y,z*FX,0,`${Math.round(-z)} m deep`]),false):[]
+const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.counties.map(([n,x,y])=>{const e=el('span',n);$('ctys').append(e);return{e,x,y}}):[] // county names, on the list version
  let tags=hillTags
  function use2(k){ // switch between hills and neighborhoods
   if(k===kind)return;kind=k;for(const t of tags)t.e.hidden=t.p.hidden=true
@@ -341,6 +342,8 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  let picked=null,shadeKey='',wind=0,nameMax=M.nameMax||Infinity,nShown=0
  let tagSize
  function label(){
+  {const mpp=cam.d*2*Math.tan(FOV/2)/innerHeight/KM,z=Math.log2(156543*Math.cos(37.5*Math.PI/180)/Math.max(mpp,1e-6)),txt='Zoom '+z.toFixed(1);if($('zoomLvl').textContent!==txt)$('zoomLvl').textContent=txt}
+  for(const c of CTY){const p=proj([(c.x-CX)*KM,(CY-c.y)*KM,hAt(c.x,c.y)*ex*KM]);c.e.style.visibility=p?'visible':'hidden';if(p)c.e.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-50%)`}
   tagSize??=tags.map(t=>[t.e.offsetWidth,t.e.offsetHeight])
   const wide=innerWidth>=1000&&!$('hills').hidden?innerWidth-330:innerWidth,used=[],dock=$('dock').getBoundingClientRect(),hd=document.querySelector('header').getBoundingClientRect(),ranked=kind==='hills'?[...tags].sort((a,b)=>b.h-a.h):tags,order=picked?[picked,...ranked.filter(t=>t!==picked)]:ranked
   for(const t of tags){
