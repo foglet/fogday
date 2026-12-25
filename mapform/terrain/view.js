@@ -1,4 +1,5 @@
 document.body.classList.toggle("sf",location.pathname.replace(/\/+$/,"")==="/mapform/terrain");document.body.classList.toggle("hasAreas",!!document.getElementById("areas"))
+{const b=document.getElementById("infoBtn"),p=document.getElementById("infoPanel");if(b&&p)b.addEventListener("click",()=>{p.hidden=!p.hidden;b.setAttribute("aria-expanded",String(!p.hidden))});const r=document.getElementById("readout"),x=document.getElementById("extra");if(r&&x)x.after(r)}
 {const a=document.getElementById("area"),m=document.getElementById("more");if(a&&m)m.prepend(a)}
 {const mv=()=>{const l=document.getElementById('layerBtn'),f=document.getElementById('findBtn');if(l&&f&&f.nextElementSibling!==l)f.after(l)};new MutationObserver(mv).observe(document.body,{childList:true,subtree:true});mv()}
 // Shared engine for every area. An area folder holds:
