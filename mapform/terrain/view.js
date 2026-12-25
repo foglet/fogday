@@ -444,7 +444,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
  // the description shows for a few seconds, and again while More is open
  let hintT=0
  function hint(s,stay){$('say').textContent=s;$('say').classList.remove('gone');clearTimeout(hintT);if(!stay)hintT=setTimeout(()=>{if($('more').hidden)$('say').classList.add('gone')},6000);$('say').dataset.stay=stay?1:''}
- function moreOpen(o){if($('more').hidden===!o)return;$('more').hidden=!o;$('moreBtn').setAttribute('aria-expanded',o);document.body.style.setProperty('--dock',$('dock').offsetHeight+'px')
+ function moreOpen(o){return;if($('more').hidden===!o)return;$('more').hidden=!o;$('moreBtn').setAttribute('aria-expanded',o);document.body.style.setProperty('--dock',$('dock').offsetHeight+'px')
   if(o)$('say').classList.remove('gone');else if(!$('say').dataset.stay)$('say').classList.add('gone');dirty=true}
  $('moreBtn').onclick=()=>{const o=$('more').hidden;if(o&&innerWidth<1000){hillsOpen(false);layers?.close()}moreOpen(o)}
 // a tap outside an open menu closes it; a tap inside keeps it open
