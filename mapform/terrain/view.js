@@ -269,8 +269,8 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
    for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);gl.activeTexture(gl.TEXTURE0)
    const N=w>>1,ix=[];for(let y=0;y<(FL.H>>1)-2;y++)for(let x=0;x<N-2;x++){const a=y*2*w+x*2+2*w+2;if(h[a]&&h[a+2]&&h[a+2*w]&&h[a+2*w+2]){const c=y*N+x;ix.push(c,c+1,c+N,c+1,c+N+1,c+N)}}
    const mesh=vao(()=>{buf(new Uint32Array(ix),gl.ELEMENT_ARRAY_BUFFER);return{n:ix.length}}),lines=vao(()=>{buf(q4);at(line,'a',4,gl.UNSIGNED_SHORT,8,0,1);at(line,'b',4,gl.UNSIGNED_SHORT,8,8,1);return{n:nv-1}})
-   fl={t,h,src,mesh,lines,N};if(view==='floor')$('say').textContent=VIEWS.floor.s;dirty=true}
-  catch(e){console.error(e);flAsk=false;if(view==='floor')$('say').textContent='The depths did not load. Check your connection and tap Bay floor again.'}}
+   fl={t,h,src,mesh,lines,N};if(view==='floor')hint(VIEWS.floor.s);dirty=true}
+  catch(e){console.error(e);flAsk=false;if(view==='floor')hint('The depths did not load. Check your connection and tap Bay floor again.',true)}}
  const HOW=['how it was measured is not recorded','lidar','sonar','ship soundings','blended, no single survey named','land lidar, may be the water surface']
  const floorAt=(x,y)=>{if(!fl)return null;const i=Math.floor((x-FL.x)/FL.cell),j=Math.floor((y-FL.y)/FL.cell);if(i<0||j<0||i>=FL.W||j>=FL.H)return null;const k=j*FL.W+i,s=fl.src[k];return fl.h[k]&&s<7?{z:fl.h[k]/10-200,s}:null}
 
@@ -309,7 +309,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  const TOP=M.max*KM*1.06,shape=[],sk=Math.ceil(Math.max(W,H)/56);for(let y=0;y<H;y+=sk)for(let x=0;x<W;x+=sk)if(grid[y*W+x])shape.push([(x*cell-CX)*KM,(CY-y*cell)*KM,grid[y*W+x]/10])
  const bayShape=FL?.home.map(([x,y])=>[(x-CX)*KM,(CY-y)*KM,0])
  function home(v){
-  const p=VIEWS[v],keep=cam,wide=innerHeight<460,h1=$('say').getBoundingClientRect().bottom,L=12,Rt=innerWidth-12
+  const p=VIEWS[v],keep=cam,wide=innerHeight<460,h1=document.querySelector('header a').getBoundingClientRect().bottom,L=12,Rt=innerWidth-12
   const T=(innerWidth>900||wide?20:h1)+34,B=$('dock').getBoundingClientRect().top-12
   cam={x:0,y:0,d:40,yaw:p.yaw,pitch:p.pitch}
   for(let i=0;i<14;i++){
@@ -372,7 +372,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   for(const t of f?tags:[...tags].sort((a,b)=>b.h-a.h)){const li=el('li'),b=el('button');b.append(el('strong',t.n),...(f?[el('span'),el('span',t.small.replace(/ a day| deep/,''))]:[el('span',(t.rough?'≈ ':'')+Math.round(t.h)+' m'),el('span',ft(t.h)+' ft')]));b.onclick=()=>{go(t);if(innerWidth<1000)hillsOpen(false)};li.append(b);$('list').append(li)}}
  fill()
  function hillsOpen(o){if(o)layers?.close();$('hills').hidden=!o;$('hillBtn').setAttribute('aria-expanded',o);dirty=true}
- $('hillBtn').onclick=()=>hillsOpen($('hills').hidden)
+ $('hillBtn').onclick=()=>{const o=$('hills').hidden;if(o&&innerWidth<1000)moreOpen(false);hillsOpen(o)}
  addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('hills').hidden){hillsOpen(false);$('hillBtn').focus()}})
  const ticks=()=>{if(view==='floor'){const a=[0,5,20,50,Math.round(FL.deep)];$('ticks').innerHTML=a.map((h,i)=>`<span style="left:${Math.sqrt(h/FL.deep)*100}%">${h}${i===4?' m deep':''}</span>`).join('');return}const sl=view==='slope',a=sl?[0,10,20,30,40]:M.ticks;$('ticks').innerHTML=a.map((h,i)=>`<span style="left:${sl?h*2.5:Math.min(100,Math.sqrt(h/M.max)*100)}%">${h}${i===a.length-1?(sl?'°+':' m'):sl?'°':''}</span>`).join('')}
  // drawing
@@ -429,10 +429,19 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   requestAnimationFrame(frame)
  }
  let busy=true
+ // the description shows for a few seconds, and again while More is open
+ let hintT=0
+ function hint(s,stay){$('say').textContent=s;$('say').classList.remove('gone');clearTimeout(hintT);if(!stay)hintT=setTimeout(()=>{if($('more').hidden)$('say').classList.add('gone')},6000);$('say').dataset.stay=stay?1:''}
+ function moreOpen(o){if($('more').hidden===!o)return;$('more').hidden=!o;$('moreBtn').setAttribute('aria-expanded',o);document.body.style.setProperty('--dock',$('dock').offsetHeight+'px')
+  if(o)$('say').classList.remove('gone');else if(!$('say').dataset.stay)$('say').classList.add('gone');dirty=true}
+ $('moreBtn').onclick=()=>{const o=$('more').hidden;if(o&&innerWidth<1000){hillsOpen(false);layers?.close()}moreOpen(o)}
+ const ends=()=>{const v=$('views');v.classList.toggle('l',v.scrollLeft>4);v.classList.toggle('r',v.scrollLeft+v.clientWidth<v.scrollWidth-4)}
+ $('views').addEventListener('scroll',ends,{passive:true});addEventListener('resize',ends);document.fonts?.ready.then(ends);ends()
  function show(v,jump){
   if(!VIEWS[v]||v==='fog'&&!FG||v==='floor'&&!FL)v='lines'
-  view=v;$('title').textContent=VIEWS[v].t;$('say').textContent=v==='floor'&&!fl?'Loading the floor of the Bay…':VIEWS[v].s;if(v==='floor')loadFloor();$('key').hidden=v!=='color'&&v!=='slope'&&v!=='floor';$('key').className=v;ticks();$('day').hidden=!TIMED(v);$('date').hidden=v!=='sun';use2(v==='fog'||v==='floor'?v:'hills');$('tip').hidden=true
+  view=v;$('title').textContent=VIEWS[v].t;hint(v==='floor'&&!fl?'Loading the floor of the Bay…':VIEWS[v].s+(jump&&!matchMedia('(hover:hover)').matches?' Drag to turn. Two fingers move and zoom.':''),v==='fog'||v==='floor'&&!fl);moreOpen(false);if(v==='floor')loadFloor();$('key').hidden=v!=='color'&&v!=='slope'&&v!=='floor';$('key').className=v;ticks();$('day').hidden=!TIMED(v);$('date').hidden=v!=='sun';use2(v==='fog'||v==='floor'?v:'hills');$('tip').hidden=true
   document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v))
+  const on=$('views').querySelector('[aria-pressed=true]');if(on)$('views').scrollTo({left:on.offsetLeft-($('views').clientWidth-on.offsetWidth)/2,behavior:calm||jump?'auto':'smooth'})
   if(TIMED(v)){setRange(calm?(v==='fog'?450:600):0);setPlay(!calm)}else setPlay(play)
   document.body.style.setProperty('--dock',$('dock').offsetHeight+'px');goal=home(v);drift=true;t0=now
   if(jump||calm||!cam){cam={...goal};moveT=1}else{from={...cam};from.yaw=Math.atan2(Math.sin(cam.yaw),Math.cos(cam.yaw));moveT=0}
