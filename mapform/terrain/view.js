@@ -337,21 +337,23 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  function use2(k){ // switch between hills and neighborhoods
   if(k===kind)return;kind=k;for(const t of tags)t.e.hidden=t.p.hidden=true
   tags=k==='fog'?hoodTags:k==='floor'?floorTags:hillTags;for(const t of tags)t.e.hidden=t.p.hidden=false;tagSize=null;picked=null;fill()}
- let picked=null,shadeKey='',wind=0
+ let picked=null,shadeKey='',wind=0,nameMax=M.nameMax||Infinity,nShown=0
  let tagSize
  function label(){
   tagSize??=tags.map(t=>[t.e.offsetWidth,t.e.offsetHeight])
-  const wide=innerWidth>=1000&&!$('hills').hidden?innerWidth-330:innerWidth,used=[],dock=$('dock').getBoundingClientRect(),hd=document.querySelector('header').getBoundingClientRect(),order=picked?[picked,...tags.filter(t=>t!==picked)]:tags
+  const wide=innerWidth>=1000&&!$('hills').hidden?innerWidth-330:innerWidth,used=[],dock=$('dock').getBoundingClientRect(),hd=document.querySelector('header').getBoundingClientRect(),ranked=kind==='hills'?[...tags].sort((a,b)=>b.h-a.h):tags,order=picked?[picked,...ranked.filter(t=>t!==picked)]:ranked
   for(const t of tags){
    const top=view==='blocks'?(1+Math.floor(t.h/30))*30:t.h,p=proj(t.w=[(t.x-CX)*KM,(CY-t.y)*KM,top*ex*KM])
    t.at=p&&p[0]>0&&p[0]<innerWidth&&p[1]>0&&p[1]<innerHeight&&(t===picked||seen(t.w))?p:null
    t.p.style.visibility=t.at&&names?'visible':'hidden'
    if(t.at)t.p.style.transform=`translate(${p[0]}px,${p[1]}px) scale(${cam.d>18?.6:1})`}
   const crowd=tags.length>150&&cam.d>9 // far out, a dot only where its name fits
+  nShown=0
   for(const t of order){
    const p=t.at,[a,b]=tagSize[tags.indexOf(t)]
    let ok=!!p&&(names||t===picked)&&p[0]>a/2&&p[0]<wide-a/2&&p[1]>b&&p[1]<dock.top&&!(p[1]-b<hd.bottom&&p[0]-a/2<hd.right)
-   if(ok){const q=[p[0]-a/2-4,p[1]-b-2,p[0]+a/2+4,p[1]+2];ok=!used.some(u=>q[0]<u[2]&&q[2]>u[0]&&q[1]<u[3]&&q[3]>u[1]);if(ok)used.push(q)}
+   if(ok&&t!==picked&&nShown>=nameMax)ok=false // the highest names come first; the cap stops the rest
+   if(ok){const q=[p[0]-a/2-4,p[1]-b-2,p[0]+a/2+4,p[1]+2];ok=!used.some(u=>q[0]<u[2]&&q[2]>u[0]&&q[1]<u[3]&&q[3]>u[1]);if(ok){used.push(q);if(t!==picked)nShown++}}
    t.e.style.visibility=ok?'visible':'hidden';t.e.classList.toggle('on',t===picked)
    if(crowd&&!ok)t.p.style.visibility='hidden'
    if(ok)t.e.style.transform=`translate(${p[0]-a/2}px,${p[1]-b}px)`}
@@ -492,7 +494,9 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  $('replay').onclick=()=>{if(TIMED(view))setPlay(!play);else{t0=now;dirty=true}}
  $('time').oninput=e=>{if(play)setPlay(false);wind+=(+e.target.value-tod)*22;clock(+e.target.value)}
  $('date').onchange=e=>{day=e.target.value?e.target.value.split('-').map(Number):[LA[1],LA[2]];setRange(tod)}
- $('nameBtn').onclick=e=>{names=!names;e.target.setAttribute('aria-pressed',names);dirty=true}
+ const setNames=v=>{names=v;for(const id of['nameBtn','nameTog'])$(id).setAttribute('aria-pressed',v);dirty=true}
+$('nameBtn').onclick=()=>setNames(!names);$('nameTog').onclick=()=>setNames(!names);$('nameMax').onchange=e=>{nameMax=+e.target.value||Infinity;dirty=true}
+$('nameMax').value=String(nameMax);setNames(names)
  $('reset').onclick=()=>{$('ex').value=ex=3;$('exo').textContent='3×';origin=M.origin;picked=null;show(view)}
  $('replay').hidden=calm
  addEventListener('hashchange',()=>show(location.hash.slice(1)))
