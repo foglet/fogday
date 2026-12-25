@@ -443,6 +443,14 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
  function moreOpen(o){if($('more').hidden===!o)return;$('more').hidden=!o;$('moreBtn').setAttribute('aria-expanded',o);document.body.style.setProperty('--dock',$('dock').offsetHeight+'px')
   if(o)$('say').classList.remove('gone');else if(!$('say').dataset.stay)$('say').classList.add('gone');dirty=true}
  $('moreBtn').onclick=()=>{const o=$('more').hidden;if(o&&innerWidth<1000){hillsOpen(false);layers?.close()}moreOpen(o)}
+// a tap outside an open menu closes it; a tap inside keeps it open
+let closedAt=0
+addEventListener('pointerdown',e=>{
+ if(e.target.closest?.('#more,#hills,#layers,#moreBtn,#hillBtn,#layerBtn,#dock,header,#readout'))return
+ const open=!$('more').hidden||!$('hills').hidden||!!layers?.isOpen()
+ if(!open)return
+ moreOpen(false);hillsOpen(false);layers?.close();closedAt=performance.now()
+},true)
  const ends=()=>{const v=$('views');v.classList.toggle('l',v.scrollLeft>4);v.classList.toggle('r',v.scrollLeft+v.clientWidth<v.scrollWidth-4)}
  $('views').addEventListener('scroll',ends,{passive:true});addEventListener('resize',ends);document.fonts?.ready.then(ends);ends()
  // Isometric on/off: the same view, animated to the new lens. Drag still turns it, around a diagonal snapped on entry.
@@ -485,6 +493,7 @@ function show(v,jump){
   pts.set(e.pointerId,q)})
  const up=e=>{
   if(!pts.delete(e.pointerId)||pts.size||multi||moved>=6||e.type==='pointercancel'||e.button)return
+  if(performance.now()-closedAt<400)return // this tap only closed a menu
   if(!$('hills').hidden&&innerWidth<1000){hillsOpen(false);return}
   if(layers?.isOpen()&&innerWidth<1000){layers.close();return}
   const near=view==='ripple'||!names?null:tags.filter(t=>t.at).map(t=>[Math.hypot(t.at[0]-e.clientX,t.at[1]-e.clientY),t]).sort((a,b)=>a[0]-b[0])[0]
