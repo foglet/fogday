@@ -93,7 +93,9 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   const u={};for(let i=0,c=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<c;i++){const a=gl.getActiveUniform(p,i).name;u[a]=gl.getUniformLocation(p,a)}
   return{p,u}
  }
- const RIM=`vec3 rim(vec3 c,float d){if(uMode!=1)return c;float w=fwidth(d);float a=1.-smoothstep(w*.9,w*2.,abs(d-uR));
+ const CMH=`uniform highp usampler2D uCM;uniform int uCMon,uChk;uniform ivec2 uCMS;
+bool cOut(vec2 m){if(uCMon==0)return false;ivec2 c=ivec2(floor(m/${M.cell}.));if(c.x<0||c.y<0||c.x>=uCMS.x||c.y>=uCMS.y)return true;int k=int(texelFetch(uCM,c,0).r);return ((uChk>>k)&1)==0;}`;
+const RIM=`vec3 rim(vec3 c,float d){if(uMode!=1)return c;float w=fwidth(d);float a=1.-smoothstep(w*.9,w*2.,abs(d-uR));
  float g=exp(-abs(d-uR)/${(260*K).toFixed(1)})*.22;return c+vec3(1.,.42,.12)*uFade*max(a,g);}`
  const sea=prog(`in vec2 a;out vec2 m;void main(){m=C+a*${(40000*K).toFixed(1)};gl_Position=uVP*vec4(world(m,-1.),1.);}`,
  `in vec2 m;out vec4 o;${RIM}
@@ -107,10 +109,10 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  const land=prog(`uniform vec4 uMesh;uniform int uMN,uSk;out vec2 m;out float z;void main(){vec2 g=vec2(gl_VertexID%uMN,gl_VertexID/uMN),k=g;if(uSk==1)k=clamp(g-1.,0.,float(uMN-3));m=uMesh.xy+k*uMesh.z;
  float dn=uSk==1&&g-1.!=k?200.:0.;
  float h=hgt(m);z=h;h=min(h,uTop);gl_Position=uVP*vec4(world(m,(uMode>=3?h:h-uMesh.w)-dn+(h>0.?bump(distance(m,uO)):0.)),1.);}`,
- `in vec2 m;in float z;out vec4 o;${RIM}
+ `in vec2 m;in float z;out vec4 o;${RIM}${CMH}
  vec3 ramp(float t){vec3 s[6]=vec3[6](vec3(24,53,127),vec3(91,134,214),vec3(223,234,240),vec3(243,199,155),vec3(232,122,48),vec3(201,74,18));
  float p[6]=float[6](0.,.22,.42,.6,.8,1.);vec3 c=s[0];for(int i=0;i<5;i++)c=mix(c,s[i+1],clamp((t-p[i])/(p[i+1]-p[i]),0.,1.));return c/255.;}
- void main(){if(uBase==1&&fine(m)||uClip==1&&off(m))discard;float h=hgt(m);if(h<.05&&z<.3||uMode==5&&near(m,-1.)<0.)discard;
+ void main(){if(uBase==1&&fine(m)||uClip==1&&off(m)||cOut(m))discard;float h=hgt(m);if(h<.05&&z<.3||uMode==5&&near(m,-1.)<0.)discard;
  vec2 e=vec2(uGrid.z*1.5,0.);vec3 n=normalize(vec3(hgt(m-e.xy)-hgt(m+e.xy),hgt(m+e.yx)-hgt(m-e.yx),uGrid.z*3./uEx));
  float l=max(0.,dot(n,normalize(vec3(-1.,1.,1.4))));vec3 c;
  if(uMode==3){c=ramp(sqrt(clamp(h/${M.max.toFixed(1)},0.,1.)))*mix(.62,1.12,l);c=over(c,m,mix(.62,1.12,l));}
@@ -124,9 +126,9 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  else if(uMode==7){c=over(mix(vec3(.20,.215,.21),vec3(.62,.60,.55),sqrt(clamp(h/${M.max.toFixed(1)},0.,1.))),m,1.)*mix(.55,1.15,l);}
  else c=over(vec3(.022,.034,.044)+vec3(.03,.042,.05)*l,m,mix(.5,1.08,l));
  o=vec4(rim(c,distance(m,uO)),1.);}`)
- const line=prog(`in vec4 a;in vec4 b;uniform vec2 uPx;uniform vec2 uLO;uniform float uW,uFine,uMaj,uLU,uInt,uPull,uDim;out vec4 c;out float e;
+ const line=prog(`in vec4 a;in vec4 b;uniform vec2 uPx;uniform vec2 uLO;uniform float uW,uFine,uMaj,uLU,uInt,uPull,uDim;out vec4 c;out float e;${CMH}
  void main(){vec2 k=vec2(gl_VertexID&1,(gl_VertexID>>1)&1);vec2 A=uLO+a.xy*uLU,B=uLO+b.xy*uLU;float z=a.z*uInt,L=z/${interval}.;
- if(uBase==1&&fine((A+B)*.5)||uClip==1&&off(A)){gl_Position=vec4(2.,2.,2.,1.);c=vec4(0.);e=0.;return;}
+ if(uBase==1&&fine((A+B)*.5)||uClip==1&&off(A)||cOut((A+B)*.5)){gl_Position=vec4(2.,2.,2.,1.);c=vec4(0.);e=0.;return;}
  float q=uMode==0?clamp(uT*${(LEVELS/2.2).toFixed(2)}-L,0.,6.)/6.:1.;q=1.-pow(1.-q,3.);float drop=(1.-q)*${(90*K).toFixed(1)};
  vec3 pa=world(A,z+drop+bump(distance(A,uO))),pb=world(B,z+drop+bump(distance(B,uO)));
  pa+=normalize(uEye-pa)*uPull;pb+=normalize(uEye-pb)*uPull;
@@ -156,7 +158,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  void main(){float lay=1.+floor(i.z/30.),s=clamp((uT-i.w*.5)*${(M.max/30/3).toFixed(2)},0.,lay),f=fract(s);f=1.-pow(1.-f,3.);
  top=min(lay,floor(s)+f)*30.;r=i.w;g=i.xy;z=p.z*top;N=n;vec3 w=world(i.xy+p.xy*vec2(1.,-1.)*${(M.block*.84).toFixed(1)},z);
  gl_Position=s<=0.?vec4(2.,2.,2.,1.):uVP*vec4(w,1.);}`,
- `in vec3 N;in vec2 g;in float z,top,r;out vec4 o;void main(){float t=smoothstep(0.,${M.max.toFixed(1)},top);
+ `in vec3 N;in vec2 g;in float z,top,r;out vec4 o;${CMH}void main(){if(cOut(g))discard;float t=smoothstep(0.,${M.max.toFixed(1)},top);
  vec3 c=mix(vec3(.17,.25,.34),vec3(.80,.83,.83),pow(t,.75));c=over(c,g,.8);c*=.88+.24*r;
  if(N.z>.5)c=mix(c*1.35,vec3(.97,.98,.96),uDA>0?.08:.18+.5*t);
  else{c*=N.y<-.5?.62:(abs(N.x)>.5?.42:.34);float k=z/30.,w=fwidth(k);float g=1.-smoothstep(w*.6,w*1.6,abs(fract(k+.5)-.5));
@@ -294,7 +296,8 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
 
  // camera: target on the ground (km), distance, pitch 0 = straight down
  // Isometric: a nearly flat lens (ISO_FOV) placed LENS times farther away, so distant hills keep their size, at a fixed 35.3° view down along a diagonal.
- const FOV=.6,ISO_FOV=.02,ISO_PITCH=Math.atan(Math.SQRT2),DIAG=Math.PI/4;let iso=false,PF=FOV,LENS=1,view='lines',ex=3,cam,from,goal,moveT=1,drift=true,t0=0,now=0,origin=M.origin,dirty=true,names=false,vp,eye
+ let CMON=0,chk=0xFFE,CMW=0,CMH_=0,CMASK=null // county masks: on only where the page has them
+const FOV=.6,ISO_FOV=.02,ISO_PITCH=Math.atan(Math.SQRT2),DIAG=Math.PI/4;let iso=false,PF=FOV,LENS=1,view='lines',ex=3,cam,from,goal,moveT=1,drift=true,t0=0,now=0,origin=M.origin,dirty=true,names=false,vp,eye
  const mul=(a,b)=>{const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)o[c*4+r]+=a[k*4+r]*b[c*4+k];return o}
  function matrices(){
   const{x,y,d,yaw,pitch}=cam,sp=Math.sin(pitch),cp=Math.cos(pitch),sy=Math.sin(yaw),cy=Math.cos(yaw)
@@ -348,7 +351,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
   const wide=innerWidth>=1000&&!$('hills').hidden?innerWidth-330:innerWidth,used=[],dock=$('dock').getBoundingClientRect(),hd=document.querySelector('header').getBoundingClientRect(),ranked=kind==='hills'?[...tags].sort((a,b)=>b.h-a.h):tags,order=picked?[picked,...ranked.filter(t=>t!==picked)]:ranked
   for(const t of tags){
    const top=view==='blocks'?(1+Math.floor(t.h/30))*30:t.h,p=proj(t.w=[(t.x-CX)*KM,(CY-t.y)*KM,top*ex*KM])
-   t.at=p&&p[0]>0&&p[0]<innerWidth&&p[1]>0&&p[1]<innerHeight&&(t===picked||seen(t.w))?p:null
+   t.at=p&&p[0]>0&&p[0]<innerWidth&&p[1]>0&&p[1]<innerHeight&&(t===picked||seen(t.w))&&(t===picked||!ckOut(t.x,t.y))?p:null
    t.p.style.visibility=t.at&&names?'visible':'hidden'
    if(t.at)t.p.style.transform=`translate(${p[0]}px,${p[1]}px) scale(${cam.d>18?.6:1})`}
   const crowd=tags.length>150&&cam.d>9 // far out, a dot only where its name fits
@@ -377,7 +380,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
  function fill(){
   const w=kind==='floor',f=kind==='fog'||w;$('hillBtn').textContent=f?'Places':'Hills';$('count').textContent=w?'Deepest first':f?'Foggiest neighborhoods first':HILLS.length+(M.short||' hills, highest first');$('list').replaceChildren()
   $('hillNote').hidden=f;if($('fogNote'))$('fogNote').hidden=!f;if($('floorNote'))$('floorNote').hidden=!w
-  for(const t of f?tags:[...tags].sort((a,b)=>b.h-a.h)){const li=el('li'),b=el('button');b.append(el('strong',t.n),...(f?[el('span'),el('span',t.small.replace(/ a day| deep/,''))]:[el('span',(t.rough?'≈ ':'')+Math.round(t.h)+' m'),el('span',ft(t.h)+' ft')]));b.onclick=()=>{go(t);if(innerWidth<1000)hillsOpen(false)};li.append(b);$('list').append(li)}}
+  for(const t of f?tags:[...tags].sort((a,b)=>b.h-a.h)){if(!f&&ckOut(t.x,t.y))continue;const li=el('li'),b=el('button');b.append(el('strong',t.n),...(f?[el('span'),el('span',t.small.replace(/ a day| deep/,''))]:[el('span',(t.rough?'≈ ':'')+Math.round(t.h)+' m'),el('span',ft(t.h)+' ft')]));b.onclick=()=>{go(t);if(innerWidth<1000)hillsOpen(false)};li.append(b);$('list').append(li)}}
  fill()
  function hillsOpen(o){if(o)layers?.close();$('hills').hidden=!o;$('hillBtn').setAttribute('aria-expanded',o);dirty=true}
  $('hillBtn').onclick=()=>{const o=$('hills').hidden;if(o&&innerWidth<1000)moreOpen(false);hillsOpen(o)}
@@ -401,7 +404,8 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
   gl.viewport(0,0,w,h);gl.clearColor(.016,.027,.036,1);if(mode===3)gl.clearColor(.035,.075,.17,1);if(mode===5)gl.clearColor(.02,.03,.05,1);if(mode===7)gl.clearColor(.03,.045,.06,1)
   if(TIMED(view)){let d=Math.min(1,Math.max(0,(sun[2]+.12)/.47));d=d*d*(3-2*d);gl.clearColor(mix(.010,.10,d),mix(.018,.19,d),mix(.034,.27,d),1)}
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST)
-  const use=s=>{gl.useProgram(s.p);const u=s.u;gl.uniformMatrix4fv(u.uVP,false,vp);u.uEye&&gl.uniform3fv(u.uEye,eye);gl.uniform1f(u.uEx,ex);u.uTop&&gl.uniform1f(u.uTop,top)
+  const use=s=>{gl.useProgram(s.p);const u=s.u;if(u.uCM){gl.uniform1i(u.uCM,6);gl.uniform1i(u.uCMon,CMON);gl.uniform1i(u.uChk,chk);gl.uniform2i(u.uCMS,CMW,CMH_)}
+ gl.uniformMatrix4fv(u.uVP,false,vp);u.uEye&&gl.uniform3fv(u.uEye,eye);gl.uniform1f(u.uEx,ex);u.uTop&&gl.uniform1f(u.uTop,top)
    u.uR&&gl.uniform1f(u.uR,R);u.uFade&&gl.uniform1f(u.uFade,fade);u.uT&&gl.uniform1f(u.uT,t);u.uO&&gl.uniform2fv(u.uO,origin);u.uMode&&gl.uniform1i(u.uMode,mode);u.uG&&gl.uniform1i(u.uG,0);u.uB&&gl.uniform1i(u.uB,0);u.uAct&&gl.uniform1i(u.uAct,4);u.uGrid&&gl.uniform3f(u.uGrid,0,0,cell);u.uGN&&gl.uniform2i(u.uGN,W,H);u.uBase&&gl.uniform1i(u.uBase,active.length?1:0);u.uClip&&gl.uniform1i(u.uClip,0);
    if(u.uMesh){gl.uniform4f(u.uMesh,0,0,S,S/10);gl.uniform1i(u.uMN,NX);gl.uniform1i(u.uSk,0)}if(u.uLO){gl.uniform2f(u.uLO,0,0);gl.uniform1f(u.uLU,M.unit);gl.uniform1f(u.uInt,interval);gl.uniform1f(u.uPull,S*1.5*KM);gl.uniform1f(u.uDim,1)}
    u.uSun&&gl.uniform3fv(u.uSun,sun);u.uSunC&&gl.uniform3fv(u.uSunC,sunC);u.uShade&&gl.uniform1i(u.uShade,1);u.uFogH&&gl.uniform1i(u.uFogH,2);u.uHour&&gl.uniform1f(u.uHour,tod/60);u.uWind&&gl.uniform1f(u.uWind,wind);if(u.uDA){gl.uniform1i(u.uDA,drape?1+drape.fill:0);gl.uniform1i(u.uDr,5);if(drape){gl.uniform4fv(u.uDW,drape.win);gl.uniform1fv(u['uDX[0]'],drape.cx);gl.uniform1fv(u['uDY[0]'],drape.cy)}}return u}
@@ -444,6 +448,19 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
   if(o)$('say').classList.remove('gone');else if(!$('say').dataset.stay)$('say').classList.add('gone');dirty=true}
  $('moreBtn').onclick=()=>{const o=$('more').hidden;if(o&&innerWidth<1000){hillsOpen(false);layers?.close()}moreOpen(o)}
 // a tap outside an open menu closes it; a tap inside keeps it open
+// a point is hidden when its county is unchecked (page grid cells, 140 m)
+function ckOut(x,y){if(!CMON||!CMASK)return false;const i=Math.floor(x/M.cell),j=Math.floor(y/M.cell);if(i<0||j<0||i>=CMW||j>=CMH_)return true;return !((chk>>CMASK[j*CMW+i])&1)}
+if(M.cmask)fetch('county.bin?v='+V).then(r=>r.arrayBuffer()).then(async buf=>{
+ const raw=new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+ CMASK=raw;CMW=M.W;CMH_=M.H
+ gl.activeTexture(gl.TEXTURE6);const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.R8UI,CMW,CMH_,0,gl.RED_INTEGER,gl.UNSIGNED_BYTE,raw);gl.activeTexture(gl.TEXTURE0)
+ CMON=1;tagSize=null;dirty=true}).catch(e=>console.warn('No county masks',e))
+// the checkboxes: each county row, and each region row that sets its counties together
+const areaSync=()=>{let c=0;document.querySelectorAll('#areas input[data-leaf]').forEach(i=>{if(i.checked)c|=1<<+i.dataset.leaf});chk=c;
+ document.querySelectorAll('#areas input[data-group]').forEach(g=>{g.checked=g.dataset.group.split(',').every(b=>c>>+b&1)});tagSize=null;dirty=true;fill()}
+document.querySelectorAll('#areas input').forEach(i=>i.addEventListener('change',()=>{if(i.dataset.group)document.querySelectorAll('#areas input[data-leaf]').forEach(l=>{if(i.dataset.group.split(',').includes(l.dataset.leaf))l.checked=i.checked});areaSync()}))
 // the sliding pill under the selected view
 function slide(){const b=$('views').querySelector('[aria-pressed=true]'),sl=$('views').querySelector('.slide');if(b&&sl){sl.style.left=b.offsetLeft+'px';sl.style.width=b.offsetWidth+'px'}}
 addEventListener('resize',slide)
