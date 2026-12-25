@@ -497,10 +497,10 @@ function show(v,jump){
   dirty=true}
  const stop=()=>{drift=false;moveT=1;$('tip').hidden=true;dirty=true}
  const zoom=(f,px=innerWidth/2,py=innerHeight/2)=>{const nd=Math.min(80,Math.max(1.2/Math.min(K,4),cam.d*f)),was={...cam};f=nd/cam.d
-  const r=ground(px,py);if(r[2]<-.05){const s=-eye[2]/r[2];if(s<cam.d*3*LENS){cam.x=mix(eye[0]+r[0]*s,cam.x,f);cam.y=mix(eye[1]+r[1]*s,cam.y,f)}}cam.d=nd;clamp()
+  const ox=cam.x,oy=cam.y;const r=ground(px,py);if(r[2]<-.05){const s=-eye[2]/r[2];if(s<cam.d*3*LENS){cam.x=mix(eye[0]+r[0]*s,cam.x,f);cam.y=mix(eye[1]+r[1]*s,cam.y,f)}}cam.d=nd;clamp(ox,oy)
   if(f<1){matrices();const[x,y]=m2(eye);if(eye[2]<hAt(x,y)*ex*KM+.12)Object.assign(cam,was)}} // stay above the hills
- const clamp=()=>{cam.x=Math.max(-9,Math.min(9,cam.x));cam.y=Math.max(-9,Math.min(9,cam.y));cam.pitch=Math.max(0,Math.min(1.35,cam.pitch));dirty=true}
- const pan=(dx,dy)=>{const k=2*Math.tan(FOV/2)*cam.d/innerHeight,c=Math.cos(cam.yaw),s=Math.sin(cam.yaw),b=dy*k/Math.max(.35,Math.cos(cam.pitch));dx*=k;cam.x-=c*dx+s*b;cam.y-=s*dx-c*b;clamp()}
+ const clamp=(ox=cam.x,oy=cam.y)=>{const f=(v,o)=>Math.abs(v)>9&&Math.abs(v)>Math.abs(o)?Math.sign(v)*Math.max(9,Math.abs(o)):v;cam.x=f(cam.x,ox);cam.y=f(cam.y,oy);cam.pitch=Math.max(0,Math.min(1.35,cam.pitch));dirty=true}
+ const pan=(dx,dy)=>{const ox=cam.x,oy=cam.y,k=2*Math.tan(FOV/2)*cam.d/innerHeight,c=Math.cos(cam.yaw),s=Math.sin(cam.yaw),b=dy*k/Math.max(.35,Math.cos(cam.pitch));dx*=k;cam.x-=c*dx+s*b;cam.y-=s*dx-c*b;clamp(ox,oy)}
  const turn=(dx,dy)=>{cam.yaw-=dx*.006;if(!iso)cam.pitch-=dy*.005;clamp()}
  // pointers
  const pts=new Map();let moved=0,multi=false
