@@ -312,7 +312,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  function home(v){
   const p=VIEWS[v],keep=cam,wide=innerHeight<460,h1=document.querySelector('header a').getBoundingClientRect().bottom,L=12,Rt=innerWidth-12
   const T=(innerWidth>900||wide?20:h1)+34,B=$('dock').getBoundingClientRect().top-12
-  cam={x:0,y:0,d:40,yaw:iso?(keep?keep.yaw:isoYaw(p.yaw)):p.yaw,pitch:iso?ISO_PITCH:p.pitch}
+  cam={x:0,y:0,d:40,yaw:iso?(keep?keep.yaw:isoYaw(p.yaw)):p.yaw,pitch:flat?0:iso?ISO_PITCH:p.pitch}
   for(let i=0;i<14;i++){
    matrices();let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9
    for(const q of v==='floor'&&bayShape||shape){const c=proj([q[0],q[1],q[2]*ex*KM]);if(!c)continue;x0=Math.min(x0,c[0]);x1=Math.max(x1,c[0]);y0=Math.min(y0,c[1]);y1=Math.max(y1,c[1])}
@@ -502,14 +502,17 @@ function show(v,jump){
   if(a){stop();e.shiftKey?pan(-a[0]*2,-a[1]*2):turn(...a)}else if(k==='+'||k==='=')stop(),zoom(.85);else if(k==='-')stop(),zoom(1.18);else return
   e.preventDefault()})
  $('views').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v){show(v);history.replaceState(null,'','#'+v)}}
- $('ex').oninput=e=>{ex=+e.target.value;$('exo').textContent=ex+'×';$('tip').hidden=true;dirty=true}
+ let flat=false,flatEx=3
+const setFlat=f=>{if(f===flat)return;flat=f;if(f){flatEx=ex;ex=0}else ex=flatEx;$('exo').textContent=(ex||0)+'×';$('flatTog').setAttribute('aria-pressed',f);$('flatTog').textContent=f?'3D':'2D';show(view)}
+$('flatTog').onclick=()=>setFlat(!flat)
+$('ex').oninput=e=>{ex=+e.target.value;flat=false;$('flatTog').setAttribute('aria-pressed',false);$('flatTog').textContent='2D';$('exo').textContent=ex+'×';$('tip').hidden=true;dirty=true}
  $('replay').onclick=()=>{if(TIMED(view))setPlay(!play);else{t0=now;dirty=true}}
  $('time').oninput=e=>{if(play)setPlay(false);wind+=(+e.target.value-tod)*22;clock(+e.target.value)}
  $('date').onchange=e=>{day=e.target.value?e.target.value.split('-').map(Number):[LA[1],LA[2]];setRange(tod)}
  const setNames=v=>{names=v;for(const id of['nameBtn','nameTog'])$(id).setAttribute('aria-pressed',v);dirty=true}
 $('nameBtn').onclick=()=>setNames(!names);$('nameTog').onclick=()=>setNames(!names);$('nameMax').onchange=e=>{nameMax=+e.target.value||Infinity;dirty=true}
 $('nameMax').value=String(nameMax);setNames(names)
- $('reset').onclick=()=>{$('ex').value=ex=3;$('exo').textContent='3×';origin=M.origin;picked=null;if(iso)cam.yaw=isoYaw(VIEWS[view].yaw);show(view)}
+ $('reset').onclick=()=>{flat=false;$('flatTog').setAttribute('aria-pressed',false);$('flatTog').textContent='2D';$('ex').value=ex=3;$('exo').textContent='3×';origin=M.origin;picked=null;if(iso)cam.yaw=isoYaw(VIEWS[view].yaw);show(view)}
 $('isoBtn').onclick=()=>setIso(!iso)
  $('replay').hidden=calm
  addEventListener('hashchange',()=>show(location.hash.slice(1)))
