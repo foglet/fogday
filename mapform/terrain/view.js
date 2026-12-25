@@ -462,7 +462,7 @@ const areaSync=()=>{let c=0;document.querySelectorAll('#areas input[data-leaf]')
  document.querySelectorAll('#areas input[data-group]').forEach(g=>{g.checked=g.dataset.group.split(',').every(b=>c>>+b&1)});tagSize=null;dirty=true;fill()}
 document.querySelectorAll('#areas input').forEach(i=>i.addEventListener('change',()=>{if(i.dataset.group)document.querySelectorAll('#areas input[data-leaf]').forEach(l=>{if(i.dataset.group.split(',').includes(l.dataset.leaf))l.checked=i.checked});areaSync()}))
 // the sliding pill under the selected view
-function slide(){const b=$('views').querySelector('[aria-pressed=true]'),sl=$('views').querySelector('.slide');if(b&&sl){sl.style.left=b.offsetLeft+'px';sl.style.width=b.offsetWidth+'px'}}
+function slide(){const b=$('views').querySelector('[aria-pressed=true]'),sl=$('views').querySelector('.slide');if(b&&sl){sl.style.top=b.offsetTop+'px';sl.style.height=b.offsetHeight+'px'}}
 addEventListener('resize',slide)
 let closedAt=0
 addEventListener('pointerdown',e=>{
