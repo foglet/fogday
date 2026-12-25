@@ -503,16 +503,14 @@ function show(v,jump){
   e.preventDefault()})
  $('views').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v){show(v);history.replaceState(null,'','#'+v)}}
  let flat=false,flatEx=3
-const setFlat=f=>{if(f===flat)return;flat=f;if(f){flatEx=ex;ex=0}else ex=flatEx;$('exo').textContent=(ex||0)+'×';$('flatTog').setAttribute('aria-pressed',f);$('flatTog').textContent=f?'3D':'2D';show(view)}
-$('flatTog').onclick=()=>setFlat(!flat)
-$('ex').oninput=e=>{ex=+e.target.value;flat=false;$('flatTog').setAttribute('aria-pressed',false);$('flatTog').textContent='2D';$('exo').textContent=ex+'×';$('tip').hidden=true;dirty=true}
+$('ex').oninput=e=>{ex=+e.target.value;flat=false;$('exo').textContent=ex+'×';$('tip').hidden=true;dirty=true}
  $('replay').onclick=()=>{if(TIMED(view))setPlay(!play);else{t0=now;dirty=true}}
  $('time').oninput=e=>{if(play)setPlay(false);wind+=(+e.target.value-tod)*22;clock(+e.target.value)}
  $('date').onchange=e=>{day=e.target.value?e.target.value.split('-').map(Number):[LA[1],LA[2]];setRange(tod)}
  const setNames=v=>{names=v;for(const id of['nameBtn','nameTog'])$(id).setAttribute('aria-pressed',v);dirty=true}
 $('nameBtn').onclick=()=>setNames(!names);$('nameTog').onclick=()=>setNames(!names);$('nameMax').onchange=e=>{nameMax=+e.target.value||Infinity;dirty=true}
 $('nameMax').value=String(nameMax);setNames(names)
- $('reset').onclick=()=>{flat=false;$('flatTog').setAttribute('aria-pressed',false);$('flatTog').textContent='2D';$('ex').value=ex=3;$('exo').textContent='3×';origin=M.origin;picked=null;if(iso)cam.yaw=isoYaw(VIEWS[view].yaw);show(view)}
+ $('reset').onclick=()=>{flat=false;$('ex').value=ex=3;$('exo').textContent='3×';origin=M.origin;picked=null;if(iso)cam.yaw=isoYaw(VIEWS[view].yaw);show(view)}
 $('isoBtn').onclick=()=>setIso(!iso)
  $('replay').hidden=calm
  addEventListener('hashchange',()=>show(location.hash.slice(1)))
