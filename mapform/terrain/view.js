@@ -255,11 +255,13 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
    t.at=p&&p[0]>0&&p[0]<innerWidth&&p[1]>0&&p[1]<innerHeight&&(t===picked||seen(t.w))?p:null
    t.p.style.visibility=t.at&&names?'visible':'hidden'
    if(t.at)t.p.style.transform=`translate(${p[0]}px,${p[1]}px) scale(${cam.d>18?.6:1})`}
+  const crowd=tags.length>150&&cam.d>9 // far out, a dot only where its name fits
   for(const t of order){
    const p=t.at,[a,b]=tagSize[tags.indexOf(t)]
    let ok=!!p&&(names||t===picked)&&p[0]>a/2&&p[0]<wide-a/2&&p[1]>b&&p[1]<dock.top&&!(p[1]-b<hd.bottom&&p[0]-a/2<hd.right)
    if(ok){const q=[p[0]-a/2-4,p[1]-b-2,p[0]+a/2+4,p[1]+2];ok=!used.some(u=>q[0]<u[2]&&q[2]>u[0]&&q[1]<u[3]&&q[3]>u[1]);if(ok)used.push(q)}
    t.e.style.visibility=ok?'visible':'hidden';t.e.classList.toggle('on',t===picked)
+   if(crowd&&!ok)t.p.style.visibility='hidden'
    if(ok)t.e.style.transform=`translate(${p[0]-a/2}px,${p[1]-b}px)`}
  }
  // fly to a hill, keeping the current angle
