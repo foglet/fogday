@@ -240,10 +240,10 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
    decode(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),t)}
   catch(e){console.warn('5 m square',e);t.bad=(t.bad||0)+1;t.asked=false}
   loading--;dirty=true}
- function pickTiles(mpp){ // which squares to draw now; also asks for missing ones, nearest first
+ function pickTiles(mpp,[cx,cy]){ // which squares to draw now; also asks for missing ones, nearest first
   let want=[]
   if(have&&view!=='blocks'&&view!=='fog'&&mpp<NEAR*1.3){
-   const [cx,cy]=m2([cam.x,cam.y]),R=mpp*Math.max(innerWidth,innerHeight)*.75+2500,c0=Math.max(0,Math.floor((cx+TO[0]-R)/TILE)),c1=Math.min(TN[0]-1,Math.floor((cx+TO[0]+R)/TILE)),r0=Math.max(0,Math.floor((cy+TO[1]-R)/TILE)),r1=Math.min(TN[1]-1,Math.floor((cy+TO[1]+R)/TILE))
+   const R=mpp*Math.max(innerWidth,innerHeight)*.75+2500,c0=Math.max(0,Math.floor((cx+TO[0]-R)/TILE)),c1=Math.min(TN[0]-1,Math.floor((cx+TO[0]+R)/TILE)),r0=Math.max(0,Math.floor((cy+TO[1]-R)/TILE)),r1=Math.min(TN[1]-1,Math.floor((cy+TO[1]+R)/TILE))
    for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){const k=(I0+c)+'_'+(J1-1-r);if(!have.has(k))continue
     let t=tiles.get(k);if(!t)tiles.set(k,t={k,c,r,nx:c*TILE-TO[0],ny:r*TILE-TO[1]});t.d=Math.hypot(t.nx+TILE/2-cx,t.ny+TILE/2-cy);if(t.d<R+TILE*.5)want.push(t)}
    want=want.sort((a,b)=>a.d-b.d).slice(0,innerWidth<700?14:24)
@@ -361,7 +361,9 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   const keep=cam,dk=$('dock').getBoundingClientRect(),y=(document.querySelector('header').getBoundingClientRect().bottom+dk.top)/2+30
   cam={...keep,d:Math.min(Math.max(1.6,4.2/Math.sqrt(K)),FINE?9*innerHeight*KM/(2*Math.tan(FOV/2)):9)};if(view!=='color'&&cam.pitch<.3)cam.pitch=VIEWS[view].pitch
   const top=view==='blocks'?(1+Math.floor(t.h/30))*30:t.h
-  for(let i=0;i<8;i++){matrices();const p=proj([(t.x-CX)*KM,(CY-t.y)*KM,top*ex*KM]);if(!p){cam.x=(t.x-CX)*KM;cam.y=(CY-t.y)*KM;continue}pan((innerWidth>=1000&&!$('hills').hidden?innerWidth-330:innerWidth)/2-p[0],y-p[1])}
+  // put the summit itself at this distance, on the ray through its place on screen, however tall it is
+  matrices();const sx=(innerWidth>=1000&&!$('hills').hidden?innerWidth-330:innerWidth)/2,r=ground(sx,y),P=[(t.x-CX)*KM,(CY-t.y)*KM,top*ex*KM],E=P.map((v,k)=>v-r[k]*cam.d)
+  cam.d=E[2]/cam.B[2];cam.x=E[0]-cam.B[0]*cam.d;cam.y=E[1]-cam.B[1]*cam.d
   goal={...cam};cam=keep;from={...keep};drift=false;picked=t;$('tip').hidden=true
   if(calm){cam={...goal};moveT=1}else moveT=0
   dirty=true
@@ -381,8 +383,8 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   const dpr=Math.min(devicePixelRatio||1,2),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr)
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
   matrices()
-  const mpp=cam.d*2*Math.tan(FOV/2)/innerHeight/KM // meters per CSS pixel
-  if(FINE)pickTiles(mpp)
+  const mid=hit(innerWidth/2,innerHeight/2)||{h:0},mpp=(cam.d-mid.h*ex*KM/cam.B[2])*2*Math.tan(FOV/2)/innerHeight/KM // meters per CSS pixel, at the ground in mid-screen
+  if(FINE)pickTiles(mpp,mid.x==null?m2([cam.x,cam.y]):[mid.x,mid.y])
   const mode=MODES.indexOf(view),t=calm?1e3:(now-t0)/1000
   let R=1e6,fade=1,live=false
   if(mode===1&&!calm){const far=Math.max(...[[0,0],[W*cell,0],[W*cell,H*cell],[0,H*cell]].map(c=>Math.hypot(c[0]-origin[0],c[1]-origin[1])))
@@ -447,8 +449,9 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   if(jump||calm||!cam){cam={...goal};moveT=1}else{from={...cam};from.yaw=Math.atan2(Math.sin(cam.yaw),Math.cos(cam.yaw));moveT=0}
   dirty=true}
  const stop=()=>{drift=false;moveT=1;$('tip').hidden=true;dirty=true}
- const zoom=(f,px=innerWidth/2,py=innerHeight/2)=>{const nd=Math.min(80,Math.max(1.2/Math.min(K,4),cam.d*f));f=nd/cam.d
-  const r=ground(px,py);if(r[2]<-.05){const s=-eye[2]/r[2];if(s<cam.d*3){cam.x=mix(eye[0]+r[0]*s,cam.x,f);cam.y=mix(eye[1]+r[1]*s,cam.y,f)}}cam.d=nd;clamp()}
+ const zoom=(f,px=innerWidth/2,py=innerHeight/2)=>{const nd=Math.min(80,Math.max(1.2/Math.min(K,4),cam.d*f)),was={...cam};f=nd/cam.d
+  const r=ground(px,py);if(r[2]<-.05){const s=-eye[2]/r[2];if(s<cam.d*3){cam.x=mix(eye[0]+r[0]*s,cam.x,f);cam.y=mix(eye[1]+r[1]*s,cam.y,f)}}cam.d=nd;clamp()
+  if(f<1){matrices();const[x,y]=m2(eye);if(eye[2]<hAt(x,y)*ex*KM+.12)Object.assign(cam,was)}} // stay above the hills
  const clamp=()=>{cam.x=Math.max(-9,Math.min(9,cam.x));cam.y=Math.max(-9,Math.min(9,cam.y));cam.pitch=Math.max(0,Math.min(1.35,cam.pitch));dirty=true}
  const pan=(dx,dy)=>{const k=2*Math.tan(FOV/2)*cam.d/innerHeight,c=Math.cos(cam.yaw),s=Math.sin(cam.yaw),b=dy*k/Math.max(.35,Math.cos(cam.pitch));dx*=k;cam.x-=c*dx+s*b;cam.y-=s*dx-c*b;clamp()}
  const turn=(dx,dy)=>{cam.yaw-=dx*.006;cam.pitch-=dy*.005;clamp()}
