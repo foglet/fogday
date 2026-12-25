@@ -27,7 +27,7 @@ const script=src=>new Promise((ok,no)=>{const s=el('script');s.src=src;s.onload=
 
 // api: {M, origin:[E,N], area, V, bounds(), mpp(), hAt(x,y), upload(canvas,win,cx,cy), clear(), dirty(), closeOthers()}
 export function setup(api){
- const{M,origin}=api,AW=M.W*M.cell,AH=M.H*M.cell,on=new Set((new URLSearchParams(location.search).get('layers')||'').split(',').filter(Boolean))
+ const{M,origin}=api,AW=M.W*M.cell,AH=M.H*M.cell,on=new Set(new URLSearchParams(location.search).has('layers')?(new URLSearchParams(location.search).get('layers')||'').split(',').filter(Boolean):['waterways']) // streams on by default; an empty layers= means none
  let cat,items,map,box,pose=null,poseAt=0,copyAt=0,note={}
  const toLL=(x,y)=>lonlat(origin[0]+x,origin[1]-y),toM=(lo,la)=>{const[e,n]=utm(lo,la);return[e-origin[0],origin[1]-n]}
  // controls
@@ -58,7 +58,7 @@ export function setup(api){
   const names=[...new Set([...on].flatMap(id=>items.get(id)?.credit||[]))];credit.innerHTML=names.map(n=>`<p>${cat.credits[n]}</p>`).join('');clear.hidden=!on.size}
  const say=(id,t)=>{note[id]=t;mark()}
  function sync(){
-  count();mark();const q=new URLSearchParams(location.search);on.size?q.set('layers',[...on].join()):q.delete('layers')
+  count();mark();const q=new URLSearchParams(location.search);q.set('layers',[...on].join())
   history.replaceState(null,'',location.pathname+(q.size?'?'+q.toString().replaceAll('%2C',','):'')+location.hash)
   $('tip').hidden=true;apply()}
  // the hidden map
