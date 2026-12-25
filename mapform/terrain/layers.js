@@ -27,7 +27,7 @@ const script=src=>new Promise((ok,no)=>{const s=el('script');s.src=src;s.onload=
 
 // api: {M, origin:[E,N], area, V, bounds(), mpp(), hAt(x,y), upload(canvas,win,cx,cy), clear(), dirty(), closeOthers()}
 export function setup(api){
- const{M,origin}=api,AW=M.W*M.cell,AH=M.H*M.cell,on=new Set(new URLSearchParams(location.search).has('layers')?(new URLSearchParams(location.search).get('layers')||'').split(',').filter(Boolean):['waterways']) // streams on by default; an empty layers= means none
+ const{M,origin}=api,AW=M.W*M.cell,AH=M.H*M.cell,on=new Set(new URLSearchParams(location.search).has('layers')?(new URLSearchParams(location.search).get('layers')||'').split(',').filter(Boolean):[]) // streams on by default; an empty layers= means none
  let cat,items,map,box,pose=null,poseAt=0,copyAt=0,note={}
  const toLL=(x,y)=>lonlat(origin[0]+x,origin[1]-y),toM=(lo,la)=>{const[e,n]=utm(lo,la);return[e-origin[0],origin[1]-n]}
  // controls
