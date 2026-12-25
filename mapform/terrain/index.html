@@ -20,7 +20,7 @@ h1{margin:0;font-size:24px;line-height:1.1;font-weight:700}
 #views{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
 button{font:inherit;color:inherit;background:none;border:0;border-radius:9px;min-height:44px;padding:6px 10px;cursor:pointer}
 button:hover{background:#26394a}
-button[aria-pressed=true]{color:#83e6d5;background:#153246}
+button[aria-pressed=true],button[aria-expanded=true]{color:#83e6d5;background:#153246}
 #views button{font-weight:600}
 :focus-visible{outline:2px solid #83e6d5}
 #tools{display:flex;align-items:center;gap:4px;font-size:14px}
@@ -36,6 +36,22 @@ input[type=range]{flex:1;min-width:0;width:40px;height:44px;margin:0;accent-colo
 #names b{display:block;font-weight:600;background:#05080bb8;border-radius:5px;padding:2px 6px}
 #names small{display:block;font-size:12px;font-weight:400}
 #names span::after{content:'';display:block;width:1px;height:12px;margin:2px auto 0;background:#fff}
+#names span{z-index:1}
+#names .on{z-index:2}
+#names i{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid #05080b}
+#names .on b{background:#83e6d5;color:#05080b}
+#names .on::after{background:#83e6d5}
+#hills{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(118px + env(safe-area-inset-bottom));width:min(480px,calc(100% - 20px));max-height:min(420px,calc(100dvh - 250px));overflow:auto;overscroll-behavior:contain;background:#1d2834f5;border-radius:14px;padding:0 6px 8px}
+#hills>div{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;background:#1d2834;padding:4px 0 4px 10px}
+#hills h2{margin:0;font-size:16px}
+#hills ol{list-style:none;margin:0;padding:0}
+#hills li button{display:grid;grid-template-columns:1fr 56px 64px;gap:8px;width:100%;text-align:left;align-items:center}
+#hills li span{text-align:right;font-variant-numeric:tabular-nums}
+#hills li span:last-child{color:#b4c2cc}
+#hills p{margin:8px 10px;font-size:13px;color:#b4c2cc}
+#hills p a{color:inherit}
+@media(min-width:1000px){#hills{left:auto;right:12px;transform:none;top:46px;bottom:12px;width:310px;max-height:none}}
+@media(max-height:460px){#hills{bottom:76px;max-height:calc(100dvh - 90px)}}
 #tip{position:fixed;left:0;top:0;pointer-events:none;background:#1d2834;border-radius:8px;padding:5px 10px;font-weight:600;white-space:nowrap}
 #wait{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:#05080b}
 #credit{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));font-size:12px;color:#c3ced6;text-align:right;background:#05080ba6;border-radius:8px;padding:3px 8px}
@@ -55,14 +71,18 @@ input[type=range]{flex:1;min-width:0;width:40px;height:44px;margin:0;accent-colo
 <div id="views" role="group" aria-label="Terrain view">
 <button data-v="lines">Lines</button><button data-v="ripple">Ripple</button><button data-v="blocks">Blocks</button><button data-v="color">Color</button>
 </div>
-<div id="tools"><label>Height <input id="ex" type="range" min="1" max="6" step="0.5" value="3" aria-label="Vertical exaggeration"><output id="exo">3×</output></label><button id="replay">Replay</button><button id="nameBtn" aria-pressed="true">Names</button><button id="reset">Reset</button></div>
+<div id="tools"><label>Height <input id="ex" type="range" min="1" max="6" step="0.5" value="3" aria-label="Vertical exaggeration"><output id="exo">3×</output></label><button id="replay">Replay</button><button id="hillBtn" aria-expanded="false" aria-controls="hills">Hills</button><button id="reset">Reset</button></div>
 </div>
+<section id="hills" aria-label="San Francisco hills" hidden><div><h2 id="count"></h2><button id="nameBtn" aria-pressed="true">Names on map</button></div><ol id="list"></ol>
+<p>Names from <a href="https://sfgazetteer.com/how-many-hills-in-san-francisco.html">SF Gazetteer</a> and <a href="https://en.wikipedia.org/wiki/List_of_hills_in_San_Francisco">Wikipedia</a>. Heights are bare ground above sea level (NAVD88), measured from 2023 lidar averaged to 5 m. ≈ means the exact summit spot is approximate.</p></section>
 <div id="wait"><p id="waitText">Loading the hills…</p></div>
 <script type="module">
 // Data: grid.txt = 10 m elevations (decimeters), contours.txt = 5 m contours traced from the 5 m DEM.
 // Both are base64 gzip. Positions are meters from the north-west corner of the grid (UTM 10N 542615, 4187605).
 const W=1414,H=1415,CX=W*5,CY=H*5
-const PEAKS=[['Mount Davidson',5425,10680,284],['Twin Peaks',6035,9205,281],['Mount Sutro',5195,8460,279],['Buena Vista',6570,7400,175],['Bernal Heights',8905,10115,142],['Bayview Hill',10835,13220,142],['Presidio',4495,4555,120],['Lands End',1255,5730,115],['Nob Hill',8875,4535,115],['Yerba Buena Island',13185,2690,105],['Russian Hill',8430,3635,99],['Potrero Hill',10300,8580,99],['Telegraph Hill',9690,3550,92],['Alcatraz',8185,905,42]]
+// Hills: name, position, height in meters (5 m DEM), 1 = summit position is approximate. The first 16 get their names drawn first.
+// Names: sfgazetteer.com and Wikipedia's list of San Francisco hills. Heights: measured, not copied from those lists.
+const HILLS=[["Mount Davidson",5428,10682,284.1],["Twin Peaks (Noe Peak)",6038,9208,280.5],["Mount Sutro",5198,8462,278.7],["Buena Vista Heights",6572,7402,174.9],["Bernal Heights",8908,10118,141.9],["Bayview Hill",10838,13222,141.9],["Rob Hill",3458,4338,117.0],["Lincoln Heights",1358,5568,116.7],["Nob Hill",8878,4538,115.2],["Yerba Buena Island",13188,2692,104.7],["Russian Hill",8912,4018,110.0],["Potrero Hill",10302,8582,99.3],["Telegraph Hill",9692,3552,91.7],["Alcatraz",8188,908,42.3],["McLaren Ridge",8342,12782,161.3],["Merced Heights",4742,12932,164.1],["Twin Peaks (Eureka Peak)",6062,9012,278.1],["Clarendon Heights",5572,8832,261.2],["Sherwood Forest",5258,10858,251.8],["Forest Hill",4328,9592,240.0],["Larsen Peak",4092,9402,233.3],["Edgehill Mountain",5042,10208,222.2],["Grand View Hill",3918,8708,203.9],["Gold Mine Hill",6898,10328,201.3],["Red Rock Hill",6618,9758,199.4],["Tank Hill",6038,8298,184.3],["Monterey Heights",4892,11162,183.8],["Mount Olympus",6222,7908,173.9],["Fairmount Heights",7388,10632,162.4],["Corona Heights",6768,7718,151.9],["Strawberry Hill",3562,7338,130.6],["Castro Hill",7082,8862,127.1],["Lone Mountain",5638,6152,126.2],["Martha Hill",6772,11182,121.7],["Dolores Heights",7472,8708,120.9],["Presidio Hill",4562,4512,120.2],["Kite Hill",6598,8532,119.8,1],["Billy Goat Hill",7332,10362,116.8,1],["Cannon Hill",6138,4738,116.6],["Lafayette Heights",7798,4722,115.0],["City College Hill",5762,12082,111.3],["Anza Hill",6322,6022,107.8],["Ignatian Heights",5678,6452,106.6],["Laurel Hill",5932,5558,104.3],["Russian Hill (Sterling Park)",8432,3638,99.2],["Excelsior Heights",7128,12862,98.3],["Whiskey Hill",4888,7548,95.3,1],["Mount Lick",5362,6908,93.0,1],["Holly Park Hill",8468,10752,92.2],["Chicken Point",4832,7068,88.5,1],["Waterfall Hill",3942,7192,88.0,1],["Azalea Hill",4552,7028,87.3,1],["Hunters Point Ridge",11612,11062,84.5],["Heidelberg Hill",4148,7368,83.7,1],["Alamo Heights",7192,6538,83.3],["Hippie Hill",5132,7128,82.8,1],["Casino Hill",4802,6892,82.4,1],["Washington Heights",2118,6242,81.6],["Mount St. Joseph",10512,11102,77.7],["Precita Heights",9572,9878,69.5],["College Hill",7902,11002,68.9,1],["Cathedral Hill",7948,5462,66.7],["Sutro Heights",578,6278,66.0],["Bunker Hill",2562,7718,62.2,1],["University Mound",9168,12102,56.8],["Bayshore Heights",10378,13358,52.5],["Mint Hill",7818,7052,50.0],["Rincon Hill",10908,5402,36.2],["Irish Hill",11292,8262,13.5,1]]
 const VIEWS={
  lines:{t:'Lines',s:'A contour line for every 5 m of height.',yaw:-.5,pitch:1.02,ex:3},
  ripple:{t:'Ripple',s:'Tap anywhere to send a ripple from that spot.',yaw:-.35,pitch:.85,ex:3},
@@ -216,19 +236,40 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*.001;}
   return null}
  const seen=(w)=>{for(let i=2;i<60;i++){const f=i/60*.985,p=w.map((v,k)=>eye[k]+(v-eye[k])*f);if(p[2]>.3*ex)continue;const[x,y]=m2(p);if(hAt(x,y)*ex/1000>p[2]+.03)return false}return true}
  const proj=w=>{const c=[0,1,3].map(r=>vp[r]*w[0]+vp[4+r]*w[1]+vp[8+r]*w[2]+vp[12+r]);return c[2]<.05?null:[(c[0]/c[2]+1)/2*innerWidth,(1-c[1]/c[2])/2*innerHeight]}
- const tags=PEAKS.map(([n,x,y,h])=>{const e=document.createElement('span'),b=document.createElement('b'),s=document.createElement('small');b.textContent=n;s.textContent=h+' m';b.append(s);e.append(b);$('names').append(e);return{e,x,y,h}})
+ const el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e},ft=h=>Math.round(h*3.28084)
+ const tags=HILLS.map(([n,x,y,h,rough])=>{const e=el('span'),b=el('b',n),p=el('i');b.append(el('small',Math.round(h)+' m'));e.append(b);$('names').append(p,e);return{e,p,n,x,y,h,rough}})
+ let picked=null
  let tagSize
  function label(){
-  $('names').hidden=!names;if(!names)return
   tagSize??=tags.map(t=>[t.e.offsetWidth,t.e.offsetHeight])
-  const used=[],dock=$('dock').getBoundingClientRect(),hd=document.querySelector('header').getBoundingClientRect()
-  tags.forEach((t,i)=>{
-   const top=view==='blocks'?(1+Math.floor(t.h/30))*30:t.h,w=[(t.x-CX)/1000,(CY-t.y)/1000,top*ex/1000],p=proj(w),[a,b]=tagSize[i]
-   let ok=!!p&&p[0]>a/2&&p[0]<innerWidth-a/2&&p[1]>b&&p[1]<dock.top&&!(p[1]-b<hd.bottom&&p[0]-a/2<hd.right)&&seen(w)
+  const wide=innerWidth>=1000&&!$('hills').hidden?innerWidth-330:innerWidth,used=[],dock=$('dock').getBoundingClientRect(),hd=document.querySelector('header').getBoundingClientRect(),order=picked?[picked,...tags.filter(t=>t!==picked)]:tags
+  for(const t of tags){
+   const top=view==='blocks'?(1+Math.floor(t.h/30))*30:t.h,p=proj(t.w=[(t.x-CX)/1000,(CY-t.y)/1000,top*ex/1000])
+   t.at=p&&p[0]>0&&p[0]<innerWidth&&p[1]>0&&p[1]<innerHeight&&(t===picked||seen(t.w))?p:null
+   t.p.style.visibility=t.at&&names?'visible':'hidden'
+   if(t.at)t.p.style.transform=`translate(${p[0]}px,${p[1]}px) scale(${cam.d>18?.6:1})`}
+  for(const t of order){
+   const p=t.at,[a,b]=tagSize[tags.indexOf(t)]
+   let ok=!!p&&(names||t===picked)&&p[0]>a/2&&p[0]<wide-a/2&&p[1]>b&&p[1]<dock.top&&!(p[1]-b<hd.bottom&&p[0]-a/2<hd.right)
    if(ok){const q=[p[0]-a/2-4,p[1]-b-2,p[0]+a/2+4,p[1]+2];ok=!used.some(u=>q[0]<u[2]&&q[2]>u[0]&&q[1]<u[3]&&q[3]>u[1]);if(ok)used.push(q)}
-   t.e.style.visibility=ok?'visible':'hidden'
-   if(ok)t.e.style.transform=`translate(${p[0]-a/2}px,${p[1]-b}px)`})
+   t.e.style.visibility=ok?'visible':'hidden';t.e.classList.toggle('on',t===picked)
+   if(ok)t.e.style.transform=`translate(${p[0]-a/2}px,${p[1]-b}px)`}
  }
+ // fly to a hill, keeping the current angle
+ function go(t){
+  const keep=cam,dk=$('dock').getBoundingClientRect(),y=(document.querySelector('header').getBoundingClientRect().bottom+dk.top)/2+30
+  cam={...keep,d:4.2};if(view!=='color'&&cam.pitch<.3)cam.pitch=VIEWS[view].pitch
+  const top=view==='blocks'?(1+Math.floor(t.h/30))*30:t.h
+  for(let i=0;i<8;i++){matrices();const p=proj([(t.x-CX)/1000,(CY-t.y)/1000,top*ex/1000]);if(!p){cam.x=(t.x-CX)/1000;cam.y=(CY-t.y)/1000;continue}pan((innerWidth>=1000&&!$('hills').hidden?innerWidth-330:innerWidth)/2-p[0],y-p[1])}
+  goal={...cam};cam=keep;from={...keep};drift=false;picked=t;$('tip').hidden=true
+  if(calm){cam={...goal};moveT=1}else moveT=0
+  dirty=true
+ }
+ $('count').textContent=HILLS.length+' hills, highest first'
+ for(const t of [...tags].sort((a,b)=>b.h-a.h)){const li=el('li'),b=el('button');b.append(el('strong',t.n),el('span',(t.rough?'≈ ':'')+Math.round(t.h)+' m'),el('span',ft(t.h)+' ft'));b.onclick=()=>{go(t);if(innerWidth<1000)hillsOpen(false)};li.append(b);$('list').append(li)}
+ function hillsOpen(o){$('hills').hidden=!o;$('hillBtn').setAttribute('aria-expanded',o);dirty=true}
+ $('hillBtn').onclick=()=>hillsOpen($('hills').hidden)
+ addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('hills').hidden){hillsOpen(false);$('hillBtn').focus()}})
  // drawing
  const SPEED=2600
  function draw(){
@@ -257,7 +298,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*.001;}
  }
  const mix=(a,b,k)=>a+(b-a)*k
  function frame(ts){
-  const dt=Math.min(.05,(ts-now)/1000);now=ts;let live=false
+  const dt=Math.min(.2,(ts-now)/1000);now=ts;let live=false
   if(moveT<1){moveT=Math.min(1,moveT+dt/1.1);const k=moveT*moveT*(3-2*moveT);for(const q of['x','y','d','yaw','pitch'])cam[q]=mix(from[q],goal[q],k);live=true}
   else if(drift&&!calm&&(view==='lines'||view==='blocks')&&ts-t0<30000){cam.yaw+=dt*.035;live=true}
   if(live||dirty||busy){dirty=false;busy=draw()}
@@ -293,6 +334,10 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*.001;}
   pts.set(e.pointerId,q)})
  const up=e=>{
   if(!pts.delete(e.pointerId)||pts.size||multi||moved>=6||e.type==='pointercancel'||e.button)return
+  if(!$('hills').hidden&&innerWidth<1000){hillsOpen(false);return}
+  const near=view==='ripple'||!names?null:tags.filter(t=>t.at).map(t=>[Math.hypot(t.at[0]-e.clientX,t.at[1]-e.clientY),t]).sort((a,b)=>a[0]-b[0])[0]
+  if(near&&near[0]<16){picked=near[1];drift=false;moveT=1;$('tip').hidden=true;dirty=true;return}
+  picked=null;dirty=true
   const p=hit(e.clientX,e.clientY);if(!p){$('tip').hidden=true;return}
   if(view==='ripple'){origin=[p.x,p.y];t0=now;dirty=true;if(!calm)return}
   const tip=$('tip');drift=false;moveT=1;tip.textContent=p.h<.05?'Water or outside the city':`${Math.round(p.h)} m · ${Math.round(p.h*3.28084)} ft`
@@ -306,7 +351,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*.001;}
  $('ex').oninput=e=>{ex=+e.target.value;$('exo').textContent=ex+'×';$('tip').hidden=true;dirty=true}
  $('replay').onclick=()=>{t0=now;dirty=true}
  $('nameBtn').onclick=e=>{names=!names;e.target.setAttribute('aria-pressed',names);dirty=true}
- $('reset').onclick=()=>{$('ex').value=ex=3;$('exo').textContent='3×';origin=[6035,9205];show(view)}
+ $('reset').onclick=()=>{$('ex').value=ex=3;$('exo').textContent='3×';origin=[6035,9205];picked=null;show(view)}
  $('replay').hidden=calm
  $('ticks').innerHTML=[0,10,50,100,200,284].map(h=>`<span style="left:${Math.sqrt(h/284)*100}%">${h}${h===284?' m':''}</span>`).join('')
  addEventListener('hashchange',()=>show(location.hash.slice(1)))
