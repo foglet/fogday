@@ -16,7 +16,7 @@ const VIEWS={
  lines:{t:'Lines',s:M.major?`Contours every ${interval*5}\u00a0m, and every ${FINE?5:interval}\u00a0m up close.`:`A contour line for every ${interval} m of height.`,yaw:-.5,pitch:1.02,ex:3},
  ripple:{t:'Ripple',s:'Tap anywhere to send a ripple from that spot.',yaw:-.35,pitch:.85,ex:3},
  blocks:{t:'Blocks',s:'Each layer of blocks is 30 m of height.',yaw:-.6,pitch:.98,ex:3},
- color:{t:'Color',s:'Low ground is blue, high ground is orange.',yaw:0,pitch:0,ex:3},
+ color:{t:'Color',s:'Low ground is blue, high ground is orange.',yaw:0,pitch:.7,ex:3},
  sun:{t:'Sunlight',s:'Drag the time to move the sun. Shadows come from the hills, not buildings.',yaw:-.35,pitch:.8,ex:3},
  slope:{t:'Steepness',s:'Flat ground is dark, and the steepest slopes are bright.',yaw:-.35,pitch:.6,ex:3},
  floor:{t:'Bay floor',s:'The water is drained. Depths are drawn 5 times steeper than the hills.',yaw:-.35,pitch:.75,ex:3},
@@ -294,7 +294,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
 
  // camera: target on the ground (km), distance, pitch 0 = straight down
  // Isometric: a nearly flat lens (ISO_FOV) placed LENS times farther away, so distant hills keep their size, at a fixed 35.3° view down along a diagonal.
- const FOV=.6,ISO_FOV=.02,ISO_PITCH=Math.atan(Math.SQRT2),DIAG=Math.PI/4;let iso=false,PF=FOV,LENS=1,view='lines',ex=3,cam,from,goal,moveT=1,drift=true,t0=0,now=0,origin=M.origin,dirty=true,names=true,vp,eye
+ const FOV=.6,ISO_FOV=.02,ISO_PITCH=Math.atan(Math.SQRT2),DIAG=Math.PI/4;let iso=false,PF=FOV,LENS=1,view='lines',ex=3,cam,from,goal,moveT=1,drift=true,t0=0,now=0,origin=M.origin,dirty=true,names=false,vp,eye
  const mul=(a,b)=>{const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)o[c*4+r]+=a[k*4+r]*b[c*4+k];return o}
  function matrices(){
   const{x,y,d,yaw,pitch}=cam,sp=Math.sin(pitch),cp=Math.cos(pitch),sy=Math.sin(yaw),cy=Math.cos(yaw)
@@ -431,7 +431,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
  function frame(ts){
   const dt=Math.min(.2,(ts-now)/1000);now=ts;let live=false
   if(moveT<1){moveT=Math.min(1,moveT+dt/1.1);const k=moveT*moveT*(3-2*moveT);for(const q of['x','y','d','yaw','pitch'])cam[q]=mix(from[q],goal[q],k);live=true}
-  else if(drift&&!iso&&!calm&&(view==='lines'||view==='blocks')&&ts-t0<30000){cam.yaw+=dt*.035;live=true}
+  else if(drift&&!iso&&!calm){cam.yaw+=dt*.035;live=true} // slow turn on its own until a touch
   if(TIMED(view)&&play&&!calm){const a=+$('time').min,b=+$('time').max;wind+=dt*420;clock(tod+dt*(b-a)/(view==='fog'?26:18)>b?a:tod+dt*(b-a)/(view==='fog'?26:18));if(ts-t0>12e4)setPlay(false)}
   if(live||dirty||busy){dirty=false;busy=draw()}
   requestAnimationFrame(frame)
@@ -536,5 +536,5 @@ $('isoBtn').onclick=()=>setIso(!iso)
   upload(c,win,cx,cy,fill){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,drapeT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
  now=performance.now();try{if(localStorage.getItem('terrainIso')==='1'){lens(true);$('isoBtn').setAttribute('aria-pressed','true')}}catch{}
-show(location.hash.slice(1)||'lines',true);$('wait').hidden=true;requestAnimationFrame(frame)
+show(location.hash.slice(1)||M.defaultView||'lines',true);$('wait').hidden=true;requestAnimationFrame(frame)
 }
