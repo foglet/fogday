@@ -560,5 +560,5 @@ $('isoBtn').onclick=()=>setIso(!iso)
   upload(c,win,cx,cy,fill){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,drapeT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
  now=performance.now();try{if(localStorage.getItem('terrainIso')==='1'){lens(true);$('isoBtn').setAttribute('aria-pressed','true')}}catch{}
-show(location.hash.slice(1)||M.defaultView||'lines',true);$('wait').hidden=true;requestAnimationFrame(frame)
+show(location.hash.slice(1)||M.defaultView||'lines',true);{const dd=156543*Math.cos(37.5*Math.PI/180)/1024*innerHeight*KM/(2*Math.tan(FOV/2));cam.d=dd;if(goal)goal.d=dd;dirty=true}$('wait').hidden=true;requestAnimationFrame(frame)
 }
