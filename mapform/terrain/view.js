@@ -1,3 +1,4 @@
+document.body.prepend(document.getElementById('wait'));
 document.body.append(document.getElementById('key'));
 document.body.classList.toggle("sf",document.body.dataset.area==="");document.body.classList.toggle("hasAreas",!!document.getElementById("areas"))
 {const b=document.getElementById("infoBtn"),p=document.getElementById("infoPanel");if(b&&p)b.addEventListener("click",()=>{p.hidden=!p.hidden;b.setAttribute("aria-expanded",String(!p.hidden))});const r=document.getElementById("readout"),x=document.getElementById("extra");if(r&&x)x.after(r)}
@@ -21,7 +22,7 @@ const VIEWS={
  lines:{t:'Lines',s:M.major?`Contours every ${interval*5}\u00a0m, and every ${FINE?5:interval}\u00a0m up close.`:`A contour line for every ${interval} m of height.`,yaw:-.5,pitch:1.02,ex:3},
  ripple:{t:'Ripple',s:'Tap anywhere to send a ripple from that spot.',yaw:-.35,pitch:.85,ex:3},
  blocks:{t:'Blocks',s:'Each layer of blocks is 30 m of height.',yaw:-.6,pitch:.98,ex:3},
- color:{t:'Color',s:'Low ground is blue, high ground is orange.',yaw:0,pitch:.7,ex:3},
+ color:{t:'Color',s:'',yaw:0,pitch:.7,ex:3},
  sun:{t:'Sunlight',s:'Drag the time to move the sun. Shadows come from the hills, not buildings.',yaw:-.35,pitch:.8,ex:3},
  slope:{t:'Steepness',s:'Flat ground is dark, and the steepest slopes are bright.',yaw:-.35,pitch:.6,ex:3},
  floor:{t:'Bay floor',s:'The water is drained. Depths are drawn 5 times steeper than the hills.',yaw:-.35,pitch:.75,ex:3},
