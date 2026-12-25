@@ -99,7 +99,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  else if(uMode==4||uMode==6){vec3 q=mix(vec3(.34,.40,.33),vec3(.70,.63,.50),smoothstep(0.,.8,h/${M.max.toFixed(1)}));
   float lit=texture(uShade,m/(2.*C)).r,day=smoothstep(-.14,.25,uSun.z);if(uMode==6)lit*=1.-.8*fogged(m);
   vec3 tr=normalize(vec3(hgt(m-e.xy)-hgt(m+e.xy),hgt(m+e.yx)-hgt(m-e.yx),${(cell*3).toFixed(1)}/(1.+(uEx-1.)*.35)));
-  c=q*(mix(vec3(.09,.115,.18),vec3(.30,.37,.47),day)*(.75+.25*tr.z)+uSunC*lit*max(0.,dot(tr,uSun))*1.25);}
+  c=q*(mix(vec3(.09,.115,.18),vec3(.30,.37,.47),day)*(.75+.25*tr.z)+uSunC*lit*pow(max(0.,dot(tr,uSun)),.65)*1.3);}
  else if(uMode==5){float s=degrees(atan(length(vec2(near(m-e.xy,h)-near(m+e.xy,h),near(m+e.yx,h)-near(m-e.yx,h)))/${(cell*3).toFixed(1)}));
   vec3 S[5]=vec3[5](vec3(24,36,52),vec3(46,94,120),vec3(236,196,92),vec3(236,104,50),vec3(255,72,140));c=S[0];for(int i=0;i<4;i++)c=mix(c,S[i+1],clamp(s/10.-float(i),0.,1.));c=c/255.*mix(.8,1.08,l);}
  else c=vec3(.022,.034,.044)+vec3(.03,.042,.05)*l;
@@ -347,11 +347,11 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   const p=pts.get(e.pointerId);if(!p)return
   const q=[e.clientX,e.clientY],dx=q[0]-p[0],dy=q[1]-p[1];moved+=Math.hypot(dx,dy);if(moved<6&&pts.size<2)return
   if(moveT<1||drift)stop();$('tip').hidden=true
-  if(pts.size===1){(view==='color'&&cam.pitch<.05||e.buttons===2||e.shiftKey)?pan(dx,dy):turn(dx,dy)}
+  if(pts.size===1){(e.buttons===2||e.shiftKey)?pan(dx,dy):turn(dx,dy)}
   else if(pts.size===2){
    const o=[...pts].find(([id])=>id!==e.pointerId)[1],a=[p[0]-o[0],p[1]-o[1]],b=[q[0]-o[0],q[1]-o[1]]
    pan(dx/2,dy/2);matrices();zoom(Math.max(.5,Math.min(2,Math.hypot(...a)/Math.max(1,Math.hypot(...b)))),(q[0]+o[0])/2,(q[1]+o[1])/2)
-   if(view!=='color'){let r=Math.atan2(b[1],b[0])-Math.atan2(a[1],a[0]);r=Math.atan2(Math.sin(r),Math.cos(r));cam.yaw+=r}}
+   let r=Math.atan2(b[1],b[0])-Math.atan2(a[1],a[0]);r=Math.atan2(Math.sin(r),Math.cos(r));cam.yaw+=r}
   pts.set(e.pointerId,q)})
  const up=e=>{
   if(!pts.delete(e.pointerId)||pts.size||multi||moved>=6||e.type==='pointercancel'||e.button)return
@@ -366,7 +366,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up)
  cv.addEventListener('wheel',e=>{e.preventDefault();stop();zoom(Math.exp(Math.max(-60,Math.min(60,e.deltaY*(e.deltaMode?20:1)))*(e.ctrlKey?.01:.003)),e.clientX,e.clientY)},{passive:false})
  cv.addEventListener('keydown',e=>{const k=e.key,a={ArrowLeft:[-14,0],ArrowRight:[14,0],ArrowUp:[0,-14],ArrowDown:[0,14]}[k]
-  if(a){stop();view==='color'?pan(-a[0]*2,-a[1]*2):turn(...a)}else if(k==='+'||k==='=')stop(),zoom(.85);else if(k==='-')stop(),zoom(1.18);else return
+  if(a){stop();e.shiftKey?pan(-a[0]*2,-a[1]*2):turn(...a)}else if(k==='+'||k==='=')stop(),zoom(.85);else if(k==='-')stop(),zoom(1.18);else return
   e.preventDefault()})
  $('views').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v){show(v);history.replaceState(null,'','#'+v)}}
  $('ex').oninput=e=>{ex=+e.target.value;$('exo').textContent=ex+'×';$('tip').hidden=true;dirty=true}
