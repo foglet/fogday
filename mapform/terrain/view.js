@@ -59,6 +59,7 @@ function start([gb,cb,FG]){
 precision highp float;precision highp int;precision highp usampler2D;
 uniform mat4 uVP;uniform vec3 uEye;uniform float uEx,uTop,uR,uFade,uT;uniform vec2 uO;uniform int uMode;uniform usampler2D uG;uniform vec3 uSun,uSunC;uniform sampler2D uShade,uFogH;uniform float uHour,uWind;
 uniform vec3 uGrid;uniform ivec2 uGN;uniform usampler2D uB;uniform sampler2D uAct;uniform int uBase,uClip; // uG is the page grid, or one finer square
+uniform sampler2D uDr;uniform vec4 uDW;uniform float uDX[10],uDY[10];uniform int uDA; // map layers: a picture of the ground window uDW, placed by two cubic fits
 const vec2 C=vec2(${CX}.,${CY}.);const float PAD=${(FG?FG.pad:0).toFixed(1)},STEP=${(FG?FG.step:1).toFixed(1)};const vec2 FS=vec2(${FG?FG.W:1}.,${FG?FG.H:1}.);
 float tx(ivec2 p){return float(texelFetch(uG,clamp(p,ivec2(0),uGN-1),0).r)*.1;}
 bool off(vec2 m){ivec2 i=ivec2(floor(m/${cell}.-.5)),z=ivec2(${W-1},${H-1});return texelFetch(uB,clamp(i,ivec2(0),z),0).r+texelFetch(uB,clamp(i+ivec2(1,0),ivec2(0),z),0).r+texelFetch(uB,clamp(i+ivec2(0,1),ivec2(0),z),0).r+texelFetch(uB,clamp(i+1,ivec2(0),z),0).r==0u;}
@@ -66,6 +67,12 @@ bool fine(vec2 m){return texelFetch(uAct,clamp(ivec2(floor((m+vec2(${TO[0]}.,${T
 float hgt(vec2 m){vec2 q=(m-uGrid.xy)/uGrid.z-.5;ivec2 i=ivec2(floor(q));vec2 f=fract(q);
  return mix(mix(tx(i),tx(i+ivec2(1,0)),f.x),mix(tx(i+ivec2(0,1)),tx(i+ivec2(1,1)),f.x),f.y);}
 float near(vec2 m,float c){ivec2 i=ivec2(floor((m-uGrid.xy)/uGrid.z-.5));return min(min(tx(i),tx(i+ivec2(1,0))),min(tx(i+ivec2(0,1)),tx(i+ivec2(1,1))))<.05?c:hgt(m);} // at the edge of the data, level with c
+vec4 drape(vec2 m){vec2 n=(m-uDW.xy)/uDW.zw*2.-1.,g=step(abs(n),vec2(1.));
+ float b[10]=float[10](1.,n.x,n.y,n.x*n.x,n.x*n.y,n.y*n.y,n.x*n.x*n.x,n.x*n.x*n.y,n.x*n.y*n.y,n.y*n.y*n.y);vec2 u=vec2(0.);for(int i=0;i<10;i++)u+=b[i]*vec2(uDX[i],uDY[i]);
+ return texture(uDr,u)*g.x*g.y;}
+vec3 over(vec3 c,vec2 m,float k){if(uDA==0)return c;vec4 d=drape(m);return c*(1.-d.a)+d.rgb*k;}
+// off the land: lines only, because fills there belong to neighboring counties. A fill alone is never fully opaque
+vec3 overSea(vec3 c,vec2 m){if(uDA==0)return c;vec4 d=drape(m);if(uDA>1){float a=1.-.55*pow(.22,float(uDA-1));d*=smoothstep(a,mix(a,1.,.6),d.a);}return c*(1.-d.a)+d.rgb*.85;}
 float bump(float d){return uMode==1?uFade*${(45*Math.min(2.5,K)).toFixed(2)}*exp(-pow((d-uR)/${(280*K).toFixed(1)},2.)):0.;}
 // fog: a place is clear for (24 - its average fog hours), centered on 2 pm. 1 = fogged in
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 h=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1,0),vec2(127.1,311.7)),dot(i+vec2(0,1),vec2(127.1,311.7)),dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.5453);return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}
@@ -92,6 +99,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  if(uMode==4||uMode==6){float d=smoothstep(-.12,.35,uSun.z);c=mix(vec3(.010,.018,.034),vec3(.10,.19,.27),d);}
  if(uMode<3){vec2 k=m/${K>2?'5000':'1000'}.;vec2 w=fwidth(k);vec2 g=1.-smoothstep(w*.5,w*1.4,abs(fract(k-.5)-.5));
   float far=1.-smoothstep(${(7000*K).toFixed(1)},${(15000*K).toFixed(1)},distance(m,C));c+=vec3(.10,.14,.17)*max(g.x,g.y)*far*.75;}
+ c=overSea(c,m);
  o=vec4(rim(c,distance(m,uO)),1.);}`)
  const S=Math.max(30,Math.ceil(Math.max(W,H)*cell/900/cell)*cell),NX=Math.floor(W*cell/S)+1,NY=Math.floor(H*cell/S)+1
  const land=prog(`uniform vec4 uMesh;uniform int uMN,uSk;out vec2 m;out float z;void main(){vec2 g=vec2(gl_VertexID%uMN,gl_VertexID/uMN),k=g;if(uSk==1)k=clamp(g-1.,0.,float(uMN-3));m=uMesh.xy+k*uMesh.z;
@@ -103,15 +111,15 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  void main(){if(uBase==1&&fine(m)||uClip==1&&off(m))discard;float h=hgt(m);if(h<.05&&z<.3||uMode==5&&near(m,-1.)<0.)discard;
  vec2 e=vec2(uGrid.z*1.5,0.);vec3 n=normalize(vec3(hgt(m-e.xy)-hgt(m+e.xy),hgt(m+e.yx)-hgt(m-e.yx),uGrid.z*3./uEx));
  float l=max(0.,dot(n,normalize(vec3(-1.,1.,1.4))));vec3 c;
- if(uMode==3){c=ramp(sqrt(clamp(h/${M.max.toFixed(1)},0.,1.)))*mix(.62,1.12,l);}
+ if(uMode==3){c=ramp(sqrt(clamp(h/${M.max.toFixed(1)},0.,1.)))*mix(.62,1.12,l);c=over(c,m,mix(.62,1.12,l));}
 
- else if(uMode==4||uMode==6){vec3 q=mix(vec3(.34,.40,.33),vec3(.70,.63,.50),smoothstep(0.,.8,h/${M.max.toFixed(1)}));
+ else if(uMode==4||uMode==6){vec3 q=mix(vec3(.34,.40,.33),vec3(.70,.63,.50),smoothstep(0.,.8,h/${M.max.toFixed(1)}));q=over(q,m,.95);
   float lit=texture(uShade,m/(2.*C)).r,day=smoothstep(-.14,.25,uSun.z);if(uMode==6)lit*=1.-.8*fogged(m);
   vec3 tr=normalize(vec3(hgt(m-e.xy)-hgt(m+e.xy),hgt(m+e.yx)-hgt(m-e.yx),uGrid.z*3./(1.+(uEx-1.)*.35)));
   c=q*(mix(vec3(.09,.115,.18),vec3(.30,.37,.47),day)*(.75+.25*tr.z)+uSunC*lit*pow(max(0.,dot(tr,uSun)),.65)*1.3);}
  else if(uMode==5){float s=degrees(atan(length(vec2(near(m-e.xy,h)-near(m+e.xy,h),near(m+e.yx,h)-near(m-e.yx,h)))/(uGrid.z*3.)));
-  vec3 S[5]=vec3[5](vec3(24,36,52),vec3(46,94,120),vec3(236,196,92),vec3(236,104,50),vec3(255,72,140));c=S[0];for(int i=0;i<4;i++)c=mix(c,S[i+1],clamp(s/10.-float(i),0.,1.));c=c/255.*mix(.8,1.08,l);}
- else c=vec3(.022,.034,.044)+vec3(.03,.042,.05)*l;
+  vec3 S[5]=vec3[5](vec3(24,36,52),vec3(46,94,120),vec3(236,196,92),vec3(236,104,50),vec3(255,72,140));c=S[0];for(int i=0;i<4;i++)c=mix(c,S[i+1],clamp(s/10.-float(i),0.,1.));c=c/255.*mix(.8,1.08,l);c=over(c,m,mix(.62,1.12,l));}
+ else c=over(vec3(.022,.034,.044)+vec3(.03,.042,.05)*l,m,mix(.5,1.08,l));
  o=vec4(rim(c,distance(m,uO)),1.);}`)
  const line=prog(`in vec4 a;in vec4 b;uniform vec2 uPx;uniform vec2 uLO;uniform float uW,uFine,uMaj,uLU,uInt,uPull,uDim;out vec4 c;out float e;
  void main(){vec2 k=vec2(gl_VertexID&1,(gl_VertexID>>1)&1);vec2 A=uLO+a.xy*uLU,B=uLO+b.xy*uLU;float z=a.z*uInt,L=z/${interval}.;
@@ -130,13 +138,13 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  if(uMode==4||uMode==5){col=vec3(.01,.02,.04);al*=(major?.4*uMaj:.18)*uDim;}
  c=vec4(col,al*q);}`,
  `in vec4 c;in float e;uniform float uW;out vec4 o;void main(){float a=c.a*clamp(uW*.5+.5-abs(e),0.,1.);if(a<.004)discard;o=vec4(c.rgb,a);}`)
- const block=prog(`in vec3 p;in vec3 n;in vec4 i;out vec3 N;out float z,top,r;
+ const block=prog(`in vec3 p;in vec3 n;in vec4 i;out vec3 N;out vec2 g;out float z,top,r;
  void main(){float lay=1.+floor(i.z/30.),s=clamp((uT-i.w*.5)*${(M.max/30/3).toFixed(2)},0.,lay),f=fract(s);f=1.-pow(1.-f,3.);
- top=min(lay,floor(s)+f)*30.;r=i.w;z=p.z*top;N=n;vec3 w=world(i.xy+p.xy*vec2(1.,-1.)*${(M.block*.84).toFixed(1)},z);
+ top=min(lay,floor(s)+f)*30.;r=i.w;g=i.xy;z=p.z*top;N=n;vec3 w=world(i.xy+p.xy*vec2(1.,-1.)*${(M.block*.84).toFixed(1)},z);
  gl_Position=s<=0.?vec4(2.,2.,2.,1.):uVP*vec4(w,1.);}`,
- `in vec3 N;in float z,top,r;out vec4 o;void main(){float t=smoothstep(0.,${M.max.toFixed(1)},top);
- vec3 c=mix(vec3(.17,.25,.34),vec3(.80,.83,.83),pow(t,.75));c*=.88+.24*r;
- if(N.z>.5)c=mix(c*1.35,vec3(.97,.98,.96),.18+.5*t);
+ `in vec3 N;in vec2 g;in float z,top,r;out vec4 o;void main(){float t=smoothstep(0.,${M.max.toFixed(1)},top);
+ vec3 c=mix(vec3(.17,.25,.34),vec3(.80,.83,.83),pow(t,.75));c=over(c,g,.8);c*=.88+.24*r;
+ if(N.z>.5)c=mix(c*1.35,vec3(.97,.98,.96),uDA>0?.08:.18+.5*t);
  else{c*=N.y<-.5?.62:(abs(N.x)>.5?.42:.34);float k=z/30.,w=fwidth(k);float g=1.-smoothstep(w*.6,w*1.6,abs(fract(k+.5)-.5));
   c*=1.-.6*g*(1.-smoothstep(.12,.45,w));}
  o=vec4(c,1.);}`)
@@ -185,6 +193,8 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   for(const [k,v] of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);gl.activeTexture(gl.TEXTURE0);return t}
  const shadeT=tex(1,gl.RGBA8,SW,SH,gl.RGBA,null),shadeF=gl.createFramebuffer(),vNone=gl.createVertexArray()
  gl.bindFramebuffer(gl.FRAMEBUFFER,shadeF);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,shadeT,0);gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+ // map layers from the main map (layers.js) are drawn into this texture
+ const drapeT=tex(5,gl.RGBA8,1,1,gl.RGBA,new Uint8Array(4)),aniso=gl.getExtension('EXT_texture_filter_anisotropic');let drape=null,layers=null
  let vSheet,vEdge
  if(FG){
   tex(2,gl.R8,FG.W,FG.H,gl.RED,new Uint8Array(FG.hours))
@@ -325,7 +335,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   $('hillNote').hidden=f;if($('fogNote'))$('fogNote').hidden=!f
   for(const t of f?tags:[...tags].sort((a,b)=>b.h-a.h)){const li=el('li'),b=el('button');b.append(el('strong',t.n),...(f?[el('span'),el('span',t.small.replace(' a day',''))]:[el('span',(t.rough?'≈ ':'')+Math.round(t.h)+' m'),el('span',ft(t.h)+' ft')]));b.onclick=()=>{go(t);if(innerWidth<1000)hillsOpen(false)};li.append(b);$('list').append(li)}}
  fill()
- function hillsOpen(o){$('hills').hidden=!o;$('hillBtn').setAttribute('aria-expanded',o);dirty=true}
+ function hillsOpen(o){if(o)layers?.close();$('hills').hidden=!o;$('hillBtn').setAttribute('aria-expanded',o);dirty=true}
  $('hillBtn').onclick=()=>hillsOpen($('hills').hidden)
  addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('hills').hidden){hillsOpen(false);$('hillBtn').focus()}})
  const ticks=()=>{const sl=view==='slope',a=sl?[0,10,20,30,40]:M.ticks;$('ticks').innerHTML=a.map((h,i)=>`<span style="left:${sl?h*2.5:Math.min(100,Math.sqrt(h/M.max)*100)}%">${h}${i===a.length-1?(sl?'°+':' m'):sl?'°':''}</span>`).join('')}
@@ -350,7 +360,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   const use=s=>{gl.useProgram(s.p);const u=s.u;gl.uniformMatrix4fv(u.uVP,false,vp);u.uEye&&gl.uniform3fv(u.uEye,eye);gl.uniform1f(u.uEx,ex);u.uTop&&gl.uniform1f(u.uTop,top)
    u.uR&&gl.uniform1f(u.uR,R);u.uFade&&gl.uniform1f(u.uFade,fade);u.uT&&gl.uniform1f(u.uT,t);u.uO&&gl.uniform2fv(u.uO,origin);u.uMode&&gl.uniform1i(u.uMode,mode);u.uG&&gl.uniform1i(u.uG,0);u.uB&&gl.uniform1i(u.uB,0);u.uAct&&gl.uniform1i(u.uAct,4);u.uGrid&&gl.uniform3f(u.uGrid,0,0,cell);u.uGN&&gl.uniform2i(u.uGN,W,H);u.uBase&&gl.uniform1i(u.uBase,active.length?1:0);u.uClip&&gl.uniform1i(u.uClip,0);
    if(u.uMesh){gl.uniform4f(u.uMesh,0,0,S,S/10);gl.uniform1i(u.uMN,NX);gl.uniform1i(u.uSk,0)}if(u.uLO){gl.uniform2f(u.uLO,0,0);gl.uniform1f(u.uLU,M.unit);gl.uniform1f(u.uInt,interval);gl.uniform1f(u.uPull,S*1.5*KM);gl.uniform1f(u.uDim,1)}
-   u.uSun&&gl.uniform3fv(u.uSun,sun);u.uSunC&&gl.uniform3fv(u.uSunC,sunC);u.uShade&&gl.uniform1i(u.uShade,1);u.uFogH&&gl.uniform1i(u.uFogH,2);u.uHour&&gl.uniform1f(u.uHour,tod/60);u.uWind&&gl.uniform1f(u.uWind,wind);return u}
+   u.uSun&&gl.uniform3fv(u.uSun,sun);u.uSunC&&gl.uniform3fv(u.uSunC,sunC);u.uShade&&gl.uniform1i(u.uShade,1);u.uFogH&&gl.uniform1i(u.uFogH,2);u.uHour&&gl.uniform1f(u.uHour,tod/60);u.uWind&&gl.uniform1f(u.uWind,wind);if(u.uDA){gl.uniform1i(u.uDA,drape?1+drape.fill:0);gl.uniform1i(u.uDr,5);if(drape){gl.uniform4fv(u.uDW,drape.win);gl.uniform1fv(u['uDX[0]'],drape.cx);gl.uniform1fv(u['uDY[0]'],drape.cy)}}return u}
   if(TIMED(view)&&shadeKey!==sun.join()){shadeKey=sun.join();gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);gl.bindFramebuffer(gl.FRAMEBUFFER,shadeF);gl.viewport(0,0,SW,SH);use(shade);gl.bindVertexArray(vNone);gl.drawArrays(gl.TRIANGLES,0,3)
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.enable(gl.DEPTH_TEST);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,shadeT);gl.activeTexture(gl.TEXTURE0)}
   gl.disable(gl.BLEND);gl.depthMask(false);use(sea);gl.bindVertexArray(vSea);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.depthMask(true)
@@ -369,7 +379,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
    gl.bindVertexArray(vLine);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,(all?nv:M.major)-1)
     for(const t of active)if(t.vao){square(u,t);gl.uniform2f(u.uLO,t.nx,t.ny);gl.uniform1f(u.uLU,2);gl.uniform1f(u.uInt,5);gl.uniform1f(u.uPull,65*KM);gl.uniform1f(u.uDim,Math.min(1,8/mpp));gl.uniform1f(u.uMaj,Math.min(1,Math.max(.25,32/mpp)));gl.uniform1f(u.uFine,Math.min(.85,Math.max(.2,7/mpp)));gl.bindVertexArray(t.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,t.n)}}
    gl.depthMask(true)}
-  gl.bindVertexArray(null);label();return live
+  gl.bindVertexArray(null);label();layers?.moved();return live
  }
  function frame(ts){
   const dt=Math.min(.2,(ts-now)/1000);now=ts;let live=false
@@ -411,13 +421,15 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  const up=e=>{
   if(!pts.delete(e.pointerId)||pts.size||multi||moved>=6||e.type==='pointercancel'||e.button)return
   if(!$('hills').hidden&&innerWidth<1000){hillsOpen(false);return}
+  if(layers?.isOpen()&&innerWidth<1000){layers.close();return}
   const near=view==='ripple'||!names?null:tags.filter(t=>t.at).map(t=>[Math.hypot(t.at[0]-e.clientX,t.at[1]-e.clientY),t]).sort((a,b)=>a[0]-b[0])[0]
   if(near&&near[0]<16){picked=near[1];drift=false;moveT=1;$('tip').hidden=true;dirty=true;return}
   picked=null;dirty=true
   const p=hit(e.clientX,e.clientY);if(!p){$('tip').hidden=true;return}
   if(view==='ripple'){origin=[p.x,p.y];t0=now;dirty=true;if(!calm)return}
   const G=active.find(t=>p.x>=t.nx&&p.x<t.nx+5000&&p.y>=t.ny&&p.y<t.ny+5000)??BASE;if(G!==BASE&&p.h>=.05)p.h=hAt(p.x,p.y,G)
-  const tip=$('tip');drift=false;moveT=1;tip.textContent=p.h<.05?'Water or outside this area':view==='slope'?`${slopeAt(p.x,p.y,G)}° slope`:`${Math.round(p.h)} m · ${Math.round(p.h*3.28084)} ft`
+  const tip=$('tip');drift=false;moveT=1;const at=p.h<.05?'Water or outside this area':view==='slope'?`${slopeAt(p.x,p.y,G)}° slope`:`${Math.round(p.h)} m · ${Math.round(p.h*3.28084)} ft`,on=layers?.identify(p.x,p.y)||[]
+  tip.replaceChildren(...on.map(t=>el('p',t)),...(on.length&&p.h<.05?[]:[el('span',at)]));tip.className=on.length?'wide':''
   tip.hidden=false;const w=tip.offsetWidth;tip.style.transform=`translate(${Math.max(6,Math.min(innerWidth-w-6,e.clientX-w/2))}px,${Math.max(6,e.clientY-46)}px)`}
  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up)
  cv.addEventListener('wheel',e=>{e.preventDefault();stop();zoom(Math.exp(Math.max(-60,Math.min(60,e.deltaY*(e.deltaMode?20:1)))*(e.ctrlKey?.01:.003)),e.clientX,e.clientY)},{passive:false})
@@ -436,5 +448,12 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  addEventListener('resize',()=>{tagSize=null;document.body.style.setProperty('--dock',$('dock').offsetHeight+'px');if(moveT>=1&&drift)cam={...home(view)};dirty=true})
  document.fonts?.ready.then(()=>{tagSize=null;dirty=true})
  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('The 3D view was paused by the browser. Reload to bring it back.')})
+ // the ground on screen, in page meters, for the layers
+ const bounds=()=>{const X=W*cell,Y=H*cell;let b=[1e9,1e9,-1e9,-1e9];for(const z of[0,TOP*ex*.6])for(let j=0;j<=6;j++)for(let i=0;i<=6;i++){const r=ground(i/6*innerWidth,j/6*innerHeight),s=r[2]<-1e-3?Math.min(90,(z-eye[2])/r[2]):90,[x,y]=m2([eye[0]+r[0]*s,eye[1]+r[1]*s]);b=[Math.min(b[0],x),Math.min(b[1],y),Math.max(b[2],x),Math.max(b[3],y)]}
+  const p=.06*Math.max(X,Y),k=(v,a)=>Math.max(-p,Math.min(a+p,v));b=[k(b[0],X),k(b[1],Y),k(b[2],X),k(b[3],Y)];return b[2]-b[0]>50&&b[3]-b[1]>50?b:[-p,-p,X+p,Y+p]}
+ import('./layers.js?v='+V).then(L=>{layers=L.setup({M,V,origin:M.utm||[542615,4187600],area:M.fog?'':location.pathname.split('/').filter(Boolean).pop(),bounds,hAt,mpp:()=>cam.d*2*Math.tan(FOV/2)/innerHeight/KM,closeOthers:()=>hillsOpen(false),
+  clear(){drape=null;dirty=true},
+  upload(c,win,cx,cy,fill){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,drapeT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
+   gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
  now=performance.now();show(location.hash.slice(1)||'lines',true);$('wait').hidden=true;requestAnimationFrame(frame)
 }
