@@ -496,7 +496,7 @@ function show(v,jump){
   document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));slide()
   const on=$('views').querySelector('[aria-pressed=true]');if(on)$('views').scrollTo({left:on.offsetLeft-($('views').clientWidth-on.offsetWidth)/2,behavior:calm||jump?'auto':'smooth'})
   if(TIMED(v)){setRange(calm?(v==='fog'?450:600):0);setPlay(!calm)}else setPlay(play)
-  document.body.style.setProperty('--dock',$('dock').offsetHeight+'px');goal=home(v);drift=true;t0=now
+  document.body.style.setProperty('--dock',$('dock').offsetHeight+'px');goal=(cam&&!jump)?{...cam}:home(v);drift=true;t0=now
   if(jump||calm||!cam){cam={...goal};moveT=1}else{from={...cam};from.yaw=Math.atan2(Math.sin(cam.yaw),Math.cos(cam.yaw));moveT=0}
   dirty=true}
  const stop=()=>{drift=false;moveT=1;$('tip').hidden=true;dirty=true}
@@ -547,7 +547,7 @@ function show(v,jump){
  const setNames=v=>{names=v;for(const id of['nameBtn','nameTog'])$(id).setAttribute('aria-pressed',v);dirty=true}
 $('nameBtn').onclick=()=>setNames(!names);$('nameTog').onclick=()=>setNames(!names);$('nameMax').onchange=e=>{nameMax=+e.target.value||Infinity;dirty=true}
 $('nameMax').value=String(nameMax);setNames(names)
- $('reset').onclick=()=>{flat=false;ex=3;origin=M.origin;picked=null;if(iso)cam.yaw=isoYaw(VIEWS[view].yaw);show(view)}
+ $('reset').onclick=()=>{flat=false;ex=3;origin=M.origin;picked=null;if(iso)cam.yaw=isoYaw(VIEWS[view].yaw);cam=null;show(view);if(M.focus)focusAt(M.focus[0],M.focus[1])}
 $('isoBtn').onclick=()=>setIso(!iso)
  $('replay').hidden=calm
  addEventListener('hashchange',()=>show(location.hash.slice(1)))
