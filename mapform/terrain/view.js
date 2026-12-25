@@ -371,7 +371,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
    if(crowd&&!ok)t.p.style.visibility='hidden'
    if(ok)t.e.style.transform=`translate(${p[0]-a/2}px,${p[1]-b}px)`}
  }
- function focusAt(px,py){const d=156543*Math.cos(37.5*Math.PI/180)/(innerWidth<760?2048:1024)*innerHeight*KM/(2*Math.tan(FOV/2));cam={...cam,d};matrices();const r=ground(innerWidth/2,innerHeight/2),P=[(px-CX)*KM,(CY-py)*KM,0],E=P.map((v,k)=>v-r[k]*d*LENS);cam.x=E[0]-cam.B[0]*d*LENS;cam.y=E[1]-cam.B[1]*d*LENS;cam.d=d;goal={...cam};from={...cam};moveT=1;dirty=true}
+ function focusAt(px,py,zm=10){const d=156543*Math.cos(37.5*Math.PI/180)/Math.pow(2,zm+(innerWidth<760?1:0))*innerHeight*KM/(2*Math.tan(FOV/2));cam={...cam,d};matrices();const r=ground(innerWidth/2,innerHeight/2),P=[(px-CX)*KM,(CY-py)*KM,0],E=P.map((v,k)=>v-r[k]*d*LENS);cam.x=E[0]-cam.B[0]*d*LENS;cam.y=E[1]-cam.B[1]*d*LENS;cam.d=d;goal={...cam};from={...cam};moveT=1;dirty=true}
 // fly to a hill, keeping the current angle
  function go(t){
   const keep=cam,dk=$('dock').getBoundingClientRect(),y=(document.querySelector('header').getBoundingClientRect().bottom+dk.top)/2+30
@@ -548,7 +548,7 @@ function show(v,jump){
  const setNames=v=>{names=v;for(const id of['nameBtn','nameTog'])$(id).setAttribute('aria-pressed',v);dirty=true}
 $('nameBtn').onclick=()=>setNames(!names);$('nameTog').onclick=()=>setNames(!names);$('nameMax').onchange=e=>{nameMax=+e.target.value||Infinity;dirty=true}
 $('nameMax').value=String(nameMax);setNames(names)
- $('reset').onclick=()=>{flat=false;ex=3;origin=M.origin;picked=null;if(iso)cam.yaw=isoYaw(VIEWS[view].yaw);cam=null;show(view);if(M.focus)focusAt(M.focus[0],M.focus[1])}
+ $('reset').onclick=()=>{flat=false;ex=3;origin=M.origin;picked=null;if(iso)cam.yaw=isoYaw(VIEWS[view].yaw);cam=null;show(view);if(M.focus)focusAt(M.focus[0],M.focus[1],M.focusZoom||10)}
 $('isoBtn').onclick=()=>setIso(!iso)
  $('replay').hidden=calm
  addEventListener('hashchange',()=>show(location.hash.slice(1)))
@@ -563,7 +563,7 @@ $('isoBtn').onclick=()=>setIso(!iso)
   upload(c,win,cx,cy,fill){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,drapeT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
  now=performance.now();
-$('wait').hidden=true;show(location.hash.slice(1)||M.defaultView||'lines',true);if(M.focus){focusAt(M.focus[0],M.focus[1]);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
+$('wait').hidden=true;show(location.hash.slice(1)||M.defaultView||'lines',true);if(M.focus){focusAt(M.focus[0],M.focus[1],M.focusZoom||10);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
 
 }
 
