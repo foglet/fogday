@@ -444,6 +444,9 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
   if(o)$('say').classList.remove('gone');else if(!$('say').dataset.stay)$('say').classList.add('gone');dirty=true}
  $('moreBtn').onclick=()=>{const o=$('more').hidden;if(o&&innerWidth<1000){hillsOpen(false);layers?.close()}moreOpen(o)}
 // a tap outside an open menu closes it; a tap inside keeps it open
+// the sliding pill under the selected view
+function slide(){const b=$('views').querySelector('[aria-pressed=true]'),sl=$('views').querySelector('.slide');if(b&&sl){sl.style.left=b.offsetLeft+'px';sl.style.width=b.offsetWidth+'px'}}
+addEventListener('resize',slide)
 let closedAt=0
 addEventListener('pointerdown',e=>{
  if(e.target.closest?.('#more,#hills,#layers,#moreBtn,#hillBtn,#layerBtn,#dock,header,#readout'))return
@@ -464,7 +467,7 @@ function setIso(on){
 function show(v,jump){
   if(!VIEWS[v]||v==='fog'&&!FG||v==='floor'&&!FL)v='lines'
   view=v;$('title').textContent=VIEWS[v].t;hint(v==='floor'&&!fl?'Loading the floor of the Bay…':VIEWS[v].s+(jump&&!matchMedia('(hover:hover)').matches?' Drag to turn. Two fingers move and zoom.':''),v==='fog'||v==='floor'&&!fl);moreOpen(false);if(v==='floor')loadFloor();$('key').hidden=v!=='color'&&v!=='slope'&&v!=='floor';$('key').className=v;ticks();$('day').hidden=!TIMED(v);$('date').hidden=v!=='sun';use2(v==='fog'||v==='floor'?v:'hills');$('tip').hidden=true
-  document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v))
+  document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));slide()
   const on=$('views').querySelector('[aria-pressed=true]');if(on)$('views').scrollTo({left:on.offsetLeft-($('views').clientWidth-on.offsetWidth)/2,behavior:calm||jump?'auto':'smooth'})
   if(TIMED(v)){setRange(calm?(v==='fog'?450:600):0);setPlay(!calm)}else setPlay(play)
   document.body.style.setProperty('--dock',$('dock').offsetHeight+'px');goal=home(v);drift=true;t0=now
@@ -512,14 +515,13 @@ function show(v,jump){
   e.preventDefault()})
  $('views').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v){show(v);history.replaceState(null,'','#'+v)}}
  let flat=false,flatEx=3
-$('ex').oninput=e=>{ex=+e.target.value;flat=false;$('exo').textContent=ex+'×';$('tip').hidden=true;dirty=true}
  $('replay').onclick=()=>{if(TIMED(view))setPlay(!play);else{t0=now;dirty=true}}
  $('time').oninput=e=>{if(play)setPlay(false);wind+=(+e.target.value-tod)*22;clock(+e.target.value)}
  $('date').onchange=e=>{day=e.target.value?e.target.value.split('-').map(Number):[LA[1],LA[2]];setRange(tod)}
  const setNames=v=>{names=v;for(const id of['nameBtn','nameTog'])$(id).setAttribute('aria-pressed',v);dirty=true}
 $('nameBtn').onclick=()=>setNames(!names);$('nameTog').onclick=()=>setNames(!names);$('nameMax').onchange=e=>{nameMax=+e.target.value||Infinity;dirty=true}
 $('nameMax').value=String(nameMax);setNames(names)
- $('reset').onclick=()=>{flat=false;$('ex').value=ex=3;$('exo').textContent='3×';origin=M.origin;picked=null;if(iso)cam.yaw=isoYaw(VIEWS[view].yaw);show(view)}
+ $('reset').onclick=()=>{flat=false;ex=3;origin=M.origin;picked=null;if(iso)cam.yaw=isoYaw(VIEWS[view].yaw);show(view)}
 $('isoBtn').onclick=()=>setIso(!iso)
  $('replay').hidden=calm
  addEventListener('hashchange',()=>show(location.hash.slice(1)))
