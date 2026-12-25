@@ -370,7 +370,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
    if(crowd&&!ok)t.p.style.visibility='hidden'
    if(ok)t.e.style.transform=`translate(${p[0]-a/2}px,${p[1]-b}px)`}
  }
- function focusAt(px,py){const d=156543*Math.cos(37.5*Math.PI/180)/1024*innerHeight*KM/(2*Math.tan(FOV/2));cam={...cam,d};matrices();const r=ground(innerWidth/2,innerHeight/2),P=[(px-CX)*KM,(CY-py)*KM,0],E=P.map((v,k)=>v-r[k]*d*LENS);cam.x=E[0]-cam.B[0]*d*LENS;cam.y=E[1]-cam.B[1]*d*LENS;cam.d=d;goal={...cam};from={...cam};moveT=1;dirty=true}
+ function focusAt(px,py){const d=156543*Math.cos(37.5*Math.PI/180)/(innerWidth<760?2048:1024)*innerHeight*KM/(2*Math.tan(FOV/2));cam={...cam,d};matrices();const r=ground(innerWidth/2,innerHeight/2),P=[(px-CX)*KM,(CY-py)*KM,0],E=P.map((v,k)=>v-r[k]*d*LENS);cam.x=E[0]-cam.B[0]*d*LENS;cam.y=E[1]-cam.B[1]*d*LENS;cam.d=d;goal={...cam};from={...cam};moveT=1;dirty=true}
 // fly to a hill, keeping the current angle
  function go(t){
   const keep=cam,dk=$('dock').getBoundingClientRect(),y=(document.querySelector('header').getBoundingClientRect().bottom+dk.top)/2+30
