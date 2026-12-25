@@ -293,15 +293,16 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  const setPlay=p=>{play=p;t0=now;$('replay').textContent=TIMED(view)?(p?'Pause':'Play'):'Replay';dirty=true}
 
  // camera: target on the ground (km), distance, pitch 0 = straight down
- const FOV=.6;let view='lines',ex=3,cam,from,goal,moveT=1,drift=true,t0=0,now=0,origin=M.origin,dirty=true,names=true,vp,eye
+ // Isometric: a nearly flat lens (ISO_FOV) placed LENS times farther away, so distant hills keep their size, at a fixed 35.3° view down along a diagonal.
+ const FOV=.6,ISO_FOV=.02,ISO_PITCH=Math.atan(Math.SQRT2),DIAG=Math.PI/4;let iso=false,PF=FOV,LENS=1,view='lines',ex=3,cam,from,goal,moveT=1,drift=true,t0=0,now=0,origin=M.origin,dirty=true,names=true,vp,eye
  const mul=(a,b)=>{const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)o[c*4+r]+=a[k*4+r]*b[c*4+k];return o}
  function matrices(){
   const{x,y,d,yaw,pitch}=cam,sp=Math.sin(pitch),cp=Math.cos(pitch),sy=Math.sin(yaw),cy=Math.cos(yaw)
   const R=[cy,sy,0],U=[-sy*cp,cy*cp,sp],B=[sy*sp,-cy*sp,cp]
-  eye=[x+B[0]*d,y+B[1]*d,B[2]*d]
+  const D=d*LENS;eye=[x+B[0]*D,y+B[1]*D,B[2]*D]
   const dot=a=>-(a[0]*eye[0]+a[1]*eye[1]+a[2]*eye[2])
   const V=[R[0],U[0],B[0],0,R[1],U[1],B[1],0,R[2],U[2],B[2],0,dot(R),dot(U),dot(B),1]
-  const f=1/Math.tan(FOV/2),a=innerWidth/innerHeight,N=Math.max(.01,d*.03),Fz=d+80
+  const f=1/Math.tan(PF/2),a=innerWidth/innerHeight,N=Math.max(.01,D*(iso?.5:.03)),Fz=D+80
   vp=mul([f/a,0,0,0,0,f,0,0,0,0,(Fz+N)/(N-Fz),-1,0,0,2*Fz*N/(N-Fz),0],V)
   cam.R=R;cam.U=U;cam.B=B
  }
@@ -311,7 +312,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  function home(v){
   const p=VIEWS[v],keep=cam,wide=innerHeight<460,h1=document.querySelector('header a').getBoundingClientRect().bottom,L=12,Rt=innerWidth-12
   const T=(innerWidth>900||wide?20:h1)+34,B=$('dock').getBoundingClientRect().top-12
-  cam={x:0,y:0,d:40,yaw:p.yaw,pitch:p.pitch}
+  cam={x:0,y:0,d:40,yaw:iso?(keep?keep.yaw:isoYaw(p.yaw)):p.yaw,pitch:iso?ISO_PITCH:p.pitch}
   for(let i=0;i<14;i++){
    matrices();let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9
    for(const q of v==='floor'&&bayShape||shape){const c=proj([q[0],q[1],q[2]*ex*KM]);if(!c)continue;x0=Math.min(x0,c[0]);x1=Math.max(x1,c[0]);y0=Math.min(y0,c[1]);y1=Math.max(y1,c[1])}
@@ -320,7 +321,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   const g={...cam};cam=keep;return g
  }
  const ground=(px,py)=>{ // ray through a screen point
-  const t=Math.tan(FOV/2),a=(px/innerWidth*2-1)*t*innerWidth/innerHeight,b=(1-py/innerHeight*2)*t
+  const t=Math.tan(PF/2),a=(px/innerWidth*2-1)*t*innerWidth/innerHeight,b=(1-py/innerHeight*2)*t
   return[0,1,2].map(i=>cam.R[i]*a+cam.U[i]*b-cam.B[i])}
  const m2=(p)=>[p[0]/KM+CX,CY-p[1]/KM]
  function hit(px,py){ // first terrain or sea point under the screen point
@@ -364,8 +365,8 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   cam={...keep,d:Math.min(Math.max(1.6,4.2/Math.sqrt(K)),FINE?9*innerHeight*KM/(2*Math.tan(FOV/2)):9)};if(view!=='color'&&cam.pitch<.3)cam.pitch=VIEWS[view].pitch
   const top=view==='blocks'?(1+Math.floor(t.h/30))*30:t.h
   // put the summit itself at this distance, on the ray through its place on screen, however tall it is
-  matrices();const sx=(innerWidth>=1000&&!$('hills').hidden?innerWidth-330:innerWidth)/2,r=ground(sx,y),P=[(t.x-CX)*KM,(CY-t.y)*KM,top*ex*KM],E=P.map((v,k)=>v-r[k]*cam.d)
-  cam.d=E[2]/cam.B[2];cam.x=E[0]-cam.B[0]*cam.d;cam.y=E[1]-cam.B[1]*cam.d
+  matrices();const sx=(innerWidth>=1000&&!$('hills').hidden?innerWidth-330:innerWidth)/2,r=ground(sx,y),P=[(t.x-CX)*KM,(CY-t.y)*KM,top*ex*KM],E=P.map((v,k)=>v-r[k]*cam.d*LENS)
+  cam.d=E[2]/cam.B[2]/LENS;cam.x=E[0]-cam.B[0]*cam.d*LENS;cam.y=E[1]-cam.B[1]*cam.d*LENS
   goal={...cam};cam=keep;from={...keep};drift=false;picked=t;$('tip').hidden=true
   if(calm){cam={...goal};moveT=1}else moveT=0
   dirty=true
@@ -385,7 +386,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   const dpr=Math.min(devicePixelRatio||1,2),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr)
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
   matrices()
-  const mid=hit(innerWidth/2,innerHeight/2)||{h:0},mpp=(cam.d-mid.h*ex*KM/cam.B[2])*2*Math.tan(FOV/2)/innerHeight/KM // meters per CSS pixel, at the ground in mid-screen
+  const mid=hit(innerWidth/2,innerHeight/2)||{h:0},mpp=(cam.d-mid.h*ex*KM/cam.B[2]/LENS)*2*Math.tan(FOV/2)/innerHeight/KM // meters per CSS pixel, at the ground in mid-screen
   if(FINE)pickTiles(mpp,mid.x==null?m2([cam.x,cam.y]):[mid.x,mid.y])
   const mode=MODES.indexOf(view),t=calm?1e3:(now-t0)/1000
   let R=1e6,fade=1,live=false
@@ -427,7 +428,7 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  function frame(ts){
   const dt=Math.min(.2,(ts-now)/1000);now=ts;let live=false
   if(moveT<1){moveT=Math.min(1,moveT+dt/1.1);const k=moveT*moveT*(3-2*moveT);for(const q of['x','y','d','yaw','pitch'])cam[q]=mix(from[q],goal[q],k);live=true}
-  else if(drift&&!calm&&(view==='lines'||view==='blocks')&&ts-t0<30000){cam.yaw+=dt*.035;live=true}
+  else if(drift&&!iso&&!calm&&(view==='lines'||view==='blocks')&&ts-t0<30000){cam.yaw+=dt*.035;live=true}
   if(TIMED(view)&&play&&!calm){const a=+$('time').min,b=+$('time').max;wind+=dt*420;clock(tod+dt*(b-a)/(view==='fog'?26:18)>b?a:tod+dt*(b-a)/(view==='fog'?26:18));if(ts-t0>12e4)setPlay(false)}
   if(live||dirty||busy){dirty=false;busy=draw()}
   requestAnimationFrame(frame)
@@ -441,7 +442,15 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  $('moreBtn').onclick=()=>{const o=$('more').hidden;if(o&&innerWidth<1000){hillsOpen(false);layers?.close()}moreOpen(o)}
  const ends=()=>{const v=$('views');v.classList.toggle('l',v.scrollLeft>4);v.classList.toggle('r',v.scrollLeft+v.clientWidth<v.scrollWidth-4)}
  $('views').addEventListener('scroll',ends,{passive:true});addEventListener('resize',ends);document.fonts?.ready.then(ends);ends()
- function show(v,jump){
+ // Isometric on/off: the same view, animated to the new lens. Drag still turns it, around a diagonal snapped on entry.
+const isoYaw=y=>DIAG+Math.round((y-DIAG)/(2*DIAG))*2*DIAG
+function lens(on){iso=on;PF=on?ISO_FOV:FOV;LENS=on?Math.tan(FOV/2)/Math.tan(ISO_FOV/2):1}
+function setIso(on){
+  if(!cam)return
+  lens(on);cam.yaw=Math.atan2(Math.sin(cam.yaw),Math.cos(cam.yaw));if(on)cam.yaw=isoYaw(cam.yaw)
+  $('isoBtn').setAttribute('aria-pressed',on);try{localStorage.setItem('terrainIso',on?'1':'')}catch{}
+  goal=home(view);from={...cam};moveT=0;drift=false;dirty=true}
+function show(v,jump){
   if(!VIEWS[v]||v==='fog'&&!FG||v==='floor'&&!FL)v='lines'
   view=v;$('title').textContent=VIEWS[v].t;hint(v==='floor'&&!fl?'Loading the floor of the Bay…':VIEWS[v].s+(jump&&!matchMedia('(hover:hover)').matches?' Drag to turn. Two fingers move and zoom.':''),v==='fog'||v==='floor'&&!fl);moreOpen(false);if(v==='floor')loadFloor();$('key').hidden=v!=='color'&&v!=='slope'&&v!=='floor';$('key').className=v;ticks();$('day').hidden=!TIMED(v);$('date').hidden=v!=='sun';use2(v==='fog'||v==='floor'?v:'hills');$('tip').hidden=true
   document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v))
@@ -452,11 +461,11 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
   dirty=true}
  const stop=()=>{drift=false;moveT=1;$('tip').hidden=true;dirty=true}
  const zoom=(f,px=innerWidth/2,py=innerHeight/2)=>{const nd=Math.min(80,Math.max(1.2/Math.min(K,4),cam.d*f)),was={...cam};f=nd/cam.d
-  const r=ground(px,py);if(r[2]<-.05){const s=-eye[2]/r[2];if(s<cam.d*3){cam.x=mix(eye[0]+r[0]*s,cam.x,f);cam.y=mix(eye[1]+r[1]*s,cam.y,f)}}cam.d=nd;clamp()
+  const r=ground(px,py);if(r[2]<-.05){const s=-eye[2]/r[2];if(s<cam.d*3*LENS){cam.x=mix(eye[0]+r[0]*s,cam.x,f);cam.y=mix(eye[1]+r[1]*s,cam.y,f)}}cam.d=nd;clamp()
   if(f<1){matrices();const[x,y]=m2(eye);if(eye[2]<hAt(x,y)*ex*KM+.12)Object.assign(cam,was)}} // stay above the hills
  const clamp=()=>{cam.x=Math.max(-9,Math.min(9,cam.x));cam.y=Math.max(-9,Math.min(9,cam.y));cam.pitch=Math.max(0,Math.min(1.35,cam.pitch));dirty=true}
  const pan=(dx,dy)=>{const k=2*Math.tan(FOV/2)*cam.d/innerHeight,c=Math.cos(cam.yaw),s=Math.sin(cam.yaw),b=dy*k/Math.max(.35,Math.cos(cam.pitch));dx*=k;cam.x-=c*dx+s*b;cam.y-=s*dx-c*b;clamp()}
- const turn=(dx,dy)=>{cam.yaw-=dx*.006;cam.pitch-=dy*.005;clamp()}
+ const turn=(dx,dy)=>{cam.yaw-=dx*.006;if(!iso)cam.pitch-=dy*.005;clamp()}
  // pointers
  const pts=new Map();let moved=0,multi=false
  cv.addEventListener('contextmenu',e=>e.preventDefault())
@@ -497,7 +506,8 @@ vec3 world(vec2 m,float z){return vec3(m.x-C.x,C.y-m.y,z*uEx)*${KM.toExponential
  const setNames=v=>{names=v;for(const id of['nameBtn','nameTog'])$(id).setAttribute('aria-pressed',v);dirty=true}
 $('nameBtn').onclick=()=>setNames(!names);$('nameTog').onclick=()=>setNames(!names);$('nameMax').onchange=e=>{nameMax=+e.target.value||Infinity;dirty=true}
 $('nameMax').value=String(nameMax);setNames(names)
- $('reset').onclick=()=>{$('ex').value=ex=3;$('exo').textContent='3×';origin=M.origin;picked=null;show(view)}
+ $('reset').onclick=()=>{$('ex').value=ex=3;$('exo').textContent='3×';origin=M.origin;picked=null;if(iso)cam.yaw=isoYaw(VIEWS[view].yaw);show(view)}
+$('isoBtn').onclick=()=>setIso(!iso)
  $('replay').hidden=calm
  addEventListener('hashchange',()=>show(location.hash.slice(1)))
  addEventListener('resize',()=>{tagSize=null;document.body.style.setProperty('--dock',$('dock').offsetHeight+'px');if(moveT>=1&&drift)cam={...home(view)};dirty=true})
@@ -510,5 +520,6 @@ $('nameMax').value=String(nameMax);setNames(names)
   clear(){drape=null;dirty=true},
   upload(c,win,cx,cy,fill){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,drapeT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
- now=performance.now();show(location.hash.slice(1)||'lines',true);$('wait').hidden=true;requestAnimationFrame(frame)
+ now=performance.now();try{if(localStorage.getItem('terrainIso')==='1'){lens(true);$('isoBtn').setAttribute('aria-pressed','true')}}catch{}
+show(location.hash.slice(1)||'lines',true);$('wait').hidden=true;requestAnimationFrame(frame)
 }
