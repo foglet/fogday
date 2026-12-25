@@ -447,6 +447,8 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
  function moreOpen(o){return;if($('more').hidden===!o)return;$('more').hidden=!o;$('moreBtn').setAttribute('aria-expanded',o);document.body.style.setProperty('--dock',$('dock').offsetHeight+'px')
   if(o)$('say').classList.remove('gone');else if(!$('say').dataset.stay)$('say').classList.add('gone');dirty=true}
  $('extraBtn').onclick=()=>{const o=$('extra').hidden;$('extra').hidden=!o;$('extraBtn').setAttribute('aria-pressed',o);$('extraBtn').setAttribute('aria-expanded',o)};
+$('findBtn').onclick=()=>{if($('hills').hidden)$('hillBtn').click();$('hillFind').focus()};
+$('hillFind').oninput=e=>{const q=e.target.value.trim().toLowerCase();for(const li of $('list').children)li.hidden=!!q&&!li.textContent.toLowerCase().includes(q)};
 $('moreBtn').onclick=()=>{const o=$('more').hidden;if(o&&innerWidth<1000){hillsOpen(false);layers?.close()}moreOpen(o)}
 // a tap outside an open menu closes it; a tap inside keeps it open
 // a point is hidden when its county is unchecked (page grid cells, 140 m)
