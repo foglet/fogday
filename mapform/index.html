@@ -2389,13 +2389,13 @@ const MCP_HASH=new URLSearchParams(location.hash.slice(1)),MCP_TOKEN=MCP_HASH.ge
 // #view=zoom/lat/lng (MapLibre hash) keeps the current view in the address bar; a shared link reopens it.
 const VIEW_HASH=MCP_HASH.has('view')
 const tahoeLink=new URLSearchParams(location.search).get('region')==='tahoe'&&!/[#&]view=/.test(location.hash) // read before the map writes its view hash
-const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4427,37.8],zoom:cisterns?16:10.75,minZoom:3,maxZoom:18,maxPitch:60,hash:'view',dragRotate:true,pitchWithRotate:false,attributionControl:false,...(MCP_TOKEN?{canvasContextAttributes:{preserveDrawingBuffer:true}}:{})})
+const map=new maplibregl.Map({container:'map',transformRequest(url){creditSource(url);return {url}},style:style(),center:cisterns?cisternRows[selectedCistern].slice(0,2):[-122.4427,37.8],zoom:cisterns?16:10.75,pitch:52,minZoom:3,maxZoom:18,maxPitch:60,hash:'view',dragRotate:true,pitchWithRotate:false,attributionControl:false,...(MCP_TOKEN?{canvasContextAttributes:{preserveDrawingBuffer:true}}:{})})
 function navigateRegion(tahoe){
  const center=tahoe?[-120.0324,39.0968]:[-122.4427,37.8]
  const box=map.getContainer()
  // Fit a 20-mile diameter along the shorter viewport axis.
  const zoom=tahoe?Math.log2(Math.min(box.clientWidth,box.clientHeight)*40075016.686*Math.cos(center[1]*Math.PI/180)/(512*32186.88)):10.75
- map.jumpTo({center,zoom,pitch:0,bearing:0})
+ map.jumpTo({center,zoom,pitch:map.getPitch(),bearing:0})
 }
 function syncRegion(){
  const {lng,lat}=map.getCenter()
@@ -2793,14 +2793,13 @@ map.on('rotate',()=>{
  north.hidden=Math.abs(map.getBearing())<0.1
  north.firstElementChild.style.transform='rotate('+(-map.getBearing())+'deg)'
 })
-map.touchPitch.disable()
+map.touchPitch.enable()
+// 3D buildings only add or remove the building layer. Tilt is separate and stays as the user left it.
 $('view3d').onclick=()=>{
  view3d=!view3d
  $('view3d').setAttribute('aria-pressed',view3d)
- if(view3d){flatZoom=map.getZoom();map.touchPitch.enable()}
- else map.touchPitch.disable()
  map.setStyle(style())
- map.easeTo({pitch:view3d?52:0,zoom:view3d?Math.max(15.5,flatZoom):flatZoom,duration:650})
+ if(view3d&&map.getZoom()<15.5)map.easeTo({zoom:15.5,duration:650})
 }
 $('toggle3d').onclick=()=>{location.href='/mapform/terrain/'}
 // MapLibre circle strokes are solid. Keep the fill for taps and draw dots above it.
