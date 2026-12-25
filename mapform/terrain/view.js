@@ -563,4 +563,16 @@ $('isoBtn').onclick=()=>setIso(!iso)
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
  now=performance.now();
 show(location.hash.slice(1)||M.defaultView||'lines',true);if(M.focus){focusAt(M.focus[0],M.focus[1]);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
+// my location: browser position, converted to UTM 10N (EPSG:26910), then to page metres
+function ll2utm(lat,lon){const a=6378137,f=1/298.257222101,k0=.9996,e2=f*(2-f),ep2=e2/(1-e2),lon0=-123*Math.PI/180,p=lat*Math.PI/180,l=lon*Math.PI/180;const Nn=a/Math.sqrt(1-e2*Math.sin(p)**2),T=Math.tan(p)**2,C=ep2*Math.cos(p)**2,A=Math.cos(p)*(l-lon0);const Mr=a*((1-e2/4-3*e2*e2/64-5*e2**3/256)*p-(3*e2/8+3*e2*e2/32+45*e2**3/1024)*Math.sin(2*p)+(15*e2*e2/256+45*e2**3/1024)*Math.sin(4*p)-(35*e2**3/3072)*Math.sin(6*p));const E=500000+k0*Nn*(A+(1-T+C)*A**3/6+(5-18*T+T*T+72*C-58*ep2)*A**5/120),N=k0*(Mr+Nn*Math.tan(p)*(A*A/2+(5-T+9*C+4*C*C)/24*A**4+(61-58*T+T*T+600*C-330*ep2)*A**6/720));return [E,N]}
+function locate(){
+ if(!navigator.geolocation){hint('Location is not available on this device.');return}
+ navigator.geolocation.getCurrentPosition(q=>{const [E,N]=ll2utm(q.coords.latitude,q.coords.longitude),x=E-M.utm[0],y=M.utm[1]-N,W=M.W*M.cell,H=M.H*M.cell;
+  if(x<0||y<0||x>W||y>H){hint("You're outside this map.");return}
+  focusAt(x,y);hint('Centred on your location.')},
+  e=>hint(e.code===1?'Location is blocked. Allow it in your browser settings.':'Could not get your location.'),
+  {enableHighAccuracy:true,timeout:15000,maximumAge:60000})}
+if(M.utm){$('locBtn').addEventListener('click',locate)}else $('locBtn').hidden=true
+
 }
+
