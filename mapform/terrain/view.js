@@ -1,4 +1,4 @@
-document.body.classList.toggle("sf",location.pathname.replace(/\/+$/,"")==="/mapform/terrain");document.body.classList.toggle("hasAreas",!!document.getElementById("areas"))
+document.body.classList.toggle("sf",document.body.dataset.area==="");document.body.classList.toggle("hasAreas",!!document.getElementById("areas"))
 {const b=document.getElementById("infoBtn"),p=document.getElementById("infoPanel");if(b&&p)b.addEventListener("click",()=>{p.hidden=!p.hidden;b.setAttribute("aria-expanded",String(!p.hidden))});const r=document.getElementById("readout"),x=document.getElementById("extra");if(r&&x)x.after(r)}
 {const a=document.getElementById("area"),m=document.getElementById("more");if(a&&m)m.prepend(a)}
 {const mv=()=>{const l=document.getElementById('layerBtn'),f=document.getElementById('findBtn');if(l&&f&&f.nextElementSibling!==l)f.after(l)};new MutationObserver(mv).observe(document.body,{childList:true,subtree:true});mv()}
@@ -465,7 +465,7 @@ if(M.cmask)fetch('county.bin?v='+V).then(r=>r.arrayBuffer()).then(async buf=>{
  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8UI,CMW,CMH_,0,gl.RED_INTEGER,gl.UNSIGNED_BYTE,raw);gl.activeTexture(gl.TEXTURE0)
  CMON=1;tagSize=null;dirty=true}).catch(e=>console.warn('No county masks',e))
 // the checkboxes: each county row, and each region row that sets its counties together
-const areaSync=()=>{let c=0;document.querySelectorAll('#areas input[data-leaf]').forEach(i=>{if(i.checked)c|=1<<+i.dataset.leaf});chk=c;
+const areaSync=()=>{let c=0;document.querySelectorAll('#areas input[data-leaf]').forEach(i=>{if(i.checked)c|=1<<+i.dataset.leaf});chk=c;if(document.body.dataset.area==='bay')document.body.classList.toggle('sf',c===2);
  document.querySelectorAll('#areas input[data-group]').forEach(g=>{g.checked=g.dataset.group.split(',').every(b=>c>>+b&1)});tagSize=null;dirty=true;fill()}
 document.querySelectorAll('#areas input').forEach(i=>i.addEventListener('change',()=>{if(i.dataset.group)document.querySelectorAll('#areas input[data-leaf]').forEach(l=>{if(i.dataset.group.split(',').includes(l.dataset.leaf))l.checked=i.checked});areaSync()}))
 // the sliding pill under the selected view
@@ -501,7 +501,7 @@ function show(v,jump){
  const zoom=(f,px=innerWidth/2,py=innerHeight/2)=>{const nd=Math.min(80,Math.max(1.2/Math.min(K,4),cam.d*f)),was={...cam};f=nd/cam.d
   const ox=cam.x,oy=cam.y;const r=ground(px,py);if(r[2]<-.05){const s=-eye[2]/r[2];if(s<cam.d*3*LENS){cam.x=mix(eye[0]+r[0]*s,cam.x,f);cam.y=mix(eye[1]+r[1]*s,cam.y,f)}}cam.d=nd;clamp(ox,oy)
   if(f<1){matrices();const[x,y]=m2(eye);if(eye[2]<hAt(x,y)*ex*KM+.12)Object.assign(cam,was)}} // stay above the hills
- const clamp=(ox=cam.x,oy=cam.y)=>{const f=(v,o)=>Math.abs(v)>9&&Math.abs(v)>Math.abs(o)?Math.sign(v)*Math.max(9,Math.abs(o)):v;cam.x=f(cam.x,ox);cam.y=f(cam.y,oy);cam.pitch=Math.max(0,Math.min(1.35,cam.pitch));dirty=true}
+ const clamp=()=>{cam.pitch=Math.max(0,Math.min(1.35,cam.pitch));dirty=true} // no position lock: the view pans freely from load
  const pan=(dx,dy)=>{const ox=cam.x,oy=cam.y,k=2*Math.tan(FOV/2)*cam.d/innerHeight,c=Math.cos(cam.yaw),s=Math.sin(cam.yaw),b=dy*k/Math.max(.35,Math.cos(cam.pitch));dx*=k;cam.x-=c*dx+s*b;cam.y-=s*dx-c*b;clamp(ox,oy)}
  const turn=(dx,dy)=>{cam.yaw-=dx*.006;if(!iso)cam.pitch-=dy*.005;clamp()}
  // pointers
@@ -555,10 +555,10 @@ $('isoBtn').onclick=()=>setIso(!iso)
  // the ground on screen, in page meters, for the layers
  const bounds=()=>{const X=W*cell,Y=H*cell;let b=[1e9,1e9,-1e9,-1e9];for(const z of[0,TOP*ex*.6])for(let j=0;j<=6;j++)for(let i=0;i<=6;i++){const r=ground(i/6*innerWidth,j/6*innerHeight),s=r[2]<-1e-3?Math.min(90,(z-eye[2])/r[2]):90,[x,y]=m2([eye[0]+r[0]*s,eye[1]+r[1]*s]);b=[Math.min(b[0],x),Math.min(b[1],y),Math.max(b[2],x),Math.max(b[3],y)]}
   const p=.06*Math.max(X,Y),k=(v,a)=>Math.max(-p,Math.min(a+p,v));b=[k(b[0],X),k(b[1],Y),k(b[2],X),k(b[3],Y)];return b[2]-b[0]>50&&b[3]-b[1]>50?b:[-p,-p,X+p,Y+p]}
- import('./layers.js?v='+V).then(L=>{layers=L.setup({M,V,origin:M.utm||[542615,4187600],area:M.fog?'':location.pathname.split('/').filter(Boolean).pop(),bounds,hAt,mpp:()=>cam.d*2*Math.tan(FOV/2)/innerHeight/KM,closeOthers:()=>hillsOpen(false),
+ import('./layers.js?v='+V).then(L=>{layers=L.setup({M,V,origin:M.utm||[542615,4187600],area:M.fog?'':document.body.dataset.area,bounds,hAt,mpp:()=>cam.d*2*Math.tan(FOV/2)/innerHeight/KM,closeOthers:()=>hillsOpen(false),
   clear(){drape=null;dirty=true},
   upload(c,win,cx,cy,fill){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,drapeT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
  now=performance.now();try{if(localStorage.getItem('terrainIso')==='1'){lens(true);$('isoBtn').setAttribute('aria-pressed','true')}}catch{}
-show(location.hash.slice(1)||M.defaultView||'lines',true);{const dd=156543*Math.cos(37.5*Math.PI/180)/1024*innerHeight*KM/(2*Math.tan(FOV/2));cam.d=dd;if(goal)goal.d=dd;dirty=true}$('wait').hidden=true;requestAnimationFrame(frame)
+show(location.hash.slice(1)||M.defaultView||'lines',true);if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
 }
