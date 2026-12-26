@@ -64,6 +64,7 @@ canvas{display:block}
 #lang:focus-visible{outline-offset:-3px}
 /* .bare: everything here is out of sight, and a tap anywhere on the snow opens the glossary. The keyboard still finds both buttons */
 #home>*,#make p,#lang{transition:opacity .5s steps(5),background-color .5s steps(5),border-color .5s steps(5)}
+#home.snap,#home.snap *{transition:none}   /* a tap hides them at once; the timer fades them */
 #home.bare>#make{background:none;border-color:transparent}
 #home.bare p,#home.bare #lang:not(:focus-visible),#home.bare>#glossary:not(:focus-visible){opacity:0;pointer-events:none}
 @keyframes flash{0%{opacity:1}65%{opacity:0}}
@@ -324,10 +325,10 @@ function speak(){
  for(const e of document.querySelectorAll('[data-a]'))e.setAttribute('aria-label',say(e.dataset.a));
  $('lang').textContent=TALK[lang].code;$('lang').setAttribute('aria-label',say('langAria',{next:TALK[after()].name}));$('lang').title=TALK[after()].name;
 }
-// The two boxes show for a few seconds, once a visit; a tap beside them hides them sooner, and a change of language starts the wait again
+// The two boxes show for four seconds, once a visit; a tap beside them hides them sooner, and a change of language starts the wait again
 let hush=0;
-const bare=()=>$('home').classList.contains('bare'),hide=()=>{clearTimeout(hush);$('home').classList.add('bare')};
-const greet=()=>{clearTimeout(hush);$('home').classList.remove('bare');hush=setTimeout(hide,8000)};
+const bare=()=>$('home').classList.contains('bare'),hide=now=>{clearTimeout(hush);$('home').classList.toggle('snap',now===true);$('home').classList.add('bare')};
+const greet=()=>{clearTimeout(hush);$('home').classList.remove('bare','snap');hush=setTimeout(hide,4000)};
 const turnTongue=()=>{lang=after();try{localStorage.setItem('snow:lang',lang)}catch{}speak();greet()};
 $('lang').onclick=turnTongue;
 let keyed=false;addEventListener('keydown',()=>keyed=true,true);addEventListener('pointerdown',()=>keyed=false,true);greet();
@@ -684,7 +685,7 @@ function finish(p,cancel){
  if(isOpen()){shutAt=performance.now();fold(false);return}
  if(p.t-g.start.t>600)return;
  if(!bare()){const q=$('make').getBoundingClientRect(),o=cv.getBoundingClientRect(),x=p.x+o.left,y=p.y+o.top;
-  if(x>=q.left&&x<=q.right&&y>=q.top&&y<=q.bottom)turnTongue();else hide();return}
+  if(x>=q.left&&x<=q.right&&y>=q.top&&y<=q.bottom)turnTongue();else hide(true);return}
  {tapped=entered=performance.now();visit()}
 }
 cv.onpointerup=e=>drop(e);// While its bars are showing, a phone browser takes over any finger that moves up or down. Its touches still arrive, so follow those.
@@ -949,7 +950,7 @@ slots.onclick=e=>{const b=e.target.closest('button');if(b&&performance.now()-tap
 const enter=()=>{if(shelf)return;shelf=true;away={balls,bits};balls=[];bits=[];eaten=[];hand=null;coast=0;lure=null;grip=null;swarm.clear();homes=[];seen=new Set();due=performance.now()+1200;$('book').showModal();base=rows();measure();
  cells.scrollTop=calm?PAD:PAD+tall()*.8;settle();titled()};
 let entered=-1e4;   // so the click that follows a tap on the snow does not land on the back button
-const visit=()=>{hide();try{history.pushState({book:1},'','#glossary')}catch{}enter()};
+const visit=()=>{hide(true);try{history.pushState({book:1},'','#glossary')}catch{}enter()};
 $('glossary').onclick=visit;
 const leave=()=>{if(closing()||performance.now()-entered<400)return;if(history.state?.book)history.back();else{try{history.replaceState(null,'',location.pathname+location.search)}catch{}$('book').close()}};
 $('back').onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();leave()};
