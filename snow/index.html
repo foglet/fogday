@@ -693,10 +693,12 @@ const scrolled=()=>cells.scrollTop-above-PAD,tall=()=>Math.min(cells.clientHeigh
 const where=(i,n,w,bs=base,g=gap())=>({x:EDGE+i%n*w,y:g+(bs-1-Math.floor(i/n))*w}),rowAt=y=>base-1-Math.floor((y-gap())/cellW());
 // First and last rows on screen, as rows of the book: [older, newer]
 const inView=()=>{const y=scrolled();return[Math.max(0,rowAt(y+cells.clientHeight)),Math.min(rows()-1,rowAt(y))]};
+// Empty places only make sense for the number of columns they were made in: close them when that changes
+function pack(){if(!book.includes(null))return;if(shelf)land();const o=shelf&&open>=0?book[open]:null;book=book.filter(Boolean);if(o)open=book.indexOf(o)}
 function measure(){
  const w=cells.clientWidth,h=cells.clientHeight,d=Math.min(3,devicePixelRatio||1);if(!w||!h)return;
  if(sheet.width!==Math.round(w*d)||sheet.height!==Math.round(h*d)){sheet.width=Math.round(w*d);sheet.height=Math.round(h*d);sheet.style.width=w+'px';sheet.style.height=h+'px'}
- slots.style.marginTop=-h+'px';above=$('top').offsetHeight;below=$('size').offsetHeight;if(lastCols!==cols()){lastCols=cols();base=rows()}
+ slots.style.marginTop=-h+'px';above=$('top').offsetHeight;below=$('size').offsetHeight;if(lastCols!==cols()){lastCols=cols();pack();base=rows()}
  slots.style.height=Math.max(h,above+gap()+base*cellW()+below+h-tall())+PAD+'px';
  $('count').textContent=`${have.size.toLocaleString('en-US')} of 5,000`;slotKey='';
 }
@@ -726,10 +728,12 @@ function drawBook(now){
  for(let i=a;i<b;i++){
   const f=book[i];if(!f)continue;
   let{x:X,y:Y}=where(i,n,w,base,g),s=w;Y-=top;
-  // A flake eases in as it scrolls into view
-  if(!seen.has(f)&&!shift&&!calm){const row=r1-Math.floor(i/n);f.born=now+(seen.size?i%n*18:row*55+i%n*22)}
+  // A new flake falls from the top of the screen into its place, swaying, at a speed of its own
+  if(f.fall){const u=(now-f.fall.at)/f.fall.ms;if(u>=1)f.fall=null;else{const v=1-(1-u)**1.5;Y=-s+(Y+s)*v;X+=Math.sin(u*f.fall.sway+f.fall.ph)*s*.28*(1-u)}}
+  // The rest ease in as they scroll into view
+  else if(!seen.has(f)&&!shift&&!calm){const row=r1-Math.floor(i/n);f.born=now+(seen.size?i%n*18:row*55+i%n*22)}
   next.add(f);
-  if(shift){const o=where(i,shift.n,shift.w,shift.base,shift.gap);X=o.x+(X-o.x)*e;Y=o.y-shift.top+(Y-o.y+shift.top)*e;s=shift.w+(w-shift.w)*e}
+  if(shift&&!f.fall){const o=where(shift.old.get(f)??i,shift.n,shift.w,shift.base,shift.gap);X=o.x+(X-o.x)*e;Y=o.y-shift.top+(Y-o.y+shift.top)*e;s=shift.w+(w-shift.w)*e}
   const sw=swarm.get(f);crowd2.push({f,x:sw?sw.x:X+s/2,y:sw?sw.y:Y+s/2});
   if(sw){sw.hx=X+s/2;sw.hy=Y+s/2;X=sw.x-s/2;Y=sw.y-s/2}
   const pop=f.born?Math.min(1,Math.max(0,(now-f.born)/420)):1;if(pop>=1)f.born=0;if(pop<=0)continue;if(pop<1)Y-=(1-pop)**3*w*.35-Math.sin(pop*Math.PI)*pop*w*.06;
@@ -750,7 +754,7 @@ let seen=new Set(),eaten=[],hand=null,coast=0,spot2=0,due=0,tapped=-1e4,away=nul
 function scoop(b,reach){
  const n=cols(),w=(cells.clientWidth-2*EDGE)/n,top=scrolled(),R=b.r*U+reach+w*.3,now=performance.now(),g=gap();let got=0;
  for(let y=Math.floor((top+b.y-R-g)/w);y<=(top+b.y+R-g)/w;y++)if(y<base)for(let x=Math.max(0,Math.floor((b.x-EDGE-R)/w));x<n&&x<=(b.x-EDGE+R)/w;x++){
-  const i=(base-1-y)*n+x,f=book[i];if(!f||f.keep)continue;const X=EDGE+(x+.5)*w,Y=g+(y+.5)*w-top;if(Math.hypot(X-b.x,Y-b.y)>R)continue;
+  const i=(base-1-y)*n+x,f=book[i];if(!f||f.keep||f.fall)continue;const X=EDGE+(x+.5)*w,Y=g+(y+.5)*w-top;if(Math.hypot(X-b.x,Y-b.y)>R)continue;
   book[i]=null;have.delete(key(f));eaten.push({f,x:X,y:Y,s:w,p:0,b});got++;
   b.r=Math.min(biggest(),b.r+.18);b.cols.push(gene(f).coreCol[0][0],gene(f).coreCol[1][0]);if(b.cols.length>24)b.cols.splice(0,2)}
  if(got){due=Math.max(due,now+700);slotKey='';tally();stock()}
@@ -762,8 +766,8 @@ const settle=()=>{auto=true;spot2=cells.scrollTop;sv=0},atEnd=()=>cells.scrollTo
 function trail(dt,now){
  if(hand||pinch||lure||shift||Math.abs(coast)>8||now-wheeled<300)return;
  // Enough rows are in: count them with the rest and scroll to match, so nothing moves on screen. If following, the spring then pushes it all down.
- const full=Math.floor(book.length/cols()),k=fitRows();
- if(full>=base+k){const more=Math.floor((full-base)/k)*k,y=cells.scrollTop,still=Math.abs(y-spot2)<=2;base+=more;measure();cells.scrollTop=y+more*cellW();if(auto&&!still)auto=false;spot2=cells.scrollTop}
+ const k=fitRows(),n=cols();
+ if(rows()>=base+k&&book.slice((base+k-1)*n).some(f=>f&&!f.fall)){const more=Math.floor((rows()-base)/k)*k,y=cells.scrollTop,still=Math.abs(y-spot2)<=2;base+=more;measure();cells.scrollTop=y+more*cellW();if(auto&&!still)auto=false;spot2=cells.scrollTop}
  if(!auto){if(atEnd())settle();else return}
  if(Math.abs(cells.scrollTop-spot2)>2){auto=false;return} // moved by a keyboard or screen reader
  if(calm){cells.scrollTop=spot2=PAD;return}
@@ -778,18 +782,23 @@ function makeRoom(){
  for(const i of drop.reverse()){if(book[i])have.delete(key(book[i]));book.splice(i,1)}
  base--;measure();return true;
 }
-// While the glossary is open, new flakes keep arriving: into the gaps first, otherwise on top
+// While the glossary is open, new flakes keep falling in, sprinkled at random: any column, any speed, no steady beat.
+// They pile up on their column, or fill a gap a snowball left. No column gets more than three ahead of the lowest.
 let surf={p:'mono',left:0}; // the glossary has waves of its own
 function arrive(now){
  if(now<due||lure||pinch)return;
  if(have.size>=CAP&&!makeRoom())return;
- const n=cols(),[r0,r1]=inView(),a=r0*n,b=Math.min(book.length,(r1+1)*n),gaps=[];
- for(let i=a;i<b;i++)if(!book[i])gaps.push(i);
- let i=gaps.length?one(gaps):book.findIndex(f=>!f);if(surf.left--<=0)surf={p:nextBook(),left:14+Math.floor(Math.random()*16)};
- const f={...make(),...varied(surf.p),born:calm?0:now},luck=Math.random();if(luck<.25)f.p='white';else if(luck<.38)f.p='spectral'; // sprinkled through every wave
+ const n=cols(),[r0,r1]=inView(),high=Array(n).fill(0),holes=[];
+ for(let c=0;c<n;c++){let r=rows();while(r>0&&!book[(r-1)*n+c])r--;high[c]=r;for(let q=r0;q<Math.min(r,r1+1);q++)if(!book[q*n+c])holes.push(q*n+c)}
+ const low=Math.min(...high),top=base+fitRows(),open2=high.map((r,c)=>r*n+c).filter((_,c)=>high[c]<Math.min(top,low+3)),fix=holes.length&&Math.random()<.75;
+ if(!fix&&!open2.length)return;
+ const i=fix?one(holes):one(open2);
+ if(surf.left--<=0)surf={p:nextBook(),left:14+Math.floor(Math.random()*16)};
+ const f={...make(),...varied(surf.p)},luck=Math.random();if(luck<.25)f.p='white';else if(luck<.38)f.p='spectral'; // sprinkled through every wave
  if(have.has(key(f)))return;
- have.add(key(f));if(i<0){book.push(f);measure()}else book[i]=f;
- due=now+(i<0?Math.max(120,2400/n):220);slotKey='';tally();stock();
+ if(!calm){const way=where(i,n,cellW()).y-scrolled()+cellW();if(way>0)f.fall={at:now,ms:way/(110+Math.random()**1.5*420)*1000,sway:3+Math.random()*6,ph:Math.random()*TAU}}
+ have.add(key(f));while(book.length<=i)book.push(null);book[i]=f;
+ due=now+Math.min(4,-Math.log(1-Math.random()))*(fix?220:Math.max(120,2400/n));slotKey='';tally();stock();
 }
 function shelfStep(dt,now){
  beckon(now);if(swarm.size||lure)attract(dt,now);step(dt);eaten=eaten.filter(q=>(q.p+=dt*3.5)<1);arrive(now);
@@ -824,10 +833,11 @@ cells.addEventListener('pointerup',e=>lift(e));cells.addEventListener('pointerca
 // Change how many fit across, keeping the flake at height y in place
 function resize(n,y=tall()/2,xx=cells.clientWidth/2){
  n=Math.min(MOST,Math.max(LEAST,n));if(n===across)return;const end=atEnd(); // at the newest rows: stay there
- const W=cells.clientWidth-2*EDGE,c0=cols(),w0=W/c0,g0=gap(),b0=base,top=scrolled(),r=Math.max(0,Math.min(rows()-1,rowAt(top+y))),i=Math.max(0,Math.min(book.length-1,r*c0+Math.min(c0-1,Math.max(0,Math.floor((xx-EDGE)/w0))))),off=Math.min(1,Math.max(0,(top+y-where(i,c0,w0).y)/w0));
+ const W=cells.clientWidth-2*EDGE,c0=cols(),w0=W/c0,g0=gap(),b0=base,top=scrolled(),r=Math.max(0,Math.min(rows()-1,rowAt(top+y))),i=Math.max(0,Math.min(book.length-1,r*c0+Math.min(c0-1,Math.max(0,Math.floor((xx-EDGE)/w0))))),off=Math.min(1,Math.max(0,(top+y-where(i,c0,w0).y)/w0)),held=book[i],old=new Map();
+ for(let q=Math.max(0,i-1500);q<Math.min(book.length,i+1500);q++)if(book[q])old.set(book[q],q);
  across=n;try{localStorage.setItem('snow:across',n)}catch{}
- measure();const w=W/cols();cells.scrollTop=end?PAD:where(i,cols(),w).y+off*w-y+above+PAD;
- auto=false;if(!calm)shift={n:c0,w:w0,top,base:b0,gap:g0,at:performance.now()};
+ measure();const w=W/cols();cells.scrollTop=end?PAD:where(held?book.indexOf(held):Math.min(i,book.length-1),cols(),w).y+off*w-y+above+PAD;
+ auto=false;if(!calm)shift={old,n:c0,w:w0,top,base:b0,gap:g0,at:performance.now()};
 }
 const apart=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
 cells.addEventListener('touchstart',e=>{pinch=e.touches.length===2?{d:apart(e),n:across}:null;pinched=!!pinch},{passive:true});
