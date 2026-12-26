@@ -13,12 +13,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&family=Silkscreen&display=swap">
 <style>
-:root{color-scheme:dark;--ink:#f6f1ea;--dim:#b9c0d3;--red:#ff3b1f;--bg:#1d2841;--panel:#111a2e;--line:#46557a}
+/* Pixelify Sans has no Cyrillic O or Pe, a stray accent on Ka, a Z like a backwards S, and no Chinese. Each file loads only when a language needs it (made by _build/fonts.py) */
+@font-face{font-family:"Snow Fix";src:url(fonts/snow-fix-400.woff2) format("woff2");font-weight:400;font-display:swap;unicode-range:U+5A,U+41A,U+41E-41F}
+@font-face{font-family:"Snow Fix";src:url(fonts/snow-fix-600.woff2) format("woff2");font-weight:600;font-display:swap;unicode-range:U+5A,U+41A,U+41E-41F}
+@font-face{font-family:"Snow Hans";src:url(fonts/snow-zh-hans.woff2) format("woff2");font-display:swap;unicode-range:U+3000-303F,U+4E00-9FFF,U+FF00-FFEF}
+@font-face{font-family:"Snow Hant";src:url(fonts/snow-zh-hant.woff2) format("woff2");font-display:swap;unicode-range:U+3000-303F,U+4E00-9FFF,U+FF00-FFEF}
+:root{color-scheme:dark;--ink:#f6f1ea;--dim:#b9c0d3;--red:#ff3b1f;--bg:#1d2841;--panel:#111a2e;--line:#46557a;--type:"Snow Fix","Pixelify Sans","Snow Hans",ui-monospace,monospace}
+:root:lang(zh-Hant){--type:"Snow Fix","Pixelify Sans","Snow Hant",ui-monospace,monospace}
 *{box-sizing:border-box;min-width:0;font-variant-ligatures:none!important;font-feature-settings:"liga" 0,"clig" 0,"dlig" 0,"calt" 0!important}   /* this font joins "fi" and "fl" into shapes that read as an A */
 html{background:var(--bg);scrollbar-width:none}
 html::-webkit-scrollbar{display:none}
 html,body{height:100%;overscroll-behavior:none}
-body{position:fixed;inset:0;margin:0;height:100vh;height:100dvh;background:var(--bg);color:var(--ink);font:400 16px/1.3 "Pixelify Sans",ui-monospace,monospace;text-transform:uppercase;overflow:hidden}
+body{position:fixed;inset:0;margin:0;height:100vh;height:100dvh;background:var(--bg);color:var(--ink);font:400 16px/1.3 var(--type);font-synthesis:none;text-transform:uppercase;overflow:hidden}
 button{font:inherit;text-transform:inherit;color:inherit;background:var(--panel);border:2px solid var(--line);min-height:44px;padding:0 14px;cursor:pointer;touch-action:manipulation}
 button:focus-visible,input:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 button[aria-pressed=true]{background:var(--ink);color:#000;border-color:var(--ink)}
@@ -43,13 +49,19 @@ html.held footer{touch-action:none}
 canvas{display:block}
 </style>
 <div id="safe"></div>
-<main id="sky"><canvas id="view" role="img" aria-label="Pixel snowflakes blowing across the screen"></canvas></main>
+<main id="sky"><canvas id="view" role="img" aria-label="Pixel snowflakes blowing across the screen" data-a="sky"></canvas></main>
 <style>
 .flash{animation:flash 1.1s steps(1) 1.2s 6}
-/* The home screen: two boxes over the snow. The first is only words, so a finger can swirl right through it. */
+/* The home screen: two boxes over the snow. A finger can swirl right through the words of the first; only its language code takes a tap. */
 #home{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;max-width:760px;margin:0 auto;padding:0 16px}
 #home>*{margin:0;padding:10px 8px;min-height:76px;display:grid;place-content:center;text-align:center;text-wrap:balance;border:2px solid var(--line);background:var(--panel)}
 #home #glossary{background:#34c759;border-color:#34c759;color:var(--bg);font-weight:600}
+#home>#make{display:flex;flex-direction:column;justify-content:space-between;padding:10px 8px 0}
+#make p{margin:auto 0}
+#make p b,#how2 b{font-weight:inherit;display:inline-block}   /* lines break between sentences first */
+/* Language: tap to go on to the next, as on /tides */
+#lang{align-self:flex-start;min-width:44px;padding:0 8px;margin-left:-8px;background:none;border:0;text-align:left;letter-spacing:.08em;color:#34c759;-webkit-tap-highlight-color:transparent}
+#lang:focus-visible{outline-offset:-3px}
 @keyframes flash{0%{opacity:1}65%{opacity:0}}
 footer{position:fixed;inset:auto env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));max-height:85%;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 footer button,footer label{pointer-events:auto}
@@ -73,8 +85,8 @@ label{display:flex;align-items:center;gap:10px;color:var(--ink);background:var(-
 input[type=range]{flex:1;width:100%;height:44px;margin:0;background:none;accent-color:var(--red)}
 </style>
 <footer>
-<div id="head"><button id="full" type="button" hidden>Full screen</button><h1><span class="sr">pixelflakes</span><button id="bar" type="button" hidden aria-expanded="false" aria-controls="full"><span class="sr">controls</span><i></i></button></h1></div>
-<div id="home"><p>Make a snowball. <span id="how2" class="flash">Swirl finger and flick.</span></p><button id="glossary" type="button">Send a snowflake.</button></div>
+<div id="head"><button id="full" type="button" hidden data-t="full">Full screen</button><h1><span class="sr">pixelflakes</span><button id="bar" type="button" hidden aria-expanded="false" aria-controls="full"><span class="sr" data-t="controls">controls</span><i></i></button></h1></div>
+<div id="home"><div id="make"><p><b data-t="ball">Make a snowball.</b> <span id="how2" class="flash"><b data-t="swirl">Swirl finger.</b> <b data-t="flick">Flick.</b></span></p><button id="lang" type="button">EN</button></div><button id="glossary" type="button" data-t="send">Send a snowflake.</button></div>
 </footer>
 <canvas id="front" aria-hidden="true"></canvas>
 <style>
@@ -94,7 +106,7 @@ dialog[open]{display:flex;flex-direction:column}
 #book{padding:0;height:100%;height:100lvh;overflow:hidden}
 #top,#size{position:fixed;left:0;right:0;z-index:1;pointer-events:none}
 #top{top:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) 8px calc(12px + env(safe-area-inset-left,0px))}
-#text{font-family:Silkscreen,"Pixelify Sans",monospace}   /* for the percentage: a pixel font too, since the main one's 5 reads as an 8 */
+#text{font-family:Silkscreen,var(--type)}   /* for the percentage: a pixel font too, since the main one's 5 reads as an 8 */
 #top>*,#back{background:var(--panel);border:2px solid var(--line);padding:8px 12px}
 #top h2:focus{outline:none}#top h2{margin:0;font-size:inherit;line-height:1.05;font-weight:600}#size>*{pointer-events:auto}
 #cells{height:100%;scrollbar-width:none;overflow-y:auto;overscroll-behavior:contain;touch-action:none;cursor:grab;position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -107,18 +119,18 @@ dialog[open]{display:flex;flex-direction:column}
 #size{bottom:0;display:flex;gap:8px;align-items:center;padding:8px calc(12px + env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px))}
 #back{width:48px;min-height:48px;display:flex;align-items:center;justify-content:center;color:var(--ink);text-decoration:none;font-weight:600;white-space:nowrap}
 @media(max-width:374px){#top>*{padding:8px}}
-@media(min-width:375px){#tap{translate:-28px}}
+#size::after{content:"";flex:0 9999 48px}   /* balances the back button, so the label sits in the middle; gives way when the label is long */
 #back:hover{text-decoration:underline}#back:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 </style>
 <dialog id="book" aria-labelledby="bookName">
-<div id="top"><h2 id="bookName" tabindex="-1" autofocus>Snowflake glossary</h2></div>
+<div id="top"><h2 id="bookName" tabindex="-1" autofocus data-t="book">Snowflake glossary</h2></div>
 <div id="cells"><canvas id="sheet" aria-hidden="true"></canvas><div id="slots"></div></div>
-<div id="size"><a id="back" href="https://fogday.com/snow/" aria-label="Back to the snow">&lt;</a><p id="tap">Tap a snowflake to send</p></div>
+<div id="size"><a id="back" href="https://fogday.com/snow/" aria-label="Back to the snow" data-a="toSnow">&lt;</a><p id="tap" data-t="tap">Tap a snowflake to send</p></div>
 </dialog>
-<dialog id="one" aria-label="One snowflake">
+<dialog id="one" aria-label="One snowflake" data-a="one">
 <div id="stage" tabindex="-1" autofocus><canvas id="big"></canvas><canvas id="near" hidden></canvas></div>
 <div id="tools"><div id="msg" role="status"></div>
-<div class="row"><button id="done" type="button" aria-label="Back to the glossary">&lt;</button><button id="text" type="button" aria-label="Send this snowflake"></button></div></div>
+<div class="row"><button id="done" type="button" aria-label="Back to the glossary" data-a="toBook">&lt;</button><button id="text" type="button" aria-label="Send this snowflake" data-a="sendThis"></button></div></div>
 </dialog>
 <script>
 {
@@ -261,6 +273,46 @@ async function gif(w,h,count,get,tell){
  }
  put(59);return out.slice(0,n);
 }
+// ---- words. EN (default), FR, ES, IT, DE, RU, ZH simplified, ZH traditional; the code in the first box goes round them, as on /tides, and is remembered.
+// After changing any Chinese, run _build/fonts.py: its font holds only the characters used here.
+const TALK={
+en:{html:'en',code:'EN',name:'English',
+ ball:'Make a snowball.',swirl:'Swirl finger.',flick:'Flick.',send:'Send a snowflake.',book:'Snowflake glossary',tap:'Tap a snowflake to send',making:'Making',again:'Send',failed:'That did not save. Tap again.',full:'Full screen',unfull:'Exit full screen',controls:'controls',sky:'Pixel snowflakes blowing across the screen',toSnow:'Back to the snow',toBook:'Back to the glossary',sendThis:'Send this snowflake',one:'One snowflake',nth:'Snowflake {n}',kept:', kept',langAria:'Language: English. Tap for {next}.'
+},
+fr:{html:'fr',code:'FR',name:'Français',
+ ball:'Faites une boule de neige.',swirl:'Tournez le doigt.',flick:'Lancez.',send:'Envoyez un flocon.',book:'Glossaire des flocons',tap:'Touchez un flocon pour l’envoyer',making:'Création',again:'Envoyer',failed:'Échec de l’enregistrement. Touchez à nouveau.',full:'Plein écran',unfull:'Quitter le plein écran',controls:'commandes',sky:'Flocons de neige en pixels qui volent sur l’écran',toSnow:'Retour à la neige',toBook:'Retour au glossaire',sendThis:'Envoyer ce flocon',one:'Un flocon',nth:'Flocon {n}',kept:', conservé',langAria:'Langue : français. Touchez pour {next}.'
+},
+es:{html:'es',code:'ES',name:'Español',
+ ball:'Haga una bola de nieve.',swirl:'Gire el dedo.',flick:'Láncela.',send:'Envíe un copo de nieve.',book:'Glosario de copos',tap:'Toque un copo para enviarlo',making:'Creando',again:'Enviar',failed:'No se guardó. Toque otra vez.',full:'Pantalla completa',unfull:'Salir de pantalla completa',controls:'controles',sky:'Copos de nieve en píxeles que vuelan por la pantalla',toSnow:'Volver a la nieve',toBook:'Volver al glosario',sendThis:'Enviar este copo',one:'Un copo de nieve',nth:'Copo {n}',kept:', guardado',langAria:'Idioma: español. Toque para {next}.'
+},
+it:{html:'it',code:'IT',name:'Italiano',
+ ball:'Fai una palla di neve.',swirl:'Ruota il dito.',flick:'Lancia.',send:'Invia un fiocco di neve.',book:'Glossario dei fiocchi',tap:'Tocca un fiocco per inviarlo',making:'Creazione',again:'Invia',failed:'Salvataggio non riuscito. Tocca di nuovo.',full:'Schermo intero',unfull:'Esci da schermo intero',controls:'controlli',sky:'Fiocchi di neve in pixel che volano sullo schermo',toSnow:'Torna alla neve',toBook:'Torna al glossario',sendThis:'Invia questo fiocco',one:'Un fiocco di neve',nth:'Fiocco {n}',kept:', conservato',langAria:'Lingua: italiano. Tocca per {next}.'
+},
+de:{html:'de',code:'DE',name:'Deutsch',
+ ball:'Schneeball formen.',swirl:'Finger kreisen.',flick:'Werfen.',send:'Schneeflocke senden.',book:'Schneeflocken-Glossar',tap:'Zum Senden eine Flocke antippen',making:'Erstelle',again:'Senden',failed:'Nicht gespeichert. Noch einmal tippen.',full:'Vollbild',unfull:'Vollbild beenden',controls:'Steuerung',sky:'Pixel-Schneeflocken wehen über den Bildschirm',toSnow:'Zurück zum Schnee',toBook:'Zurück zum Glossar',sendThis:'Diese Schneeflocke senden',one:'Eine Schneeflocke',nth:'Schneeflocke {n}',kept:', behalten',langAria:'Sprache: Deutsch. Tippen für {next}.'
+},
+ru:{html:'ru',code:'RU',name:'Русский',
+ ball:'Слепите снежок.',swirl:'Водите пальцем по кругу.',flick:'Бросьте.',send:'Отправьте снежинку.',book:'Словарь снежинок',tap:'Коснитесь снежинки, чтобы отправить',making:'Создаём',again:'Отправить',failed:'Не удалось сохранить. Коснитесь ещё раз.',full:'Во весь экран',unfull:'Выйти из полного экрана',controls:'управление',sky:'Пиксельные снежинки летят по экрану',toSnow:'Назад к снегу',toBook:'Назад к словарю',sendThis:'Отправить эту снежинку',one:'Одна снежинка',nth:'Снежинка {n}',kept:', сохранена',langAria:'Язык: русский. Нажмите, чтобы выбрать {next}.'
+},
+zh:{html:'zh-Hans',code:'ZH 简',name:'简体中文',
+ ball:'滚个雪球。',swirl:'手指画圈。',flick:'甩出去。',send:'送一片雪花。',book:'雪花图鉴',tap:'点一片雪花即可发送',making:'制作中',again:'发送',failed:'未能保存，请再点一次。',full:'全屏',unfull:'退出全屏',controls:'控制',sky:'像素雪花飘过屏幕',toSnow:'返回雪景',toBook:'返回图鉴',sendThis:'发送这片雪花',one:'一片雪花',nth:'雪花 {n}',kept:'，已保留',langAria:'语言：简体中文。点按切换到{next}。'
+},
+zht:{html:'zh-Hant',code:'ZH 繁',name:'繁體中文',
+ ball:'滾個雪球。',swirl:'手指畫圈。',flick:'甩出去。',send:'送一片雪花。',book:'雪花圖鑑',tap:'點一片雪花即可傳送',making:'製作中',again:'傳送',failed:'未能儲存，請再點一次。',full:'全螢幕',unfull:'結束全螢幕',controls:'控制',sky:'像素雪花飄過螢幕',toSnow:'返回雪景',toBook:'返回圖鑑',sendThis:'傳送這片雪花',one:'一片雪花',nth:'雪花 {n}',kept:'，已保留',langAria:'語言：繁體中文。點按切換到{next}。'
+},
+};
+const TONGUES=Object.keys(TALK);let lang='en';
+try{const l=localStorage.getItem('snow:lang');if(TONGUES.includes(l))lang=l}catch{}
+const say=(k,v)=>TALK[lang][k].replace(/\{(\w+)\}/g,(m,n)=>v?.[n]??m),after=()=>TONGUES[(TONGUES.indexOf(lang)+1)%TONGUES.length];
+const titled=()=>document.title=$('book').open?say('book').toLowerCase():'pixelflakes';
+function speak(){
+ document.documentElement.lang=TALK[lang].html;
+ for(const e of document.querySelectorAll('[data-t]'))e.textContent=say(e.dataset.t);
+ for(const e of document.querySelectorAll('[data-a]'))e.setAttribute('aria-label',say(e.dataset.a));
+ $('lang').textContent=TALK[lang].code;$('lang').setAttribute('aria-label',say('langAria',{next:TALK[after()].name}));$('lang').title=TALK[after()].name;
+}
+$('lang').onclick=()=>{lang=after();try{localStorage.setItem('snow:lang',lang)}catch{}speak()};
+speak();
 const KEY='snow:wall',WX=['flurry','heavy','drift','still'];
 const ok=f=>f&&['s','c','z'].every(k=>Number.isFinite(f[k]))&&(f.h===undefined||f.h===null||Number.isFinite(f.h))&&(f.k==='star'||f.k==='crystal')&&SCHEMES.includes(f.p);
 let S={w:['flurry','flurry','heavy','drift'][Math.floor(Math.random()*4)],rot:true,melt:true,h:Math.floor(Math.random()*24),mp:'mono',cols:2+Math.floor(Math.random()*8),fl:[]},open=-1,clock=0,grown=0,dirty=true;
@@ -625,7 +677,7 @@ for(const k of['touchstart','touchmove','touchend','touchcancel'])document.addEv
 async function send(btn,name,build){
  let file=btn.file;const was=btn.dataset.was||btn.textContent;btn.dataset.was=was;
  try{
-  if(!file){btn.disabled=true;btn.textContent='Making';await new Promise(r=>setTimeout(r,30));const blob=await build(v=>btn.textContent=Math.round(v*100)+'%');file=new File([blob],name,{type:blob.type})}
+  if(!file){btn.disabled=true;btn.textContent=say('making');await new Promise(r=>setTimeout(r,30));const blob=await build(v=>btn.textContent=Math.round(v*100)+'%');file=new File([blob],name,{type:blob.type})}
   btn.disabled=false;btn.file=null;
   if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
   else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
@@ -633,8 +685,8 @@ async function send(btn,name,build){
  }catch(e){
   btn.disabled=false;
   // The phone wants a fresh tap if making the file took too long: keep it ready.
-  if(e.name==='NotAllowedError'&&file){btn.file=file;btn.textContent='Send';return}
-  if(e.name!=='AbortError'){$('msg').textContent='That did not save. Tap again.';}
+  if(e.name==='NotAllowedError'&&file){btn.file=file;btn.textContent=say('again');return}
+  if(e.name!=='AbortError'){$('msg').textContent=say('failed')}
  }
  btn.textContent=was;
 }
@@ -702,7 +754,7 @@ function drawBook(now){
  const k=[a,b,n,w,base].join();if(k!==slotKey&&!pinch&&!hand){slotKey=k;
   // Each flake keeps its button while it stays on screen, and the buttons run from the top left
   const M=Math.max(0,r1-r0+1)*n;while(slots.children.length>M)slots.lastChild.remove();while(slots.children.length<M){const q=document.createElement('button');q.type='button';slots.append(q)}
-  for(let i=a;i<a+M;i++){const q=slots.children[((9999-Math.floor(i/n))*n+i%n)%M],p=where(i,n,w,base,g),f=i<b?book[i]:null;q.dataset.i=i;q.hidden=!f;q.setAttribute('aria-label',`Snowflake ${i+1}${f?.keep?', kept':''}`);q.style.width=q.style.height=w+'px';q.style.transform=`translate(${p.x}px,${p.y+above+PAD}px)`}}
+  for(let i=a;i<a+M;i++){const q=slots.children[((9999-Math.floor(i/n))*n+i%n)%M],p=where(i,n,w,base,g),f=i<b?book[i]:null;q.dataset.i=i;q.hidden=!f;q.setAttribute('aria-label',say('nth',{n:i+1})+(f?.keep?say('kept'):''));q.style.width=q.style.height=w+'px';q.style.transform=`translate(${p.x}px,${p.y+above+PAD}px)`}}
  // Redraw at most 70 flakes per screen refresh and take turns, so a tiny grid of hundreds stays smooth
  const m=b-a;let left=70,resume=-1;
  for(let j=0;j<m;j++){const i=a+(nextUp+j)%m,f=book[i];if(!f)continue;let c=faces.get(f);
@@ -842,13 +894,13 @@ $('book').addEventListener('keydown',e=>{const d='+='.includes(e.key)?-1:'-_'.in
 slots.onclick=e=>{const b=e.target.closest('button');if(b&&performance.now()-tapped>700)show(+b.dataset.i)};
 // The glossary is its own address (#glossary), so the phone's Back gesture leaves it too
 const enter=()=>{if(shelf)return;shelf=true;away={balls,bits};balls=[];bits=[];eaten=[];hand=null;coast=0;lure=null;grip=null;swarm.clear();homes=[];seen=new Set();due=performance.now()+1200;$('book').showModal();base=rows();measure();
- cells.scrollTop=calm?PAD:PAD+tall()*.8;settle();document.title='snowflake glossary'};
+ cells.scrollTop=calm?PAD:PAD+tall()*.8;settle();titled()};
 $('glossary').onclick=()=>{try{history.pushState({book:1},'','#glossary')}catch{}enter()};
 const leave=()=>{if(closing())return;if(history.state?.book)history.back();else{try{history.replaceState(null,'',location.pathname+location.search)}catch{}$('book').close()}};
 $('back').onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();leave()};
 $('book').addEventListener('cancel',e=>{if(e.target===$('book')){e.preventDefault();leave()}});
 addEventListener('popstate',()=>{if(location.hash==='#flake')history.back();else if($('one').open&&(location.hash==='#glossary'||!shelf))$('one').close();else if(location.hash==='#glossary')enter();else if(shelf){if($('one').open)$('one').close();$('book').close()}});
-$('book').addEventListener('close',()=>{shelf=false;document.title='pixelflakes';({balls,bits}=away);eaten=[];hand=null;lure=null;swarm.clear();homes=[];
+$('book').addEventListener('close',()=>{shelf=false;titled();({balls,bits}=away);eaten=[];hand=null;lure=null;swarm.clear();homes=[];
  // Close the gaps
  book=book.filter(Boolean);stock();flush();
  for(const c of faces.values())c.c.width=c.c.height=0;faces.clear();slots.textContent='';slotKey='';dirty=true;$('glossary').focus()});
@@ -947,7 +999,7 @@ function sync(){
  layout();save();
 }
 // ---- opened from the glossary, a swipe left or right slides the next flake in
-const named=()=>$('one').setAttribute('aria-label',shelf?`Snowflake ${open+1}`:'One snowflake');
+const named=()=>$('one').setAttribute('aria-label',shelf?say('nth',{n:open+1}):say('one'));
 // The next flake in reading order (d=1) or the one before (d=-1). The grid's top row is the last row of the book.
 function beside(i,d){
  const n=cols();let r=Math.floor(i/n),c=i%n;
@@ -1000,7 +1052,7 @@ const shut=()=>{if(!$('one').open)return;$('one').close();if(history.state?.flak
 const goFull=root.requestFullscreen||root.webkitRequestFullscreen;
 const canFull=!!goFull&&!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
 $('full').onclick=()=>{try{const r=isFull()?(document.exitFullscreen||document.webkitExitFullscreen).call(document):goFull.call(root,{navigationUI:'hide'});r?.catch?.(()=>{})}catch{}};
-for(const e of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(e,()=>{$('full').textContent=isFull()?'Exit full screen':'Full screen';bars();layout()});
+for(const e of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(e,()=>{$('full').dataset.t=isFull()?'unfull':'full';$('full').textContent=say($('full').dataset.t);bars();layout()});
 // Android can go truly full screen, but only from a tap: take the first one.
 if(canFull&&!app&&/Android/.test(navigator.userAgent))addEventListener('pointerup',()=>{if(!isFull())goFull.call(root,{navigationUI:'hide'})?.catch?.(()=>{})},{once:true});
 const isOpen=()=>!$('full').hidden,fold=v=>{$('bar').setAttribute('aria-expanded',v);$('full').hidden=!v};
