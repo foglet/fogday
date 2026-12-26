@@ -839,43 +839,26 @@ const FILM={fps:24,rate:7e6};let codec='';
 const bytes=(...a)=>{const o=[];for(const v of a)if(typeof v==='string')for(const c of v)o.push(c.charCodeAt(0));else if(typeof v==='number')o.push(v>>>24&255,v>>>16&255,v>>>8&255,v&255);else for(const x of v)o.push(x);return Uint8Array.from(o)};
 const box4=(name,...a)=>{const d=bytes(...a);return bytes(d.length+8,name,d)};
 const b16=(...a)=>a.flatMap(v=>[v>>8&255,v&255]);
-function mp4(w,h,parts,avcC,fps,snd){ // parts, in the order they are decoded: {data, key, at: when it is shown, in frames}. snd: from sound(), or nothing
+function mp4(w,h,parts,avcC,fps){ // parts, in the order they are decoded: {data, key, at: when it is shown, in frames}
  const n=parts.length,shift=Math.max(0,...parts.map((p,i)=>i-p.at)),late=parts.map((p,i)=>p.at-i+shift),moved=late.some(Boolean),unit=[65536,0,0,0,65536,0,0,0,0x40000000];
- const keys=parts.flatMap((p,i)=>p.key?[i+1]:[]),film1=parts.reduce((a,p)=>a+p.data.length,0),size=film1+(snd?snd.frames.reduce((a,f)=>a+f.length,0):0);
- const info=box4('dinf',box4('dref',0,1,box4('url ',1)));
+ const keys=parts.flatMap((p,i)=>p.key?[i+1]:[]),size=parts.reduce((a,p)=>a+p.data.length,0);
  const ftyp=box4('ftyp','isom',512,'isomiso2avc1mp41');
  const moov=start=>box4('moov',
-  box4('mvhd',0,0,0,fps,n,65536,b16(256,0),0,0,...unit,0,0,0,0,0,0,3),
+  box4('mvhd',0,0,0,fps,n,65536,b16(256,0),0,0,...unit,0,0,0,0,0,0,2),
   box4('trak',
    box4('tkhd',3,0,0,1,0,n,0,0,b16(0,0,0,0),...unit,w*65536,h*65536),
    ...(moved?[box4('edts',box4('elst',0,1,n,shift,65536))]:[]),
    box4('mdia',box4('mdhd',0,0,0,fps,n,b16(0x55c4,0)),box4('hdlr',0,0,'vide',0,0,0,'VideoHandler\0'),
-    box4('minf',box4('vmhd',1,0,0),info,
+    box4('minf',box4('vmhd',1,0,0),box4('dinf',box4('dref',0,1,box4('url ',1))),
      box4('stbl',
       box4('stsd',0,1,box4('avc1',0,b16(0,1),0,0,0,0,b16(w,h),0x480000,0x480000,0,b16(1),new Uint8Array(32),b16(24,0xffff),box4('avcC',avcC))),
       box4('stts',0,1,n,1),...(moved?[box4('ctts',0,n,...late.flatMap(v=>[1,v]))]:[]),
-      box4('stss',0,keys.length,...keys),box4('stsc',0,1,1,n,1),box4('stsz',0,0,n,...parts.map(p=>p.data.length)),box4('stco',0,1,start))))),
-  ...(snd?[box4('trak',
-   box4('tkhd',3,0,0,2,0,n,0,0,b16(0,1,256,0),...unit,0,0),
-   box4('edts',box4('elst',0,1,n,1024,65536)), // the first 1024 samples of AAC are only its run-up
-   box4('mdia',box4('mdhd',0,0,0,snd.rate,snd.frames.length*1024,b16(0x55c4,0)),box4('hdlr',0,0,'soun',0,0,0,'SoundHandler\0'),
-    box4('minf',box4('smhd',0,0),info,
-     box4('stbl',
-      box4('stsd',0,1,box4('mp4a',0,b16(0,1),0,0,b16(2,16),0,snd.rate*65536,box4('esds',0,[3,25,0,2,0,4,17,0x40,0x15,0,0,0,0,1,0x77,0,0,1,0x77,0,5,2,...snd.setup,6,1,2]))),
-      box4('stts',0,1,snd.frames.length,1024),box4('stsc',0,1,1,snd.frames.length,1),box4('stsz',0,0,snd.frames.length,...snd.frames.map(f=>f.length)),box4('stco',0,1,start+film1)))))]:[]));
+      box4('stss',0,keys.length,...keys),box4('stsc',0,1,1,n,1),box4('stsz',0,0,n,...parts.map(p=>p.data.length)),box4('stco',0,1,start))))));
  const head=moov(ftyp.length+moov(0).length+8),out=new Uint8Array(ftyp.length+head.length+8+size);
  out.set(ftyp);out.set(head,ftyp.length);out.set(bytes(size+8,'mdat'),ftyp.length+head.length);
- let at=out.length-size;for(const d of[...parts.map(p=>p.data),...(snd?snd.frames:[])]){out.set(d,at);at+=d.length}
+ let at=out.length-size;for(const p of parts){out.set(p.data,at);at+=p.data.length}
  return out;
 }
-// Six seconds of winter wind and slow steps in snow, for the video. Both recordings are public domain (see _build/sound.sh)
-let heardIt=null;
-const sound=()=>heardIt??=(async()=>{
- const r=await fetch('snow.aac');if(!r.ok)throw new Error('no sound');const d=new Uint8Array(await r.arrayBuffer()),frames=[];let setup,rate;
- for(let i=0;i+7<d.length&&d[i]===255;){const n=(d[i+3]&3)<<11|d[i+4]<<3|d[i+5]>>5,head=d[i+1]&1?7:9,hz=d[i+2]>>2&15,ch=(d[i+2]&1)<<2|d[i+3]>>6;
-  setup=[(d[i+2]>>6)+1<<3|hz>>1,(hz&1)<<7|ch<<3];rate=[96000,88200,64000,48000,44100,32000,24000][hz];frames.push(d.subarray(i+head,i+n));i+=n}
- if(!frames.length)throw new Error('no sound');return{frames,setup,rate};
-})().catch(()=>{heardIt=null;return null}); // no sound is no reason to have no video
 const wish=c=>({codec:c,width:CARD.w,height:CARD.h,bitrate:FILM.rate,framerate:FILM.fps,avc:{format:'avc'}});
 async function film(f,note,rot,tell){
  const{w,h,z}=CARD,reach=reachOf(f,rot),c=await postcard(note,reach),from=C-reach,still=pen(w,h),im=still.createImageData(w,h),q=new Uint32Array(im.data.buffer),pal=RGB.map(([r,g,b])=>(255<<24|b<<16|g<<8|r)>>>0);
@@ -894,12 +877,12 @@ async function film(f,note,rot,tell){
   await enc.flush();if(bad)throw bad;
  }finally{if(enc.state!=='closed')enc.close()}
  if(!avcC||parts.length!==total)throw new Error('no video');
- return new Blob([mp4(w,h,parts,avcC,FILM.fps,await sound())],{type:'video/mp4'});
+ return new Blob([mp4(w,h,parts,avcC,FILM.fps)],{type:'video/mp4'});
 }
 // The switch only shows where the browser can make the video. GIF is the default, every time the page is opened
 let kind='gif';
 const labelKind=()=>{const b=$('kind'),o=kind==='gif'?'MP4':'GIF';b.textContent=kind.toUpperCase();b.setAttribute('aria-label',say('kindAria',{kind:kind.toUpperCase(),next:o}));b.title=o};
-$('kind').onclick=()=>{if($('text').disabled)return;kind=kind==='gif'?'mp4':'gif';if(kind==='mp4')sound();stale();$('msg').textContent='';labelKind()};
+$('kind').onclick=()=>{if($('text').disabled)return;kind=kind==='gif'?'mp4':'gif';stale();$('msg').textContent='';labelKind()};
 (async()=>{
  if(typeof VideoEncoder==='undefined'||typeof VideoFrame==='undefined')return;
  for(const c of['avc1.640028','avc1.4d0028','avc1.42e028'])try{if((await VideoEncoder.isConfigSupported(wish(c))).supported){codec=c;break}}catch{}
