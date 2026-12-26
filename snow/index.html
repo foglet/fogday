@@ -280,8 +280,7 @@ function thaw(b,m){
 }
 
 // GIF: 256 colors, LZW, endless loop. Works in short bursts so the snow keeps moving; tell(0..1) reports progress.
-// part(f): {x,y,w,h}, the only area that changes in that frame. The first frame is whole, the rest hold just that area.
-async function gif(w,h,count,get,tell,part){
+async function gif(w,h,count,get,tell){
  let out=new Uint8Array(1<<20),n=0,rest=performance.now();
  const room=k=>{if(n+k>out.length){const o=new Uint8Array(out.length*2);o.set(out);out=o}},put=(...v)=>{room(v.length);for(const b of v)out[n++]=b},u16=v=>put(v&255,v>>8),str=t=>{for(const c of t)put(c.charCodeAt(0))};
  str('GIF89a');u16(w);u16(h);put(0xF7,0,0);
@@ -291,7 +290,7 @@ async function gif(w,h,count,get,tell,part){
  for(let f=0;f<count;f++){
   if(performance.now()-rest>24){tell?.(f/count);await new Promise(r=>setTimeout(r));rest=performance.now()}
   const px=get(f);
-  put(33,249,4,4);u16(f%2?13:12);put(0,0,44);const a=f&&part?.(f)||{x:0,y:0,w,h};u16(a.x);u16(a.y);u16(a.w);u16(a.h);put(0,8);
+  put(33,249,4,4);u16(f%2?13:12);put(0,0,44);u16(0);u16(0);u16(w);u16(h);put(0,8);
   room(px.length*2+600); // more than a frame can need
   let bits=0,nb=0,at=n++,len=0,size=9,next=258;
   const code=v=>{bits|=v<<nb;nb+=size;while(nb>=8){out[n++]=bits&255;bits>>>=8;nb-=8;if(++len===255){out[at]=255;at=n++;len=0}}};
@@ -782,7 +781,7 @@ const face=()=>getComputedStyle(document.body).fontFamily;
 const pen=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d',{willReadFrequently:true})};
 // The message in the page's own pixel type, w wide. Always one size, so that it does not jump while it is typed; only a line of
 // very wide letters is a step smaller, to stay on one line
-async function words(text,w){
+async function words(text,w,k=1){
  text=text.replace(/\u2764\ufe0f/g,'\u2764').trim().toLocaleUpperCase(document.documentElement.lang);if(!text)return null;
  const x=pen(1,1);
  const lay=async size=>{
@@ -794,7 +793,7 @@ async function words(text,w){
    for(const ch of bit.trim()){if(row&&x.measureText(row+ch).width>w){rows.push(row);row=''}row+=ch}
   }
   if(row.trim())rows.push(row.trim());return{font,rows,size}};
- const std=await lay(55),low=std.rows.length>1?await lay(44):std,{font,rows,size}=low.rows.length===1?low:std;
+ const std=await lay(55*k),low=std.rows.length>1?await lay(44*k):std,{font,rows,size}=low.rows.length===1?low:std;
  const tall=Math.round(size*1.2),h=rows.length*tall,c=pen(w,h);
  c.font=font;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';rows.forEach((r,i)=>c.fillText(r,w/2,tall*(i+.5)));
  const d=c.getImageData(0,0,w,h).data,px=new Uint8Array(w*h),near=new Map();
@@ -802,12 +801,12 @@ async function words(text,w){
   const k=d[a]>>3<<10|d[a+1]>>3<<5|d[a+2]>>3; // emoji keep their colors, or get the nearest there is once the palette is full
   if(!near.has(k)){let best=WHITE,far=1e9;if(Math.min(d[a],d[a+1],d[a+2])<240&&RGB.length<256)RGB.push([d[a],d[a+1],d[a+2]]);for(let n=1;n<RGB.length;n++){const v=RGB[n],q=(v[0]-d[a])**2+(v[1]-d[a+1])**2+(v[2]-d[a+2])**2;if(q<far){far=q;best=n}}near.set(k,best)}
   px[i]=near.get(k)}
- return{px,w,h,size,hearts:lift2(px,w,tall,rows,c),lines:rows.length,tail:c.measureText(rows[rows.length-1]).width};
+ return{px,w,h,size,hearts:lift2(px,w,tall,rows,c,k),lines:rows.length,tail:c.measureText(rows[rows.length-1]).width};
 }
 // The pixel hearts are taken out of the message, so that they can beat while the letters stay still. Each comes back as its middle and
 // three pictures of it: at rest, and with blocks one and two pixels larger
 const BEAT=[0,0,0,1,2,0,1,0],beat=t=>BEAT[t%BEAT.length]; // one heartbeat a second, six in a loop
-function lift2(px,w,tall,rows,c){
+function lift2(px,w,tall,rows,c,k){
  const out=[],wide=c.measureText('\u2764').width;
  rows.forEach((row,n)=>{for(let i=row.indexOf('\u2764');i>=0;i=row.indexOf('\u2764',i+1)){
   const from=Math.max(0,Math.round((w-c.measureText(row).width)/2+c.measureText(row.slice(0,i)).width)),to=Math.min(w,from+Math.ceil(wide));let x0=w,x1=-1,y0=1e9,y1=-1;
@@ -815,7 +814,7 @@ function lift2(px,w,tall,rows,c){
   if(x1<0)continue;const bw=x1-x0+1,bh=y1-y0+1,rest=new Uint8Array(bw*bh);
   for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){const at=(y0+y)*w+x0+x;rest[y*bw+x]=px[at]}
   const by=[{px:rest,w:bw,h:bh,x:x0,y:y0}];
-  for(const more of[1,2]){const u=Math.round(bw/7)+more,m=u*7,q=new Uint8Array(m*m);for(let y=0;y<m;y++)for(let x=0;x<m;x++)q[y*m+x]=rest[Math.floor(((y/u|0)+.5)*bh/7)*bw+Math.floor(((x/u|0)+.5)*bw/7)];
+  for(const more of k<1?[0,1]:[1,2]){const u=Math.round(bw/7)+more,m=u*7,q=new Uint8Array(m*m);for(let y=0;y<m;y++)for(let x=0;x<m;x++)q[y*m+x]=rest[Math.floor(((y/u|0)+.5)*bh/7)*bw+Math.floor(((x/u|0)+.5)*bw/7)];
    by.push({px:q,w:m,h:m,x:Math.round(x0+(bw-m)/2),y:Math.round(y0+(bh-m)/2)})}
   for(let y=y0;y<=y1;y++)px.fill(0,y*w+x0,y*w+x1+1);out.push(by)}});
  // A letter right next to a heart stays on top of it
@@ -836,18 +835,18 @@ function reachOf(f,rot){if(!reaches.has(f)){let m=0;for(let t=0;t<L;t++){const b
 // Cards share the end of the palette, so they are made one at a time
 let lastCard=Promise.resolve();const inTurn=job=>{const p=lastCard.then(job);lastCard=p.catch(()=>{});return p};
 // open: the message is being typed, so its place is kept but not filled
-async function postcard(note,reach,open,loose){ // loose: the message is handed back instead of being put on the card
+async function postcard(note,reach,open,loose,k=1){ // loose: the message is handed back instead of being put on the card. k: how large the card is, 1 for 1080 by 1920
  RGB.length=WHITE+1;RGB.push(...HUES);
- const{w,h,z,top,end,side}=CARD,T=8,size=(2*reach+1)*z,name=await line('PIXELFLAKES',55,600,PALE),site=await line('FOGDAY.COM/SNOW',44,400,DIM),words1=await words(note,w-2*side-90),said=words1||(open?{h:66,size:55,lines:1,tail:0}:null);
+ const[w,h,z,top,end,side,T,mid,bare,line1]=[CARD.w,CARD.h,CARD.z,CARD.top,CARD.end,CARD.side,8,CARD.flake,CARD.bare,CARD.note].map(v=>Math.round(v*k)),half=T>>1,q=v=>Math.round(v*k),size=(2*reach+1)*z,name=await line('PIXELFLAKES',55*k,600,PALE),site=await line('FOGDAY.COM/SNOW',44*k,400,DIM),words1=await words(note,w-2*side-q(90),k),said=words1||(open?{h:66,size:55,lines:1,tail:0}:null);
  // Everything has a fixed place, so nothing but the flake changes from one card to the next. It sits high, with the message just
  // above the middle of the room between the tallest flake and the address, so that every flake is seen whole
- const px=new Uint8Array(w*h),x=(w-size)>>1,y=(said?CARD.flake:CARD.bare)-(size>>1);
+ const px=new Uint8Array(w*h),x=(w-size)>>1,y=(said?mid:bare)-(size>>1);
  const box=(x0,y0,bw,bh,c)=>{for(let r=y0;r<y0+bh;r++)px.fill(c,r*w+x0,r*w+x0+bw)},put=(q,x0,y0)=>{for(let r=0;r<q.h;r++)for(let k=0;k<q.w;k++){const c=q.px[r*q.w+k];if(c)px[(y0+r)*w+x0+k]=c}};
- const bw=name.w+64,bh=name.h+44,by=top-(bh>>1),bx=(w-bw)>>1;
- box(side,top-T/2,w-2*side,T,RIM);box(side,end-T/2,w-2*side,T,RIM);box(side,top-T/2,T,end-top+T,RIM);box(w-side-T,top-T/2,T,end-top+T,RIM);
+ const bw=name.w+q(64),bh=name.h+q(44),by=top-(bh>>1),bx=(w-bw)>>1;
+ box(side,top-half,w-2*side,T,RIM);box(side,end-half,w-2*side,T,RIM);box(side,top-half,T,end-top+T,RIM);box(w-side-T,top-half,T,end-top+T,RIM);
  box(bx,by,bw,bh,RIM);box(bx+T,by+T,bw-2*T,bh-2*T,PANEL);put(name,(w-name.w)>>1,by+((bh-name.h)>>1));
- box((w-site.w-56)>>1,end-T/2,site.w+56,T,0);put(site,(w-site.w)>>1,end-(site.h>>1));
- const at=said||{h:66,size:55,lines:1,tail:0},sy=Math.round(CARD.note-at.h/at.lines/2);if(words1&&!open&&!loose)put(words1,(w-words1.w)>>1,sy);
+ box((w-site.w-q(56))>>1,end-half,site.w+q(56),T,0);put(site,(w-site.w)>>1,end-(site.h>>1));
+ const at=said||{h:66,size:55,lines:1,tail:0},sy=Math.round(line1-at.h/at.lines/2);if(words1&&!open&&!loose)put(words1,(w-words1.w)>>1,sy);
  return{px,x,y,size,words:open?null:words1,hearts:open||!words1?[]:words1.hearts.map(by=>by.map(p=>({...p,x:p.x+((w-words1.w)>>1),y:p.y+sy}))),said:{y:sy,h:at.h,size:at.size,lines:at.lines,tail:at.tail}};
 }
 // ---- the same card as a video, for Instagram and others that do not play GIFs. The phone's own encoder makes the frames;
@@ -907,19 +906,19 @@ $('kind').onclick=()=>{if($('text').disabled)return;kind=kind==='gif'?'mp4':'gif
  if(!codec)return;try{localStorage.removeItem('snow:kind')}catch{}
  labelKind();$('kind').hidden=false;
 })();
+// Message apps play a GIF only if it is light to unpack: at 1080 by 1920 its 48 frames take 400 MB, the likely reason
+// the other side got a file called animation.gif in place of the picture. So the GIF is the same card at 432 by 768 (64 MB), every frame
+// whole. The video keeps the full size.
+const MINI=.4;
 // Up arrow: a looping GIF of the card, or the video, straight to the share sheet, where Messages is
 $('text').onclick=e=>{land();const f=cur(),rot=shelf||S.rot,note=$('caption').value;$('caption').blur();
  if(kind==='mp4'){send(e.currentTarget,'pixelflake.mp4',tell=>inTurn(()=>film(f,note,rot,tell)));return}
- send(e.currentTarget,'pixelflake.gif',tell=>inTurn(async()=>{const{w,h,z}=CARD,reach=reachOf(f,rot);
-  const{px:card,x,y,size,hearts}=await postcard(note,reach),from=C-reach,flat=hearts.flat();
-  // Only the square the flake turns in is redrawn, and the hearts with it when they change size
-  const small={x,y,w:size,h:size},x0=Math.min(x,...flat.map(p=>p.x)),y0=Math.min(y,...flat.map(p=>p.y)),both={x:x0,y:y0,w:Math.max(x+size,...flat.map(p=>p.x+p.w))-x0,h:Math.max(y+size,...flat.map(p=>p.y+p.h))-y0};
-  const part=t=>flat.length&&beat(t)!==beat(t-1)?both:small;
-  return G(await gif(w,h,L,t=>{const a=t?part(t):{x:0,y:0,w,h},b=frame(f,t,rot),px=new Uint8Array(a.w*a.h);
-   for(let r=0;r<a.h;r++){const at=(a.y+r)*w+a.x;px.set(card.subarray(at,at+a.w),r*a.w)}
-   for(let i=0;i<b.length;i++)if(b[i]){const X=x-a.x+(i%N-from)*z,Y=y-a.y+((i/N|0)-from)*z;for(let r=Y;r<Y+z;r++)px.fill(b[i],r*a.w+X,r*a.w+X+z)}
-   if(a!==small)for(const by of hearts){const p=by[beat(t)];for(let r=0;r<p.h;r++)for(let k=0;k<p.w;k++){const c=p.px[r*p.w+k];if(c)px[(p.y-a.y+r)*a.w+p.x-a.x+k]=c}}
-   return px},tell,part))}))};
+ send(e.currentTarget,'pixelflake.gif',tell=>inTurn(async()=>{const w=CARD.w*MINI,h=CARD.h*MINI,z=CARD.z*MINI,reach=reachOf(f,rot);
+  const{px:card,x,y,hearts}=await postcard(note,reach,false,false,MINI),from=C-reach;
+  return G(await gif(w,h,L,t=>{const b=frame(f,t,rot),px=card.slice();
+   for(let i=0;i<b.length;i++)if(b[i]){const X=x+(i%N-from)*z,Y=y+((i/N|0)-from)*z;for(let r=Y;r<Y+z;r++)px.fill(b[i],r*w+X,r*w+X+z)}
+   for(const by of hearts){const p=by[beat(t)];for(let r=0;r<p.h;r++)for(let k=0;k<p.w;k++){const c=p.px[r*p.w+k];if(c)px[(p.y+r)*w+p.x+k]=c}}
+   return px},tell))}))};
 const stale=()=>{const b=$('text');if(b.file){b.file=null;b.textContent=b.dataset.was;b.classList.remove('ready')}}; // a GIF made ready before the caption changed
 // The message starts filled in, and goes out like that if left alone. A tap clears it; words typed since are never cleared
 $('caption').onclick=()=>{if($('caption').value===say('love')){$('caption').value='';stale()}};
