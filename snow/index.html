@@ -27,13 +27,15 @@ button:disabled{opacity:.4;cursor:default}
 </style></head><body>
 <style>
 /* The snow fills the whole screen, under the browser's own bars too. The controls float on top with no backing. */
-/* .roam: the page is a little taller than the screen, so one swipe makes a phone browser shrink its bars.
-   .held: that has happened; from here a finger only plays with the snow. */
+/* .roam: the page is taller than the screen, so a swipe makes a phone browser shrink its bars.
+   .held: they are shrunk; a finger only plays with the snow. If the bars come back, .held goes and a swipe works again. */
 html.roam{height:auto}
-html.roam body{position:static;height:calc(100vh + 200px);height:calc(100lvh + 200px);overflow:visible}
+html.roam body{position:static;height:calc(100vh + 4000px);height:calc(100lvh + 4000px);overflow:visible}
 html.roam:not(.held) #view{touch-action:pan-y}
+html.roam footer{padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))}   /* clear of the strip where a tap brings Safari's bars back */
 html.held footer{touch-action:none}html.held #panel{touch-action:pan-y;overscroll-behavior:contain}
 #sky{position:fixed;inset:0 0 auto;height:100%;height:100lvh;overflow:hidden}
+#front{position:fixed;pointer-events:none}
 #safe{position:fixed;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)}
 #view{position:absolute;inset:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;cursor:grab}
 #hint{position:absolute;left:16px;right:16px;text-wrap:balance;top:calc(14px + env(safe-area-inset-top,0px));margin:0;text-align:center;pointer-events:none}
@@ -75,6 +77,7 @@ input[type=range]{flex:1;width:100%;height:44px;margin:0;background:none;accent-
 <div class="row"><label for="cols">Amount<input id="cols" type="range" min="2" max="9" value="4"></label><button id="new" type="button" class="go">New flakes</button></div>
 </div>
 </footer>
+<canvas id="front" aria-hidden="true"></canvas>
 <style>
 dialog{border:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);margin:0;width:100%;height:100%;max-width:none;max-height:none;background:#000;color:var(--ink)}
 dialog[open]{display:flex;flex-direction:column}
@@ -333,7 +336,7 @@ function ground(items,wet,W,H,rise,time,tick,deep=0){
 }
 
 // ---- drawing
-const cv=$('view'),cx=cv.getContext('2d'),PAL=new Uint32Array(RGB.map(([r,g,b],i)=>i?(255<<24|b<<16|g<<8|r)>>>0:0));
+let cx=$('view').getContext('2d');const cv=$('view'),PAL=new Uint32Array(RGB.map(([r,g,b],i)=>i?(255<<24|b<<16|g<<8|r)>>>0:0));
 let W=0,H=0,FULL=0,D=1,items=[]; // H: the waterline, at the bottom of what you can see. FULL: the canvas, which runs on under the browser bar
 const stamp=(c,b,w,h)=>{if(c.width!==w||c.height!==h){c.width=w;c.height=h}const x=c.getContext('2d'),im=x.createImageData(w,h),q=new Uint32Array(im.data.buffer);for(let i=0;i<b.length;i++)q[i]=PAL[b[i]];x.putImageData(im,0,0)};
 const sprites=new WeakMap(),floor=document.createElement('canvas');let floorKey='',floorTop=0;
@@ -361,6 +364,15 @@ function draw(){
  cx.drawImage(floor,0,floorTop,floor.width*U,floor.height*U);
  for(const b of balls)drawBall(b);
  for(const p of bits){cx.fillStyle=COL[p.c];cx.fillRect(px(p.x),px(p.y),U,U)}
+ // Two flakes in five, and every snowball, pass in front of the controls; the rest go behind
+ const near=$('front');
+ if(near.width&&S.w!=='still'){
+  const main=cx;cx=near.getContext('2d');cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,near.width,near.height);
+  cx.setTransform(D,0,0,D,-Math.round(ahead.x*D),-Math.round(ahead.y*D));cx.imageSmoothingEnabled=false;
+  for(const p of items)if((p.f.s>>>3)%5<2&&!p.gone&&!caught.has(p.f)&&p.y+N*p.z>ahead.y)cx.drawImage(sprite(p,tickOf(p,t)),px(p.x),px(p.y),N*p.z,N*p.z);
+  for(const b of balls)drawBall(b);
+  cx=main;
+ }else if(near.width)near.getContext('2d').clearRect(0,0,near.width,near.height);
  if(open>=0&&!shelf)large(t);
 }
 const cur=()=>shelf?book[open]:S.fl[open],large=t=>paint($('big'),cur(),t%L,shelf||S.rot);
@@ -554,21 +566,44 @@ addEventListener('popstate',()=>{if(location.hash==='#glossary')enter();else if(
 $('book').addEventListener('close',()=>{shelf=false;slots.textContent='';slotKey='';dirty=true;if(!$('glossary').hidden)$('glossary').focus()});
 
 // ---- controls
+let ahead={x:0,y:0};
+function cover(){
+ const f=document.querySelector('footer').getBoundingClientRect(),c=$('front'),d=Math.min(3,devicePixelRatio||1),x=Math.floor(f.left),y=Math.floor(f.top),w=Math.ceil(f.width),h=Math.ceil(f.height);
+ ahead={x,y};c.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;if(c.width!==w*d||c.height!==h*d){c.width=w*d;c.height=h*d}
+}
 function layout(){
  const r=$('sky').getBoundingClientRect();if(r.width<20||r.height<20)return;
  W=r.width;FULL=r.height;H=Math.min(FULL,innerHeight-$('safe').offsetHeight);D=Math.min(3,devicePixelRatio||1);cv.width=Math.round(W*D);cv.height=Math.round(FULL*D);cv.style.width=W+'px';cv.style.height=FULL+'px';
  if(open>=0){const g=$('stage');fit($('big'),Math.min(g.clientWidth-24,g.clientHeight-24))}
- dirty=true;draw();record();
+ cover();dirty=true;draw();record();
 }
 // ---- browser bars. Safari and Chrome on phones shrink them only when the reader swipes the page, never on request.
+const isFull=()=>document.fullscreenElement||document.webkitFullscreenElement;
 const root=document.documentElement,app=matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches||navigator.standalone;
 function tip(){const swipe=root.classList.contains('roam')&&!root.classList.contains('held');$('hint').textContent=swipe?'Swipe up to shrink the browser bars':''}
-function bars(){
- if(app||document.fullscreenElement){root.classList.remove('roam','held');tip();return}
- if(matchMedia('(pointer:coarse)').matches&&$('sky').offsetHeight-innerHeight>20)root.classList.add('roam');
- if(root.classList.contains('roam')){root.classList.toggle('held',scrollY>50);tip()}
+// low: the page height with bars showing. top: the height while they are shrunk. from: where scrolling began.
+let low=innerHeight,top0=0,from=scrollY,wide=innerWidth,quiet=0;
+const held=()=>root.classList.contains('held');
+function hold(){clearTimeout(quiet);top0=innerHeight;root.classList.add('held');tip()}
+function free(){
+ clearTimeout(quiet);root.classList.remove('held');low=innerHeight;
+ if(scrollY>2000)scrollTo(0,300);from=scrollY;tip(); // always leave room for the next swipe
 }
-addEventListener('scroll',bars,{passive:true});
+function bars(){
+ const h=innerHeight;
+ if(app||isFull()){root.classList.remove('roam','held');tip();return}
+ if(matchMedia('(pointer:coarse)').matches&&$('sky').offsetHeight-h>20)root.classList.add('roam');
+ if(!root.classList.contains('roam'))return;
+ if(innerWidth!==wide){wide=innerWidth;free();return}
+ if(held()){if(h<top0-20)free();else top0=Math.max(top0,h)}
+ else{low=Math.min(low,h);if(h>low+20)hold();else tip()}
+}
+addEventListener('scroll',()=>{
+ bars();if(held()||!root.classList.contains('roam'))return;
+ // A browser whose height never changes: after a good long swipe, take it as done
+ clearTimeout(quiet);if(Math.abs(scrollY-from)>250)quiet=setTimeout(()=>{if(!held())hold()},500);
+},{passive:true});
+globalThis.visualViewport?.addEventListener('resize',()=>{bars();layout()});
 const press=(id,v)=>$(id).setAttribute('aria-pressed',!!v);
 function sync(){
  for(const[id,k,v]of[['weather','w',S.w],['shapes','k',S.k],['schemes','p',S.p]])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset[k]===v);
@@ -581,7 +616,7 @@ function sync(){
 const mark=()=>{undo.push(JSON.stringify(S));if(undo.length>50)undo.shift()};
 const change=(o,again)=>{mark();Object.assign(S,o);if(again){deal();S.fl=S.fl.map(f=>f.keep?f:again(f))}sync()};
 const show=i=>{open=i;$('msg').textContent='';$('one').showModal();sync()};
-const goFull=root.requestFullscreen||root.webkitRequestFullscreen,isFull=()=>document.fullscreenElement||document.webkitFullscreenElement;
+const goFull=root.requestFullscreen||root.webkitRequestFullscreen;
 const canFull=!!goFull&&!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
 $('full').onclick=()=>{try{const r=isFull()?(document.exitFullscreen||document.webkitExitFullscreen).call(document):goFull.call(root,{navigationUI:'hide'});r?.catch?.(()=>{})}catch{}};
 for(const e of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(e,()=>{$('full').textContent=isFull()?'Exit full screen':'Full screen';bars();layout()});
@@ -610,7 +645,7 @@ $('keep').onclick=()=>{
  $('msg').textContent=k?(shelf?'This one stays in the glossary for good.':'New flakes will leave this one alone.'):''};
 $('done').onclick=()=>$('one').close();
 $('one').addEventListener('close',()=>{open=-1;if(shelf)measure();sync()});
-const ro=new ResizeObserver(layout);ro.observe($('sky'));addEventListener('resize',()=>{bars();layout()});ro.observe($('stage'));new ResizeObserver(measure).observe(cells);
+const ro=new ResizeObserver(layout);ro.observe($('sky'));addEventListener('resize',()=>{bars();layout()});ro.observe($('stage'));new ResizeObserver(measure).observe(cells);new ResizeObserver(()=>{cover();dirty=true}).observe(document.querySelector('footer'));
 try{if(localStorage.getItem('snow:open'))fold(true);}catch{}
 bars();tip();
 grown=run?.25:1;sync();
