@@ -49,7 +49,7 @@ canvas{display:block}
 <style>
 footer{position:fixed;inset:auto env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));max-height:85%;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 footer button,footer label{pointer-events:auto}
-#head button{padding:0 11px}@media(max-width:350px){#head{gap:6px}#head button:not(#bar){padding:0 8px;font-size:15px}}
+#head button{padding:0 11px}#film{min-width:88px}@media(max-width:350px){#head{gap:6px}#head button:not(#bar){padding:0 8px;font-size:15px}}
 #head{display:flex;justify-content:flex-end;gap:8px;width:100%;max-width:760px;margin:0 auto;padding:0 16px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 h1{margin:0;font:inherit;position:relative}
@@ -72,7 +72,7 @@ label{display:flex;align-items:center;gap:10px;color:var(--ink);background:var(-
 input[type=range]{flex:1;width:100%;height:44px;margin:0;background:none;accent-color:var(--red)}
 </style>
 <footer>
-<div id="head"><button id="pick" type="button" hidden>Open one</button><button id="glossary" type="button" hidden>Glossary</button><button id="full" type="button" hidden>Full screen</button><h1><button id="bar" type="button" aria-expanded="false" aria-controls="panel"><span class="sr">pixelflakes controls</span><i></i></button></h1></div>
+<div id="head"><button id="film" type="button" hidden>GIF</button><button id="glossary" type="button" hidden>Glossary</button><button id="full" type="button" hidden>Full screen</button><h1><button id="bar" type="button" aria-expanded="false" aria-controls="panel"><span class="sr">pixelflakes controls</span><i></i></button></h1></div>
 <div id="panel" hidden>
 <p id="note">Move finger in a circle to create a snowball. Flick. Hold still to attract snowflakes.</p>
 <div class="row" id="schemes" role="group" aria-label="Colors"><button type="button" data-p="any">Any</button><button type="button" data-p="mono">Mono</button><button type="button" data-p="opp">Opposite</button><button type="button" data-p="split">Split</button><button type="button" data-p="multi">Multi</button></div>
@@ -229,19 +229,21 @@ function paint(cv,f,t,rot){
  for(let i=0;i<b.length;i++)if(b[i]){x.fillStyle=COL[b[i]];x.fillRect(i%N*z,(i/N|0)*z,z,z)}
 }
 
-// GIF: 256 colours, LZW, endless loop
-function gif(w,h,count,get){
- const out=[],u16=v=>out.push(v&255,v>>8),str=s=>{for(const c of s)out.push(c.charCodeAt(0))};
- str('GIF89a');u16(w);u16(h);out.push(0xF7,0,0);
- for(let i=0;i<256;i++)out.push(...(RGB[i]||[0,0,0]));
- out.push(33,255,11);str('NETSCAPE2.0');out.push(3,1,0,0,0);
+// GIF: 256 colors, LZW, endless loop. Works in short bursts so the snow keeps moving; tell(0..1) reports progress.
+async function gif(w,h,count,get,tell){
+ let out=new Uint8Array(1<<20),n=0,rest=performance.now();
+ const room=k=>{if(n+k>out.length){const o=new Uint8Array(out.length*2);o.set(out);out=o}},put=(...v)=>{room(v.length);for(const b of v)out[n++]=b},u16=v=>put(v&255,v>>8),str=t=>{for(const c of t)put(c.charCodeAt(0))};
+ str('GIF89a');u16(w);u16(h);put(0xF7,0,0);
+ for(let i=0;i<256;i++)put(...(RGB[i]||[0,0,0]));
+ put(33,255,11);str('NETSCAPE2.0');put(3,1,0,0,0);
  const tab=new Uint16Array(4096*256);
- for(let n=0;n<count;n++){
-  const px=get(n);
-  out.push(33,249,4,4);u16(n%2?13:12);out.push(0,0,44);u16(0);u16(0);u16(w);u16(h);out.push(0,8);
-  let bits=0,nb=0,block=[],size=9,next=258;
-  const byte=v=>{block.push(v);if(block.length===255){out.push(255,...block);block=[]}};
-  const code=v=>{bits|=v<<nb;nb+=size;while(nb>=8){byte(bits&255);bits>>>=8;nb-=8}};
+ for(let f=0;f<count;f++){
+  if(performance.now()-rest>24){tell?.(f/count);await new Promise(r=>setTimeout(r));rest=performance.now()}
+  const px=get(f);
+  put(33,249,4,4);u16(f%2?13:12);put(0,0,44);u16(0);u16(0);u16(w);u16(h);put(0,8);
+  room(px.length*2+600); // more than a frame can need
+  let bits=0,nb=0,at=n++,len=0,size=9,next=258;
+  const code=v=>{bits|=v<<nb;nb+=size;while(nb>=8){out[n++]=bits&255;bits>>>=8;nb-=8;if(++len===255){out[at]=255;at=n++;len=0}}};
   tab.fill(0);code(256);let cur=px[0];
   for(let i=1;i<px.length;i++){
    const v=px[i],k=cur*256+v;
@@ -251,11 +253,10 @@ function gif(w,h,count,get){
    else{if(next===1<<size)size++;tab[k]=next++}
    cur=v;
   }
-  code(cur);code(257);if(nb)byte(bits&255);
-  if(block.length)out.push(block.length,...block);
-  out.push(0);
+  code(cur);code(257);if(nb){out[n++]=bits&255;len++}
+  out[at]=len;if(len)out[n++]=0;
  }
- out.push(59);return new Uint8Array(out);
+ put(59);return out.slice(0,n);
 }
 const KEY='snow:wall',WX=['flurry','heavy','drift','still'];
 const ok=f=>f&&['s','c','z'].every(k=>Number.isFinite(f[k]))&&(f.h===undefined||f.h===null||Number.isFinite(f.h))&&(f.k==='star'||f.k==='crystal')&&SCHEMES.includes(f.p);
@@ -284,15 +285,18 @@ function wind(p,z){
 // Live only: how far tilting and shaking the phone have carried the snow so far, in pixels.
 // Every flake adds this to its own path, by its own weight and (for a shake) its own angle, so nothing ever jumps.
 const pull={on:false,x:0,y:0,vx:0,vy:0,dx:0,dy:0,kx:0,ky:0,sx:0,sy:0};
+let reel=0; // when a GIF started, in sky time: its first frame is the sky as it was then
 function fly(p,z,s,time,W,H,loop){
- const X=W+s,Y=H+s;let[vx,vy]=wind(p,z);
+ const X=W+s,Y=H+s;let[vx,vy]=wind(p,z);const wx=vx,wy=vy,g=pull.on&&heard?(.45+.75*p.x)*(.7+.2*z):0;
+ if(loop){vx+=pull.vx*g;vy+=pull.vy*g}
  if(loop){let a=Math.round(vx*loop/X),b=Math.round(vy*loop/Y);if(!a&&!b)Math.abs(vx)/X>Math.abs(vy)/Y?a=Math.sign(vx):b=Math.sign(vy)||1;vx=a*X/loop;vy=b*Y/loop}
- const sway=p.amp*Math.sin(TAU*p.c*time/12+p.ph);
- let ox=loop?0:p.nx||0,oy=loop?0:p.ny||0,fall=vy>0?1:0;
- if(!loop&&pull.used){
+ const sway=p.amp*Math.sin(TAU*p.c*(loop?reel+time:time)/12+p.ph);
+ let ox=p.nx||0,oy=p.ny||0,fall=vy>0?1:0;
+ if(loop){ox+=wx*reel;oy+=wy*reel}
+ if(pull.used){
   const k=(.45+.75*p.x)*(.7+.2*z),a=(p.y-.5)*2.6,c=Math.cos(a)*k,q=Math.sin(a)*k;
   ox+=pull.dx*k+pull.sx*c-pull.sy*q;oy+=pull.dy*k+pull.sx*q+pull.sy*c;
-  if(pull.on&&heard)fall=Math.min(1,Math.max(0,(vy+pull.vy*k+8)/16)); // melting eases in and out as the snow turns round
+  if(pull.on&&heard&&!loop)fall=Math.min(1,Math.max(0,(vy+pull.vy*k+8)/16)); // melting eases in and out as the snow turns round
  }
  return{x:mod(p.x*X+vx*time+sway+ox,X)-s,y:mod(p.y*Y+vy*time+sway*.4+oy,Y)-s,fall};
 }
@@ -348,7 +352,7 @@ function dots(time,W,H,loop,rise){
  return DOTS.slice(0,crowd(AIR[S.w].dots,W,H,600)).map((p,i)=>{
   const s=p.z+1,q=fly(p,p.z,s,time,W,H,loop),c=p.v<.3?WHITE:ink(cool(),p.v<.6?5:p.v<.8?3:1);
   // In a drift, a third of the powder skims over the bank
-  if(S.w==='drift'&&i%3===0)q.y=H-bank(q.x,W,H,rise,loop?0:time)-3-p.y*p.y*46;
+  if(S.w==='drift'&&i%3===0)q.y=H-bank(q.x,W,H,rise,loop?reel:time)-3-p.y*p.y*46;
   return{x:q.x,y:q.y,s,c};
  });
 }
@@ -597,11 +601,28 @@ for(const k of['touchstart','touchmove','touchend','touchcancel'])document.addEv
 },{passive:true});
 
 // ---- saving. A flake's GIF loops in 48 frames.
-// Phones get the share sheet (Save to Photos); everything else a normal download.
+// The whole sky, from this moment on: 12 seconds of weather, or 6 of still snow. Everything it needs is held as it was at the start.
+async function film(tell){
+ const w=Math.min(640,Math.floor(W)),h=Math.min(1000,Math.floor(H)),still=S.w==='still',now={w:S.w,cols:S.cols,h:S.h,p:S.p,mp:S.mp,fl:S.fl},c0=cold,start=clock,rise=grown,tick=Math.floor(clock*FPS);
+ return gif(w,h,still?L:L*2,t=>during(now,()=>{
+  const t1=turnover,c1=cold;turnover=null;cold=c0;reel=start;
+  try{
+   const px=new Uint8Array(w*h),time=t/FPS,all=scene(time,w,h,12),front=p=>!still&&(p.f.s>>>3)%5<2;
+   const box=(b,bw,bh,z,ox,oy)=>{ox=Math.round(ox);oy=Math.round(oy);for(let j=0;j<bh*z;j++){const y=oy+j;if(y<0||y>=h)continue;const r=(j/z|0)*bw;for(let i=0;i<bw*z;i++){const x=ox+i,v=b[r+(i/z|0)];if(v&&x>=0&&x<w)px[y*w+x]=v}}};
+   const flake=p=>{const b=thaw(frame(p.f,tickOf(p,tick+t)),p.m);box(icy(p.f)?frost(b):b,N,N,p.z,p.x,p.y)};
+   for(const p of dots(time,w,h,12,rise))box([p.c],1,1,p.s,p.x,p.y);
+   for(const p of all)if(!front(p))flake(p);
+   const g=ground(all,[],w,h,rise,start,tick+t);box(g.b,g.w,g.h,U,0,h-g.h*U);
+   for(const p of all)if(front(p))flake(p);
+   return px;
+  }finally{turnover=t1;cold=c1}
+ }),tell);
+}
+// Phones get the share sheet (Messages, Mail, Save to Photos); everything else a normal download.
 async function send(btn,name,build){
  let file=btn.file;const was=btn.dataset.was||btn.textContent;btn.dataset.was=was;
  try{
-  if(!file){btn.disabled=true;btn.textContent='Making';await new Promise(r=>setTimeout(r,30));const blob=await build();file=new File([blob],name,{type:blob.type})}
+  if(!file){btn.disabled=true;btn.textContent='Making';await new Promise(r=>setTimeout(r,30));const blob=await build(v=>btn.textContent=Math.round(v*100)+'%');file=new File([blob],name,{type:blob.type})}
   btn.disabled=false;btn.file=null;
   if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
   else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
@@ -609,13 +630,14 @@ async function send(btn,name,build){
  }catch(e){
   btn.disabled=false;
   // The phone wants a fresh tap if making the file took too long: keep it ready.
-  if(e.name==='NotAllowedError'&&file){btn.file=file;btn.textContent='Tap to save';return}
-  if(e.name!=='AbortError')$('msg').textContent='That did not save. Tap again.';
+  if(e.name==='NotAllowedError'&&file){btn.file=file;btn.textContent='Send';return}
+  if(e.name!=='AbortError'){$('msg').textContent='That did not save. Tap again.';if(btn.id==='film'){btn.textContent='Try again';return}}
  }
  btn.textContent=was;
 }
 const G=b=>new Blob([b],{type:'image/gif'});
-$('gif').onclick=e=>{const f=cur(),rot=shelf||S.rot,z=14,e2=N*z;send(e.currentTarget,`flake_${f.s}.gif`,()=>G(gif(e2,e2,L,t=>{const b=frame(f,t,rot),px=new Uint8Array(e2*e2);for(let y=0;y<e2;y++)for(let x=0;x<e2;x++)px[y*e2+x]=b[(y/z|0)*N+(x/z|0)];return px})))};
+$('gif').onclick=e=>{const f=cur(),rot=shelf||S.rot,z=14,e2=N*z;send(e.currentTarget,`flake_${f.s}.gif`,async tell=>G(await gif(e2,e2,L,t=>{const b=frame(f,t,rot),px=new Uint8Array(e2*e2);for(let y=0;y<e2;y++)for(let x=0;x<e2;x++)px[y*e2+x]=b[(y/z|0)*N+(x/z|0)];return px},tell)))};
+$('film').onclick=e=>send(e.currentTarget,'pixelflakes.gif',async tell=>G(await film(tell)));
 $('png').onclick=e=>{const f=cur(),rot=shelf||S.rot,n=Math.floor((shelf?turn:clock)*FPS)%L;send(e.currentTarget,`flake_${f.s}.png`,()=>{const c=document.createElement('canvas');c.width=c.height=N*24;paint(c,f,n,rot);return new Promise(r=>c.toBlob(r,'image/png'))})};
 
 // ---- glossary: every flake made here, oldest first, up to five thousand. Only the ones on screen are drawn.
@@ -904,7 +926,7 @@ globalThis.visualViewport?.addEventListener('resize',()=>{bars();layout()});
 const press=(id,v)=>$(id).setAttribute('aria-pressed',!!v);
 function sync(){
  for(const[id,k,v]of[['schemes','p',S.p]])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset[k]===v);
- for(const b of[$('gif'),$('png')])if(b.file){b.file=null;b.textContent=b.dataset.was}
+ for(const b of[$('gif'),$('png'),$('film')])if(b.file){b.file=null;b.textContent=b.dataset.was}
  if(open>=0){const k=!!cur().keep;press('keep',k);$('keep').textContent=k?'Kept':'Keep'}
  layout();save();
 }
@@ -917,13 +939,12 @@ $('full').onclick=()=>{try{const r=isFull()?(document.exitFullscreen||document.w
 for(const e of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(e,()=>{$('full').textContent=isFull()?'Exit full screen':'Full screen';bars();layout()});
 // Android can go truly full screen, but only from a tap: take the first one.
 if(canFull&&!app&&/Android/.test(navigator.userAgent))addEventListener('pointerup',()=>{if(!isFull())goFull.call(root,{navigationUI:'hide'})?.catch?.(()=>{})},{once:true});
-const fold=v=>{$('glossary').hidden=$('pick').hidden=!v;$('bar').setAttribute('aria-expanded',v);$('panel').hidden=!v;$('full').hidden=!v||!canFull;};
+const fold=v=>{$('glossary').hidden=$('film').hidden=!v;$('bar').setAttribute('aria-expanded',v);$('panel').hidden=!v;$('full').hidden=!v||!canFull;};
 // The toggle drops to the bottom as the controls close: ignore a closing tap that lands on it
 $('bar').onclick=()=>{if(performance.now()-shutAt>400)fold($('panel').hidden)};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('panel').hidden&&!document.querySelector('dialog[open]')){fold(false);$('bar').focus()}});
 $('schemes').onclick=e=>{const p=e.target.dataset.p;if(p)change({p})};
 
-$('pick').onclick=()=>{const q=items.filter(p=>!p.gone&&p.m<.3&&p.x>-40&&p.y>-40&&p.x<W-20&&p.y<H-20);if(q.length||items.length)show(one(q.length?q:items).i)};
 const edit=o=>{if(shelf){const f={...cur(),keep:undefined,...o};add(f);open=book.findIndex(b=>b&&key(b)===key(f));$('msg').textContent='';stock();sync();return}S.fl[open]={...S.fl[open],...o};$('msg').textContent='';sync()};
 $('vary').onclick=()=>edit({s:seed()});
 $('tint').onclick=()=>edit({...varied(),p:S.p==='any'?one(SCHEMES):S.p});
