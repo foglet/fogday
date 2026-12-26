@@ -25,7 +25,7 @@ def main():
     the second a unicode-range, so it loads only when a Library card needs it."""
     s2t = opencc.OpenCC("s2tw")
     chars = set()
-    for d in ("words.json", "snacks.json", "seafood.json", "boba.json", "flip.json", "cities.json", "lotus.json", "colloquial.json", "glossary.json", "fifty.json", "health.json", "tea.json", "gaming.json", "double.json", "opposites.json", "lion.json", "twister.json", "frames.json", "patterns.json", "s36.json"):
+    for d in ("words.json", "snacks.json", "seafood.json", "boba.json", "flip.json", "cities.json", "lotus.json", "colloquial.json", "glossary.json", "fifty.json", "health.json", "tea.json", "gaming.json", "films.json", "double.json", "opposites.json", "lion.json", "twister.json", "frames.json", "patterns.json", "s36.json"):
         for w in json.loads((HERE / d).read_text(encoding="utf-8")):
             chars |= set(s2t.convert(w["w"]))
     lib = set()
