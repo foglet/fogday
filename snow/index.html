@@ -64,7 +64,7 @@ label{display:flex;align-items:center;gap:10px;color:var(--ink);background:var(-
 input[type=range]{flex:1;width:100%;height:44px;margin:0;background:none;accent-color:var(--red)}
 </style>
 <footer>
-<div id="head"><button id="full" type="button" hidden>Full screen</button><h1><button id="bar" type="button" aria-expanded="false" aria-controls="panel"><span class="sr">pixelflakes controls</span><i></i></button></h1></div>
+<div id="head"><button id="glossary" type="button" hidden>Glossary</button><button id="full" type="button" hidden>Full screen</button><h1><button id="bar" type="button" aria-expanded="false" aria-controls="panel"><span class="sr">pixelflakes controls</span><i></i></button></h1></div>
 <div id="panel" hidden>
 <p id="note">Move finger in a circle to create a snowball. Flick.</p>
 <div class="row" id="weather" role="group" aria-label="Weather"><button type="button" data-w="flurry">Flurries</button><button type="button" data-w="heavy">Heavy</button><button type="button" data-w="drift">Drift</button><button type="button" data-w="still">Still</button></div>
@@ -82,6 +82,24 @@ dialog[open]{display:flex;flex-direction:column}
 #tools{padding:10px 16px 14px;display:grid;gap:10px;width:100%;max-width:560px;margin:0 auto}
 #msg{min-height:22px;text-align:center;color:var(--dim)}
 </style>
+<style>
+#top{display:flex;align-items:baseline;gap:12px;padding:12px 16px 8px}
+#top h2{margin:0;font-size:24px;line-height:1.05;font-weight:600;flex:1}
+#cells{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#sheet{position:sticky;top:0;pointer-events:none}
+#slots{position:relative;overflow:hidden}
+#slots button{position:absolute;left:0;top:0;min-height:0;padding:0;background:none;border:0;touch-action:pan-y;-webkit-tap-highlight-color:transparent}
+#slots button:focus-visible{outline-offset:-3px}
+#size{display:flex;gap:8px;align-items:center;padding:10px 16px 14px}
+#back{margin-right:auto;min-height:44px;display:flex;align-items:center;color:var(--ink);text-decoration:none;font-weight:600;font-size:19px;white-space:nowrap}
+@media(max-width:374px){#size{gap:6px}#back{font-size:16px}#size button{font-size:14px;padding:0 8px}}
+#back:hover{text-decoration:underline}#back:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+</style>
+<dialog id="book" aria-labelledby="bookName">
+<div id="top"><h2 id="bookName">Glossary</h2><span id="count" role="status"></span></div>
+<div id="cells"><canvas id="sheet" aria-hidden="true"></canvas><div id="slots"></div></div>
+<div id="size"><a id="back" href="https://fogday.com/snow/">&lt; pixelflake</a><button id="less" type="button">Smaller</button><button id="more" type="button">Bigger</button></div>
+</dialog>
 <dialog id="one" aria-label="One snowflake">
 <div id="stage"><canvas id="big"></canvas></div>
 <div id="tools"><div id="msg" role="status"></div>
@@ -157,8 +175,8 @@ function gene(f){const k=f.s+'|'+f.c+f.k+f.p;if(!memo.has(k)){if(memo.size>400)m
 // Every point is placed by angle and distance, then snapped to the grid, so a turning flake stays true pixel art.
 // One rotation loop turns a flake by one or two steps of its own symmetry, so the last frame meets the first.
 const snap=v=>v<0?-Math.round(-v-1e-6):Math.round(v-1e-6);
-function frame(f,time){
- const g=gene(f),b=new Uint8Array(N*N),t=time%T,star=g.k==='star',turns=star?4:6,step=2*Math.PI/turns,A=S.rot?g.spin*step*(time%L)/L:0;
+function frame(f,time,rot=S.rot){
+ const g=gene(f),b=new Uint8Array(N*N),t=time%T,star=g.k==='star',turns=star?4:6,step=2*Math.PI/turns,A=rot?g.spin*step*(time%L)/L:0;
  const put=(x,y,c)=>{x=snap(x);y=snap(y);if(Math.abs(x)<=C&&Math.abs(y)<=C)b[(C+y)*N+C+x]=c};
  // r along an arm, s to its side
  const all=(th,r,s,c)=>{for(let j=0;j<turns;j++){const a=th+A+j*step,p=Math.cos(a),q=Math.sin(a);put(r*p-s*q,r*q+s*p,c)}};
@@ -192,8 +210,8 @@ function thaw(b,m){
   if(late<0)o[i]=b[i];else if(late<1){const j=i+N*Math.floor(late*9);if(j<o.length&&!o[j])o[j]=b[i]}}
  return o;
 }
-function paint(cv,f,t){
- const z=cv.width/N,x=cv.getContext('2d'),b=frame(f,t);
+function paint(cv,f,t,rot){
+ const z=cv.width/N,x=cv.getContext('2d'),b=frame(f,t,rot);
  x.fillStyle='#000';x.fillRect(0,0,cv.width,cv.height);
  for(let i=0;i<b.length;i++)if(b[i]){x.fillStyle=COL[b[i]];x.fillRect(i%N*z,(i/N|0)*z,z,z)}
 }
@@ -343,8 +361,9 @@ function draw(){
  cx.drawImage(floor,0,floorTop,floor.width*U,floor.height*U);
  for(const b of balls)drawBall(b);
  for(const p of bits){cx.fillStyle=COL[p.c];cx.fillRect(px(p.x),px(p.y),U,U)}
- if(open>=0)paint($('big'),S.fl[open],t%L);
+ if(open>=0&&!shelf)large(t);
 }
+const cur=()=>shelf?book[open]:S.fl[open],large=t=>paint($('big'),cur(),t%L,shelf||S.rot);
 
 // ---- snowballs. Circling a finger rolls one up; it soaks up nearby flakes and their colors. Let go fast to throw it.
 let balls=[],bits=[],caught=new WeakMap(),grip=null;
@@ -415,6 +434,7 @@ const drop=(e,cancel)=>{
  if(!grip||e.pointerId!==grip.id)return;const g=grip,p=spot(e);grip=null;
  if(g.ball){const a=g.trail[0],z=g.trail[g.trail.length-1],dt=Math.max(16,z.t-a.t)/1000,still=p.t-z.t>120;let vx=still?0:(z.x-a.x)/dt,vy=still?0:(z.y-a.y)/dt;const v=Math.hypot(vx,vy),k=v>2600?2600/v:1;Object.assign(g.ball,{held:false,vx:vx*k,vy:vy*k});return}
  if(cancel||g.far>10)return;
+ if(!$('panel').hidden){fold(false);return} // a tap on the snow closes the controls
  let best=null,bd=1e9;for(const q of items){if(q.gone)continue;const s=N*q.z,d=Math.hypot(q.x+s/2-p.x,q.y+s/2-p.y)-s*.36;if(d<Math.min(bd,24)||d<=0){best=q;bd=Math.max(0,d)}}
  if(best)show(best.i);
 };
@@ -448,16 +468,97 @@ async function send(btn,name,build){
  btn.textContent=was;
 }
 const G=b=>new Blob([b],{type:'image/gif'});
-$('gif').onclick=e=>{const f=S.fl[open],z=14,e2=N*z;send(e.currentTarget,`flake_${f.s}.gif`,()=>G(gif(e2,e2,L,t=>{const b=frame(f,t),px=new Uint8Array(e2*e2);for(let y=0;y<e2;y++)for(let x=0;x<e2;x++)px[y*e2+x]=b[(y/z|0)*N+(x/z|0)];return px})))};
-$('png').onclick=e=>{const f=S.fl[open],n=Math.floor(clock*FPS)%L;send(e.currentTarget,`flake_${f.s}.png`,()=>{const c=document.createElement('canvas');c.width=c.height=N*24;paint(c,f,n);return new Promise(r=>c.toBlob(r,'image/png'))})};
+$('gif').onclick=e=>{const f=cur(),rot=shelf||S.rot,z=14,e2=N*z;send(e.currentTarget,`flake_${f.s}.gif`,()=>G(gif(e2,e2,L,t=>{const b=frame(f,t,rot),px=new Uint8Array(e2*e2);for(let y=0;y<e2;y++)for(let x=0;x<e2;x++)px[y*e2+x]=b[(y/z|0)*N+(x/z|0)];return px})))};
+$('png').onclick=e=>{const f=cur(),rot=shelf||S.rot,n=Math.floor((shelf?turn:clock)*FPS)%L;send(e.currentTarget,`flake_${f.s}.png`,()=>{const c=document.createElement('canvas');c.width=c.height=N*24;paint(c,f,n,rot);return new Promise(r=>c.toBlob(r,'image/png'))})};
 $('saveWall').onclick=e=>send(e.currentTarget,'snow.gif',()=>G(film()));
+
+// ---- glossary: every flake made here, newest first, up to a thousand. Only the ones on screen are drawn.
+const CAP=1000,KINDS=['star','crystal'];
+let book=[],have=new Set(),shelf=false,turn=0,across=3,shift=null,pinch=null,pinched=false,slotKey='',nextUp=0,later=0;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const key=f=>[f.s,f.c,f.k,f.p,f.h??''].join();
+try{for(const a of JSON.parse(localStorage.getItem('snow:book'))||[]){const f={s:a[0],c:a[1],k:KINDS[a[2]],p:SCHEMES[a[3]],z:.5,h:a[4]??undefined,keep:!!a[5]};if(ok(f)&&!have.has(key(f))){have.add(key(f));book.push(f)}}
+ across=Math.min(12,Math.max(2,+localStorage.getItem('snow:across')||3))}catch{}
+const stock=()=>{clearTimeout(later);later=setTimeout(shelve,300)};
+const shelve=()=>{try{localStorage.setItem('snow:book',JSON.stringify(book.map(f=>[f.s,f.c,KINDS.indexOf(f.k),SCHEMES.indexOf(f.p),f.h??null,f.keep?1:0])))}catch{}};
+addEventListener('pagehide',shelve);
+function add(f){
+ if(have.has(key(f)))return false;have.add(key(f));book.unshift({...f});
+ // Full: the oldest flake that isn't kept makes room
+ while(book.length>CAP){let i=book.findLastIndex(b=>!b.keep);if(i<1)i=book.length-1;have.delete(key(book[i]));book.splice(i,1)}
+ return true;
+}
+function record(){let n=0;for(const i of items.map(p=>p.i).sort((a,b)=>b-a))if(add(S.fl[i]))n++;if(n)stock()}
+const cells=$('cells'),slots=$('slots'),sheet=$('sheet'),faces=new WeakMap();
+const cols=()=>Math.round(across*Math.max(1,cells.clientWidth/480)),EDGE=8;
+const where=(i,n,w)=>({x:EDGE+i%n*w,y:Math.floor(i/n)*w});
+function measure(){
+ const w=cells.clientWidth,h=cells.clientHeight,d=Math.min(3,devicePixelRatio||1);if(!w||!h)return;
+ if(sheet.width!==Math.round(w*d)||sheet.height!==Math.round(h*d)){sheet.width=Math.round(w*d);sheet.height=Math.round(h*d);sheet.style.width=w+'px';sheet.style.height=h+'px'}
+ slots.style.marginTop=-h+'px';slots.style.height=Math.max(h,Math.ceil(book.length/cols())*(w-2*EDGE)/cols())+'px';
+ $('count').textContent=`${book.length.toLocaleString('en-US')} of 1,000`;$('less').disabled=across>=12;$('more').disabled=across<=2;slotKey='';
+}
+function drawBook(now){
+ const W=cells.clientWidth,H=cells.clientHeight;if(!W||!sheet.width)return;
+ const n=cols(),w=(W-2*EDGE)/n,top=cells.scrollTop,d=sheet.width/W,x=sheet.getContext('2d'),t=Math.floor(turn*FPS);
+ const a=Math.max(0,Math.floor(top/w)*n),b=Math.min(book.length,(Math.floor((top+H)/w)+1)*n);
+ // Real buttons sit over the picture, so taps, keyboards and screen readers all work
+ const k=[a,b,n,w].join();if(k!==slotKey&&!pinch){slotKey=k;
+  while(slots.children.length>b-a)slots.lastChild.remove();while(slots.children.length<b-a){const q=document.createElement('button');q.type='button';slots.append(q)}
+  for(let i=a;i<b;i++){const q=slots.children[(i-a+a%Math.max(1,b-a))%(b-a)],p=where(i,n,w);q.dataset.i=i;q.setAttribute('aria-label',`Snowflake ${i+1}${book[i].keep?', kept':''}`);q.style.width=q.style.height=w+'px';q.style.transform=`translate(${p.x}px,${p.y}px)`}}
+ // Redraw at most 70 flakes per screen refresh and take turns, so a tiny grid of hundreds stays smooth
+ const m=b-a;let left=70,resume=-1;
+ for(let j=0;j<m;j++){const i=a+(nextUp+j)%m,f=book[i];let c=faces.get(f);
+  const want=(t+i*5)%L;if(c&&c.t===want)continue;
+  if(c&&left<=0){if(resume<0)resume=(nextUp+j)%m;continue}
+  if(!c){c={c:document.createElement('canvas'),t:-1};faces.set(f,c)}
+  stamp(c.c,frame(f,want,true),N,N);c.t=want;left--}
+ if(resume>=0)nextUp=resume;
+ x.setTransform(1,0,0,1,0,0);x.imageSmoothingEnabled=false;x.fillStyle='#000';x.fillRect(0,0,sheet.width,sheet.height);
+ let e=1;if(shift){e=Math.min(1,(now-shift.at)/260);e=1-(1-e)**3;if(e>=1)shift=null}
+ for(let i=a;i<b;i++){
+  let{x:X,y:Y}=where(i,n,w),s=w;Y-=top;
+  if(shift){const o=where(i,shift.n,shift.w);X=o.x+(X-o.x)*e;Y=o.y-shift.top+(Y-o.y+shift.top)*e;s=shift.w+(w-shift.w)*e}
+  const z=shift?s*d/N:Math.max(1,Math.floor(s*d/N)),q=z*N,px=Math.round(X*d+(s*d-q)/2),py=Math.round(Y*d+(s*d-q)/2);
+  x.drawImage(faces.get(book[i]).c,px,py,q,q);
+  if(book[i].keep){const u=Math.max(3,Math.round(s*d*.05));x.fillStyle='#ffd23f';x.fillRect(Math.round((X+s)*d)-u*2,Math.round((Y+s)*d)-u*2,u,u)}
+ }
+}
+// Change how many fit across, keeping the flake at height y in place
+function resize(n,y=cells.clientHeight/2,xx=cells.clientWidth/2){
+ n=Math.min(12,Math.max(2,n));if(n===across)return;
+ const W=cells.clientWidth-2*EDGE,c0=cols(),w0=W/c0,top=cells.scrollTop,i=Math.min(book.length-1,Math.floor((top+y)/w0)*c0+Math.min(c0-1,Math.max(0,Math.floor((xx-EDGE)/w0)))),off=(top+y)/w0%1;
+ across=n;try{localStorage.setItem('snow:across',n)}catch{}
+ measure();const w=W/cols();cells.scrollTop=(Math.floor(i/cols())+off)*w-y;
+ if(!calm)shift={n:c0,w:w0,top,at:performance.now()};
+}
+const apart=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+cells.addEventListener('touchstart',e=>{pinch=e.touches.length===2?{d:apart(e),n:across}:null;pinched=!!pinch},{passive:true});
+cells.addEventListener('touchmove',e=>{
+ if(!pinch||e.touches.length!==2)return;e.preventDefault();
+ const r=apart(e)/pinch.d,q=cells.getBoundingClientRect(),n=Math.round(pinch.n/r);
+ if(Math.abs(r-1)>.12)resize(n,(e.touches[0].clientY+e.touches[1].clientY)/2-q.top,(e.touches[0].clientX+e.touches[1].clientX)/2-q.left);
+},{passive:false});
+cells.addEventListener('touchend',e=>{if(!e.touches.length){pinch=null;setTimeout(()=>pinched=false,60)}});
+for(const g of['gesturestart','gesturechange'])cells.addEventListener(g,e=>e.preventDefault());
+let roll=0;cells.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();roll+=e.deltaY;if(Math.abs(roll)>30){const q=cells.getBoundingClientRect();resize(across+Math.sign(roll),e.clientY-q.top,e.clientX-q.left);roll=0}},{passive:false});
+$('less').onclick=()=>resize(across+1);$('more').onclick=()=>resize(across-1);
+slots.onclick=e=>{const b=e.target.closest('button');if(b&&!pinched)show(+b.dataset.i)};
+// The glossary is its own address (#glossary), so the phone's Back gesture leaves it too
+const enter=()=>{if(shelf)return;shelf=true;$('book').showModal();cells.scrollTop=0;measure()};
+$('glossary').onclick=()=>{try{history.pushState({book:1},'','#glossary')}catch{}enter()};
+const leave=()=>{if(history.state?.book)history.back();else{try{history.replaceState(null,'',location.pathname+location.search)}catch{}$('book').close()}};
+$('back').onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();leave()};
+$('book').addEventListener('cancel',e=>{if(e.target===$('book')){e.preventDefault();leave()}});
+addEventListener('popstate',()=>{if(location.hash==='#glossary')enter();else if(shelf){if($('one').open)$('one').close();$('book').close()}});
+$('book').addEventListener('close',()=>{shelf=false;slots.textContent='';slotKey='';dirty=true;if(!$('glossary').hidden)$('glossary').focus()});
 
 // ---- controls
 function layout(){
  const r=$('sky').getBoundingClientRect();if(r.width<20||r.height<20)return;
  W=r.width;FULL=r.height;H=Math.min(FULL,innerHeight-$('safe').offsetHeight);D=Math.min(3,devicePixelRatio||1);cv.width=Math.round(W*D);cv.height=Math.round(FULL*D);cv.style.width=W+'px';cv.style.height=FULL+'px';
  if(open>=0){const g=$('stage');fit($('big'),Math.min(g.clientWidth-24,g.clientHeight-24))}
- dirty=true;draw();
+ dirty=true;draw();record();
 }
 // ---- browser bars. Safari and Chrome on phones shrink them only when the reader swipes the page, never on request.
 const root=document.documentElement,app=matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches||navigator.standalone;
@@ -474,7 +575,7 @@ function sync(){
  press('match',S.match);press('spin',S.rot);press('melt',S.melt);
  $('cols').value=S.cols;$('undo').disabled=!undo.length;$('play').textContent=run?'Pause':'Play';
  for(const b of[$('gif'),$('png'),$('saveWall')])if(b.file){b.file=null;b.textContent=b.dataset.was}
- if(open>=0){const k=!!S.fl[open].keep;press('keep',k);$('keep').textContent=k?'Kept':'Keep'}
+ if(open>=0){const k=!!cur().keep;press('keep',k);$('keep').textContent=k?'Kept':'Keep'}
  layout();save();
 }
 const mark=()=>{undo.push(JSON.stringify(S));if(undo.length>50)undo.shift()};
@@ -486,7 +587,7 @@ $('full').onclick=()=>{try{const r=isFull()?(document.exitFullscreen||document.w
 for(const e of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(e,()=>{$('full').textContent=isFull()?'Exit full screen':'Full screen';bars();layout()});
 // Android can go truly full screen, but only from a tap: take the first one.
 if(canFull&&!app&&/Android/.test(navigator.userAgent))addEventListener('pointerup',()=>{if(!isFull())goFull.call(root,{navigationUI:'hide'})?.catch?.(()=>{})},{once:true});
-const fold=v=>{$('bar').setAttribute('aria-expanded',v);$('panel').hidden=!v;$('full').hidden=!v||!canFull;try{localStorage.setItem('snow:open',v?'1':'')}catch{}};
+const fold=v=>{$('glossary').hidden=!v;$('bar').setAttribute('aria-expanded',v);$('panel').hidden=!v;$('full').hidden=!v||!canFull;try{localStorage.setItem('snow:open',v?'1':'')}catch{}};
 $('bar').onclick=()=>fold($('panel').hidden);
 $('new').onclick=()=>change({},make);
 $('weather').onclick=e=>{const w=e.target.dataset.w;if(w){grown=run?.25:1;change({w})}};
@@ -500,19 +601,24 @@ $('undo').onclick=()=>{if(undo.length){S=JSON.parse(undo.pop());sync()}};
 $('play').onclick=()=>{run=!run;sync()};
 $('pick').onclick=()=>{const q=items.filter(p=>!p.gone&&p.m<.3&&p.x>-40&&p.y>-40&&p.x<W-20&&p.y<H-20);if(q.length||items.length)show(one(q.length?q:items).i)};
 $('ball').onclick=()=>{const left=Math.random()<.5,b=newBall(left?W*.12:W*.88,H*.6);b.r=Math.min(biggest(),9);gather(b,50);Object.assign(b,{held:false,vx:(left?1:-1)*(380+Math.random()*350),vy:-220-Math.random()*160})};
-const edit=o=>{mark();S.fl[open]={...S.fl[open],...o};$('msg').textContent='';sync()};
+const edit=o=>{if(shelf){const f={...cur(),keep:undefined,...o};add(f);open=book.findIndex(b=>key(b)===key(f));$('msg').textContent='';stock();sync();return}mark();S.fl[open]={...S.fl[open],...o};$('msg').textContent='';sync()};
 $('vary').onclick=()=>edit({s:seed()});
 $('tint').onclick=()=>edit({...tint(),h:undefined,p:S.p==='any'?one(SCHEMES):S.p});
-$('keep').onclick=()=>{const k=!S.fl[open].keep;edit({keep:k});$('msg').textContent=k?'New flakes will leave this one alone.':''};
+$('keep').onclick=()=>{
+ const f=cur(),k=!f.keep,b=book.find(b=>key(b)===key(f));
+ if(shelf){f.keep=k;for(const q of S.fl)if(key(q)===key(f))q.keep=k;stock();sync()}else{if(b)b.keep=k;edit({keep:k});stock()}
+ $('msg').textContent=k?(shelf?'This one stays in the glossary for good.':'New flakes will leave this one alone.'):''};
 $('done').onclick=()=>$('one').close();
-$('one').addEventListener('close',()=>{open=-1;sync()});
-const ro=new ResizeObserver(layout);ro.observe($('sky'));addEventListener('resize',()=>{bars();layout()});ro.observe($('stage'));
+$('one').addEventListener('close',()=>{open=-1;if(shelf)measure();sync()});
+const ro=new ResizeObserver(layout);ro.observe($('sky'));addEventListener('resize',()=>{bars();layout()});ro.observe($('stage'));new ResizeObserver(measure).observe(cells);
 try{if(localStorage.getItem('snow:open'))fold(true);}catch{}
 bars();tip();
 grown=run?.25:1;sync();
+if(location.hash==='#glossary')enter();
 let was=0;
 requestAnimationFrame(function go(now){
  const dt=Math.min(.05,(now-was)/1000||0);was=now;
+ if(shelf){if(!calm)turn+=dt;if(open>=0)large(Math.floor(turn*FPS));else drawBook(now);requestAnimationFrame(go);return}
  if(run){clock+=dt;grown=Math.min(1,grown+dt/40)}
  if(run||balls.length||bits.length||dirty){step(dt);draw();dirty=false}
  requestAnimationFrame(go);
