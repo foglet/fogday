@@ -105,7 +105,7 @@ const RIM=`vec3 rim(vec3 c,float d){if(uMode!=1)return c;float w=fwidth(d);float
  float g=exp(-abs(d-uR)/${(260*K).toFixed(1)})*.22;return c+vec3(1.,.42,.12)*uFade*max(a,g);}`
  const sea=prog(`in vec2 a;out vec2 m;void main(){m=C+a*${(40000*K).toFixed(1)};gl_Position=uVP*vec4(world(m,-1.),1.);}`,
  `in vec2 m;out vec4 o;${RIM}
- void main(){vec3 c=uMode==3?vec3(.035,.075,.17):uMode==5?vec3(.02,.03,.05):vec3(.016,.027,.036);
+ void main(){vec3 c=uMode==8?vec3(.91,.87,.76):uMode==3?vec3(.035,.075,.17):uMode==5?vec3(.02,.03,.05):vec3(.016,.027,.036);
  if(uMode==4||uMode==6){float d=smoothstep(-.12,.35,uSun.z);c=mix(vec3(.010,.018,.034),vec3(.10,.19,.27),d);}
  if(uMode==7)c=vec3(.03,.045,.06);if(uMode<3){vec2 k=m/${K>2?'5000':'1000'}.;vec2 w=fwidth(k);vec2 g=1.-smoothstep(w*.5,w*1.4,abs(fract(k-.5)-.5));
   float far=1.-smoothstep(${(7000*K).toFixed(1)},${(15000*K).toFixed(1)},distance(m,C));c+=vec3(.10,.14,.17)*max(g.x,g.y)*far*.75;}
@@ -121,7 +121,8 @@ const RIM=`vec3 rim(vec3 c,float d){if(uMode!=1)return c;float w=fwidth(d);float
  void main(){if(uBase==1&&fine(m)||uClip==1&&off(m)||cOut(m))discard;float h=hgt(m);if(h<.05&&z<.3||uMode==5&&near(m,-1.)<0.)discard;
  vec2 e=vec2(uGrid.z*1.5,0.);vec3 n=normalize(vec3(hgt(m-e.xy)-hgt(m+e.xy),hgt(m+e.yx)-hgt(m-e.yx),uGrid.z*3./uEx));
  float l=max(0.,dot(n,normalize(vec3(-1.,1.,1.4))));vec3 c;
- if(uMode==3){c=ramp(sqrt(clamp(h/${M.max.toFixed(1)},0.,1.)))*mix(.62,1.12,l);c=over(c,m,mix(.62,1.12,l));}
+ if(uMode==8){vec3 q0=mix(vec3(.55,.66,.43),vec3(.66,.64,.45),smoothstep(0.,.35,h/${M.max.toFixed(1)}));q0=mix(q0,vec3(.74,.63,.44),smoothstep(.35,1.,h/${M.max.toFixed(1)}));c=q0*mix(.52,1.12,l);}
+ else if(uMode==3){c=ramp(sqrt(clamp(h/${M.max.toFixed(1)},0.,1.)))*mix(.62,1.12,l);c=over(c,m,mix(.62,1.12,l));}
 
  else if(uMode==4||uMode==6){vec3 q=mix(vec3(.34,.40,.33),vec3(.70,.63,.50),smoothstep(0.,.8,h/${M.max.toFixed(1)}));q=over(q,m,.95);
   float lit=texture(uShade,m/(2.*C)).r,day=smoothstep(-.14,.25,uSun.z);if(uMode==6)lit*=1.-.8*fogged(m);
@@ -280,7 +281,7 @@ const RIM=`vec3 rim(vec3 c,float d){if(uMode!=1)return c;float w=fwidth(d);float
    fl={t,h,src,mesh,lines,N};if(view==='floor')hint(VIEWS.floor.s);dirty=true}
   catch(e){console.error(e);flAsk=false;if(view==='floor')hint('The depths did not load. Check your connection and tap Bay floor again.',true)}}
  const HOW=['how it was measured is not recorded','lidar','sonar','ship soundings','blended, no single survey named','land lidar, may be the water surface']
- let wantFloor=false;const floorOn=()=>!!fl&&(view==='floor'||wantFloor);
+ let wantFloor=false,relief=false;const floorOn=()=>!!fl&&(view==='floor'||wantFloor);
  const floorAt=(x,y)=>{if(!fl)return null;const i=Math.floor((x-FL.x)/FL.cell),j=Math.floor((y-FL.y)/FL.cell);if(i<0||j<0||i>=FL.W||j>=FL.H)return null;const k=j*FL.W+i,s=fl.src[k];return fl.h[k]&&s<7?{z:fl.h[k]/10-200,s}:null}
 
  // the sun: minutes after midnight, San Francisco time, on a day of this year
@@ -402,14 +403,14 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
   matrices()
   const mid=hit(innerWidth/2,innerHeight/2)||{h:0},mpp=(cam.d-mid.h*ex*KM/cam.B[2]/LENS)*2*Math.tan(FOV/2)/innerHeight/KM // meters per CSS pixel, at the ground in mid-screen
   if(FINE)pickTiles(mpp,mid.x==null?m2([cam.x,cam.y]):[mid.x,mid.y])
-  const mode=MODES.indexOf(view),dry=(mode===7||wantFloor)&&!!fl,t=calm?1e3:(now-t0)/1000
+  const mode=MODES.indexOf(view)===3&&relief?8:MODES.indexOf(view),dry=(mode===7||wantFloor)&&!!fl,t=calm?1e3:(now-t0)/1000
   let R=1e6,fade=1,live=false
   if(mode===1&&!calm){const far=Math.max(...[[0,0],[W*cell,0],[W*cell,H*cell],[0,H*cell]].map(c=>Math.hypot(c[0]-origin[0],c[1]-origin[1])))
    const run=far/SPEED,cyc=run+3.2,k=t%cyc;R=k*SPEED+60*K;fade=k<run+2?1:Math.max(0,1-(k-run-2)/1.1);live=true}
   const top=mode===0?Math.max(0,(t*LEVELS/2.2-3)*interval):1e4
   if(mode===0&&t<3||mode===2&&t<4.2)live=true
   const sun=TIMED(view)?sunAt(tod,date()):[0,0,1],warm=Math.min(1,Math.max(0,sun[2]/.42)),pow=Math.min(1,Math.max(0,(sun[2]+.012)/.12)),sunC=[1*pow,(.52+.42*warm)*pow,(.22+.62*warm)*pow]
-  gl.viewport(0,0,w,h);gl.clearColor(.016,.027,.036,1);if(mode===3)gl.clearColor(.035,.075,.17,1);if(mode===5)gl.clearColor(.02,.03,.05,1);if(mode===7)gl.clearColor(.03,.045,.06,1)
+  gl.viewport(0,0,w,h);gl.clearColor(.016,.027,.036,1);if(mode===3)gl.clearColor(.035,.075,.17,1);if(mode===8)gl.clearColor(.91,.87,.76,1);if(mode===5)gl.clearColor(.02,.03,.05,1);if(mode===7)gl.clearColor(.03,.045,.06,1)
   if(TIMED(view)){let d=Math.min(1,Math.max(0,(sun[2]+.12)/.47));d=d*d*(3-2*d);gl.clearColor(mix(.010,.10,d),mix(.018,.19,d),mix(.034,.27,d),1)}
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST)
   const use=s=>{gl.useProgram(s.p);const u=s.u;if(u.uCM){gl.uniform1i(u.uCM,6);gl.uniform1i(u.uCMon,CMON);gl.uniform1i(u.uChk,chk);gl.uniform2i(u.uCMS,CMW,CMH_)}
@@ -564,7 +565,7 @@ $('isoBtn').onclick=()=>setIso(!iso)
   upload(c,win,cx,cy,fill){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,drapeT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
  now=performance.now();
-$('wait').hidden=true;show(location.hash.slice(1)||M.defaultView||'lines',true);if($('floorBtn')){$('floorBtn').hidden=!FL;}if($('floorBtn'))$('floorBtn').onclick=()=>{wantFloor=!wantFloor;$('floorBtn').setAttribute('aria-pressed',wantFloor);if(wantFloor)loadFloor();ticks();dirty=true};if(M.focus){focusAt(M.focus[0],M.focus[1],M.focusZoom||10);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
+$('wait').hidden=true;show(location.hash.slice(1)||M.defaultView||'lines',true);if($('floorBtn')){$('floorBtn').hidden=!FL;}if($('reliefBtn'))$('reliefBtn').onclick=()=>{relief=!relief;document.body.classList.toggle('relief',relief);$('reliefBtn').setAttribute('aria-pressed',relief);if(relief&&view!=='color')show('color');dirty=true};if($('floorBtn'))$('floorBtn').onclick=()=>{wantFloor=!wantFloor;$('floorBtn').setAttribute('aria-pressed',wantFloor);if(wantFloor)loadFloor();ticks();dirty=true};if(M.focus){focusAt(M.focus[0],M.focus[1],M.focusZoom||10);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
 
 }
 
