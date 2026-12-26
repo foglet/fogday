@@ -745,35 +745,60 @@ async function send(btn,name,build){
  btn.textContent=was;
 }
 const G=b=>new Blob([b],{type:'image/gif'});
-// The caption, drawn under the flake in the page's own pixel type, as rows of palette numbers w wide
+// ---- the card that is sent: the flake in a thin frame, the page's name in the top edge, its address in the bottom one.
+// Everything but the flake is drawn once, as palette numbers. Places 170 to 255 of the GIF's palette are free: four go
+// to the card itself, the rest to the colors of emoji.
+const CARD={w:600,z:12,x:42,y:52},HUES=[[17,26,46],[70,85,122],[246,241,234],[185,192,211]],[PANEL,RIM,PALE,DIM]=[170,171,172,173];
+const face=()=>getComputedStyle(document.body).fontFamily;
+const pen=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d',{willReadFrequently:true})};
+// The message in the page's own pixel type, w wide. One line if it can be, else up to three, smaller if it is long
 async function words(text,w){
- text=text.replace(/\u2764\ufe0f/g,'\u2764').trim();if(!text)return null;
- const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true}),face=getComputedStyle(document.body).fontFamily,wide=w-48;
- text=text.toLocaleUpperCase(document.documentElement.lang);
- let size=44,rows;
- for(;;size-=11){
-  const font=`400 ${size}px ${face}`;try{await document.fonts.load(font,text)}catch{}x.font=font;rows=[];let row='';
+ text=text.replace(/\u2764\ufe0f/g,'\u2764').trim().toLocaleUpperCase(document.documentElement.lang);if(!text)return null;
+ const x=pen(1,1);
+ const lay=async size=>{
+  const font=`400 ${size}px ${face()}`;try{await document.fonts.load(font,text)}catch{}x.font=font;const rows=[];let row='';
   // Break between words, or anywhere in Chinese and in a word too long for a line
   for(const bit of text.match(/[\u3000-\u9fff\uff00-\uffef]|[^\s\u3000-\u9fff\uff00-\uffef]+|\s+/g)||[]){
-   if(x.measureText(row+bit).width<=wide){row+=bit;continue}
+   if(x.measureText(row+bit).width<=w){row+=bit;continue}
    if(row.trim())rows.push(row.trim());row='';
-   for(const ch of bit.trim()){if(row&&x.measureText(row+ch).width>wide){rows.push(row);row=''}row+=ch}
+   for(const ch of bit.trim()){if(row&&x.measureText(row+ch).width>w){rows.push(row);row=''}row+=ch}
   }
-  if(row.trim())rows.push(row.trim());if(rows.length<4||size<=22)break;
- }
- const tall=Math.round(size*1.2),h=rows.length*tall+36;c.width=w;c.height=h;
- x.font=`400 ${size}px ${face}`;x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';rows.forEach((r,i)=>x.fillText(r,w/2,6+tall*(i+.5)));
- const d=x.getImageData(0,0,w,h).data,out=new Uint8Array(w*h),near=new Map();RGB.length=WHITE+1;
- for(let i=0;i<out.length;i++){const a=i*4;if(d[a+3]<128)continue;
-  const k=d[a]>>3<<10|d[a+1]>>3<<5|d[a+2]>>3; // emoji keep their colors: they take the GIF's spare places, 170 to 255, then the nearest there is
+  if(row.trim())rows.push(row.trim());return{font,rows,size}};
+ const big=await lay(44),mid=await lay(33),{font,rows,size}=big.rows.length===1?big:mid.rows.length===1?mid:big.rows.length<4?big:mid.rows.length<4?mid:await lay(22);
+ const tall=Math.round(size*1.2),h=rows.length*tall,c=pen(w,h);
+ c.font=font;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';rows.forEach((r,i)=>c.fillText(r,w/2,tall*(i+.5)));
+ const d=c.getImageData(0,0,w,h).data,px=new Uint8Array(w*h),near=new Map();
+ for(let i=0;i<px.length;i++){const a=i*4;if(d[a+3]<128)continue;
+  const k=d[a]>>3<<10|d[a+1]>>3<<5|d[a+2]>>3; // emoji keep their colors, or get the nearest there is once the palette is full
   if(!near.has(k)){let best=WHITE,far=1e9;if(Math.min(d[a],d[a+1],d[a+2])<240&&RGB.length<256)RGB.push([d[a],d[a+1],d[a+2]]);for(let n=1;n<RGB.length;n++){const v=RGB[n],q=(v[0]-d[a])**2+(v[1]-d[a+1])**2+(v[2]-d[a+2])**2;if(q<far){far=q;best=n}}near.set(k,best)}
-  out[i]=near.get(k)}
- return{px:out,h};
+  px[i]=near.get(k)}
+ return{px,w,h};
 }
-// Up arrow: a looping GIF of this flake and its caption, straight to the share sheet, where Messages is
-$('text').onclick=e=>{const f=cur(),rot=shelf||S.rot,z=14,e2=N*z,note=$('caption').value;$('caption').blur();
- send(e.currentTarget,'pixelflake.gif',async tell=>{const cap=await words(note,e2),h=e2+(cap?cap.h:0);
-  return G(await gif(e2,h,L,t=>{const b=frame(f,t,rot),px=new Uint8Array(e2*h);for(let y=0;y<e2;y++)for(let x=0;x<e2;x++)px[y*e2+x]=b[(y/z|0)*N+(x/z|0)];if(cap)px.set(cap.px,e2*e2);return px},tell))})};
+// One line in one color, each letter set on a whole pixel so that it stays crisp. Cut to the height of its capitals
+async function line(text,size,weight,color){
+ const font=`${weight} ${size}px ${face()}`;try{await document.fonts.load(font,text)}catch{}
+ const m=pen(1,1);m.font=font;const at=[];let w=0;for(const ch of text){at.push(w);w+=Math.round(m.measureText(ch).width)}
+ const h=Math.round(size*.64),c=pen(w,h+2);c.font=font;c.fillStyle='#fff';[...text].forEach((ch,i)=>c.fillText(ch,at[i],h));
+ const d=c.getImageData(0,0,w,h+2).data,px=new Uint8Array(w*(h+2));for(let i=0;i<px.length;i++)if(d[i*4+3]>127)px[i]=color;
+ return{px,w,h:h+2};
+}
+async function postcard(note){
+ RGB.length=WHITE+1;RGB.push(...HUES);
+ const{w,z,y}=CARD,name=await line('PIXELFLAKES',33,600,PALE),site=await line('FOGDAY.COM/SNOW',22,400,DIM),said=await words(note,w-84);
+ const end=y+N*z+(said?said.h+30:16),h=end+24,px=new Uint8Array(w*h);
+ const box=(x0,y0,bw,bh,c)=>{for(let r=y0;r<y0+bh;r++)px.fill(c,r*w+x0,r*w+x0+bw)},put=(q,x0,y0)=>{for(let r=0;r<q.h;r++)for(let k=0;k<q.w;k++){const c=q.px[r*q.w+k];if(c)px[(y0+r)*w+x0+k]=c}};
+ const bw=name.w+36,bh=name.h+24,mid=8+(bh>>1);
+ box(16,mid-2,w-32,4,RIM);box(16,end-2,w-32,4,RIM);box(16,mid-2,4,end-mid+4,RIM);box(w-20,mid-2,4,end-mid+4,RIM);
+ box((w-bw)>>1,8,bw,bh,RIM);box(((w-bw)>>1)+4,12,bw-8,bh-8,PANEL);put(name,(w-name.w)>>1,8+((bh-name.h)>>1));
+ box((w-site.w-28)>>1,end-2,site.w+28,4,0);put(site,(w-site.w)>>1,end-(site.h>>1));
+ if(said)put(said,(w-said.w)>>1,y+N*z+6);
+ return{px,h};
+}
+// Up arrow: a looping GIF of the card, straight to the share sheet, where Messages is
+$('text').onclick=e=>{const f=cur(),rot=shelf||S.rot,note=$('caption').value;$('caption').blur();
+ send(e.currentTarget,'pixelflake.gif',async tell=>{const{w,z,x,y}=CARD,card=await postcard(note);
+  return G(await gif(w,card.h,L,t=>{const b=frame(f,t,rot),px=card.px.slice();
+   for(let i=0;i<b.length;i++)if(b[i]){const X=x+i%N*z,Y=y+(i/N|0)*z;for(let r=Y;r<Y+z;r++)px.fill(b[i],r*w+X,r*w+X+z)}return px},tell))})};
 const stale=()=>{const b=$('text');if(b.file){b.file=null;b.textContent=b.dataset.was;b.classList.remove('ready')}}; // a GIF made ready before the caption changed
 // The message starts filled in, and goes out like that if left alone. A tap clears it; words typed since are never cleared
 $('caption').onclick=()=>{if($('caption').value===say('love')){$('caption').value='';stale()}};
