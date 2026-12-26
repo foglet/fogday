@@ -91,14 +91,19 @@ dialog[open]{display:flex;flex-direction:column}
 #msg{min-height:22px;text-align:center;color:var(--dim)}
 </style>
 <style>
-#top{display:flex;align-items:baseline;gap:12px;padding:12px 16px 8px}
-#top h2:focus{outline:none}#top h2{margin:0;font-size:24px;line-height:1.05;font-weight:600;flex:1}
-#cells{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:none;cursor:grab;position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* The grid fills the whole screen, under the browser's bars too; the title and buttons float on it */
+#book{padding:0;height:100%;height:100lvh;overflow:hidden}
+#top,#size{position:fixed;left:0;right:0;z-index:1;pointer-events:none}
+#top{top:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) 8px calc(12px + env(safe-area-inset-left,0px))}
+#top>*,#back{background:var(--panel);border:2px solid var(--line);padding:8px 12px}
+#top h2:focus{outline:none}#top h2{margin:0;font-size:20px;line-height:1.05;font-weight:600}#size>*{pointer-events:auto}
+#cells{height:100%;scrollbar-width:none;overflow-y:auto;overscroll-behavior:contain;touch-action:none;cursor:grab;position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#cells::-webkit-scrollbar{display:none}
 #sheet{position:sticky;top:0;pointer-events:none}
 #slots{position:relative;overflow:hidden}
 #slots button{position:absolute;left:0;top:0;min-height:0;padding:0;background:none;border:0;touch-action:none;-webkit-tap-highlight-color:transparent}
 #slots button:focus-visible{outline-offset:-3px}
-#size{display:flex;gap:8px;align-items:center;padding:10px 16px 14px}
+#size{bottom:0;display:flex;gap:8px;align-items:center;padding:8px calc(12px + env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px))}
 #back{margin-right:auto;min-height:44px;display:flex;align-items:center;color:var(--ink);text-decoration:none;font-weight:600;font-size:19px;white-space:nowrap}
 @media(max-width:374px){#size{gap:6px}#back{font-size:16px}#size button{font-size:14px;padding:0 8px}}
 #back:hover{text-decoration:underline}#back:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
@@ -319,7 +324,16 @@ function scene(time,W,H,loop,d=1){
  return o.sort((a,b)=>a.z-b.z||a.i-b.i);
 }
 const DOTS=Array.from({length:600},(_,i)=>{const r=rng(i*7919+3);return{a:r()*TAU,sp:.7+r(),x:r(),y:r(),ph:r()*TAU,amp:4+r()*14,c:1+Math.floor(r()*2),z:1+Math.floor(r()*r()*3),v:r()}});
-const cool=()=>S.match?S.h:16;
+// ---- cold spells: every couple of minutes the whole sky turns to whites and light blues for a while, flake by flake.
+// Only the drawing changes; each flake keeps its own colors underneath.
+const ICE=[ink(16,3),ink(15,4),ink(16,5),ink(15,5),ink(16,6),WHITE],FROST=Uint8Array.from({length:170},(_,c)=>!c?0:c===WHITE?WHITE:ICE[((c-1)%7+((c-1)/7|0)%3)%6]);
+let cold=0,spell=Math.random()<.15?{on:true,left:25}:{on:false,left:45+Math.random()*60};
+function chill(dt){
+ spell.left-=dt;if(spell.left<0)spell=spell.on?{on:false,left:90+Math.random()*90}:{on:true,left:25+Math.random()*15};
+ cold=Math.min(1,Math.max(0,cold+(spell.on?dt:-dt)/5));
+}
+const icy=f=>hash(f.s>>>5&0xffff)<cold,tintOf=(f,c)=>icy(f)?FROST[c]:c,frost=b=>{for(let i=0;i<b.length;i++)b[i]=FROST[b[i]];return b};
+const cool=()=>S.match&&cold<.5?S.h:16;
 function dots(time,W,H,loop,rise){
  if(S.w==='still')return[];
  return DOTS.slice(0,crowd(AIR[S.w].dots,W,H,600)).map((p,i)=>{
@@ -339,7 +353,7 @@ function ground(items,wet,W,H,rise,time,tick,deep=0){
   for(let y=0;y<top;y++){const deep=(top-y)/6,k=deep+((x+y)%2?.45:0)+hash(x*91+y*17)*.35;b[(h-1-y)*w+x]=y===top-1?WHITE:ink(base,6-Math.min(4,Math.floor(k)))}}
  if(S.melt&&S.w!=='still'||wet.length){
   const pool=(cx,rad,c,lift)=>{for(let x=Math.max(0,Math.floor((cx-rad)/U));x<Math.min(w,(cx+rad)/U);x++){hue[x]=c;up[x]=Math.max(up[x],lift*(1-Math.abs(x*U-cx)/rad))}};
-  for(const p of items)if(p.m>.2)pool(p.x+N*p.z/2,N*p.z*.55*p.m,gene(p.f).coreCol[0][0],2.2*p.m);
+  for(const p of items)if(p.m>.2)pool(p.x+N*p.z/2,N*p.z*.55*p.m,tintOf(p.f,gene(p.f).coreCol[0][0]),2.2*p.m);
   for(const p of wet)pool(p.x,p.r*U*1.7,p.c,2.5);
   for(let x=0;x<w;x++){const wave=Math.sin(x*.45+tick*TAU/12)+Math.sin(x*.21-tick*TAU/24),top=Math.round(2+up[x]+(wave>1.1?1:0));
    for(let y=0;y<top&&y<h;y++){const c=hue[x]||ink(base,2),sh=(c-1)%7;b[(h-1-y)*w+x]=y===top-1?(c===WHITE?WHITE:c-sh+Math.min(6,sh+2)):hash(x*13+y*57+(tick>>2)%6*101)>.93?WHITE:c===WHITE?ink(base,5):c-sh+Math.max(0,sh-y%2)}}
@@ -356,7 +370,7 @@ const stamp=(c,b,w,h)=>{if(c.width!==w||c.height!==h){c.width=w;c.height=h}const
 const sprites=new WeakMap(),floor=document.createElement('canvas');let floorKey='',floorTop=0;
 function sprite(p,t){
  let s=sprites.get(p.f);if(!s){s={c:document.createElement('canvas'),k:''};sprites.set(p.f,s)}
- const k=`${t}|${Math.round(p.m*30)}|${S.rot}`;if(s.k!==k){s.k=k;stamp(s.c,thaw(frame(p.f,t),p.m),N,N)}
+ const k=`${t}|${Math.round(p.m*30)}|${S.rot}|${icy(p.f)}`;if(s.k!==k){s.k=k;const b=thaw(frame(p.f,t),p.m);stamp(s.c,icy(p.f)?frost(b):b,N,N)}
  return s.c;
 }
 const fit=(c,px)=>{const d=devicePixelRatio||1,z=Math.max(1,Math.floor(px*d/N));c.width=c.height=z*N;c.style.width=c.style.height=z*N/d+'px'};
@@ -405,7 +419,7 @@ function enlist(list){
  homes=list;
 }
 function attract(dt,now){
- const F=dt*60,w=shelf?cells.clientWidth:W,h=shelf?cells.clientHeight:H,grid=shelf||S.w==='still';
+ const F=dt*60,w=shelf?cells.clientWidth:W,h=shelf?tall():H,grid=shelf||S.w==='still';
  if(lure){
   const age=now-lure.since,tr=lure.trail,tip=tr[tr.length-1],reach=150+age*.5;
   let i=0;for(const p of homes){
@@ -452,7 +466,7 @@ function gather(b,reach){
  if(shelf){scoop(b,reach);return}
  for(const p of items){
   if(p.gone||caught.has(p.f)||p.m>.5)continue;
-  if(Math.hypot(p.x+N*p.z/2-b.x,p.y+N*p.z/2-b.y)<b.r*U+reach){caught.set(p.f,{p:0,b,at:performance.now()});b.r=Math.min(biggest(),b.r+.3+p.z*.15);const c=gene(p.f).coreCol[0][0];b.cols.push(c,gene(p.f).coreCol[1][0]);if(b.cols.length>24)b.cols.splice(0,2)}
+  if(Math.hypot(p.x+N*p.z/2-b.x,p.y+N*p.z/2-b.y)<b.r*U+reach){caught.set(p.f,{p:0,b,at:performance.now()});b.r=Math.min(biggest(),b.r+.3+p.z*.15);const c=tintOf(p.f,gene(p.f).coreCol[0][0]);b.cols.push(c,tintOf(p.f,gene(p.f).coreCol[1][0]));if(b.cols.length>24)b.cols.splice(0,2)}
  }
 }
 function burst(b){
@@ -463,7 +477,7 @@ function burst(b){
  balls.splice(balls.indexOf(b),1);
 }
 function step(dt){
- const w=shelf?cells.clientWidth:W,h=shelf?cells.clientHeight:H;
+ const w=shelf?cells.clientWidth:W,h=shelf?tall():H;
  for(const b of[...balls]){
   if(b.held)continue;
   if(pull.on&&heard){const flat=1-Math.min(1,Math.hypot(pull.x,pull.y));b.vx+=(pull.x*620+pull.kx*2.2)*dt;b.vy+=(pull.y*620+flat*160+pull.ky*2.2)*dt}else b.vy+=300*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=b.vx/(b.r*U)*dt;
@@ -527,7 +541,7 @@ function film(){
  return gif(w,h,n,t=>{const px=new Uint8Array(w*h),time=t/FPS,all=scene(time,w,h,12);
   const box=(b,bw,bh,z,ox,oy)=>{ox=Math.round(ox);oy=Math.round(oy);for(let j=0;j<bh*z;j++){const y=oy+j;if(y<0||y>=h)continue;const r=(j/z|0)*bw;for(let i=0;i<bw*z;i++){const x=ox+i,v=b[r+(i/z|0)];if(v&&x>=0&&x<w)px[y*w+x]=v}}};
   for(const p of dots(time,w,h,12,1))box([p.c],1,1,p.s,p.x,p.y);
-  for(const p of all)box(thaw(frame(p.f,tickOf(p,t)),p.m),N,N,p.z,p.x,p.y);
+  for(const p of all)box(icy(p.f)?frost(thaw(frame(p.f,tickOf(p,t)),p.m)):thaw(frame(p.f,tickOf(p,t)),p.m),N,N,p.z,p.x,p.y);
   const g=ground(all,[],w,h,1,0,t);box(g.b,g.w,g.h,U,0,h-g.h*U);
   return px});
 }
@@ -571,22 +585,24 @@ function add(f){
 }
 function record(){let n=0;for(const i of items.map(p=>p.i).sort((a,b)=>b-a))if(add(S.fl[i]))n++;if(n)stock()}
 const cells=$('cells'),slots=$('slots'),sheet=$('sheet'),faces=new Map();
-const cols=()=>Math.round(across*Math.max(1,cells.clientWidth/480)),EDGE=8;
+const cols=()=>Math.round(across*Math.max(1,cells.clientWidth/480)),EDGE=0;
+// Room above the first row and below the last, so both can clear the floating title and buttons
+let above=0;const scrolled=()=>cells.scrollTop-above,tall=()=>Math.min(cells.clientHeight,innerHeight);
 const where=(i,n,w)=>({x:EDGE+i%n*w,y:Math.floor(i/n)*w});
 function measure(){
  const w=cells.clientWidth,h=cells.clientHeight,d=Math.min(3,devicePixelRatio||1);if(!w||!h)return;
  if(sheet.width!==Math.round(w*d)||sheet.height!==Math.round(h*d)){sheet.width=Math.round(w*d);sheet.height=Math.round(h*d);sheet.style.width=w+'px';sheet.style.height=h+'px'}
- slots.style.marginTop=-h+'px';slots.style.height=Math.max(h,Math.ceil(book.length/cols())*(w-2*EDGE)/cols())+'px';
+ slots.style.marginTop=-h+'px';above=$('top').offsetHeight;slots.style.height=Math.max(h,above+$('size').offsetHeight+Math.ceil(book.length/cols())*(w-2*EDGE)/cols())+'px';
  $('count').textContent=`${have.size.toLocaleString('en-US')} of 5,000`;$('less').disabled=across>=12;$('more').disabled=across<=2;slotKey='';
 }
 function drawBook(now){
  const W=cells.clientWidth,H=cells.clientHeight;if(!W||!sheet.width)return;
- const n=cols(),w=(W-2*EDGE)/n,top=cells.scrollTop,d=sheet.width/W,x=sheet.getContext('2d'),t=Math.floor(turn*FPS);
+ const n=cols(),w=(W-2*EDGE)/n,top=scrolled(),d=sheet.width/W,x=sheet.getContext('2d'),t=Math.floor(turn*FPS);
  const a=Math.max(0,Math.floor(top/w)*n),b=Math.min(book.length,(Math.floor((top+H)/w)+1)*n);
  // Real buttons sit over the picture, so taps, keyboards and screen readers all work
  const k=[a,b,n,w].join();if(k!==slotKey&&!pinch&&!hand){slotKey=k;
   while(slots.children.length>b-a)slots.lastChild.remove();while(slots.children.length<b-a){const q=document.createElement('button');q.type='button';slots.append(q)}
-  for(let i=a;i<b;i++){const q=slots.children[(i-a+a%Math.max(1,b-a))%(b-a)],p=where(i,n,w),f=book[i];q.dataset.i=i;q.hidden=!f;q.setAttribute('aria-label',`Snowflake ${i+1}${f?.keep?', kept':''}`);q.style.width=q.style.height=w+'px';q.style.transform=`translate(${p.x}px,${p.y}px)`}}
+  for(let i=a;i<b;i++){const q=slots.children[(i-a+a%Math.max(1,b-a))%(b-a)],p=where(i,n,w),f=book[i];q.dataset.i=i;q.hidden=!f;q.setAttribute('aria-label',`Snowflake ${i+1}${f?.keep?', kept':''}`);q.style.width=q.style.height=w+'px';q.style.transform=`translate(${p.x}px,${p.y+above}px)`}}
  // Redraw at most 70 flakes per screen refresh and take turns, so a tiny grid of hundreds stays smooth
  const m=b-a;let left=70,resume=-1;
  for(let j=0;j<m;j++){const i=a+(nextUp+j)%m,f=book[i];if(!f)continue;let c=faces.get(f);
@@ -624,7 +640,7 @@ function drawBook(now){
 // A snowball here takes flakes out of the glossary for good, except the kept ones. The gaps stay put and new flakes fill them.
 let seen=new Set(),eaten=[],hand=null,coast=0,spot2=0,due=0,tapped=-1e4,away=null;
 function scoop(b,reach){
- const n=cols(),w=(cells.clientWidth-2*EDGE)/n,top=cells.scrollTop,R=b.r*U+reach+w*.3,now=performance.now();let got=0;
+ const n=cols(),w=(cells.clientWidth-2*EDGE)/n,top=scrolled(),R=b.r*U+reach+w*.3,now=performance.now();let got=0;
  for(let y=Math.max(0,Math.floor((top+b.y-R)/w));y<=(top+b.y+R)/w;y++)for(let x=Math.max(0,Math.floor((b.x-EDGE-R)/w));x<n&&x<=(b.x-EDGE+R)/w;x++){
   const i=y*n+x,f=book[i];if(!f||f.keep)continue;const X=EDGE+(x+.5)*w,Y=(y+.5)*w-top;if(Math.hypot(X-b.x,Y-b.y)>R)continue;
   book[i]=null;have.delete(key(f));eaten.push({f,x:X,y:Y,s:w,p:0,b});got++;
@@ -635,7 +651,7 @@ const tally=()=>$('count').textContent=`${have.size.toLocaleString('en-US')} of 
 // While the glossary is open, new flakes keep arriving: into the gaps first, otherwise at the end
 function arrive(now){
  if(now<due||lure||have.size>=CAP||pinch)return;
- const n=cols(),w=(cells.clientWidth-2*EDGE)/n,a=Math.floor(cells.scrollTop/w)*n,b=Math.min(book.length,a+Math.ceil(cells.clientHeight/w+1)*n),gaps=[];
+ const n=cols(),w=(cells.clientWidth-2*EDGE)/n,a=Math.max(0,Math.floor(scrolled()/w))*n,b=Math.min(book.length,a+Math.ceil(cells.clientHeight/w+1)*n),gaps=[];
  for(let i=a;i<b;i++)if(!book[i])gaps.push(i);
  let i=gaps.length?one(gaps):book.findIndex(f=>!f);const f={...make(),fresh:true,born:calm?0:now};if(have.has(key(f)))return;
  have.add(key(f));if(i<0){book.push(f);measure()}else book[i]=f;
@@ -666,16 +682,16 @@ const lift=(e,cancel)=>{
  if(cancel||pinched)return;
  if(g.far>8){if(g.touch){const v=-speed(g,p)[1];coast=Math.max(-5000,Math.min(5000,v));spot2=cells.scrollTop}return}
  if(g.moving)return;
- const n=cols(),w=(cells.clientWidth-2*EDGE)/n,x=Math.floor((p.x-EDGE)/w),i=Math.floor((p.y+cells.scrollTop)/w)*n+x;
+ const n=cols(),w=(cells.clientWidth-2*EDGE)/n,x=Math.floor((p.x-EDGE)/w),i=Math.floor((p.y+scrolled())/w)*n+x;
  if(x>=0&&x<n&&book[i])show(i);
 };
 cells.addEventListener('pointerup',e=>lift(e));cells.addEventListener('pointercancel',e=>lift(e,true));
 // Change how many fit across, keeping the flake at height y in place
-function resize(n,y=cells.clientHeight/2,xx=cells.clientWidth/2){
+function resize(n,y=tall()/2,xx=cells.clientWidth/2){
  n=Math.min(12,Math.max(2,n));if(n===across)return;
- const W=cells.clientWidth-2*EDGE,c0=cols(),w0=W/c0,top=cells.scrollTop,i=Math.min(book.length-1,Math.floor((top+y)/w0)*c0+Math.min(c0-1,Math.max(0,Math.floor((xx-EDGE)/w0)))),off=(top+y)/w0%1;
+ const W=cells.clientWidth-2*EDGE,c0=cols(),w0=W/c0,top=scrolled(),i=Math.min(book.length-1,Math.max(0,Math.floor((top+y)/w0))*c0+Math.min(c0-1,Math.max(0,Math.floor((xx-EDGE)/w0)))),off=(top+y)/w0%1;
  across=n;try{localStorage.setItem('snow:across',n)}catch{}
- measure();const w=W/cols();cells.scrollTop=(Math.floor(i/cols())+off)*w-y;
+ measure();const w=W/cols();cells.scrollTop=(Math.floor(i/cols())+off)*w-y+above;
  if(!calm)shift={n:c0,w:w0,top,at:performance.now()};
 }
 const apart=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
@@ -853,7 +869,7 @@ let was=0;
 requestAnimationFrame(function go(now){
  const dt=Math.min(.05,(now-was)/1000||0);was=now;
  if(shelf){if(!calm)turn+=dt;if(open>=0)large(Math.floor(turn*FPS));else{shelfStep(dt,now);drawBook(now)}requestAnimationFrame(go);return}
- if(run){sway(dt);clock+=dt;grown=Math.min(1,grown+dt/40)}
+ if(run){chill(dt);sway(dt);clock+=dt;grown=Math.min(1,grown+dt/40)}
  beckon(now);if(swarm.size||lure)attract(dt,now);
  if(run||balls.length||bits.length||swarm.size||grip||dirty){step(dt);draw();dirty=false}
  requestAnimationFrame(go);
