@@ -95,7 +95,8 @@ dialog[open]{display:flex;flex-direction:column}
 #book{padding:0;height:100%;height:100lvh;overflow:hidden}
 #top,#size{position:fixed;left:0;right:0;z-index:1;pointer-events:none}
 #top{top:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) 8px calc(12px + env(safe-area-inset-left,0px))}
-#top>*,#back{background:var(--panel);border:2px solid var(--line);padding:8px 12px}
+#how{pointer-events:none!important;color:var(--dim)}
+#top>*,#back,#how{background:var(--panel);border:2px solid var(--line);padding:8px 12px}
 #top h2:focus{outline:none}#top h2{margin:0;font-size:20px;line-height:1.05;font-weight:600}#size>*{pointer-events:auto}
 #cells{height:100%;scrollbar-width:none;overflow-y:auto;overscroll-behavior:contain;touch-action:none;cursor:grab;position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #cells::-webkit-scrollbar{display:none}
@@ -105,13 +106,13 @@ dialog[open]{display:flex;flex-direction:column}
 #slots button:focus-visible{outline-offset:-3px}
 #size{bottom:0;display:flex;gap:8px;align-items:center;padding:8px calc(12px + env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px))}
 #back{margin-right:auto;min-height:44px;display:flex;align-items:center;color:var(--ink);text-decoration:none;font-weight:600;font-size:19px;white-space:nowrap}
-@media(max-width:374px){#size{gap:6px}#back{font-size:16px}#size button{font-size:14px;padding:0 8px}}
+@media(max-width:374px){#size{gap:6px}#back{font-size:16px}#how{font-size:14px}#top #count{font-size:14px;white-space:nowrap}}
 #back:hover{text-decoration:underline}#back:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 </style>
 <dialog id="book" aria-labelledby="bookName">
 <div id="top"><h2 id="bookName" tabindex="-1" autofocus>Glossary</h2><span id="count" role="status"></span></div>
 <div id="cells"><canvas id="sheet" aria-hidden="true"></canvas><div id="slots"></div></div>
-<div id="size"><a id="back" href="https://fogday.com/snow/">&lt; pixelflake</a><button id="less" type="button">Smaller</button><button id="more" type="button">Bigger</button></div>
+<div id="size"><a id="back" href="https://fogday.com/snow/">&lt; pixelflake</a><span id="how">pinch in/out</span></div>
 </dialog>
 <dialog id="one" aria-label="One snowflake">
 <div id="stage"><canvas id="big"></canvas></div>
@@ -567,33 +568,38 @@ $('gif').onclick=e=>{const f=cur(),rot=shelf||S.rot,z=14,e2=N*z;send(e.currentTa
 $('png').onclick=e=>{const f=cur(),rot=shelf||S.rot,n=Math.floor((shelf?turn:clock)*FPS)%L;send(e.currentTarget,`flake_${f.s}.png`,()=>{const c=document.createElement('canvas');c.width=c.height=N*24;paint(c,f,n,rot);return new Promise(r=>c.toBlob(r,'image/png'))})};
 $('saveWall').onclick=e=>send(e.currentTarget,'snow.gif',()=>G(film()));
 
-// ---- glossary: every flake made here, newest first, up to five thousand. Only the ones on screen are drawn.
+// ---- glossary: every flake made here, oldest first, up to five thousand. Only the ones on screen are drawn.
 const CAP=5000,KINDS=['star','crystal'];
-let book=[],have=new Set(),shelf=false,turn=0,across=3,shift=null,pinch=null,pinched=false,slotKey='',nextUp=0,later=0;
+let book=[],have=new Set(),shelf=false,turn=0,across=6,shift=null,pinch=null,pinched=false,slotKey='',nextUp=0,later=0;
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const key=f=>[f.s,f.c,f.k,f.p,f.h??''].join();
 try{for(const a of JSON.parse(localStorage.getItem('snow:book'))||[]){const f={s:a[0],c:a[1],k:KINDS[a[2]],p:SCHEMES[a[3]],z:.5,h:a[4]??undefined,keep:!!a[5]};if(ok(f)&&!have.has(key(f))){have.add(key(f));book.push(f)}}
- across=Math.min(12,Math.max(2,+localStorage.getItem('snow:across')||3))}catch{}
+ if(localStorage.getItem('snow:order')!=='up')book.reverse(); // saved newest first by an earlier version
+ across=Math.min(12,Math.max(2,+localStorage.getItem('snow:across')||6))}catch{}
 const stock=()=>{clearTimeout(later);later=setTimeout(shelve,300)};
-const shelve=()=>{try{localStorage.setItem('snow:book',JSON.stringify(book.filter(Boolean).map(f=>[f.s,f.c,KINDS.indexOf(f.k),SCHEMES.indexOf(f.p),f.h??null,f.keep?1:0])))}catch{}};
+const shelve=()=>{try{localStorage.setItem('snow:order','up');localStorage.setItem('snow:book',JSON.stringify(book.filter(Boolean).map(f=>[f.s,f.c,KINDS.indexOf(f.k),SCHEMES.indexOf(f.p),f.h??null,f.keep?1:0])))}catch{}};
 addEventListener('pagehide',shelve);
 function add(f){
- if(have.has(key(f)))return false;have.add(key(f));book.unshift({...f});slotKey='';
+ if(have.has(key(f)))return false;have.add(key(f));book.push({...f});slotKey='';
  // Full: the oldest flake that isn't kept makes room
- while(have.size>CAP){let i=book.findLastIndex(b=>b&&!b.keep);if(i<1)i=book.findLastIndex(Boolean);have.delete(key(book[i]));book.splice(i,1)}
+ while(have.size>CAP){let i=book.findIndex(b=>b&&!b.keep);if(i<0)i=book.findIndex(Boolean);have.delete(key(book[i]));book.splice(i,1)}
  return true;
 }
-function record(){let n=0;for(const i of items.map(p=>p.i).sort((a,b)=>b-a))if(add(S.fl[i]))n++;if(n)stock()}
+function record(){let n=0;for(const i of items.map(p=>p.i).sort((a,b)=>a-b))if(add(S.fl[i]))n++;if(n)stock()}
 const cells=$('cells'),slots=$('slots'),sheet=$('sheet'),faces=new Map();
 const cols=()=>Math.round(across*Math.max(1,cells.clientWidth/480)),EDGE=0;
 // Room above the first row and below the last, so both can clear the floating title and buttons
-let above=0;const scrolled=()=>cells.scrollTop-above,tall=()=>Math.min(cells.clientHeight,innerHeight);
+let above=0,below=0;
+// A quarter of the page stays empty under the last row for new flakes. Three rows of them fit there, or fewer when flakes are big.
+const cellW=()=>(cells.clientWidth-2*EDGE)/cols(),fitRows=()=>Math.min(3,Math.max(1,Math.round(tall()*.25/cellW())));
+const rest=(rows=Math.ceil(book.length/cols()))=>Math.max(0,above+rows*cellW()+Math.max(tall()*.25,fitRows()*cellW())+below-tall());
+const scrolled=()=>cells.scrollTop-above,tall=()=>Math.min(cells.clientHeight,innerHeight);
 const where=(i,n,w)=>({x:EDGE+i%n*w,y:Math.floor(i/n)*w});
 function measure(){
  const w=cells.clientWidth,h=cells.clientHeight,d=Math.min(3,devicePixelRatio||1);if(!w||!h)return;
  if(sheet.width!==Math.round(w*d)||sheet.height!==Math.round(h*d)){sheet.width=Math.round(w*d);sheet.height=Math.round(h*d);sheet.style.width=w+'px';sheet.style.height=h+'px'}
- slots.style.marginTop=-h+'px';above=$('top').offsetHeight;slots.style.height=Math.max(h,above+$('size').offsetHeight+Math.ceil(book.length/cols())*(w-2*EDGE)/cols())+'px';
- $('count').textContent=`${have.size.toLocaleString('en-US')} of 5,000`;$('less').disabled=across>=12;$('more').disabled=across<=2;slotKey='';
+ slots.style.marginTop=-h+'px';above=$('top').offsetHeight;below=$('size').offsetHeight;slots.style.height=Math.max(h,rest()+h+70)+'px';
+ $('count').textContent=`${have.size.toLocaleString('en-US')} of 5,000`;slotKey='';
 }
 function drawBook(now){
  const W=cells.clientWidth,H=cells.clientHeight;if(!W||!sheet.width)return;
@@ -624,7 +630,7 @@ function drawBook(now){
   if(shift){const o=where(i,shift.n,shift.w);X=o.x+(X-o.x)*e;Y=o.y-shift.top+(Y-o.y+shift.top)*e;s=shift.w+(w-shift.w)*e}
   const sw=swarm.get(f);crowd2.push({f,x:sw?sw.x:X+s/2,y:sw?sw.y:Y+s/2});
   if(sw){sw.hx=X+s/2;sw.hy=Y+s/2;X=sw.x-s/2;Y=sw.y-s/2}
-  const pop=f.born?Math.min(1,Math.max(0,(now-f.born)/420)):1;if(pop>=1)f.born=0;if(pop<=0)continue;if(pop<1)Y+=(1-pop)**3*w*.35;
+  const pop=f.born?Math.min(1,Math.max(0,(now-f.born)/420)):1;if(pop>=1)f.born=0;if(pop<=0)continue;if(pop<1)Y+=(1-pop)**3*w*.35-Math.sin(pop*Math.PI)*pop*w*.06;
   const z=shift?s*d/N:Math.max(1,Math.floor(s*d/N))*(1-(1-pop)**3*.75),q=z*N,px=Math.round(X*d+(s*d-q)/2),py=Math.round(Y*d+(s*d-q)/2);
   x.globalAlpha=pop<1?1-(1-pop)**2:1;x.drawImage(faces.get(f).c,px,py,q,q);x.globalAlpha=1;
   if(f.keep&&pop===1){const u=Math.max(3,Math.round(s*d*.05));x.fillStyle='#ffd23f';x.fillRect(Math.round((X+s)*d)-u*2,Math.round((Y+s)*d)-u*2,u,u)}
@@ -648,18 +654,42 @@ function scoop(b,reach){
  if(got){due=Math.max(due,now+700);slotKey='';tally();stock()}
 }
 const tally=()=>$('count').textContent=`${have.size.toLocaleString('en-US')} of 5,000`;
+// The glossary follows its newest rows. auto: following. base: rows when it last moved. It moves on a slightly loose spring.
+let auto=false,base=0,sv=0,wheeled=0;
+const settle=()=>{auto=true;base=Math.ceil(book.length/cols());spot2=cells.scrollTop;sv=0};
+// At the end, counting the rows that have arrived since the last move
+const atEnd=()=>{const r=Math.ceil(book.length/cols());return cells.scrollTop>=rest(base<=r&&base>=r-4?base:r)-cellW()*.6};
+function trail(dt,now){
+ if(hand||pinch||lure||shift||Math.abs(coast)>8||now-wheeled<300)return;
+ if(!auto){if(cells.scrollTop>=rest()-cellW()*.6)settle();else if(atEnd()){auto=true;spot2=cells.scrollTop;sv=0}else return}
+ if(Math.abs(cells.scrollTop-spot2)>2){auto=false;return} // moved by a keyboard or screen reader
+ if(Math.floor(book.length/cols())>=base+fitRows())base+=fitRows();
+ const to=rest(base);if(calm){cells.scrollTop=spot2=to;return}
+ if(Math.abs(to-spot2)<.4&&Math.abs(sv)<4)return;
+ for(let i=0;i<2;i++){sv+=((to-spot2)*58-sv*8.6)*dt/2;spot2+=sv*dt/2}
+ spot2=Math.max(0,Math.min(cells.scrollHeight-cells.clientHeight,spot2));cells.scrollTop=spot2;
+}
+// Full: drop one row's worth of the oldest unkept flakes, up out of sight, and shift by exactly that row
+function makeRoom(){
+ const n=cols(),w=cellW(),drop=[];for(let i=0;i<book.length&&drop.length<n;i++)if(!book[i]||!book[i].keep)drop.push(i);
+ if(drop.length<n||shift||hand||Math.floor(drop[n-1]/n)*w>scrolled()-w)return false;
+ for(const i of drop.reverse()){if(book[i])have.delete(key(book[i]));book.splice(i,1)}
+ const y=cells.scrollTop-w;measure();cells.scrollTop=y;spot2=auto?spot2-w:y;base--;return true;
+}
 // While the glossary is open, new flakes keep arriving: into the gaps first, otherwise at the end
 function arrive(now){
- if(now<due||lure||have.size>=CAP||pinch)return;
+ if(now<due||lure||pinch)return;
+ if(have.size>=CAP&&!makeRoom())return;
  const n=cols(),w=(cells.clientWidth-2*EDGE)/n,a=Math.max(0,Math.floor(scrolled()/w))*n,b=Math.min(book.length,a+Math.ceil(cells.clientHeight/w+1)*n),gaps=[];
  for(let i=a;i<b;i++)if(!book[i])gaps.push(i);
- let i=gaps.length?one(gaps):book.findIndex(f=>!f);const f={...make(),fresh:true,born:calm?0:now};if(have.has(key(f)))return;
+ let i=gaps.length?one(gaps):book.findIndex(f=>!f);const f={...make(),born:calm?0:now};if(have.has(key(f)))return;
  have.add(key(f));if(i<0){book.push(f);measure()}else book[i]=f;
- due=now+(i<0?1000:220);slotKey='';tally();stock();
+ due=now+(i<0?Math.max(120,2400/n):220);slotKey='';tally();stock();
 }
 function shelfStep(dt,now){
  beckon(now);if(swarm.size||lure)attract(dt,now);step(dt);eaten=eaten.filter(q=>(q.p+=dt*3.5)<1);arrive(now);
  if(!hand&&Math.abs(coast)>8){cells.scrollTop=spot2+=coast*dt;coast*=Math.exp(-dt*3.1);if(Math.abs(cells.scrollTop-spot2)>2)coast=0}
+ trail(dt,now);
 }
 // One finger here scrolls, or rolls a snowball if it turns in a circle. Done by hand so both can start the same way.
 const at2=e=>{const r=cells.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top,t:e.timeStamp}};
@@ -667,7 +697,7 @@ cells.addEventListener('pointerdown',e=>{
  if(e.button||e.clientX>cells.getBoundingClientRect().left+cells.clientWidth)return;
  if(hand){if(hand.ball)toss(hand,hand.last);if(hand.lure)lure=null;hand=null;return}
  try{cells.setPointerCapture(e.pointerId)}catch{}
- hand=grab(e.pointerId,at2(e));hand.moving=Math.abs(coast)>60;coast=0;hand.touch=e.pointerType!=='mouse';hand.top=spot2=cells.scrollTop;
+ auto=false;hand=grab(e.pointerId,at2(e));hand.moving=Math.abs(coast)>60;coast=0;hand.touch=e.pointerType!=='mouse';hand.top=spot2=cells.scrollTop;
 });
 cells.addEventListener('pointermove',e=>{
  if(!hand||e.pointerId!==hand.id||pinch)return;const g=hand,had=g.ball;
@@ -688,11 +718,11 @@ const lift=(e,cancel)=>{
 cells.addEventListener('pointerup',e=>lift(e));cells.addEventListener('pointercancel',e=>lift(e,true));
 // Change how many fit across, keeping the flake at height y in place
 function resize(n,y=tall()/2,xx=cells.clientWidth/2){
- n=Math.min(12,Math.max(2,n));if(n===across)return;
+ n=Math.min(12,Math.max(2,n));if(n===across)return;const end=atEnd(); // at the newest rows: stay there
  const W=cells.clientWidth-2*EDGE,c0=cols(),w0=W/c0,top=scrolled(),i=Math.min(book.length-1,Math.max(0,Math.floor((top+y)/w0))*c0+Math.min(c0-1,Math.max(0,Math.floor((xx-EDGE)/w0)))),off=(top+y)/w0%1;
  across=n;try{localStorage.setItem('snow:across',n)}catch{}
- measure();const w=W/cols();cells.scrollTop=(Math.floor(i/cols())+off)*w-y+above;
- if(!calm)shift={n:c0,w:w0,top,at:performance.now()};
+ measure();const w=W/cols();cells.scrollTop=end?rest():(Math.floor(i/cols())+off)*w-y+above;
+ auto=false;if(!calm)shift={n:c0,w:w0,top,at:performance.now()};
 }
 const apart=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
 cells.addEventListener('touchstart',e=>{pinch=e.touches.length===2?{d:apart(e),n:across}:null;pinched=!!pinch},{passive:true});
@@ -703,19 +733,20 @@ cells.addEventListener('touchmove',e=>{
 },{passive:false});
 cells.addEventListener('touchend',e=>{if(!e.touches.length){pinch=null;setTimeout(()=>pinched=false,60)}});
 for(const g of['gesturestart','gesturechange'])cells.addEventListener(g,e=>e.preventDefault());
-let roll=0;cells.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();roll+=e.deltaY;if(Math.abs(roll)>30){const q=cells.getBoundingClientRect();resize(across+Math.sign(roll),e.clientY-q.top,e.clientX-q.left);roll=0}},{passive:false});
-$('less').onclick=()=>resize(across+1);$('more').onclick=()=>resize(across-1);
+let roll=0;cells.addEventListener('wheel',e=>{if(!e.ctrlKey){auto=false;coast=0;wheeled=performance.now();return}e.preventDefault();roll+=e.deltaY;if(Math.abs(roll)>30){const q=cells.getBoundingClientRect();resize(across+Math.sign(roll),e.clientY-q.top,e.clientX-q.left);roll=0}},{passive:false});
+$('book').addEventListener('keydown',e=>{const d='+='.includes(e.key)?-1:'-_'.includes(e.key)?1:0;if(d&&open<0&&!e.ctrlKey&&!e.metaKey){e.preventDefault();resize(across+d)}}); // no fingers: plus and minus keys, or Ctrl and scroll
 slots.onclick=e=>{const b=e.target.closest('button');if(b&&performance.now()-tapped>700)show(+b.dataset.i)};
 // The glossary is its own address (#glossary), so the phone's Back gesture leaves it too
-const enter=()=>{if(shelf)return;shelf=true;away={balls,bits};balls=[];bits=[];eaten=[];hand=null;coast=0;lure=null;grip=null;swarm.clear();homes=[];seen=new Set();due=performance.now()+1200;$('book').showModal();cells.scrollTop=0;measure()};
+const enter=()=>{if(shelf)return;shelf=true;away={balls,bits};balls=[];bits=[];eaten=[];hand=null;coast=0;lure=null;grip=null;swarm.clear();homes=[];seen=new Set();due=performance.now()+1200;$('book').showModal();measure();
+ const to=rest();cells.scrollTop=calm?to:Math.max(0,to-tall()*.8);settle()};
 $('glossary').onclick=()=>{try{history.pushState({book:1},'','#glossary')}catch{}enter()};
 const leave=()=>{if(history.state?.book)history.back();else{try{history.replaceState(null,'',location.pathname+location.search)}catch{}$('book').close()}};
 $('back').onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();leave()};
 $('book').addEventListener('cancel',e=>{if(e.target===$('book')){e.preventDefault();leave()}});
 addEventListener('popstate',()=>{if(location.hash==='#glossary')enter();else if(shelf){if($('one').open)$('one').close();$('book').close()}});
 $('book').addEventListener('close',()=>{shelf=false;({balls,bits}=away);eaten=[];hand=null;lure=null;swarm.clear();homes=[];
- // Close the gaps; anything that arrived here counts as newest
- book=[...book.filter(f=>f?.fresh).reverse(),...book.filter(f=>f&&!f.fresh)];for(const f of book)delete f.fresh;stock();
+ // Close the gaps
+ book=book.filter(Boolean);stock();
  for(const c of faces.values())c.c.width=c.c.height=0;faces.clear();slots.textContent='';slotKey='';dirty=true;if(!$('glossary').hidden)$('glossary').focus()});
 
 // ---- controls
