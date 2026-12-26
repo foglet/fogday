@@ -67,18 +67,18 @@ h1{margin:0;font:inherit;position:relative}
 @media(max-height:500px){#panel{grid-template-columns:1fr 1fr;max-width:none}.row>.go{min-height:44px}footer{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}#head{max-width:none}}
 @media(max-width:374px){.row{gap:5px}.row>button{font-size:15px}#schemes button{font-size:13px;padding:0 2px}}
 label{display:flex;align-items:center;gap:10px;color:var(--ink);background:var(--panel);border:2px solid var(--line);padding:0 12px;height:50px}
-.row>label{flex:1 1 0}
+.row>label{flex:1 1 0}#match{flex:0 0 auto;padding:0 12px}
 input[type=range]{flex:1;width:100%;height:44px;margin:0;background:none;accent-color:var(--red)}
 </style>
 <footer>
-<div id="head"><button id="tilt" type="button" aria-pressed="false" hidden>Tilt</button><button id="glossary" type="button" hidden>Glossary</button><button id="full" type="button" hidden>Full screen</button><h1><button id="bar" type="button" aria-expanded="false" aria-controls="panel"><span class="sr">pixelflakes controls</span><i></i></button></h1></div>
+<div id="head"><button id="glossary" type="button" hidden>Glossary</button><button id="full" type="button" hidden>Full screen</button><h1><button id="bar" type="button" aria-expanded="false" aria-controls="panel"><span class="sr">pixelflakes controls</span><i></i></button></h1></div>
 <div id="panel" hidden>
 <p id="note">Move finger in a circle to create a snowball. Flick. Hold still to attract snowflakes.</p>
 <div class="row" id="shapes" role="group" aria-label="Shape"><button type="button" data-k="mix">Any shape</button><button type="button" data-k="star">Stars</button><button type="button" data-k="crystal">Crystals</button></div>
 <div class="row" id="schemes" role="group" aria-label="Colors"><button type="button" data-p="any">Any</button><button type="button" data-p="mono">Mono</button><button type="button" data-p="opp">Opposite</button><button type="button" data-p="split">Split</button><button type="button" data-p="multi">Multi</button></div>
-<div class="row" role="group" aria-label="Effects"><button id="match" type="button">Match colors</button><button id="spin" type="button">Spin</button><button id="melt" type="button">Melt</button></div>
 <div class="row"><button id="ball" type="button">Snowball</button><button id="pick" type="button">Open one</button><button id="saveWall" type="button" aria-label="Save GIF">GIF</button><button id="undo" type="button" disabled>Undo</button></div>
-<div class="row"><label for="cols">Amount<input id="cols" type="range" min="2" max="9" value="4"></label><button id="new" type="button" class="go">New flakes</button></div>
+<div class="row"><button id="match" type="button">Match colors</button><label for="cols">Amount<input id="cols" type="range" min="2" max="9" value="4"></label></div>
+<div class="row"><button id="new" type="button" class="go">New flakes</button></div>
 </div>
 </footer>
 <canvas id="front" aria-hidden="true"></canvas>
@@ -261,7 +261,7 @@ function gif(w,h,count,get){
 const KEY='snow:wall',WX=['flurry','heavy','drift','still'];
 const ok=f=>f&&['s','c','z'].every(k=>Number.isFinite(f[k]))&&(f.h===undefined||f.h===null||Number.isFinite(f.h))&&(f.k==='star'||f.k==='crystal')&&SCHEMES.includes(f.p);
 let S={w:['flurry','flurry','heavy','drift'][Math.floor(Math.random()*4)],rot:true,melt:true,k:'mix',p:'any',match:false,h:Math.floor(Math.random()*24),mp:'mono',cols:4,fl:[]},undo=[],open=-1,clock=0,grown=0,dirty=true;
-try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&Array.isArray(o.fl)&&o.fl.every(ok)&&['any',...SCHEMES].includes(o.p)&&SCHEMES.includes(o.mp)&&Number.isFinite(o.h)&&['mix','star','crystal'].includes(o.k))S={...S,...o,w:S.w,cols:Math.min(9,Math.max(2,o.cols|0))}}catch{}
+try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&Array.isArray(o.fl)&&o.fl.every(ok)&&['any',...SCHEMES].includes(o.p)&&SCHEMES.includes(o.mp)&&Number.isFinite(o.h)&&['mix','star','crystal'].includes(o.k))S={...S,...o,w:S.w,rot:true,melt:true,cols:Math.min(9,Math.max(2,o.cols|0))}}catch{}
 const run=!matchMedia('(prefers-reduced-motion:reduce)').matches;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const one=a=>a[Math.floor(Math.random()*a.length)],TAU=2*Math.PI;
@@ -803,7 +803,7 @@ const root=document.documentElement,app=matchMedia('(display-mode:standalone),(d
 const Motion=globalThis.DeviceMotionEvent,apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1;
 const mustAsk=apple&&typeof Motion?.requestPermission==='function';
 const canTilt=!!Motion&&matchMedia('(pointer:coarse)').matches;
-const FALL=120,NOTE=$('note').textContent;let heard=0,wanted=false,asking=false;
+const FALL=120;let heard=0,wanted=false,asking=false;
 function feel(e){
  const a=e.accelerationIncludingGravity;if(!a||a.x===null||a.y===null)return;
  // iPhones report the opposite sign to everyone else
@@ -821,24 +821,17 @@ function sway(dt){
  pull.dx+=pull.vx*dt;pull.dy+=pull.vy*dt;pull.sx+=pull.kx*dt;pull.sy+=pull.ky*dt;pull.kx*=die;pull.ky*=die;
  if(on)pull.used=true;
 }
-function tilt(on,why){
- if(on!==pull.on){pull.on=on;heard=0;(on?addEventListener:removeEventListener)('devicemotion',feel)}
- $('tilt').setAttribute('aria-pressed',on);$('note').textContent=why||NOTE;
-}
-// iPhones show their own question, and only in answer to a tap
-async function ask(loud){
+function tilt(){if(pull.on)return;pull.on=true;heard=0;addEventListener('devicemotion',feel)}
+// iPhones show their own question, and only in answer to a tap. A no is respected for a week.
+const WEEK=6048e5;
+async function ask(){
  if(asking)return;asking=true;
- try{const r=mustAsk?await Motion.requestPermission():'granted';wanted=false;
-  if(r==='granted'){tilt(true);if(loud)setTimeout(()=>{if(pull.on&&!heard)tilt(false,'This phone is not sending any motion.')},1500)}
-  else{tilt(false,loud?'Motion is off for this page. Close Safari fully, come back, then choose Allow.':'');if(!loud)try{localStorage.setItem('snow:tilt','0')}catch{}}} // said no: don't ask on every visit
- catch{if(loud)tilt(false,'Motion could not start. Tap Tilt again.')} // the first touch was a swipe, not a tap: the next one asks
+ try{if(await Motion.requestPermission()==='granted')tilt();else try{localStorage.setItem('snow:no-motion',Date.now())}catch{}wanted=false}catch{} // a swipe does not count as a tap: the next touch asks
  asking=false;
 }
 if(canTilt){
- let saved=null;try{saved=localStorage.getItem('snow:tilt')}catch{}
- // On unless turned off. An iPhone has to be asked, and only a tap may ask, so the first tap anywhere does.
- if(saved!=='0'){if(!mustAsk)tilt(true);else{wanted=true;$('tilt').setAttribute('aria-pressed',true);addEventListener('touchend',e=>{if(wanted&&!e.target.closest?.('#tilt'))ask(false)})}}
- $('tilt').onclick=()=>{const on=!(pull.on||wanted);wanted=false;try{localStorage.setItem('snow:tilt',on?'1':'0')}catch{}on?ask(true):tilt(false)};
+ let no=0;try{no=+localStorage.getItem('snow:no-motion')||0;localStorage.removeItem('snow:tilt')}catch{}
+ if(!mustAsk)tilt();else if(Date.now()-no>WEEK){wanted=true;addEventListener('touchend',()=>{if(wanted)ask()})}
 }
 let nag=0;
 // Only suggest the swipe once the bars have been showing for a moment, so it never flickers
@@ -850,7 +843,7 @@ function tip(){
 // The lock. Safari brings its bars back on any downward drag, even over touch-action:none (WebKit bug 233417),
 // unless the touch itself is cancelled. So while the bars are shrunk every touch is ours, and buttons are pressed by hand.
 const locked=()=>!root.classList.contains('roam')||root.classList.contains('held');
-const loose=e=>e.target.closest?.('input,label,#tilt')||(e.target.closest?.('#panel')&&$('panel').scrollHeight>$('panel').clientHeight+1);
+const loose=e=>e.target.closest?.('input,label')||(e.target.closest?.('#panel')&&$('panel').scrollHeight>$('panel').clientHeight+1);
 let pressed=null;
 document.addEventListener('touchstart',e=>{
  pressed=null;if(!locked()||loose(e)||e.touches.length>1||!e.cancelable)return;
@@ -889,7 +882,7 @@ globalThis.visualViewport?.addEventListener('resize',()=>{bars();layout()});
 const press=(id,v)=>$(id).setAttribute('aria-pressed',!!v);
 function sync(){
  for(const[id,k,v]of[['shapes','k',S.k],['schemes','p',S.p]])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset[k]===v);
- press('match',S.match);press('spin',S.rot);press('melt',S.melt);
+ press('match',S.match);
  $('cols').value=S.cols;$('undo').disabled=!undo.length;
  for(const b of[$('gif'),$('png'),$('saveWall')])if(b.file){b.file=null;b.textContent=b.dataset.was}
  if(open>=0){const k=!!cur().keep;press('keep',k);$('keep').textContent=k?'Kept':'Keep'}
@@ -904,15 +897,14 @@ $('full').onclick=()=>{try{const r=isFull()?(document.exitFullscreen||document.w
 for(const e of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(e,()=>{$('full').textContent=isFull()?'Exit full screen':'Full screen';bars();layout()});
 // Android can go truly full screen, but only from a tap: take the first one.
 if(canFull&&!app&&/Android/.test(navigator.userAgent))addEventListener('pointerup',()=>{if(!isFull())goFull.call(root,{navigationUI:'hide'})?.catch?.(()=>{})},{once:true});
-const fold=v=>{$('glossary').hidden=!v;$('bar').setAttribute('aria-expanded',v);$('panel').hidden=!v;$('full').hidden=!v||!canFull;$('tilt').hidden=!v||!canTilt;};
+const fold=v=>{$('glossary').hidden=!v;$('bar').setAttribute('aria-expanded',v);$('panel').hidden=!v;$('full').hidden=!v||!canFull;};
 // The toggle drops to the bottom as the controls close: ignore a closing tap that lands on it
 $('bar').onclick=()=>{if(performance.now()-shutAt>400)fold($('panel').hidden)};
 $('new').onclick=()=>change({},make);
 $('shapes').onclick=e=>{const k=e.target.dataset.k;if(k)change({k},make)};
 $('schemes').onclick=e=>{const p=e.target.dataset.p;if(p)change({p},f=>({...f,...tint()}))};
 $('match').onclick=()=>change({match:!S.match},f=>({...f,...tint()}));
-$('spin').onclick=()=>change({rot:!S.rot});
-$('melt').onclick=()=>change({melt:!S.melt});
+
 $('cols').oninput=e=>{S.cols=+e.target.value;layout();save()};
 $('undo').onclick=()=>{if(undo.length){S={...JSON.parse(undo.pop()),w:S.w};sync()}};
 $('pick').onclick=()=>{const q=items.filter(p=>!p.gone&&p.m<.3&&p.x>-40&&p.y>-40&&p.x<W-20&&p.y<H-20);if(q.length||items.length)show(one(q.length?q:items).i)};
