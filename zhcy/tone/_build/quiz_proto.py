@@ -67,7 +67,7 @@ def far(a, b, w=2):   # distance between two contour shapes, allowing small timi
 
 
 # Every two-character word recorded on the site (Hokkien aside), first deck first.
-DECKS = ["words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "health", "tea", "double", "opposites", "patterns", "frames"]
+DECKS = ["words", "snacks", "seafood", "boba", "flip", "cities", "lotus", "colloquial", "glossary", "health", "tea", "gaming", "double", "opposites", "patterns", "frames"]
 words, main = {}, set()
 for d in DECKS:
     for w in json.loads((HERE / f"{d}.json").read_text(encoding="utf-8")):
