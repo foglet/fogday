@@ -37,6 +37,18 @@ for w in (400, 600):
     for t in f['cmap'].tables:
         if t.isUnicode(): t.cmap[0x41A] = 'K'; t.cmap[0x41E] = 'O'; t.cmap[0x41F] = 'H'
     cut(f, 'Z\u041a\u041e\u041f', f'snow-fix-{w}.woff2')
+# The heart: seven by seven pixels on the same grid as the type, in color (COLR), so the text box and the GIF both draw it red
+from fontTools.fontBuilder import FontBuilder
+from fontTools.colorLib.builder import buildCOLR, buildCPAL
+def poly(pts, u=91, x=45, y=-6):
+    pen = TTGlyphPen(None); q = [(x+a*u, y+b*u) for a, b in pts]; pen.moveTo(q[0]); [pen.lineTo(c) for c in q[1:]]; pen.closePath(); return pen.glyph()
+body = [(1,7),(3,7),(3,6),(4,6),(4,7),(6,7),(6,6),(7,6),(7,3),(6,3),(6,2),(5,2),(5,1),(4,1),(4,0),(3,0),(3,1),(2,1),(2,2),(1,2),(1,3),(0,3),(0,6),(1,6)]
+fb = FontBuilder(1000, isTTF=True); names = ['.notdef', 'heart', 'body', 'shine']; fb.setupGlyphOrder(names); fb.setupCharacterMap({0x2764: 'heart'})
+fb.setupGlyf({'.notdef': TTGlyphPen(None).glyph(), 'heart': poly(body), 'body': poly(body), 'shine': poly([(1,5),(1,6),(2,6),(2,5)])})
+fb.setupHorizontalMetrics({n: (727, 45) for n in names}); fb.setupHorizontalHeader(ascent=950, descent=-250); fb.setupOS2(sTypoAscender=950, sTypoDescender=-250, usWinAscent=950, usWinDescent=250)
+fb.setupNameTable({'familyName': 'Snow Heart', 'styleName': 'Regular'}); fb.setupPost()
+fb.font['COLR'] = buildCOLR({'heart': [('body', 0), ('shine', 1)]}, version=0); fb.font['CPAL'] = buildCPAL([[(1, .18, .24, 1), (1, .8, .82, 1)]])
+fb.font.flavor = 'woff2'; fb.save(out/'snow-heart.woff2'); print('snow-heart.woff2', (out/'snow-heart.woff2').stat().st_size)
 html = (here.parent/'index.html').read_text()
 for tag, d in (('zh-Hans', sc), ('zh-Hant', tc)):
     row = re.search(r"html:'%s'.*?\n\}" % tag, html, re.S).group(0)
