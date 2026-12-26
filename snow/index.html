@@ -749,8 +749,9 @@ const G=b=>new Blob([b],{type:'image/gif'});
 // ---- the card that is sent: the flake in a thin frame, the page's name in the top edge, its address in the bottom one.
 // Everything but the flake is drawn once, as palette numbers. Places 170 to 255 of the GIF's palette are free: four go
 // to the card itself, the rest to the colors of emoji.
-// 1080 by 1920, the size of an Instagram story. The frame keeps clear of the top and bottom, where Instagram puts its own buttons.
-const CARD={w:1080,h:1920,z:22,top:250,end:1670,side:32},HUES=[[17,26,46],[70,85,122],[246,241,234],[185,192,211]],[PANEL,RIM,PALE,DIM]=[170,171,172,173];
+// 1080 by 1920, the size of an Instagram story. The whole frame, name and address too, sits inside the
+// middle 1080 by 1350: clear of Instagram's own buttons in a story, and of the 4:5 crop of a post in the feed.
+const CARD={w:1080,h:1920,z:20,top:330,end:1590,side:32},HUES=[[17,26,46],[70,85,122],[246,241,234],[185,192,211]],[PANEL,RIM,PALE,DIM]=[170,171,172,173];
 const face=()=>getComputedStyle(document.body).fontFamily;
 const pen=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d',{willReadFrequently:true})};
 // The message in the page's own pixel type, w wide. One line if it can be, else up to three, smaller if it is long
@@ -784,23 +785,28 @@ async function line(text,size,weight,color){
  const d=c.getImageData(0,0,w,h+2).data,px=new Uint8Array(w*(h+2));for(let i=0;i<px.length;i++)if(d[i*4+3]>127)px[i]=color;
  return{px,w,h:h+2};
 }
-async function postcard(note){
+// reach: how far the flake extends from its middle, in its own pixels, in any frame
+async function postcard(note,reach){
  RGB.length=WHITE+1;RGB.push(...HUES);
- const{w,h,z,top,end,side}=CARD,T=8,size=N*z,name=await line('PIXELFLAKES',55,600,PALE),site=await line('FOGDAY.COM/SNOW',44,400,DIM),said=await words(note,w-2*side-90);
- const px=new Uint8Array(w*h),gap=34,x=(w-size)>>1,y=Math.round((top+end-size-(said?said.h+gap:0))/2)+(said?6:12);
+ const{w,h,z,top,end,side}=CARD,T=8,size=(2*reach+1)*z,name=await line('PIXELFLAKES',55,600,PALE),site=await line('FOGDAY.COM/SNOW',44,400,DIM),said=await words(note,w-2*side-90);
+ // Weighted to the bottom: less room above the flake than below it. The message sits just above the middle of the room below
+ const e=size/2,free=end-top-2*e,below=Math.min(free-46,Math.max(free*(said?.64:.54),said?said.h+100:0)),foot=Math.round(end-below);
+ const px=new Uint8Array(w*h),x=(w-size)>>1,y=Math.round(foot-e-size/2);
  const box=(x0,y0,bw,bh,c)=>{for(let r=y0;r<y0+bh;r++)px.fill(c,r*w+x0,r*w+x0+bw)},put=(q,x0,y0)=>{for(let r=0;r<q.h;r++)for(let k=0;k<q.w;k++){const c=q.px[r*q.w+k];if(c)px[(y0+r)*w+x0+k]=c}};
  const bw=name.w+64,bh=name.h+44,by=top-(bh>>1),bx=(w-bw)>>1;
  box(side,top-T/2,w-2*side,T,RIM);box(side,end-T/2,w-2*side,T,RIM);box(side,top-T/2,T,end-top+T,RIM);box(w-side-T,top-T/2,T,end-top+T,RIM);
  box(bx,by,bw,bh,RIM);box(bx+T,by+T,bw-2*T,bh-2*T,PANEL);put(name,(w-name.w)>>1,by+((bh-name.h)>>1));
  box((w-site.w-56)>>1,end-T/2,site.w+56,T,0);put(site,(w-site.w)>>1,end-(site.h>>1));
- if(said)put(said,(w-said.w)>>1,y+size+gap);
+ if(said)put(said,(w-said.w)>>1,Math.round(foot+below*.46-said.h/2));
  return{px,x,y,size};
 }
 // Up arrow: a looping GIF of the card, straight to the share sheet, where Messages is
 $('text').onclick=e=>{const f=cur(),rot=shelf||S.rot,note=$('caption').value;$('caption').blur();
- send(e.currentTarget,'pixelflake.gif',async tell=>{const{w,h,z}=CARD,{px:card,x,y,size}=await postcard(note);
-  return G(await gif(w,h,L,t=>{const b=frame(f,t,rot),px=new Uint8Array(size*size);
-   for(let i=0;i<b.length;i++)if(b[i]){const X=i%N*z,Y=(i/N|0)*z;for(let r=Y;r<Y+z;r++)px.fill(b[i],r*size+X,r*size+X+z)}
+ send(e.currentTarget,'pixelflake.gif',async tell=>{const{w,h,z}=CARD,reel=Array.from({length:L},(_,t)=>frame(f,t,rot));
+  let reach=0;for(const b of reel)for(let i=0;i<b.length;i++)if(b[i])reach=Math.max(reach,Math.abs((i/N|0)-C),Math.abs(i%N-C));
+  const{px:card,x,y,size}=await postcard(note,reach),from=C-reach; // only the square the flake turns in is redrawn, so it never covers the message
+  return G(await gif(w,h,L,t=>{const b=reel[t],px=new Uint8Array(size*size);
+   for(let i=0;i<b.length;i++)if(b[i]){const X=(i%N-from)*z,Y=((i/N|0)-from)*z;for(let r=Y;r<Y+z;r++)px.fill(b[i],r*size+X,r*size+X+z)}
    if(t)return px;const all=card.slice();for(let r=0;r<size;r++)all.set(px.subarray(r*size,(r+1)*size),(y+r)*w+x);return all},tell,{x,y,w:size,h:size}))})};
 const stale=()=>{const b=$('text');if(b.file){b.file=null;b.textContent=b.dataset.was;b.classList.remove('ready')}}; // a GIF made ready before the caption changed
 // The message starts filled in, and goes out like that if left alone. A tap clears it; words typed since are never cleared
