@@ -50,6 +50,7 @@ canvas{display:block}
 <style>
 footer{position:fixed;inset:auto env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));max-height:85%;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 footer button,footer label{pointer-events:auto}
+#head button{padding:0 11px}
 #head{display:flex;justify-content:flex-end;gap:8px;width:100%;max-width:760px;margin:0 auto;padding:0 16px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 h1{margin:0;font:inherit;position:relative}
@@ -70,9 +71,9 @@ label{display:flex;align-items:center;gap:10px;color:var(--ink);background:var(-
 input[type=range]{flex:1;width:100%;height:44px;margin:0;background:none;accent-color:var(--red)}
 </style>
 <footer>
-<div id="head"><button id="glossary" type="button" hidden>Glossary</button><button id="full" type="button" hidden>Full screen</button><h1><button id="bar" type="button" aria-expanded="false" aria-controls="panel"><span class="sr">pixelflakes controls</span><i></i></button></h1></div>
+<div id="head"><button id="tilt" type="button" aria-pressed="false" hidden>Tilt</button><button id="glossary" type="button" hidden>Glossary</button><button id="full" type="button" hidden>Full screen</button><h1><button id="bar" type="button" aria-expanded="false" aria-controls="panel"><span class="sr">pixelflakes controls</span><i></i></button></h1></div>
 <div id="panel" hidden>
-<p id="note">Move finger in a circle to create a snowball. Flick.</p>
+<p id="note">Move finger in a circle to create a snowball. Flick. Hold still to attract snowflakes.</p>
 <div class="row" id="weather" role="group" aria-label="Weather"><button type="button" data-w="flurry">Flurries</button><button type="button" data-w="heavy">Heavy</button><button type="button" data-w="drift">Drift</button><button type="button" data-w="still">Still</button></div>
 <div class="row" id="shapes" role="group" aria-label="Shape"><button type="button" data-k="mix">Any shape</button><button type="button" data-k="star">Stars</button><button type="button" data-k="crystal">Crystals</button></div>
 <div class="row" id="schemes" role="group" aria-label="Colors"><button type="button" data-p="any">Any</button><button type="button" data-p="mono">Mono</button><button type="button" data-p="opp">Opposite</button><button type="button" data-p="split">Split</button><button type="button" data-p="multi">Multi</button></div>
@@ -91,11 +92,11 @@ dialog[open]{display:flex;flex-direction:column}
 </style>
 <style>
 #top{display:flex;align-items:baseline;gap:12px;padding:12px 16px 8px}
-#top h2{margin:0;font-size:24px;line-height:1.05;font-weight:600;flex:1}
-#cells{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#top h2:focus{outline:none}#top h2{margin:0;font-size:24px;line-height:1.05;font-weight:600;flex:1}
+#cells{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:none;cursor:grab;position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #sheet{position:sticky;top:0;pointer-events:none}
 #slots{position:relative;overflow:hidden}
-#slots button{position:absolute;left:0;top:0;min-height:0;padding:0;background:none;border:0;touch-action:pan-y;-webkit-tap-highlight-color:transparent}
+#slots button{position:absolute;left:0;top:0;min-height:0;padding:0;background:none;border:0;touch-action:none;-webkit-tap-highlight-color:transparent}
 #slots button:focus-visible{outline-offset:-3px}
 #size{display:flex;gap:8px;align-items:center;padding:10px 16px 14px}
 #back{margin-right:auto;min-height:44px;display:flex;align-items:center;color:var(--ink);text-decoration:none;font-weight:600;font-size:19px;white-space:nowrap}
@@ -103,7 +104,7 @@ dialog[open]{display:flex;flex-direction:column}
 #back:hover{text-decoration:underline}#back:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 </style>
 <dialog id="book" aria-labelledby="bookName">
-<div id="top"><h2 id="bookName">Glossary</h2><span id="count" role="status"></span></div>
+<div id="top"><h2 id="bookName" tabindex="-1" autofocus>Glossary</h2><span id="count" role="status"></span></div>
 <div id="cells"><canvas id="sheet" aria-hidden="true"></canvas><div id="slots"></div></div>
 <div id="size"><a id="back" href="https://fogday.com/snow/">&lt; pixelflake</a><button id="less" type="button">Smaller</button><button id="more" type="button">Bigger</button></div>
 </dialog>
@@ -177,7 +178,7 @@ function genes(f){
  return g;
 }
 const memo=new Map();
-function gene(f){const k=f.s+'|'+f.c+f.k+f.p;if(!memo.has(k)){if(memo.size>400)memo.clear();memo.set(k,genes(f))}return memo.get(k)}
+function gene(f){const k=f.s+'|'+f.c+f.k+f.p;if(!memo.has(k)){if(memo.size>2000)memo.clear();memo.set(k,genes(f))}return memo.get(k)}
 
 // Every point is placed by angle and distance, then snapped to the grid, so a turning flake stays true pixel art.
 // One rotation loop turns a flake by one or two steps of its own symmetry, so the last frame meets the first.
@@ -266,7 +267,7 @@ const need=n=>{while(S.fl.length<n)S.fl.push(make())};
 // ---- where every flake is at a given second. Positions are a formula of time, so a GIF can loop exactly.
 const AIR={flurry:{n:18,dots:36,big:[.3,.68,.92]},heavy:{n:50,dots:130,big:[.5,.82,.95]},drift:{n:30,dots:150,big:[.42,.78,.95]}};
 const ways=new Map();
-function way(s){if(!ways.has(s)){if(ways.size>600)ways.clear();const r=rng(s^0x5bd1e995);ways.set(s,{a:r()*TAU,sp:.6+r()*.8,x:r(),y:r(),ph:r()*TAU,amp:6+r()*22,c:r()<.5?1:2})}return ways.get(s)}
+function way(s){if(!ways.has(s)){if(ways.size>4000)ways.clear();const r=rng(s^0x5bd1e995);ways.set(s,{a:r()*TAU,sp:.6+r()*.8,x:r(),y:r(),ph:r()*TAU,amp:6+r()*22,c:r()<.5?1:2})}return ways.get(s)}
 function wind(p,z){
  const c=Math.cos(p.a),s=Math.sin(p.a);
  if(S.w==='heavy'){const v=(36+15*z)*p.sp;return[c*v,s*v+20+9*z]}
@@ -274,11 +275,20 @@ function wind(p,z){
  const v=(15+9*z)*p.sp;return[c*v,s*v];
 }
 // loop = seconds in a looping GIF, or 0 when live. In a loop every flake crosses a whole number of times.
+// Live only: how far tilting and shaking the phone have carried the snow so far, in pixels.
+// Every flake adds this to its own path, by its own weight and (for a shake) its own angle, so nothing ever jumps.
+const pull={on:false,x:0,y:0,vx:0,vy:0,dx:0,dy:0,kx:0,ky:0,sx:0,sy:0};
 function fly(p,z,s,time,W,H,loop){
  const X=W+s,Y=H+s;let[vx,vy]=wind(p,z);
  if(loop){let a=Math.round(vx*loop/X),b=Math.round(vy*loop/Y);if(!a&&!b)Math.abs(vx)/X>Math.abs(vy)/Y?a=Math.sign(vx):b=Math.sign(vy)||1;vx=a*X/loop;vy=b*Y/loop}
  const sway=p.amp*Math.sin(TAU*p.c*time/12+p.ph);
- return{x:mod(p.x*X+vx*time+sway,X)-s,y:mod(p.y*Y+vy*time+sway*.4,Y)-s,vy};
+ let ox=loop?0:p.nx||0,oy=loop?0:p.ny||0,fall=vy>0?1:0;
+ if(!loop&&pull.used){
+  const k=(.45+.75*p.x)*(.7+.2*z),a=(p.y-.5)*2.6,c=Math.cos(a)*k,q=Math.sin(a)*k;
+  ox+=pull.dx*k+pull.sx*c-pull.sy*q;oy+=pull.dy*k+pull.sx*q+pull.sy*c;
+  if(pull.on&&heard)fall=Math.min(1,Math.max(0,(vy+pull.vy*k+8)/16)); // melting eases in and out as the snow turns round
+ }
+ return{x:mod(p.x*X+vx*time+sway+ox,X)-s,y:mod(p.y*Y+vy*time+sway*.4+oy,Y)-s,fall};
 }
 const crowd=(n,W,H,max)=>Math.min(max,Math.max(3,Math.round(n*W*H/296000*S.cols/4)));
 // Still: a packed grid. Most flakes take one tile, some four, a few nine.
@@ -304,7 +314,7 @@ function scene(time,W,H,loop,d=1){
  for(let i=0;i<n;i++){
   const f=S.fl[i],p=way(f.s),b=M.big;let z=1+b.filter(v=>f.z>v).length;if(roomy&&z>1)z++;
   const s=N*z,q=fly(p,z,s,time,W,H,loop),zone=Math.max(80,s*.8);
-  o.push({f,i,z,x:q.x,y:q.y,m:S.melt&&q.vy>0?Math.min(1,Math.max(0,(q.y+s/2-H+zone)/zone)):0});
+  o.push({f,i,z,x:q.x,y:q.y,m:S.melt?q.fall*Math.min(1,Math.max(0,(q.y+s/2-H+zone)/zone)):0});
  }
  return o.sort((a,b)=>a.z-b.z||a.i-b.i);
 }
@@ -354,7 +364,7 @@ const tickOf=(p,t)=>(t+p.i*5)%L;
 function draw(){
  const t=Math.floor(clock*FPS),px=v=>Math.round(v*D)/D;
  cx.setTransform(D,0,0,D,0,0);cx.imageSmoothingEnabled=false;cx.fillStyle=COL[0];cx.fillRect(0,0,W,FULL);
- items=scene(clock,W,H,0,D);
+ items=scene(clock,W,H,0,D);if(swarm.size||lure)enlist(items);
  for(const p of dots(clock,W,H,0,grown)){cx.fillStyle=COL[p.c];cx.fillRect(px(p.x),px(p.y),p.s,p.s)}
  const back=cx,still=S.w==='still',near=$('front').getContext('2d');
  near.setTransform(D,0,0,D,0,0);near.imageSmoothingEnabled=false;near.clearRect(0,0,W,FULL);
@@ -379,6 +389,52 @@ function draw(){
 }
 const cur=()=>shelf?book[open]:S.fl[open],large=t=>paint($('big'),cur(),t%L,shelf||S.rot);
 
+// ---- hold still for 2.5 seconds and the snow comes to the finger, as on fogday.com/twinkle: it eases in, follows,
+// waits two seconds after letting go, then wanders off (or back to its place, in a grid).
+let lure=null,homes=[];
+const swarm=new Map(),HOLD=2500,ease=v=>{v=Math.min(1,Math.max(0,v));return v*v*(3-2*v)};
+const near1=(v,span)=>v-span*Math.round(v/span);
+function beckon(now){
+ const g=shelf?hand:grip;if(!g||g.lure||g.ball||pinch||now-g.rest.t<HOLD)return;
+ g.lure=true;coast=0;lure={since:now,trail:[g.trail[g.trail.length-1]]};if(navigator.vibrate)try{navigator.vibrate(12)}catch{}
+}
+// list: every flake that could come, with its own place this frame (x, y = center)
+function enlist(list){
+ for(const p of list){const q=swarm.get(p.f);if(!q)continue;const h=N*p.z/2;
+  q.hx=p.x+h;q.hy=p.y+h;q.X=W+2*h;q.Y=H+2*h;p.x=q.x-h;p.y=q.y-h;p.m*=1-q.near}
+ homes=list;
+}
+function attract(dt,now){
+ const F=dt*60,w=shelf?cells.clientWidth:W,h=shelf?cells.clientHeight:H,grid=shelf||S.w==='still';
+ if(lure){
+  const age=now-lure.since,tr=lure.trail,tip=tr[tr.length-1],reach=150+age*.5;
+  let i=0;for(const p of homes){
+   const f=p.f,half=shelf?0:N*p.z/2,x=p.x+half,y=p.y+half;let q=swarm.get(f);
+   if(p.gone||caught.has(f))continue;
+   if(!q){if(Math.hypot(x-tip.x,y-tip.y)>reach)continue;q={x,y,vx:0,vy:0,near:0,hx:x,hy:y,since:now,r:hash(f.s&0xffff)};swarm.set(f,q)}
+   q.free=0;q.i=i++}
+  const n=Math.max(1,swarm.size),spread=Math.min(w,h)*Math.min(.3,.1+.022*Math.sqrt(n));
+  for(const q of swarm.values()){
+   // Each flake keeps its own spot in a slowly turning bloom, and trails the finger by its own delay
+   const back=tip.t-q.r*330,s=tr.findLast(p=>p.t<=back)||tr[0],a=q.i*2.39996+now*.00035,d=spread*Math.sqrt((q.i+.6)/n);
+   const go=ease((now-q.since-120-q.r*650)/900),dx=s.x+Math.cos(a)*d-q.x,dy=s.y+Math.sin(a)*d-q.y,c=v=>Math.min(1.9,Math.max(-1.9,v*.009))*go*F;
+   q.vx=(q.vx+c(dx))*.87**F;q.vy=(q.vy+c(dy))*.87**F;q.x+=q.vx*F;q.y+=q.vy*F;q.near=Math.max(q.near,go)}
+  return;
+ }
+ for(const[f,q]of swarm){
+  if(!q.free){q.free=now;q.ax=q.x;q.ay=q.y}
+  const t=now-q.free;q.vx*=.87**F;q.vy*=.87**F;
+  if(t<2000){q.x+=q.vx*F;q.y+=q.vy*F;q.ax=q.x;q.ay=q.y;continue}
+  if(grid){const e=ease((t-2000)/(1500+q.r*900));q.x=q.ax+(q.hx-q.ax)*e;q.y=q.ay+(q.hy-q.ay)*e;q.near=1-e;if(e>=1)swarm.delete(f);continue}
+  // In the weather it simply picks up its own path again from here, so there is nowhere to jump back to
+  const p=way(f.s);
+  if(!q.go){q.go=true;p.nx=(p.nx||0)+near1(q.x-q.hx,q.X);p.ny=(p.ny||0)+near1(q.y-q.hy,q.Y);q.lx=q.x;q.ly=q.y;q.px=q.py=0;const a=q.r*TAU*7;q.ox=Math.cos(a)*34;q.oy=Math.sin(a)*34;continue}
+  const e=ease((t-2000)/2200),mx=near1(q.hx-q.lx-q.px,q.X),my=near1(q.hy-q.ly-q.py,q.Y);
+  q.px=-mx*(1-e)+q.ox*(1-e)*dt;q.py=-my*(1-e)+q.oy*(1-e)*dt;q.lx=q.hx;q.ly=q.hy;p.nx+=q.px;p.ny+=q.py;
+  q.x=q.hx;q.y=q.hy;q.near=1-e;if(e>=1)swarm.delete(f);
+ }
+}
+
 // ---- snowballs. Circling a finger rolls one up; it soaks up nearby flakes and their colors. Let go fast to throw it.
 let balls=[],bits=[],caught=new WeakMap(),grip=null;
 const biggest=()=>Math.max(8,Math.min(W,H)*.2/U);
@@ -393,6 +449,7 @@ function drawBall(b){
  }
 }
 function gather(b,reach){
+ if(shelf){scoop(b,reach);return}
  for(const p of items){
   if(p.gone||caught.has(p.f)||p.m>.5)continue;
   if(Math.hypot(p.x+N*p.z/2-b.x,p.y+N*p.z/2-b.y)<b.r*U+reach){caught.set(p.f,{p:0,b,at:performance.now()});b.r=Math.min(biggest(),b.r+.3+p.z*.15);const c=gene(p.f).coreCol[0][0];b.cols.push(c,gene(p.f).coreCol[1][0]);if(b.cols.length>24)b.cols.splice(0,2)}
@@ -406,17 +463,19 @@ function burst(b){
  balls.splice(balls.indexOf(b),1);
 }
 function step(dt){
+ const w=shelf?cells.clientWidth:W,h=shelf?cells.clientHeight:H;
  for(const b of[...balls]){
   if(b.held)continue;
-  b.vy+=300*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=b.vx/(b.r*U)*dt;
-  const R=b.r*U,v=Math.hypot(b.vx,b.vy),fl=H-R-(S.w==='drift'?bank(b.x,W,H,grown,clock)*.5:0);let hit=0;
-  if(b.x<R&&b.vx<0){b.x=R;hit=-b.vx;b.vx*=-.65}else if(b.x>W-R&&b.vx>0){b.x=W-R;hit=b.vx;b.vx*=-.65}
+  if(pull.on&&heard){const flat=1-Math.min(1,Math.hypot(pull.x,pull.y));b.vx+=(pull.x*620+pull.kx*2.2)*dt;b.vy+=(pull.y*620+flat*160+pull.ky*2.2)*dt}else b.vy+=300*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=b.vx/(b.r*U)*dt;
+  const R=b.r*U,v=Math.hypot(b.vx,b.vy),fl=h-R-(S.w==='drift'&&!shelf?bank(b.x,W,H,grown,clock)*.5:0);let hit=0;
+  if(b.x<R&&b.vx<0){b.x=R;hit=-b.vx;b.vx*=-.65}else if(b.x>w-R&&b.vx>0){b.x=w-R;hit=b.vx;b.vx*=-.65}
   if(b.y<R&&b.vy<0){b.y=R;hit=Math.max(hit,-b.vy);b.vy*=-.65}
   b.wet=false;
   if(b.y>=fl){b.y=fl;hit=Math.max(hit,b.vy);b.vy=b.vy>90?-b.vy*.45:0;b.vx*=Math.exp(-1.1*dt);if(S.melt){b.wet=true;b.r-=dt*Math.max(1.6,b.r*.22)}}
   if(hit>950)burst(b);else{if(v>90)gather(b,6);if(b.r<1.5)balls.splice(balls.indexOf(b),1)}
  }
- bits=bits.filter(p=>{p.life-=dt;p.vy+=420*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;return p.life>0&&p.y<H});
+ bits=bits.filter(p=>{p.life-=dt;if(pull.on&&heard){p.vx+=pull.x*420*dt;p.vy+=pull.y*420*dt}else p.vy+=420*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;return p.life>0&&p.y<h});
+ if(shelf)return;
  const now=performance.now();
  // A gathered flake comes back when its path next enters from an edge
  for(const p of items){const c=caught.get(p.f);if(!c)continue;c.p=Math.min(1,c.p+dt*3);
@@ -424,29 +483,38 @@ function step(dt){
   if(c.p>=1&&(edge&&now-c.at>900||S.w==='still'&&now-c.at>5000))caught.delete(p.f)}
 }
 const spot=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top,t:e.timeStamp}};
+// Follow a finger: count how far it has turned, make a ball after most of a circle, then grow it
+function follow(g,p){
+ if(g.lure){lure.trail.push(p);while(lure.trail.length>2&&p.t-lure.trail[0].t>500)lure.trail.shift();return}
+ if(Math.hypot(p.x-g.rest.x,p.y-g.rest.y)>12)g.rest=p;
+ const dx=p.x-g.last.x,dy=p.y-g.last.y;g.far=Math.max(g.far,Math.hypot(p.x-g.start.x,p.y-g.start.y));
+ g.trail.push(p);while(g.trail.length>2&&p.t-g.trail[0].t>90)g.trail.shift();
+ if(g.ball){g.ball.x=p.x;g.ball.y=p.y}
+ if(Math.hypot(dx,dy)<5)return;
+ const dir=Math.atan2(dy,dx);
+ if(g.dir!==null){const d=mod(dir-g.dir+Math.PI,TAU)-Math.PI;if(Math.abs(d)<2){g.turn+=d;
+  if(!g.ball&&Math.abs(g.turn)>4.7)g.ball=newBall(p.x,p.y);
+  if(g.ball){g.ball.a+=d;g.ball.r=Math.min(biggest(),g.ball.r+Math.abs(d)*.22);gather(g.ball,shelf?10:26)}}}
+ g.dir=dir;g.last=p;
+}
+const grab=(id,p)=>{const b=balls.findLast(b=>Math.hypot(b.x-p.x,b.y-p.y)<b.r*U+22);if(b){b.held=true;b.wet=false}return{id,start:p,last:p,dir:null,turn:0,far:0,trail:[p],rest:p,ball:b||null}};
+const speed=(g,p)=>{const a=g.trail[0],z=g.trail[g.trail.length-1],dt=Math.max(16,z.t-a.t)/1000;return p.t-z.t>120?[0,0]:[(z.x-a.x)/dt,(z.y-a.y)/dt]};
+function toss(g,p){const[vx,vy]=speed(g,p),v=Math.hypot(vx,vy),k=v>2600?2600/v:1;Object.assign(g.ball,{held:false,vx:vx*k,vy:vy*k})}
 cv.onpointerdown=e=>{
  if(grip||e.button)return;const p=spot(e);try{cv.setPointerCapture(e.pointerId)}catch{}
- const b=balls.findLast(b=>Math.hypot(b.x-p.x,b.y-p.y)<b.r*U+22);
- grip={id:e.pointerId,start:p,last:p,dir:null,turn:0,far:0,trail:[p],ball:b||null};if(b){b.held=true;b.wet=false}
+ grip=grab(e.pointerId,p);
 };
 cv.onpointermove=e=>{
  if(!grip||e.pointerId!==grip.id)return;
  for(const ev of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]){
-  const p=spot(ev),g=grip,dx=p.x-g.last.x,dy=p.y-g.last.y;g.far=Math.max(g.far,Math.hypot(p.x-g.start.x,p.y-g.start.y));
-  g.trail.push(p);while(g.trail.length>2&&p.t-g.trail[0].t>90)g.trail.shift();
-  if(g.ball){g.ball.x=p.x;g.ball.y=p.y}
-  if(Math.hypot(dx,dy)<5)continue;
-  const dir=Math.atan2(dy,dx);
-  if(g.dir!==null){const d=mod(dir-g.dir+Math.PI,TAU)-Math.PI;if(Math.abs(d)<2){g.turn+=d;
-   if(!g.ball&&Math.abs(g.turn)>4.7)g.ball=newBall(p.x,p.y);
-   if(g.ball){g.ball.a+=d;g.ball.r=Math.min(biggest(),g.ball.r+Math.abs(d)*.22);gather(g.ball,26)}}}
-  g.dir=dir;g.last=p;
+  follow(grip,spot(ev));
  }
  dirty=true;
 };
 const drop=(e,cancel)=>{
  if(!grip||e.pointerId!==grip.id)return;const g=grip,p=spot(e);grip=null;
- if(g.ball){const a=g.trail[0],z=g.trail[g.trail.length-1],dt=Math.max(16,z.t-a.t)/1000,still=p.t-z.t>120;let vx=still?0:(z.x-a.x)/dt,vy=still?0:(z.y-a.y)/dt;const v=Math.hypot(vx,vy),k=v>2600?2600/v:1;Object.assign(g.ball,{held:false,vx:vx*k,vy:vy*k});return}
+ if(g.lure){lure=null;return}
+ if(g.ball){toss(g,p);return}
  if(cancel||g.far>10)return;
  // A tap on the snow only ever closes the controls. Nothing but the toggle opens them.
  if(!$('panel').hidden){shutAt=performance.now();fold(false)}
@@ -485,58 +553,123 @@ $('gif').onclick=e=>{const f=cur(),rot=shelf||S.rot,z=14,e2=N*z;send(e.currentTa
 $('png').onclick=e=>{const f=cur(),rot=shelf||S.rot,n=Math.floor((shelf?turn:clock)*FPS)%L;send(e.currentTarget,`flake_${f.s}.png`,()=>{const c=document.createElement('canvas');c.width=c.height=N*24;paint(c,f,n,rot);return new Promise(r=>c.toBlob(r,'image/png'))})};
 $('saveWall').onclick=e=>send(e.currentTarget,'snow.gif',()=>G(film()));
 
-// ---- glossary: every flake made here, newest first, up to a thousand. Only the ones on screen are drawn.
-const CAP=1000,KINDS=['star','crystal'];
+// ---- glossary: every flake made here, newest first, up to five thousand. Only the ones on screen are drawn.
+const CAP=5000,KINDS=['star','crystal'];
 let book=[],have=new Set(),shelf=false,turn=0,across=3,shift=null,pinch=null,pinched=false,slotKey='',nextUp=0,later=0;
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const key=f=>[f.s,f.c,f.k,f.p,f.h??''].join();
 try{for(const a of JSON.parse(localStorage.getItem('snow:book'))||[]){const f={s:a[0],c:a[1],k:KINDS[a[2]],p:SCHEMES[a[3]],z:.5,h:a[4]??undefined,keep:!!a[5]};if(ok(f)&&!have.has(key(f))){have.add(key(f));book.push(f)}}
  across=Math.min(12,Math.max(2,+localStorage.getItem('snow:across')||3))}catch{}
 const stock=()=>{clearTimeout(later);later=setTimeout(shelve,300)};
-const shelve=()=>{try{localStorage.setItem('snow:book',JSON.stringify(book.map(f=>[f.s,f.c,KINDS.indexOf(f.k),SCHEMES.indexOf(f.p),f.h??null,f.keep?1:0])))}catch{}};
+const shelve=()=>{try{localStorage.setItem('snow:book',JSON.stringify(book.filter(Boolean).map(f=>[f.s,f.c,KINDS.indexOf(f.k),SCHEMES.indexOf(f.p),f.h??null,f.keep?1:0])))}catch{}};
 addEventListener('pagehide',shelve);
 function add(f){
- if(have.has(key(f)))return false;have.add(key(f));book.unshift({...f});
+ if(have.has(key(f)))return false;have.add(key(f));book.unshift({...f});slotKey='';
  // Full: the oldest flake that isn't kept makes room
- while(book.length>CAP){let i=book.findLastIndex(b=>!b.keep);if(i<1)i=book.length-1;have.delete(key(book[i]));book.splice(i,1)}
+ while(have.size>CAP){let i=book.findLastIndex(b=>b&&!b.keep);if(i<1)i=book.findLastIndex(Boolean);have.delete(key(book[i]));book.splice(i,1)}
  return true;
 }
 function record(){let n=0;for(const i of items.map(p=>p.i).sort((a,b)=>b-a))if(add(S.fl[i]))n++;if(n)stock()}
-const cells=$('cells'),slots=$('slots'),sheet=$('sheet'),faces=new WeakMap();
+const cells=$('cells'),slots=$('slots'),sheet=$('sheet'),faces=new Map();
 const cols=()=>Math.round(across*Math.max(1,cells.clientWidth/480)),EDGE=8;
 const where=(i,n,w)=>({x:EDGE+i%n*w,y:Math.floor(i/n)*w});
 function measure(){
  const w=cells.clientWidth,h=cells.clientHeight,d=Math.min(3,devicePixelRatio||1);if(!w||!h)return;
  if(sheet.width!==Math.round(w*d)||sheet.height!==Math.round(h*d)){sheet.width=Math.round(w*d);sheet.height=Math.round(h*d);sheet.style.width=w+'px';sheet.style.height=h+'px'}
  slots.style.marginTop=-h+'px';slots.style.height=Math.max(h,Math.ceil(book.length/cols())*(w-2*EDGE)/cols())+'px';
- $('count').textContent=`${book.length.toLocaleString('en-US')} of 1,000`;$('less').disabled=across>=12;$('more').disabled=across<=2;slotKey='';
+ $('count').textContent=`${have.size.toLocaleString('en-US')} of 5,000`;$('less').disabled=across>=12;$('more').disabled=across<=2;slotKey='';
 }
 function drawBook(now){
  const W=cells.clientWidth,H=cells.clientHeight;if(!W||!sheet.width)return;
  const n=cols(),w=(W-2*EDGE)/n,top=cells.scrollTop,d=sheet.width/W,x=sheet.getContext('2d'),t=Math.floor(turn*FPS);
  const a=Math.max(0,Math.floor(top/w)*n),b=Math.min(book.length,(Math.floor((top+H)/w)+1)*n);
  // Real buttons sit over the picture, so taps, keyboards and screen readers all work
- const k=[a,b,n,w].join();if(k!==slotKey&&!pinch){slotKey=k;
+ const k=[a,b,n,w].join();if(k!==slotKey&&!pinch&&!hand){slotKey=k;
   while(slots.children.length>b-a)slots.lastChild.remove();while(slots.children.length<b-a){const q=document.createElement('button');q.type='button';slots.append(q)}
-  for(let i=a;i<b;i++){const q=slots.children[(i-a+a%Math.max(1,b-a))%(b-a)],p=where(i,n,w);q.dataset.i=i;q.setAttribute('aria-label',`Snowflake ${i+1}${book[i].keep?', kept':''}`);q.style.width=q.style.height=w+'px';q.style.transform=`translate(${p.x}px,${p.y}px)`}}
+  for(let i=a;i<b;i++){const q=slots.children[(i-a+a%Math.max(1,b-a))%(b-a)],p=where(i,n,w),f=book[i];q.dataset.i=i;q.hidden=!f;q.setAttribute('aria-label',`Snowflake ${i+1}${f?.keep?', kept':''}`);q.style.width=q.style.height=w+'px';q.style.transform=`translate(${p.x}px,${p.y}px)`}}
  // Redraw at most 70 flakes per screen refresh and take turns, so a tiny grid of hundreds stays smooth
  const m=b-a;let left=70,resume=-1;
- for(let j=0;j<m;j++){const i=a+(nextUp+j)%m,f=book[i];let c=faces.get(f);
+ for(let j=0;j<m;j++){const i=a+(nextUp+j)%m,f=book[i];if(!f)continue;let c=faces.get(f);
   const want=(t+i*5)%L;if(c&&c.t===want)continue;
   if(c&&left<=0){if(resume<0)resume=(nextUp+j)%m;continue}
   if(!c){c={c:document.createElement('canvas'),t:-1};faces.set(f,c)}
   stamp(c.c,frame(f,want,true),N,N);c.t=want;left--}
  if(resume>=0)nextUp=resume;
+ // Let go of pictures that have scrolled away
+ if(faces.size>m+400){const keep=new Set(book.slice(a,b));for(const q of eaten)keep.add(q.f);for(const[f,c]of faces)if(!keep.has(f)){c.c.width=c.c.height=0;faces.delete(f)}}
  x.setTransform(1,0,0,1,0,0);x.imageSmoothingEnabled=false;x.fillStyle=COL[0];x.fillRect(0,0,sheet.width,sheet.height);
- let e=1;if(shift){e=Math.min(1,(now-shift.at)/260);e=1-(1-e)**3;if(e>=1)shift=null}
+ const next=new Set(),crowd2=[];let e=1;if(shift){e=Math.min(1,(now-shift.at)/260);e=1-(1-e)**3;if(e>=1)shift=null}
  for(let i=a;i<b;i++){
+  const f=book[i];if(!f)continue;
   let{x:X,y:Y}=where(i,n,w),s=w;Y-=top;
+  // A flake eases in as it scrolls into view
+  if(!seen.has(f)&&!shift&&!calm){const row=Math.floor((i-a)/n);f.born=now+(seen.size?i%n*18:row*55+i%n*22)}
+  next.add(f);
   if(shift){const o=where(i,shift.n,shift.w);X=o.x+(X-o.x)*e;Y=o.y-shift.top+(Y-o.y+shift.top)*e;s=shift.w+(w-shift.w)*e}
-  const z=shift?s*d/N:Math.max(1,Math.floor(s*d/N)),q=z*N,px=Math.round(X*d+(s*d-q)/2),py=Math.round(Y*d+(s*d-q)/2);
-  x.drawImage(faces.get(book[i]).c,px,py,q,q);
-  if(book[i].keep){const u=Math.max(3,Math.round(s*d*.05));x.fillStyle='#ffd23f';x.fillRect(Math.round((X+s)*d)-u*2,Math.round((Y+s)*d)-u*2,u,u)}
+  const sw=swarm.get(f);crowd2.push({f,x:sw?sw.x:X+s/2,y:sw?sw.y:Y+s/2});
+  if(sw){sw.hx=X+s/2;sw.hy=Y+s/2;X=sw.x-s/2;Y=sw.y-s/2}
+  const pop=f.born?Math.min(1,Math.max(0,(now-f.born)/420)):1;if(pop>=1)f.born=0;if(pop<=0)continue;if(pop<1)Y+=(1-pop)**3*w*.35;
+  const z=shift?s*d/N:Math.max(1,Math.floor(s*d/N))*(1-(1-pop)**3*.75),q=z*N,px=Math.round(X*d+(s*d-q)/2),py=Math.round(Y*d+(s*d-q)/2);
+  x.globalAlpha=pop<1?1-(1-pop)**2:1;x.drawImage(faces.get(f).c,px,py,q,q);x.globalAlpha=1;
+  if(f.keep&&pop===1){const u=Math.max(3,Math.round(s*d*.05));x.fillStyle='#ffd23f';x.fillRect(Math.round((X+s)*d)-u*2,Math.round((Y+s)*d)-u*2,u,u)}
  }
+ seen=next;homes=crowd2;for(const f of swarm.keys())if(!next.has(f))swarm.delete(f);
+ // Scooped flakes fly into the ball
+ for(const q of eaten){const e=q.p*q.p,s=q.s*(1-q.p*.8)*d;if(faces.has(q.f))x.drawImage(faces.get(q.f).c,(q.x+(q.b.x-q.x)*e)*d-s/2,(q.y+(q.b.y-q.y)*e)*d-s/2,s,s)}
+ const main=cx;cx=x;x.setTransform(d,0,0,d,0,0);
+ for(const b of balls)drawBall(b);
+ for(const p of bits){x.fillStyle=COL[p.c];x.fillRect(Math.round(p.x),Math.round(p.y),U,U)}
+ cx=main;
 }
+// A snowball here takes flakes out of the glossary for good, except the kept ones. The gaps stay put and new flakes fill them.
+let seen=new Set(),eaten=[],hand=null,coast=0,spot2=0,due=0,tapped=-1e4,away=null;
+function scoop(b,reach){
+ const n=cols(),w=(cells.clientWidth-2*EDGE)/n,top=cells.scrollTop,R=b.r*U+reach+w*.3,now=performance.now();let got=0;
+ for(let y=Math.max(0,Math.floor((top+b.y-R)/w));y<=(top+b.y+R)/w;y++)for(let x=Math.max(0,Math.floor((b.x-EDGE-R)/w));x<n&&x<=(b.x-EDGE+R)/w;x++){
+  const i=y*n+x,f=book[i];if(!f||f.keep)continue;const X=EDGE+(x+.5)*w,Y=(y+.5)*w-top;if(Math.hypot(X-b.x,Y-b.y)>R)continue;
+  book[i]=null;have.delete(key(f));eaten.push({f,x:X,y:Y,s:w,p:0,b});got++;
+  b.r=Math.min(biggest(),b.r+.18);b.cols.push(gene(f).coreCol[0][0],gene(f).coreCol[1][0]);if(b.cols.length>24)b.cols.splice(0,2)}
+ if(got){due=Math.max(due,now+700);slotKey='';tally();stock()}
+}
+const tally=()=>$('count').textContent=`${have.size.toLocaleString('en-US')} of 5,000`;
+// While the glossary is open, new flakes keep arriving: into the gaps first, otherwise at the end
+function arrive(now){
+ if(now<due||lure||have.size>=CAP||pinch)return;
+ const n=cols(),w=(cells.clientWidth-2*EDGE)/n,a=Math.floor(cells.scrollTop/w)*n,b=Math.min(book.length,a+Math.ceil(cells.clientHeight/w+1)*n),gaps=[];
+ for(let i=a;i<b;i++)if(!book[i])gaps.push(i);
+ let i=gaps.length?one(gaps):book.findIndex(f=>!f);const f={...make(),fresh:true,born:calm?0:now};if(have.has(key(f)))return;
+ have.add(key(f));if(i<0){book.push(f);measure()}else book[i]=f;
+ due=now+(i<0?1000:220);slotKey='';tally();stock();
+}
+function shelfStep(dt,now){
+ beckon(now);if(swarm.size||lure)attract(dt,now);step(dt);eaten=eaten.filter(q=>(q.p+=dt*3.5)<1);arrive(now);
+ if(!hand&&Math.abs(coast)>8){cells.scrollTop=spot2+=coast*dt;coast*=Math.exp(-dt*3.1);if(Math.abs(cells.scrollTop-spot2)>2)coast=0}
+}
+// One finger here scrolls, or rolls a snowball if it turns in a circle. Done by hand so both can start the same way.
+const at2=e=>{const r=cells.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top,t:e.timeStamp}};
+cells.addEventListener('pointerdown',e=>{
+ if(e.button||e.clientX>cells.getBoundingClientRect().left+cells.clientWidth)return;
+ if(hand){if(hand.ball)toss(hand,hand.last);if(hand.lure)lure=null;hand=null;return}
+ try{cells.setPointerCapture(e.pointerId)}catch{}
+ hand=grab(e.pointerId,at2(e));hand.moving=Math.abs(coast)>60;coast=0;hand.touch=e.pointerType!=='mouse';hand.top=spot2=cells.scrollTop;
+});
+cells.addEventListener('pointermove',e=>{
+ if(!hand||e.pointerId!==hand.id||pinch)return;const g=hand,had=g.ball;
+ for(const ev of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e])follow(g,at2(ev));
+ if(g.touch&&!g.ball&&!g.lure&&g.far>8)cells.scrollTop=spot2=g.top-(g.trail[g.trail.length-1].y-g.start.y);
+ if(g.ball&&!had)spot2=cells.scrollTop;
+});
+const lift=(e,cancel)=>{
+ if(!hand||e.pointerId!==hand.id)return;const g=hand,p=at2(e);hand=null;tapped=performance.now();slotKey='';
+ if(g.lure){lure=null;return}
+ if(g.ball){toss(g,p);return}
+ if(cancel||pinched)return;
+ if(g.far>8){if(g.touch){const v=-speed(g,p)[1];coast=Math.max(-5000,Math.min(5000,v));spot2=cells.scrollTop}return}
+ if(g.moving)return;
+ const n=cols(),w=(cells.clientWidth-2*EDGE)/n,x=Math.floor((p.x-EDGE)/w),i=Math.floor((p.y+cells.scrollTop)/w)*n+x;
+ if(x>=0&&x<n&&book[i])show(i);
+};
+cells.addEventListener('pointerup',e=>lift(e));cells.addEventListener('pointercancel',e=>lift(e,true));
 // Change how many fit across, keeping the flake at height y in place
 function resize(n,y=cells.clientHeight/2,xx=cells.clientWidth/2){
  n=Math.min(12,Math.max(2,n));if(n===across)return;
@@ -556,15 +689,18 @@ cells.addEventListener('touchend',e=>{if(!e.touches.length){pinch=null;setTimeou
 for(const g of['gesturestart','gesturechange'])cells.addEventListener(g,e=>e.preventDefault());
 let roll=0;cells.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();roll+=e.deltaY;if(Math.abs(roll)>30){const q=cells.getBoundingClientRect();resize(across+Math.sign(roll),e.clientY-q.top,e.clientX-q.left);roll=0}},{passive:false});
 $('less').onclick=()=>resize(across+1);$('more').onclick=()=>resize(across-1);
-slots.onclick=e=>{const b=e.target.closest('button');if(b&&!pinched)show(+b.dataset.i)};
+slots.onclick=e=>{const b=e.target.closest('button');if(b&&performance.now()-tapped>700)show(+b.dataset.i)};
 // The glossary is its own address (#glossary), so the phone's Back gesture leaves it too
-const enter=()=>{if(shelf)return;shelf=true;$('book').showModal();cells.scrollTop=0;measure()};
+const enter=()=>{if(shelf)return;shelf=true;away={balls,bits};balls=[];bits=[];eaten=[];hand=null;coast=0;lure=null;grip=null;swarm.clear();homes=[];seen=new Set();due=performance.now()+1200;$('book').showModal();cells.scrollTop=0;measure()};
 $('glossary').onclick=()=>{try{history.pushState({book:1},'','#glossary')}catch{}enter()};
 const leave=()=>{if(history.state?.book)history.back();else{try{history.replaceState(null,'',location.pathname+location.search)}catch{}$('book').close()}};
 $('back').onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();leave()};
 $('book').addEventListener('cancel',e=>{if(e.target===$('book')){e.preventDefault();leave()}});
 addEventListener('popstate',()=>{if(location.hash==='#glossary')enter();else if(shelf){if($('one').open)$('one').close();$('book').close()}});
-$('book').addEventListener('close',()=>{shelf=false;slots.textContent='';slotKey='';dirty=true;if(!$('glossary').hidden)$('glossary').focus()});
+$('book').addEventListener('close',()=>{shelf=false;({balls,bits}=away);eaten=[];hand=null;lure=null;swarm.clear();homes=[];
+ // Close the gaps; anything that arrived here counts as newest
+ book=[...book.filter(f=>f?.fresh).reverse(),...book.filter(f=>f&&!f.fresh)];for(const f of book)delete f.fresh;stock();
+ for(const c of faces.values())c.c.width=c.c.height=0;faces.clear();slots.textContent='';slotKey='';dirty=true;if(!$('glossary').hidden)$('glossary').focus()});
 
 // ---- controls
 let shutAt=-1e4;
@@ -581,6 +717,45 @@ function layout(){
 // ---- browser bars. Safari and Chrome on phones shrink them only when the reader swipes the page, never on request.
 const isFull=()=>document.fullscreenElement||document.webkitFullscreenElement;
 const root=document.documentElement,app=matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches||navigator.standalone;
+// ---- tilt and shake. pull.x, pull.y is which way is really down on this screen (1 = full gravity).
+const Motion=globalThis.DeviceMotionEvent,apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1;
+const mustAsk=apple&&typeof Motion?.requestPermission==='function';
+const canTilt=!!Motion&&matchMedia('(pointer:coarse)').matches;
+const FALL=120,NOTE=$('note').textContent;let heard=0,wanted=false;
+function feel(e){
+ const a=e.accelerationIncludingGravity;if(!a||a.x===null||a.y===null)return;
+ // iPhones report the opposite sign to everyone else
+ const f=apple?1:-1,gx=a.x*f/9.81,gy=-a.y*f/9.81,th=(screen.orientation?.angle??globalThis.orientation??0)*Math.PI/180,c=Math.cos(th),q=Math.sin(th);
+ const x=gx*c+gy*q,y=gy*c-gx*q;
+ if(!heard){pull.x=x;pull.y=y}heard=performance.now();
+ pull.x+=(x-pull.x)*.12;pull.y+=(y-pull.y)*.12;
+ // What is left after the slow part is a shake; small tremors are ignored
+ const jx=x-pull.x,jy=y-pull.y,j=Math.hypot(jx,jy);
+ if(j>.25&&run){pull.kx+=jx*95;pull.ky+=jy*95;const v=Math.hypot(pull.kx,pull.ky);if(v>1100){pull.kx*=1100/v;pull.ky*=1100/v}}
+}
+function sway(dt){
+ const ease=1-Math.exp(-2.5*dt),die=Math.exp(-2.4*dt),on=pull.on&&heard;
+ pull.vx+=((on?pull.x*FALL:0)-pull.vx)*ease;pull.vy+=((on?pull.y*FALL:0)-pull.vy)*ease;
+ pull.dx+=pull.vx*dt;pull.dy+=pull.vy*dt;pull.sx+=pull.kx*dt;pull.sy+=pull.ky*dt;pull.kx*=die;pull.ky*=die;
+ if(on)pull.used=true;
+}
+function tilt(on,why){
+ if(on!==pull.on){pull.on=on;heard=0;(on?addEventListener:removeEventListener)('devicemotion',feel)}
+ $('tilt').setAttribute('aria-pressed',on);$('note').textContent=why||NOTE;
+}
+// iPhones show their own question, and only in answer to a tap
+async function ask(loud){
+ try{const r=mustAsk?await Motion.requestPermission():'granted';wanted=false;
+  if(r==='granted'){tilt(true);if(loud)setTimeout(()=>{if(pull.on&&!heard)tilt(false,'This phone is not sending any motion.')},1500)}
+  else tilt(false,loud?'Motion is off for this page. Close Safari fully, come back, then choose Allow.':'')}
+ catch{if(loud)tilt(false,'Motion could not start. Tap Tilt again.')}
+}
+if(canTilt){
+ let saved=null;try{saved=localStorage.getItem('snow:tilt')}catch{}
+ if(!mustAsk){if(saved!=='0')tilt(true)}
+ else if(saved==='1'){wanted=true;addEventListener('touchend',()=>{if(wanted)ask(false)})} // said yes before: pick it up at the first touch
+ $('tilt').onclick=()=>{wanted=false;const on=!pull.on;try{localStorage.setItem('snow:tilt',on?'1':'0')}catch{}on?ask(true):tilt(false)};
+}
 let nag=0;
 // Only suggest the swipe once the bars have been showing for a moment, so it never flickers
 function tip(){
@@ -591,7 +766,7 @@ function tip(){
 // The lock. Safari brings its bars back on any downward drag, even over touch-action:none (WebKit bug 233417),
 // unless the touch itself is cancelled. So while the bars are shrunk every touch is ours, and buttons are pressed by hand.
 const locked=()=>!root.classList.contains('roam')||root.classList.contains('held');
-const loose=e=>e.target.closest?.('#cells,input,label')||(e.target.closest?.('#panel')&&$('panel').scrollHeight>$('panel').clientHeight+1);
+const loose=e=>e.target.closest?.('input,label,#tilt')||(e.target.closest?.('#panel')&&$('panel').scrollHeight>$('panel').clientHeight+1);
 let pressed=null;
 document.addEventListener('touchstart',e=>{
  pressed=null;if(!locked()||loose(e)||e.touches.length>1||!e.cancelable)return;
@@ -599,7 +774,7 @@ document.addEventListener('touchstart',e=>{
  if(b)pressed={b,x:e.touches[0].clientX,y:e.touches[0].clientY};
  if(b||e.target===$('view'))e.preventDefault();
 },{passive:false});
-document.addEventListener('touchmove',e=>{if(locked()&&!loose(e)&&e.cancelable)e.preventDefault()},{passive:false});
+document.addEventListener('touchmove',e=>{if((locked()||lure)&&!loose(e)&&e.cancelable)e.preventDefault()},{passive:false});
 document.addEventListener('touchend',e=>{
  const p=pressed;pressed=null;if(!p)return;const t=e.changedTouches[0];
  if(Math.hypot(t.clientX-p.x,t.clientY-p.y)<24&&!p.b.disabled)p.b.click();
@@ -645,7 +820,7 @@ $('full').onclick=()=>{try{const r=isFull()?(document.exitFullscreen||document.w
 for(const e of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(e,()=>{$('full').textContent=isFull()?'Exit full screen':'Full screen';bars();layout()});
 // Android can go truly full screen, but only from a tap: take the first one.
 if(canFull&&!app&&/Android/.test(navigator.userAgent))addEventListener('pointerup',()=>{if(!isFull())goFull.call(root,{navigationUI:'hide'})?.catch?.(()=>{})},{once:true});
-const fold=v=>{$('glossary').hidden=!v;$('bar').setAttribute('aria-expanded',v);$('panel').hidden=!v;$('full').hidden=!v||!canFull;};
+const fold=v=>{$('glossary').hidden=!v;$('bar').setAttribute('aria-expanded',v);$('panel').hidden=!v;$('full').hidden=!v||!canFull;$('tilt').hidden=!v||!canTilt;};
 // The toggle drops to the bottom as the controls close: ignore a closing tap that lands on it
 $('bar').onclick=()=>{if(performance.now()-shutAt>400)fold($('panel').hidden)};
 $('new').onclick=()=>change({},make);
@@ -660,11 +835,11 @@ $('undo').onclick=()=>{if(undo.length){S=JSON.parse(undo.pop());sync()}};
 $('play').onclick=()=>{run=!run;sync()};
 $('pick').onclick=()=>{const q=items.filter(p=>!p.gone&&p.m<.3&&p.x>-40&&p.y>-40&&p.x<W-20&&p.y<H-20);if(q.length||items.length)show(one(q.length?q:items).i)};
 $('ball').onclick=()=>{const left=Math.random()<.5,b=newBall(left?W*.12:W*.88,H*.6);b.r=Math.min(biggest(),9);gather(b,50);Object.assign(b,{held:false,vx:(left?1:-1)*(380+Math.random()*350),vy:-220-Math.random()*160})};
-const edit=o=>{if(shelf){const f={...cur(),keep:undefined,...o};add(f);open=book.findIndex(b=>key(b)===key(f));$('msg').textContent='';stock();sync();return}mark();S.fl[open]={...S.fl[open],...o};$('msg').textContent='';sync()};
+const edit=o=>{if(shelf){const f={...cur(),keep:undefined,...o};add(f);open=book.findIndex(b=>b&&key(b)===key(f));$('msg').textContent='';stock();sync();return}mark();S.fl[open]={...S.fl[open],...o};$('msg').textContent='';sync()};
 $('vary').onclick=()=>edit({s:seed()});
 $('tint').onclick=()=>edit({...tint(),h:undefined,p:S.p==='any'?one(SCHEMES):S.p});
 $('keep').onclick=()=>{
- const f=cur(),k=!f.keep,b=book.find(b=>key(b)===key(f));
+ const f=cur(),k=!f.keep,b=book.find(b=>b&&key(b)===key(f));
  if(shelf){f.keep=k;for(const q of S.fl)if(key(q)===key(f))q.keep=k;stock();sync()}else{if(b)b.keep=k;edit({keep:k});stock()}
  $('msg').textContent=k?(shelf?'This one stays in the glossary for good.':'New flakes will leave this one alone.'):''};
 $('done').onclick=()=>$('one').close();
@@ -676,9 +851,10 @@ if(location.hash==='#glossary')enter();
 let was=0;
 requestAnimationFrame(function go(now){
  const dt=Math.min(.05,(now-was)/1000||0);was=now;
- if(shelf){if(!calm)turn+=dt;if(open>=0)large(Math.floor(turn*FPS));else drawBook(now);requestAnimationFrame(go);return}
- if(run){clock+=dt;grown=Math.min(1,grown+dt/40)}
- if(run||balls.length||bits.length||dirty){step(dt);draw();dirty=false}
+ if(shelf){if(!calm)turn+=dt;if(open>=0)large(Math.floor(turn*FPS));else{shelfStep(dt,now);drawBook(now)}requestAnimationFrame(go);return}
+ if(run){sway(dt);clock+=dt;grown=Math.min(1,grown+dt/40)}
+ beckon(now);if(swarm.size||lure)attract(dt,now);
+ if(run||balls.length||bits.length||swarm.size||grip||dirty){step(dt);draw();dirty=false}
  requestAnimationFrame(go);
 });
 }
