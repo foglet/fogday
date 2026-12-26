@@ -275,11 +275,12 @@ const RIM=`vec3 rim(vec3 c,float d){if(uMode!=1)return c;float w=fwidth(d);float
    for(let l=0,i=0;l<nl;l++)for(let k=0,x=0,y=0;k<len[l];k++,i++){x=(x+dx[i])&65535;y=(y+dy[i])&65535;q4.set([x,y,lev[l],k===len[l]-1?1:0],i*4)}
    const t=gl.createTexture();gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R16UI,w,FL.H,0,gl.RED_INTEGER,gl.UNSIGNED_SHORT,h)
    for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);gl.activeTexture(gl.TEXTURE0)
-   const N=w>>1,ix=[];for(let y=0;y<(FL.H>>1)-2;y++)for(let x=0;x<N-2;x++){const a=y*2*w+x*2+2*w+2;if(h[a]&&h[a+2]&&h[a+2*w]&&h[a+2*w+2]){const c=y*N+x;ix.push(c,c+1,c+N,c+1,c+N+1,c+N)}}
+   const N=w>>1,ix=[];for(let y=0;y<(FL.H>>1)-2;y++)for(let x=0;x<N-2;x++){const a=y*2*w+x*2+2*w+2;if(h[a]&&h[a+2]&&h[a+2*w]&&h[a+2*w+2]&&src[a]<7&&src[a+2]<7&&src[a+2*w]<7&&src[a+2*w+2]<7&&h[a]<2000&&h[a+2]<2000&&h[a+2*w]<2000&&h[a+2*w+2]<2000){const c=y*N+x;ix.push(c,c+1,c+N,c+1,c+N+1,c+N)}}
    const mesh=vao(()=>{buf(new Uint32Array(ix),gl.ELEMENT_ARRAY_BUFFER);return{n:ix.length}}),lines=vao(()=>{buf(q4);at(line,'a',4,gl.UNSIGNED_SHORT,8,0,1);at(line,'b',4,gl.UNSIGNED_SHORT,8,8,1);return{n:nv-1}})
    fl={t,h,src,mesh,lines,N};if(view==='floor')hint(VIEWS.floor.s);dirty=true}
   catch(e){console.error(e);flAsk=false;if(view==='floor')hint('The depths did not load. Check your connection and tap Bay floor again.',true)}}
  const HOW=['how it was measured is not recorded','lidar','sonar','ship soundings','blended, no single survey named','land lidar, may be the water surface']
+ let wantFloor=false;const floorOn=()=>!!fl&&(view==='floor'||wantFloor);
  const floorAt=(x,y)=>{if(!fl)return null;const i=Math.floor((x-FL.x)/FL.cell),j=Math.floor((y-FL.y)/FL.cell);if(i<0||j<0||i>=FL.W||j>=FL.H)return null;const k=j*FL.W+i,s=fl.src[k];return fl.h[k]&&s<7?{z:fl.h[k]/10-200,s}:null}
 
  // the sun: minutes after midnight, San Francisco time, on a day of this year
@@ -335,8 +336,8 @@ const FOV=.6,ISO_FOV=.02,ISO_PITCH=Math.atan(Math.SQRT2),DIAG=Math.PI/4;let iso=
  const m2=(p)=>[p[0]/KM+CX,CY-p[1]/KM]
  function hit(px,py){ // first terrain or sea point under the screen point
   const r=ground(px,py);if(r[2]>=-1e-4)return null
-  const zt=TOP*ex,s0=Math.max(0,(zt-eye[2])/r[2]),s1=((view==='floor'&&fl?-FL.deep*FX*ex*KM:0)-eye[2])/r[2]
-  for(let i=0;i<=700;i++){const s=s0+(s1-s0)*i/700,p=eye.map((e,k)=>e+r[k]*s),[x,y]=m2(p),h=hAt(x,y);if(view==='floor'&&h<.05){const f=floorAt(x,y);if(f&&p[2]<=f.z*FX*ex*KM+1e-6)return{x,y,h:0,f};if(f||p[2]>1e-6)continue;return{x,y,h:0}}if(p[2]<=h*ex*KM+1e-6)return{x,y,h}}
+  const zt=TOP*ex,s0=Math.max(0,(zt-eye[2])/r[2]),s1=((floorOn()?-FL.deep*FX*ex*KM:0)-eye[2])/r[2]
+  for(let i=0;i<=700;i++){const s=s0+(s1-s0)*i/700,p=eye.map((e,k)=>e+r[k]*s),[x,y]=m2(p),h=hAt(x,y);if(floorOn()&&h<.05){const f=floorAt(x,y);if(f&&p[2]<=f.z*FX*ex*KM+1e-6)return{x,y,h:0,f};if(f||p[2]>1e-6)continue;return{x,y,h:0}}if(p[2]<=h*ex*KM+1e-6)return{x,y,h}}
   return null}
  const seen=(w)=>{for(let i=2;i<60;i++){const f=i/60*.985,p=w.map((v,k)=>eye[k]+(v-eye[k])*f);if(p[2]>TOP*ex)continue;const[x,y]=m2(p);if(hAt(x,y)*ex*KM>p[2]+.03)return false}return true}
  const proj=w=>{const c=[0,1,3].map(r=>vp[r]*w[0]+vp[4+r]*w[1]+vp[8+r]*w[2]+vp[12+r]);return c[2]<.05?null:[(c[0]/c[2]+1)/2*innerWidth,(1-c[1]/c[2])/2*innerHeight]}
@@ -392,7 +393,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
  function hillsOpen(o){if(o)layers?.close();$('hills').hidden=!o;$('hillBtn').setAttribute('aria-expanded',o);dirty=true}
  $('hillBtn').onclick=()=>{const o=$('hills').hidden;if(o&&innerWidth<1000)moreOpen(false);hillsOpen(o)}
  addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('hills').hidden){hillsOpen(false);$('hillBtn').focus()}})
- const ticks=()=>{if(view==='floor'){const a=[0,5,20,50,Math.round(FL.deep)];$('ticks').innerHTML=a.map((h,i)=>`<span style="bottom:${Math.sqrt(h/FL.deep)*100}%">${h}${i===4?' m deep':''}</span>`).join('');return}const sl=view==='slope',a=sl?[0,10,20,30,40]:M.ticks;$('ticks').innerHTML=a.map((h,i)=>`<span style="bottom:${sl?h*2.5:Math.min(100,Math.sqrt(h/M.max)*100)}%">${h}${i===a.length-1?(sl?'°+':' m'):sl?'°':''}</span>`).join('')}
+ const ticks=()=>{if(view!=='floor'&&wantFloor&&fl&&FL&&view!=='fog'){$('ticks').innerHTML=(M.ticks.map((h,i)=>`<span style="bottom:${Math.min(100,Math.sqrt(h/M.max)*100)}%">${h}${i===M.ticks.length-1?' m':''}</span>`).join(''))+`<span style="bottom:-22px;transform:none;white-space:normal;width:150px">Water drained: depths to ${Math.round(FL.deep)} m</span>`;return}if(view==='floor'){const a=[0,5,20,50,Math.round(FL.deep)];$('ticks').innerHTML=a.map((h,i)=>`<span style="bottom:${Math.sqrt(h/FL.deep)*100}%">${h}${i===4?' m deep':''}</span>`).join('');return}const sl=view==='slope',a=sl?[0,10,20,30,40]:M.ticks;$('ticks').innerHTML=a.map((h,i)=>`<span style="bottom:${sl?h*2.5:Math.min(100,Math.sqrt(h/M.max)*100)}%">${h}${i===a.length-1?(sl?'°+':' m'):sl?'°':''}</span>`).join('')}
  // drawing
  const SPEED=2600*K
  function draw(){
@@ -401,7 +402,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
   matrices()
   const mid=hit(innerWidth/2,innerHeight/2)||{h:0},mpp=(cam.d-mid.h*ex*KM/cam.B[2]/LENS)*2*Math.tan(FOV/2)/innerHeight/KM // meters per CSS pixel, at the ground in mid-screen
   if(FINE)pickTiles(mpp,mid.x==null?m2([cam.x,cam.y]):[mid.x,mid.y])
-  const mode=MODES.indexOf(view),t=calm?1e3:(now-t0)/1000
+  const mode=MODES.indexOf(view),dry=(mode===7||wantFloor)&&!!fl,t=calm?1e3:(now-t0)/1000
   let R=1e6,fade=1,live=false
   if(mode===1&&!calm){const far=Math.max(...[[0,0],[W*cell,0],[W*cell,H*cell],[0,H*cell]].map(c=>Math.hypot(c[0]-origin[0],c[1]-origin[1])))
    const run=far/SPEED,cyc=run+3.2,k=t%cyc;R=k*SPEED+60*K;fade=k<run+2?1:Math.max(0,1-(k-run-2)/1.1);live=true}
@@ -425,7 +426,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
    const square=(u,t)=>{gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,t.tex);gl.activeTexture(gl.TEXTURE0);u.uG&&gl.uniform1i(u.uG,3);u.uGrid&&gl.uniform3f(u.uGrid,t.x,t.y,t.c);u.uGN&&gl.uniform2i(u.uGN,t.W,t.H);u.uBase&&gl.uniform1i(u.uBase,0);u.uClip&&gl.uniform1i(u.uClip,M.open?0:1)}
    for(const t of active){square(lu,t);gl.uniform4f(lu.uMesh,t.nx,t.ny,25,9);gl.uniform1i(lu.uMN,203);gl.uniform1i(lu.uSk,1);gl.bindVertexArray(vTile);gl.drawElements(gl.TRIANGLES,vTile.n,gl.UNSIGNED_SHORT,0)}
    const bed=u=>{gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,fl.t);gl.activeTexture(gl.TEXTURE0);u.uG&&gl.uniform1i(u.uG,3);u.uGN&&gl.uniform2i(u.uGN,FL.W,FL.H)}
-   if(mode===7&&fl){const u=use(floor);bed(u);gl.uniform1i(u.uMN,fl.N);gl.bindVertexArray(fl.mesh);gl.drawElements(gl.TRIANGLES,fl.mesh.n,gl.UNSIGNED_INT,0)}
+   if(dry){const u=use(floor);bed(u);gl.uniform1i(u.uMN,fl.N);gl.bindVertexArray(fl.mesh);gl.drawElements(gl.TRIANGLES,fl.mesh.n,gl.UNSIGNED_INT,0)}
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)
    if(mode===6){
     let u=use(edge);gl.uniform2f(u.uPx,w/2,h/2);gl.uniform1f(u.uW,2*dpr);gl.bindVertexArray(vEdge);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,vEdge.n)
@@ -435,7 +436,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
    const all=!M.major||mpp<interval*4.5;gl.uniform2f(u.uPx,w/2,h/2);gl.uniform1f(u.uW,(mpp<12*Math.min(K,3)?1.25:1)*dpr);gl.uniform1f(u.uMaj,Math.min(1,Math.max(.25,6.5*interval/mpp)));gl.uniform1f(u.uFine,all?Math.min(.85,Math.max(M.major?.12:.3,1.4*interval/mpp)):0)
    gl.bindVertexArray(vLine);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,(all?nv:M.major)-1)
     for(const t of active)if(t.vao){square(u,t);gl.uniform2f(u.uLO,t.nx,t.ny);gl.uniform1f(u.uLU,2);gl.uniform1f(u.uInt,5);gl.uniform1f(u.uPull,65*KM);gl.uniform1f(u.uDim,Math.min(1,8/mpp));gl.uniform1f(u.uMaj,Math.min(1,Math.max(.25,32/mpp)));gl.uniform1f(u.uFine,Math.min(.85,Math.max(.2,7/mpp)));gl.bindVertexArray(t.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,t.n)}
-    if(mode===7&&fl){use(line);gl.uniform1i(u.uBase,0);gl.uniform1f(u.uLU,FL.unit);gl.uniform1f(u.uInt,-FL.step*FX);gl.uniform1f(u.uPull,120*KM);gl.uniform1f(u.uDim,Math.min(1,Math.max(.25,60/mpp)));gl.bindVertexArray(fl.lines);gl.uniform1f(u.uFine,Math.min(1,Math.max(.2,50/mpp)));gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,fl.lines.n)}}
+    if(dry){use(line);gl.uniform1i(u.uBase,0);gl.uniform1f(u.uLU,FL.unit);gl.uniform1f(u.uInt,-FL.step*FX);gl.uniform1f(u.uPull,120*KM);gl.uniform1f(u.uDim,Math.min(1,Math.max(.25,60/mpp)));gl.bindVertexArray(fl.lines);gl.uniform1f(u.uFine,Math.min(1,Math.max(.2,50/mpp)));gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,fl.lines.n)}}
    gl.depthMask(true)}
   gl.bindVertexArray(null);label();layers?.moved();return live
  }
@@ -563,7 +564,7 @@ $('isoBtn').onclick=()=>setIso(!iso)
   upload(c,win,cx,cy,fill){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,drapeT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
  now=performance.now();
-$('wait').hidden=true;show(location.hash.slice(1)||M.defaultView||'lines',true);if(M.focus){focusAt(M.focus[0],M.focus[1],M.focusZoom||10);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
+$('wait').hidden=true;show(location.hash.slice(1)||M.defaultView||'lines',true);if($('floorBtn'))$('floorBtn').onclick=()=>{wantFloor=!wantFloor;$('floorBtn').setAttribute('aria-pressed',wantFloor);if(wantFloor)loadFloor();ticks();dirty=true};if(M.focus){focusAt(M.focus[0],M.focus[1],M.focusZoom||10);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
 
 }
 
