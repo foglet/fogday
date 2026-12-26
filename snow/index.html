@@ -56,6 +56,8 @@ h1{margin:0;font:inherit;position:relative}
 #bar{width:48px;height:48px;padding:0;display:grid;place-items:center}
 
 #bar i{width:10px;height:10px;border:solid var(--ink);border-width:3px 3px 0 0;transform:translateY(3px) rotate(-45deg)}
+h1:has(#bar[aria-expanded=true]:not(:focus-visible)){position:absolute}
+#bar[aria-expanded=true]:not(:focus-visible){position:absolute;right:0;top:0;opacity:0;pointer-events:none}
 #bar[aria-expanded=true] i{transform:translateY(-3px) rotate(135deg)}
 #note{margin:0;padding:8px 12px;background:var(--panel);border:2px solid var(--line);text-align:center;font-size:16px;grid-column:1/-1}
 #panel{padding:0 16px;display:grid;gap:8px;width:100%;max-width:760px;margin:0 auto;overflow-y:auto}
@@ -66,7 +68,7 @@ h1{margin:0;font:inherit;position:relative}
 @media(max-height:500px){#panel{grid-template-columns:1fr 1fr;max-width:none}.row>.go{min-height:44px}footer{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}#head{max-width:none}}
 @media(max-width:374px){.row{gap:5px}.row>button{font-size:15px}#schemes button{font-size:13px;padding:0 2px}}
 label{display:flex;align-items:center;gap:10px;color:var(--ink);background:var(--panel);border:2px solid var(--line);padding:0 12px;height:50px}
-.row>label{flex:1 1 0}
+.row>label{flex:1 1 0}#pick{flex:0 0 auto;padding:0 18px}
 input[type=range]{flex:1;width:100%;height:44px;margin:0;background:none;accent-color:var(--red)}
 </style>
 <footer>
@@ -74,8 +76,8 @@ input[type=range]{flex:1;width:100%;height:44px;margin:0;background:none;accent-
 <div id="panel" hidden>
 <p id="note">Move finger in a circle to create a snowball. Flick. Hold still to attract snowflakes.</p>
 <div class="row" id="schemes" role="group" aria-label="Colors"><button type="button" data-p="any">Any</button><button type="button" data-p="mono">Mono</button><button type="button" data-p="opp">Opposite</button><button type="button" data-p="split">Split</button><button type="button" data-p="multi">Multi</button></div>
-<div class="row"><button id="pick" type="button">Open one</button><button id="saveWall" type="button" aria-label="Save GIF">GIF</button></div>
-<div class="row"><label for="cols">Amount<input id="cols" type="range" min="2" max="9" value="4"></label><button id="new" type="button" class="go">New flakes</button></div>
+<div class="row"><button id="pick" type="button">Open one</button><label for="cols">Amount<input id="cols" type="range" min="2" max="9" value="4"></label></div>
+<div class="row"><button id="new" type="button" class="go">New flakes</button></div>
 </div>
 </footer>
 <canvas id="front" aria-hidden="true"></canvas>
@@ -576,16 +578,7 @@ for(const k of['touchstart','touchmove','touchend','touchcancel'])document.addEv
  if(k==='touchmove')follow(grip,p);else if(!fingers)finish(p,true);
 },{passive:true});
 
-// ---- saving. GIFs loop: 48 frames for one flake or the still grid, 96 for weather.
-function film(){
- const w=Math.min(640,Math.floor(W)),h=Math.min(800,Math.floor(H)),still=S.w==='still',n=still?L:L*2;
- return gif(w,h,n,t=>{const px=new Uint8Array(w*h),time=t/FPS,all=scene(time,w,h,12);
-  const box=(b,bw,bh,z,ox,oy)=>{ox=Math.round(ox);oy=Math.round(oy);for(let j=0;j<bh*z;j++){const y=oy+j;if(y<0||y>=h)continue;const r=(j/z|0)*bw;for(let i=0;i<bw*z;i++){const x=ox+i,v=b[r+(i/z|0)];if(v&&x>=0&&x<w)px[y*w+x]=v}}};
-  for(const p of dots(time,w,h,12,1))box([p.c],1,1,p.s,p.x,p.y);
-  for(const p of all)box(icy(p.f)?frost(thaw(frame(p.f,tickOf(p,t)),p.m)):thaw(frame(p.f,tickOf(p,t)),p.m),N,N,p.z,p.x,p.y);
-  const g=ground(all,[],w,h,S.w==='drift'?1:0,0,t);box(g.b,g.w,g.h,U,0,h-g.h*U);
-  return px});
-}
+// ---- saving. A flake's GIF loops in 48 frames.
 // Phones get the share sheet (Save to Photos); everything else a normal download.
 async function send(btn,name,build){
  let file=btn.file;const was=btn.dataset.was||btn.textContent;btn.dataset.was=was;
@@ -606,7 +599,6 @@ async function send(btn,name,build){
 const G=b=>new Blob([b],{type:'image/gif'});
 $('gif').onclick=e=>{const f=cur(),rot=shelf||S.rot,z=14,e2=N*z;send(e.currentTarget,`flake_${f.s}.gif`,()=>G(gif(e2,e2,L,t=>{const b=frame(f,t,rot),px=new Uint8Array(e2*e2);for(let y=0;y<e2;y++)for(let x=0;x<e2;x++)px[y*e2+x]=b[(y/z|0)*N+(x/z|0)];return px})))};
 $('png').onclick=e=>{const f=cur(),rot=shelf||S.rot,n=Math.floor((shelf?turn:clock)*FPS)%L;send(e.currentTarget,`flake_${f.s}.png`,()=>{const c=document.createElement('canvas');c.width=c.height=N*24;paint(c,f,n,rot);return new Promise(r=>c.toBlob(r,'image/png'))})};
-$('saveWall').onclick=e=>send(e.currentTarget,'snow.gif',()=>G(film()));
 
 // ---- glossary: every flake made here, oldest first, up to five thousand. Only the ones on screen are drawn.
 const CAP=5000,MOST=5, // MOST: pinching in stops at five columns on a phone (wider screens fit more at the same size)
@@ -895,7 +887,7 @@ const press=(id,v)=>$(id).setAttribute('aria-pressed',!!v);
 function sync(){
  for(const[id,k,v]of[['schemes','p',S.p]])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset[k]===v);
  $('cols').value=S.cols;
- for(const b of[$('gif'),$('png'),$('saveWall')])if(b.file){b.file=null;b.textContent=b.dataset.was}
+ for(const b of[$('gif'),$('png')])if(b.file){b.file=null;b.textContent=b.dataset.was}
  if(open>=0){const k=!!cur().keep;press('keep',k);$('keep').textContent=k?'Kept':'Keep'}
  layout();save();
 }
@@ -910,6 +902,7 @@ if(canFull&&!app&&/Android/.test(navigator.userAgent))addEventListener('pointeru
 const fold=v=>{$('glossary').hidden=!v;$('bar').setAttribute('aria-expanded',v);$('panel').hidden=!v;$('full').hidden=!v||!canFull;};
 // The toggle drops to the bottom as the controls close: ignore a closing tap that lands on it
 $('bar').onclick=()=>{if(performance.now()-shutAt>400)fold($('panel').hidden)};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('panel').hidden&&!document.querySelector('dialog[open]')){fold(false);$('bar').focus()}});
 $('new').onclick=()=>change({},make);
 $('schemes').onclick=e=>{const p=e.target.dataset.p;if(p)change({p},f=>({...f,...tint()}))};
 
