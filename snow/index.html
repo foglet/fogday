@@ -105,7 +105,7 @@ dialog{border:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0
 dialog[open]{display:flex;flex-direction:column}
 /* The page shows the very card that will be sent, drawn by the same code (see postcard). Only the arrow is not part of it.
    --k: how large the card is here, next to its real 1080 pixels */
-#stage>*{grid-area:1/1}#card,#near{width:calc(1080px*var(--k));height:calc(1350px*var(--k))}#card{position:relative}#big{width:100%;height:100%}
+#stage>*{grid-area:1/1}#card{width:calc(1080px*var(--k));height:calc(1350px*var(--k))}#card{position:relative}#big{width:100%;height:100%}
 #one{--k:.36;touch-action:none;-webkit-user-select:none;user-select:none}
 #stage{outline:0;flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}
 #tools{position:relative;padding:4px 0 14px;display:grid;gap:4px;width:calc(1016px*var(--k));min-width:180px;margin:0 auto;font-size:13px}   /* as wide as the frame */
@@ -166,7 +166,7 @@ dialog[open]{display:flex;flex-direction:column}
 <a id="back" href="https://fogday.com/snow/" aria-label="Back to the snow" data-a="toSnow">&lt;</a>
 </dialog>
 <dialog id="one" aria-label="One snowflake" data-a="one">
-<div id="stage" tabindex="-1" autofocus><div id="card"><canvas id="big" width="1080" height="1350"></canvas><div id="say"><textarea id="caption" rows="1" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="Message" aria-label="Message" data-p="caption" data-a="caption"></textarea><i id="blink"></i></div></div><canvas id="near" width="1080" height="1350" hidden></canvas></div>
+<div id="stage" tabindex="-1" autofocus><div id="card"><canvas id="big" width="1080" height="1350"></canvas><div id="say"><textarea id="caption" rows="1" maxlength="28" autocomplete="off" enterkeyhint="done" placeholder="Message" aria-label="Message" data-p="caption" data-a="caption"></textarea><i id="blink"></i></div></div></div>
 <div id="tools"><div id="msg" role="status"></div>
 <div id="swipe" aria-hidden="true"><!-- a pixel hand, 13 by 16 blocks --><svg viewBox="0 0 13 16" shape-rendering="crispEdges"><path fill="#090e1b" d="M4 0h1v1h-1zM3 1h1v1h-1zM5 1h1v1h-1zM3 2h1v1h-1zM5 2h1v1h-1zM3 3h1v1h-1zM5 3h1v1h-1zM3 4h1v1h-1zM5 4h1v1h-1zM3 5h1v1h-1zM5 5h2v1h-2zM3 6h1v1h-1zM5 6h1v1h-1zM7 6h2v1h-2zM1 7h1v1h-1zM3 7h1v1h-1zM5 7h1v1h-1zM7 7h1v1h-1zM9 7h2v1h-2zM0 8h1v1h-1zM2 8h2v1h-2zM5 8h1v1h-1zM7 8h1v1h-1zM9 8h1v1h-1zM11 8h1v1h-1zM0 9h1v1h-1zM3 9h1v1h-1zM11 9h1v1h-1zM1 10h1v1h-1zM11 10h1v1h-1zM1 11h1v1h-1zM11 11h1v1h-1zM2 12h1v1h-1zM11 12h1v1h-1zM2 13h1v1h-1zM10 13h1v1h-1zM3 14h1v1h-1zM10 14h1v1h-1zM4 15h6v1h-6z"/><path fill="#eaeaea" d="M4 1h1v1h-1zM10 1h1v1h-1zM4 2h1v1h-1zM11 2h1v1h-1zM4 3h1v1h-1zM7 3h6v1h-6zM4 4h1v1h-1zM11 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM8 7h1v1h-1zM1 8h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM1 9h2v1h-2zM4 9h7v1h-7zM2 10h9v1h-9zM2 11h9v1h-9zM3 12h8v1h-8zM3 13h7v1h-7zM4 14h6v1h-6z"/></svg></div><div class="row"><button id="kind" type="button" hidden>GIF</button><button id="text" type="button" aria-label="Send this snowflake" data-a="sendThis"></button></div></div>
 <button id="done" type="button" aria-label="Back to Pixelflakes" data-a="toBook">&lt;</button>
@@ -574,30 +574,35 @@ function draw(){
  if(open>=0&&!shelf)large(t);
 }
 const cur=()=>shelf?book[open]:S.fl[open];
-// The card on the page. Each canvas keeps its card as {key, still, x, y, ...} and only asks for a new one when something on it changed.
-const CROP=285,typed=()=>document.activeElement===$('caption');
-function deal2(cv,f){
- const note=$('caption').value,write=cv.id==='big'&&typed(),key=[f.s,f.c,f.k,f.p,f.h??'',note,write,lang].join('|');
- if(cv.want===key)return;cv.want=key;
- inTurn(async()=>{if(cv.want!==key)return;const reach=reachOf(f,true),c=await postcard(note,reach,write);if(cv.want!==key)return;
-  const still=document.createElement('canvas');still.width=1080;still.height=1350;const x=still.getContext('2d'),im=x.createImageData(1080,1350),q=new Uint32Array(im.data.buffer),pal=RGB.map(([r,g,b])=>(255<<24|b<<16|g<<8|r)>>>0);
-  for(let i=0,o=CROP*1080;i<q.length;i++)q[i]=pal[c.px[o+i]];x.putImageData(im,0,0);
-  cv.card={key,f,still,x:c.x,y:c.y-CROP,from:C-reach,said:c.said};cv.shown='';if(cv.id==='big')seat()});
+// The card on the page. The frame stays put; the open flake (slot[0]) and the one sliding in (slot[1]) move inside it. The message
+// glides from the place it has with one to the place it has with the other. A slot asks for a new card only when something on it changed.
+const CROP=285,typed=()=>document.activeElement===$('caption'),slot=[{},{}];let shown='';
+const picture=(px,w,h,pal,from=0)=>{const x=pen(w,h),im=x.createImageData(w,h),q=new Uint32Array(im.data.buffer);for(let i=0;i<q.length;i++){const c=px[from+i];q[i]=c||from?pal[c]:0}x.putImageData(im,0,0);return x.canvas};
+function deal2(n,f){
+ const v=slot[n],note=$('caption').value,write=!n&&typed(),key=[f.s,f.c,f.k,f.p,f.h??'',note,write,lang].join('|');
+ if(v.want===key)return;v.want=key;
+ inTurn(async()=>{if(v.want!==key)return;const reach=reachOf(f,true),c=await postcard(note,reach,write,true);if(v.want!==key)return;
+  const pal=RGB.map(([r,g,b])=>(255<<24|b<<16|g<<8|r)>>>0),m=c.words;
+  v.card={key,f,still:picture(c.px,1080,1350,pal,CROP*1080),words:m&&{img:picture(m.px,m.w,m.h,pal),x:(1080-m.w)>>1},y:c.said.y-CROP,at:[c.x,c.y-CROP],from:C-reach,said:c.said};shown='';if(!n)seat()});
 }
-function lay(cv,f,t){
- deal2(cv,f);const c=cv.card,x=cv.getContext('2d');
- if(!c||c.f!==f){if(cv.shown!=='none'){cv.shown='none';x.fillStyle=COL[0];x.fillRect(0,0,1080,1350)}return}
- const now=c.key+t;if(cv.shown===now)return;cv.shown=now;x.drawImage(c.still,0,0);
- const b=frame(f,t,true),z=CARD.z;for(let i=0;i<b.length;i++)if(b[i]){x.fillStyle=COL[b[i]];x.fillRect(c.x+(i%N-c.from)*z,c.y+((i/N|0)-c.from)*z,z,z)}
+function large(t){
+ t%=L;deal2(0,cur());if(deck.to>=0)deal2(1,book[deck.to]);
+ const a=slot[0].card,b=deck.to>=0&&slot[1].card?.f===book[deck.to]?slot[1].card:null,x=$('big').getContext('2d');
+ if(!a||a.f!==cur()){if(shown!=='none'){shown='none';x.fillStyle=COL[0];x.fillRect(0,0,1080,1350)}return}
+ const now=[a.key,b?.key,t,deck.x].join();if(shown===now)return;shown=now;
+ const off=deck.x*1080/$('card').clientWidth,z=CARD.z,run=pane()*1080/$('card').clientWidth;
+ x.drawImage(a.still,0,0);x.save();x.beginPath();x.rect(CARD.side+8,CARD.top-CROP+4,1080-2*CARD.side-16,CARD.end-CARD.top-8);x.clip();
+ for(const[c,dx]of b?[[a,off],[b,off+deck.dir*run]]:[[a,off]]){if(Math.abs(dx)>=run)continue;const g=frame(c.f,t,true);for(let i=0;i<g.length;i++)if(g[i]){x.fillStyle=COL[g[i]];x.fillRect(Math.round(c.at[0]+dx)+(i%N-c.from)*z,c.at[1]+((i/N|0)-c.from)*z,z,z)}}
+ x.restore();
+ if(a.words)x.drawImage(a.words.img,a.words.x,Math.round(a.y+(b?(b.y-a.y)*Math.min(1,Math.abs(off)/run):0)));
 }
 // Puts the text box, and the cursor, exactly where the card has the message
 function seat(){
- const c=$('big').card?.said;if(!c)return;const k=+getComputedStyle($('one')).getPropertyValue('--k'),box=$('say').style,w=$('blink').style;
+ const c=slot[0].card?.said;if(!c)return;const k=+getComputedStyle($('one')).getPropertyValue('--k'),box=$('say').style,w=$('blink').style;
  const px=Math.max(typed()?16:0,c.size*k),h=Math.max(c.h*k,px*1.2*c.lines);
  box.height=h+'px';box.top=(c.y-CROP+c.h/2)*k-h/2+'px';$('caption').style.fontSize=px+'px';
  w.left=`calc(50% + ${(c.tail/2+c.size*.12)*k}px)`;w.height=c.size*.64*k+'px';w.top=(c.h-c.size*.92)*k+'px';
 }
-const large=t=>{lay($('big'),cur(),t%L);if(deck.to>=0)lay($('near'),book[deck.to],t%L)};
 // Where a swipe has the flake: x pixels aside, with the flake at 'to' following it in from side dir
 const deck={x:0,dir:0,to:-1,run:0,next:-1,grab:null,at:-1e4};
 
@@ -811,7 +816,7 @@ function reachOf(f,rot){if(!reaches.has(f)){let m=0;for(let t=0;t<L;t++){const b
 // Cards share the end of the palette, so they are made one at a time
 let lastCard=Promise.resolve();const inTurn=job=>{const p=lastCard.then(job);lastCard=p.catch(()=>{});return p};
 // open: the message is being typed, so its place is kept but not filled
-async function postcard(note,reach,open){
+async function postcard(note,reach,open,loose){ // loose: the message is handed back instead of being put on the card
  RGB.length=WHITE+1;RGB.push(...HUES);
  const{w,h,z,top,end,side}=CARD,T=8,size=(2*reach+1)*z,name=await line('PIXELFLAKES',55,600,PALE),site=await line('FOGDAY.COM/SNOW',44,400,DIM),words1=await words(note,w-2*side-90),said=words1||(open?{h:92,size:77,lines:1,tail:0}:null);
  // Weighted to the bottom: less room above the flake than below it. The message sits just above the middle of the room below
@@ -822,8 +827,8 @@ async function postcard(note,reach,open){
  box(side,top-T/2,w-2*side,T,RIM);box(side,end-T/2,w-2*side,T,RIM);box(side,top-T/2,T,end-top+T,RIM);box(w-side-T,top-T/2,T,end-top+T,RIM);
  box(bx,by,bw,bh,RIM);box(bx+T,by+T,bw-2*T,bh-2*T,PANEL);put(name,(w-name.w)>>1,by+((bh-name.h)>>1));
  box((w-site.w-56)>>1,end-T/2,site.w+56,T,0);put(site,(w-site.w)>>1,end-(site.h>>1));
- const at=said||{h:92,size:77,lines:1,tail:0},sy=Math.round(foot+below*.46-at.h/2);if(words1&&!open)put(words1,(w-words1.w)>>1,sy);
- return{px,x,y,size,said:{y:sy,h:at.h,size:at.size,lines:at.lines,tail:at.tail}};
+ const at=said||{h:92,size:77,lines:1,tail:0},sy=Math.round(foot+below*.46-at.h/2);if(words1&&!open&&!loose)put(words1,(w-words1.w)>>1,sy);
+ return{px,x,y,size,words:open?null:words1,said:{y:sy,h:at.h,size:at.size,lines:at.lines,tail:at.tail}};
 }
 // ---- the same card as a video, for Instagram and others that do not play GIFs. The phone's own encoder makes the frames;
 // what follows only wraps them in an MP4 file.
@@ -883,7 +888,7 @@ $('kind').onclick=()=>{if($('text').disabled)return;kind=kind==='gif'?'mp4':'gif
  labelKind();$('kind').hidden=false;
 })();
 // Up arrow: a looping GIF of the card, or the video, straight to the share sheet, where Messages is
-$('text').onclick=e=>{const f=cur(),rot=shelf||S.rot,note=$('caption').value;$('caption').blur();
+$('text').onclick=e=>{land();const f=cur(),rot=shelf||S.rot,note=$('caption').value;$('caption').blur();
  if(kind==='mp4'){send(e.currentTarget,'pixelflake.mp4',tell=>inTurn(()=>film(f,note,rot,tell)));return}
  send(e.currentTarget,'pixelflake.gif',tell=>inTurn(async()=>{const{w,h,z}=CARD,reach=reachOf(f,rot);
   const{px:card,x,y,size}=await postcard(note,reach),from=C-reach; // only the square the flake turns in is redrawn, so it never covers the message
@@ -1248,28 +1253,32 @@ function beside(i,d){
  const n=cols();let r=Math.floor(i/n),c=i%n;
  for(;;){c+=d;if(c>=n){c=0;r--}else if(c<0){c=n-1;r++}if(r<0||r>=rows())return-1;if(book[r*n+c])return r*n+c}
 }
+const pane=()=>$('card').clientWidth*(CARD.w-2*CARD.side)/CARD.w; // from one flake to the next: the inside of the frame
 function place(x){
- const w=$('stage').clientWidth,d=x<0?1:x>0?-1:0;if(d!==deck.dir){deck.dir=d;deck.to=d?beside(open,d):-1}
- deck.x=x;$('card').style.transform=x?`translateX(${x}px)`:'';$('near').hidden=deck.to<0;if(deck.to>=0)$('near').style.transform=`translateX(${x+d*w}px)`;
+ const d=x<0?1:x>0?-1:0;if(d!==deck.dir){deck.dir=d;deck.to=d?beside(open,d):-1}
+ deck.x=x;$('blink').hidden=!!x;
 }
-function glide(to,ms,then){
- const id=++deck.run,from=deck.x,t0=performance.now();if(calm)ms=0;
- (function f(){if(id!==deck.run)return;const p=ms?Math.min(1,(performance.now()-t0)/ms):1;place(from+(to-from)*(1-(1-p)**3));if(p<1)requestAnimationFrame(f);else then?.()})();
+// A soft spring: it gathers speed, goes a touch too far and settles. v: how fast the finger let go, in pixels a second
+function glide(to,then,v=0){
+ const id=++deck.run,most=pane()*7;let x=deck.x,last=performance.now();v=Math.min(most,Math.max(-most,v));if(calm){place(to);then?.();return}
+ requestAnimationFrame(function f(now){if(id!==deck.run)return;
+  let dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;for(;dt>0;dt-=.004){const h=Math.min(.004,dt);v+=((to-x)*150-v*16.5)*h;x+=v*h}
+  if(Math.abs(to-x)<.4&&Math.abs(v)<12){place(to);then?.();return}place(x);requestAnimationFrame(f)});
 }
 // The flake that was sliding in becomes the open one
 function land(){
- deck.run++;if(deck.next<0)return;open=deck.next;deck.next=-1;const a=$('big'),b=$('near');a.card=b.card;a.want=b.want;a.shown='';place(0);seat();named();$('msg').textContent='';
+ deck.run++;if(deck.next<0)return;open=deck.next;deck.next=-1;slot[0]=slot[1];slot[1]={};shown='';place(0);seat();named();$('msg').textContent='';
  stale();large(Math.floor(turn*FPS));
 }
-function flip(d){
+function flip(d,v){
  if(!shelf||open<0||$('text').disabled)return;land();const i=beside(open,d);
- if(i<0){glide(-d*36,110,()=>glide(0,220));return}
- if(Math.sign(deck.x)===d)place(0);deck.next=i;glide(-d*$('stage').clientWidth,260,land);
+ if(i<0){glide(-d*36,()=>glide(0));return}
+ if(Math.sign(deck.x)===d)place(0);deck.next=i;glide(-d*pane(),land,v);
 }
 // Once per visit the flake sways aside and back, to show that it can be swiped
 function nudge(){
  if(told.swipe||calm)return;told.swipe=1;
- setTimeout(()=>{if(open>=0&&shelf&&!deck.grab&&deck.next<0&&!deck.x)glide(-56,260,()=>glide(56,420,()=>glide(0,300)))},500);
+ setTimeout(()=>{if(open>=0&&shelf&&!deck.grab&&deck.next<0&&!deck.x)glide(-44,()=>glide(44,()=>glide(0)))},500);
 }
 $('one').addEventListener('pointerdown',e=>{
  if(!shelf||e.button||deck.grab||$('text').disabled||e.target.closest('#text')||typed())return;
@@ -1282,9 +1291,9 @@ $('one').addEventListener('pointermove',e=>{
  const x=g.from+dx;place(x);if(deck.to<0)place(x*.25); // nothing that way: it pulls back
 });
 const endSwipe=(e,cancel)=>{
- const g=deck.grab;if(!g||e.pointerId!==g.id)return;deck.grab=null;if(!g.on){if(deck.x)glide(0,200);return}
+ const g=deck.grab;if(!g||e.pointerId!==g.id)return;deck.grab=null;if(!g.on){if(deck.x)glide(0);return}
  deck.at=performance.now();const a=g.trail[0],b=g.trail[g.trail.length-1],v=e.timeStamp-b[0]>80?0:(b[1]-a[1])/Math.max(1,b[0]-a[0]),x=deck.x;
- if(!cancel&&deck.to>=0&&(Math.abs(x)>$('stage').clientWidth*.28||Math.abs(v)>.35)&&(Math.abs(v)<.1||Math.sign(v)===Math.sign(x)))flip(x<0?1:-1);else glide(0,220);
+ if(!cancel&&deck.to>=0&&(Math.abs(x)>pane()*.28||Math.abs(v)>.35)&&(Math.abs(v)<.1||Math.sign(v)===Math.sign(x)))flip(x<0?1:-1,v*1000);else glide(0,null,v*1000);
 };
 $('one').addEventListener('pointerup',e=>endSwipe(e));$('one').addEventListener('pointercancel',e=>endSwipe(e,true));
 // One flake is a step of its own in the history, so the phone's Back gesture returns to the glossary or the sky
