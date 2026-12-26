@@ -851,7 +851,30 @@ function measure(){
 }
 // Each flake turns and twinkles at its own speed from its own starting point. On one shared clock the whole page pulsed every three seconds.
 const tempo=f=>Math.floor(turn*FPS*(.6+.7*hash(f.s&0xffff))+L*hash((f.c^f.s>>>7)&0xffff))%L;
+// Every flake hangs from its place on a loose spring: it lands with a bounce, drifts a little back and forth, stands
+// slightly out of line, and is swept along when a finger swooshes through, as on fogday.com/twinkle.
+const LOOSE=.06,DRIFT=.05,PULL=34,DRAG=3.4; // the first two are parts of a column's width
+let booked=0;
+function hang2(f,w,dt,now){
+ const o=f.o||(f.o={x:0,y:0,vx:0,vy:0}),r=hash(f.s&0xffff),q=hash(f.c&0xffff),t=now/1000;
+ const tx=w*((r-.5)*2*LOOSE+DRIFT*Math.sin(t*TAU/(4+3*q)+r*TAU)),ty=w*((q-.5)*2*LOOSE+DRIFT*.6*Math.sin(t*TAU/(5+3*r)+q*TAU));
+ for(let i=0;i<2;i++){const h=dt/2;o.vx+=((tx-o.x)*PULL-o.vx*DRAG)*h;o.vy+=((ty-o.y)*PULL-o.vy*DRAG)*h;o.x+=o.vx*h;o.y+=o.vy*h}
+ return o;
+}
+// The finger went from p to q: flakes near its path are carried along and pushed a little out of the way
+function swoosh(p,q,slid){
+ const n=cols(),w=cellW(),top=scrolled(),g=gap(),dx=q.x-p.x,dy=q.y-p.y-slid,len=Math.hypot(dx,dy);if(calm||shift||len<.5)return;
+ const R=Math.max(64,w*1.25),r0=Math.floor((top+Math.min(p.y,q.y)-R-g)/w),r1=Math.floor((top+Math.max(p.y,q.y)+R-g)/w);
+ for(let row=r0;row<=r1;row++)for(let c=0;c<n;c++){
+  const i=(base-1-row)*n+c,f=i>=0?book[i]:null;if(!f||f.fall||swarm.has(f))continue;const o=f.o||(f.o={x:0,y:0,vx:0,vy:0});
+  const X=EDGE+(c+.5)*w+o.x,Y=g+(row+.5)*w-top+o.y,L=(q.x-p.x)**2+(q.y-p.y)**2,u=L?Math.min(1,Math.max(0,((X-p.x)*(q.x-p.x)+(Y-p.y)*(q.y-p.y))/L)):1;
+  const ax=X-p.x-(q.x-p.x)*u,ay=Y-p.y-(q.y-p.y)*u,far=Math.hypot(ax,ay);if(far>=R)continue;
+  const k=(1-far/R)**1.5,push=len*7*k/Math.max(far,8);
+  o.vx+=dx*14*k+ax*push;o.vy+=dy*14*k+ay*push;
+  const v=Math.hypot(o.vx,o.vy),most=w*11;if(v>most){o.vx*=most/v;o.vy*=most/v}}
+}
 function drawBook(now){
+ const dt=Math.min(.05,Math.max(0,(now-booked)/1000));booked=now;
  const W=cells.clientWidth,H=cells.clientHeight;if(!W||!sheet.width)return;
  const n=cols(),w=(W-2*EDGE)/n,top=scrolled(),d=sheet.width/W,x=sheet.getContext('2d');
  const[r0,r1]=inView(),a=r0*n,b=Math.max(a,Math.min(book.length,(r1+1)*n)),g=gap();
@@ -876,11 +899,17 @@ function drawBook(now){
   const f=book[i];if(!f)continue;
   let{x:X,y:Y}=where(i,n,w,base,g),s=w;Y-=top;
   // A new flake falls from the top of the screen into its place, swaying, at a speed of its own
-  if(f.fall){const u=(now-f.fall.at)/f.fall.ms;if(u>=1)f.fall=null;else{const v=1-(1-u)**1.5;Y=-s+(Y+s)*v;X+=Math.sin(u*f.fall.sway+f.fall.ph)*s*.28*(1-u)}}
+  if(f.fall){const u=(now-f.fall.at)/f.fall.ms;const F=f.fall;
+   if(u>=1){ // it arrives at speed: the spring catches it, and the flake below feels it
+    const most=w*2.6,cap=v=>Math.min(most,Math.max(-most,v));f.fall=null;f.o={x:0,y:0,vx:cap(F.vx||0),vy:cap(F.vy||0)};
+    const under=i>=n?book[i-n]:null;if(under&&!under.fall&&under.o)under.o.vy+=f.o.vy*.4;
+   }else{const v=u+.35*u*(1-u),x0=X,y0=Y;Y=-s+(Y+s)*v;X+=Math.sin(u*F.sway+F.ph)*s*.28*(1-u);
+    const px=X-x0,py=Y-y0;if(F.t&&now>F.t){const h=(now-F.t)/1000;F.vx=(px-F.px)/h;F.vy=(py-F.py)/h}F.t=now;F.px=px;F.py=py}}
   // The rest ease in as they scroll into view
   else if(!seen.has(f)&&!shift&&!calm){const row=r1-Math.floor(i/n);f.born=now+(seen.size?i%n*18:row*55+i%n*22)}
   next.add(f);
   if(shift&&!f.fall){const o=where(shift.old.get(f)??i,shift.n,shift.w,shift.base,shift.gap);X=o.x+(X-o.x)*e;Y=o.y-shift.top+(Y-o.y+shift.top)*e;s=shift.w+(w-shift.w)*e}
+  if(!f.fall&&!calm&&!swarm.has(f)){const o=hang2(f,w,dt,now);X+=o.x;Y+=o.y}
   const sw=swarm.get(f);crowd2.push({f,x:sw?sw.x:X+s/2,y:sw?sw.y:Y+s/2});
   if(sw){sw.hx=X+s/2;sw.hy=Y+s/2;X=sw.x-s/2;Y=sw.y-s/2}
   const pop=f.born?Math.min(1,Math.max(0,(now-f.born)/420)):1;if(pop>=1)f.born=0;if(pop<=0)continue;if(pop<1)Y-=(1-pop)**3*w*.35-Math.sin(pop*Math.PI)*pop*w*.06;
@@ -901,7 +930,7 @@ let seen=new Set(),eaten=[],hand=null,coast=0,spot2=0,due=0,tapped=-1e4,away=nul
 function scoop(b,reach){
  const n=cols(),w=(cells.clientWidth-2*EDGE)/n,top=scrolled(),R=b.r*U+reach+w*.3,now=performance.now(),g=gap();let got=0;
  for(let y=Math.floor((top+b.y-R-g)/w);y<=(top+b.y+R-g)/w;y++)if(y<base)for(let x=Math.max(0,Math.floor((b.x-EDGE-R)/w));x<n&&x<=(b.x-EDGE+R)/w;x++){
-  const i=(base-1-y)*n+x,f=book[i];if(!f||f.keep||f.fall)continue;const X=EDGE+(x+.5)*w,Y=g+(y+.5)*w-top;if(Math.hypot(X-b.x,Y-b.y)>R)continue;
+  const i=(base-1-y)*n+x,f=book[i];if(!f||f.keep||f.fall)continue;const X=EDGE+(x+.5)*w+(f.o?.x||0),Y=g+(y+.5)*w-top+(f.o?.y||0);if(Math.hypot(X-b.x,Y-b.y)>R)continue;
   book[i]=null;have.delete(key(f));eaten.push({f,x:X,y:Y,s:w,p:0,b});got++;
   b.r=Math.min(biggest(),b.r+.18);b.cols.push(gene(f).coreCol[0][0],gene(f).coreCol[1][0]);if(b.cols.length>24)b.cols.splice(0,2)}
  if(got){due=Math.max(due,now+700);slotKey='';stock()}
@@ -961,8 +990,10 @@ cells.addEventListener('pointerdown',e=>{
 });
 cells.addEventListener('pointermove',e=>{
  if(!hand||e.pointerId!==hand.id||pinch)return;const g=hand,had=g.ball;
+ const from=g.at||g.start,was=cells.scrollTop;
  for(const ev of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e])follow(g,at2(ev));
  if(g.touch&&!g.ball&&!g.lure&&g.far>8)cells.scrollTop=spot2=g.top-(g.trail[g.trail.length-1].y-g.start.y);
+ g.at=at2(e);if(!g.ball&&!g.lure&&g.far>8)swoosh(from,g.at,was-cells.scrollTop); // slid: how far the page itself moved with the finger
  if(g.ball&&!had)spot2=cells.scrollTop;
 });
 const lift=(e,cancel)=>{
@@ -970,9 +1001,11 @@ const lift=(e,cancel)=>{
  if(g.lure){lure=null;return}
  if(g.ball){toss(g,p);return}
  if(cancel||pinched)return;
- // A swipe left or right goes back to the snow; up and down scrolls
+ // A quick flick left or right, or a swipe that starts at the side of the screen, goes back to the snow. Any other
+ // sideways move only swooshes through the flakes; up and down scrolls.
  const sx=Math.abs(p.x-g.start.x),sy=Math.abs(p.y-g.start.y);
- if(sx>56&&sx>sy*1.6&&Math.abs(g.turn)<2&&p.t-g.start.t<900){leave();return}
+ const ms=p.t-g.start.t,side=Math.min(g.start.x,cells.clientWidth-g.start.x)<28;
+ if(sx>56&&sx>sy*1.6&&Math.abs(g.turn)<2&&ms<(side?900:260)){leave();return}
  if(g.far>8){if(g.touch){const v=-speed(g,p)[1];coast=Math.max(-5000,Math.min(5000,v));spot2=cells.scrollTop}return}
  if(g.moving)return;
  const n=cols(),w=(cells.clientWidth-2*EDGE)/n,x=Math.floor((p.x-EDGE)/w),i=rowAt(p.y+scrolled())*n+x;
