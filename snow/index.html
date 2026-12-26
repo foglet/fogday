@@ -49,7 +49,7 @@ canvas{display:block}
 <style>
 footer{position:fixed;inset:auto env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));max-height:85%;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 footer button,footer label{pointer-events:auto}
-#head button{padding:0 11px}
+#head button{padding:0 11px}@media(max-width:350px){#head{gap:6px}#head button:not(#bar){padding:0 8px;font-size:15px}}
 #head{display:flex;justify-content:flex-end;gap:8px;width:100%;max-width:760px;margin:0 auto;padding:0 16px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 h1{margin:0;font:inherit;position:relative}
@@ -63,21 +63,19 @@ h1:has(#bar[aria-expanded=true]:not(:focus-visible)){position:absolute}
 #panel{padding:0 16px;display:grid;gap:8px;width:100%;max-width:760px;margin:0 auto;overflow-y:auto}
 .row{display:flex;gap:8px;align-items:center}
 .row>button{flex:1 1 auto;padding:0 6px}
-.row>.go{flex:1 1 0;font-size:19px;min-height:50px}
+.row>.go{flex:2 1 0;font-size:19px;min-height:50px}
 #schemes button{font-size:16px}
 @media(max-height:500px){#panel{grid-template-columns:1fr 1fr;max-width:none}.row>.go{min-height:44px}footer{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}#head{max-width:none}}
 @media(max-width:374px){.row{gap:5px}.row>button{font-size:15px}#schemes button{font-size:13px;padding:0 2px}}
 label{display:flex;align-items:center;gap:10px;color:var(--ink);background:var(--panel);border:2px solid var(--line);padding:0 12px;height:50px}
-.row>label{flex:1 1 0}#pick{flex:0 0 auto;padding:0 18px}
+.row>label{flex:1 1 0}
 input[type=range]{flex:1;width:100%;height:44px;margin:0;background:none;accent-color:var(--red)}
 </style>
 <footer>
-<div id="head"><button id="glossary" type="button" hidden>Glossary</button><button id="full" type="button" hidden>Full screen</button><h1><button id="bar" type="button" aria-expanded="false" aria-controls="panel"><span class="sr">pixelflakes controls</span><i></i></button></h1></div>
+<div id="head"><button id="pick" type="button" hidden>Open one</button><button id="glossary" type="button" hidden>Glossary</button><button id="full" type="button" hidden>Full screen</button><h1><button id="bar" type="button" aria-expanded="false" aria-controls="panel"><span class="sr">pixelflakes controls</span><i></i></button></h1></div>
 <div id="panel" hidden>
 <p id="note">Move finger in a circle to create a snowball. Flick. Hold still to attract snowflakes.</p>
 <div class="row" id="schemes" role="group" aria-label="Colors"><button type="button" data-p="any">Any</button><button type="button" data-p="mono">Mono</button><button type="button" data-p="opp">Opposite</button><button type="button" data-p="split">Split</button><button type="button" data-p="multi">Multi</button></div>
-<div class="row"><button id="pick" type="button">Open one</button><label for="cols">Amount<input id="cols" type="range" min="2" max="9" value="4"></label></div>
-<div class="row"><button id="new" type="button" class="go">New flakes</button></div>
 </div>
 </footer>
 <canvas id="front" aria-hidden="true"></canvas>
@@ -94,6 +92,7 @@ dialog[open]{display:flex;flex-direction:column}
 #top,#size{position:fixed;left:0;right:0;z-index:1;pointer-events:none}
 #top{top:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) 8px calc(12px + env(safe-area-inset-left,0px))}
 #how{pointer-events:none!important;color:var(--dim)}
+#count{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px}   /* the pixel font's 5 reads as an 8 */
 #top>*,#back,#how{background:var(--panel);border:2px solid var(--line);padding:8px 12px}
 #top h2:focus{outline:none}#top h2{margin:0;font-size:20px;line-height:1.05;font-weight:600}#size>*{pointer-events:auto}
 #cells{height:100%;scrollbar-width:none;overflow-y:auto;overscroll-behavior:contain;touch-action:none;cursor:grab;position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -132,7 +131,7 @@ for(let i=0;i<24;i++){const a=WHEEL[i>>1],b=WHEEL[((i>>1)+1)%12]+(i>21?360:0),h=
   RGB.push(v.map(x=>{x=Math.min(1,Math.max(0,x));return Math.round(255*(x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055))}))})}
 RGB.push([255,255,255]);
 const WHITE=169,COL=RGB.map(v=>`rgb(${v})`),ink=(h,s)=>1+((h%24+24)%24)*7+Math.min(6,Math.max(0,s));
-const HUED=['mono','opp','split','multi'],SCHEMES=[...HUED,'white']; // white: snow white with a breath of pale blue
+const HUED=['mono','opp','split','multi'],SCHEMES=[...HUED,'white','spectral']; // white: snow white with a breath of pale blue. spectral: the whole rainbow
 // Smooth path between two hues: round the wheel when they are close, through pale tints when they are far apart.
 function path(a,b,lo){
  const d=((b-a)%24+36)%24-12,o=[];
@@ -152,17 +151,18 @@ function genes(f){
  const r=rng(f.s),q=rng(f.c),int=(a,b)=>a+Math.floor(r()*(b-a+1)),pick=a=>a[Math.floor(r()*a.length)];
  // Split schemes start from a tertiary hue (red-orange, yellow-green ...); the rest start anywhere on the wheel.
  const h=f.h??(f.p==='split'?2+4*Math.floor(q()*6):Math.floor(q()*24));
- let hs={white:[16],mono:[h],opp:[h,h+12],split:[h,h+10,h+14],multi:q()<.5?[h,h+8,h+16]:[h,h+6,h+12,h+18]}[f.p];
+ let hs={white:[16],spectral:[h],mono:[h],opp:[h,h+12],split:[h,h+10,h+14],multi:q()<.5?[h,h+8,h+16]:[h,h+6,h+12,h+18]}[f.p];
  const turn=Math.floor(q()*hs.length);hs=[...hs.slice(turn),...hs.slice(0,turn)];
  const any=()=>hs[Math.floor(q()*hs.length)],grad=q()<.6,white=q()<.35;
  // One full colour cycle along an arm: a there-and-back gradient, or hard bands.
  const ramp=i=>{
+  if(f.p==='spectral'){const by=q()<.5?1:2,to=q()<.5?1:-1,lit=2+Math.floor(q()*3);return Array.from({length:24/by},(_,n)=>ink(h+to*n*by,lit))}
   if(f.p==='white'){const w=1+Math.floor(q()*3),o=q()<.35?[WHITE]:grad?[WHITE,WHITE,ink(16,6),ink(16,5),ink(16,6),WHITE]:[WHITE,WHITE,q()<.5?ink(16,6):ink(16,5)];return o.flatMap(c=>Array(w).fill(c))}
   if(grad){const a=hs[i%hs.length],b=f.p==='mono'?a:hs[(i+1)%hs.length],o=path(a,b,Math.floor(q()*2)),w=q()<.5?1:2;return[...o,...[...o].reverse()].flatMap(c=>Array(w).fill(c))}
   const n=1+Math.floor(q()*3),w=2+Math.floor(q()*4),o=[];
   for(let j=0;j<n;j++)o.push(j&&white&&q()<.5?WHITE:ink(j?any():hs[i%hs.length],f.p==='mono'?Math.floor(q()*7):2+Math.floor(q()*3)));
   return o.flatMap(c=>Array(w).fill(c))};
- const tone=()=>f.p==='white'?[WHITE,ink(16,q()<.5?5:6)]:[ink(hs[0],2+Math.floor(q()*2)),white?WHITE:ink(hs[hs.length-1],f.p==='mono'?6:3+Math.floor(q()*3))];
+ const tone=()=>f.p==='white'?[WHITE,ink(16,q()<.5?5:6)]:f.p==='spectral'?[WHITE,ink(Math.floor(q()*24),4+Math.floor(q()*2))]:[ink(hs[0],2+Math.floor(q()*2)),white?WHITE:ink(hs[hs.length-1],f.p==='mono'?6:3+Math.floor(q()*3))];
  let li=0;
  const line=(len,solid)=>({len,amp:int(0,2),ph:r()*6.28,per:solid?1:pick([1,2,2,3,4]),on:pick([1,1,2]),m:pick([1,1,2]),cm:pick([-1,1,1]),ramp:ramp(li++)});
  const R=Math.round(8+12*r()**.8),g={k:f.k,core:[],coreCol:[tone(),tone()],coreR:int(1,4)};
@@ -259,15 +259,15 @@ function gif(w,h,count,get){
 }
 const KEY='snow:wall',WX=['flurry','heavy','drift','still'];
 const ok=f=>f&&['s','c','z'].every(k=>Number.isFinite(f[k]))&&(f.h===undefined||f.h===null||Number.isFinite(f.h))&&(f.k==='star'||f.k==='crystal')&&SCHEMES.includes(f.p);
-let S={w:['flurry','flurry','heavy','drift'][Math.floor(Math.random()*4)],rot:true,melt:true,p:'any',h:Math.floor(Math.random()*24),mp:'mono',cols:4,fl:[]},open=-1,clock=0,grown=0,dirty=true;
-try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&Array.isArray(o.fl)&&o.fl.every(ok)&&['any',...SCHEMES].includes(o.p)&&SCHEMES.includes(o.mp)&&Number.isFinite(o.h))S={...S,...o,w:S.w,rot:true,melt:true,cols:Math.min(9,Math.max(2,o.cols|0))}}catch{}
+let S={w:['flurry','flurry','heavy','drift'][Math.floor(Math.random()*4)],rot:true,melt:true,p:'any',h:Math.floor(Math.random()*24),mp:'mono',cols:2+Math.floor(Math.random()*8),fl:[]},open=-1,clock=0,grown=0,dirty=true;
+try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&Array.isArray(o.fl)&&o.fl.every(ok)&&['any',...SCHEMES].includes(o.p)&&SCHEMES.includes(o.mp)&&Number.isFinite(o.h))S={...S,...o,w:S.w,rot:true,melt:true,cols:S.cols}}catch{}
 const run=!matchMedia('(prefers-reduced-motion:reduce)').matches;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const one=a=>a[Math.floor(Math.random()*a.length)],TAU=2*Math.PI;
-// Everything in the sky shares one palette, dealt anew with New flakes. varied: colors of its own, for the glossary.
+// Everything in the sky shares one palette, dealt anew with every color choice. varied: colors of its own, for the glossary.
 const tint=()=>({c:seed(),p:S.p==='any'?S.mp:S.p,h:S.h}),varied=()=>({c:seed(),p:S.p==='any'?one(HUED):S.p,h:undefined});
 const deal=()=>{S.h=Math.floor(Math.random()*24);S.mp=one(HUED);if((S.p==='any'?S.mp:S.p)==='split')S.h=2+4*Math.floor(Math.random()*6)};
-const make=()=>({s:seed(),k:Math.random()<.5?'star':'crystal',z:Math.random(),...tint()});
+const make=()=>({s:seed(),k:Math.random()<.5?'star':'crystal',z:Math.random(),...tint(),...(Math.random()<.13?{p:'spectral',h:Math.floor(Math.random()*24)}:{})}); // now and then a rainbow one
 const need=n=>{while(S.fl.length<n)S.fl.push(make())};
 
 // ---- where every flake is at a given second. Positions are a formula of time, so a GIF can loop exactly.
@@ -296,29 +296,37 @@ function fly(p,z,s,time,W,H,loop){
  }
  return{x:mod(p.x*X+vx*time+sway+ox,X)-s,y:mod(p.y*Y+vy*time+sway*.4+oy,Y)-s,fall};
 }
+// cols is the amount of snow, 2 (sparse) to 9 (packed). It is random: a new one with every change of weather or color.
+const amount=()=>one([2,3,4,5,6,7,8,9].filter(n=>n!==S.cols));
 const crowd=(n,W,H,max)=>Math.min(max,Math.max(3,Math.round(n*W*H/296000*S.cols/4)));
-// Still: a packed grid. Most flakes take one tile, some four, a few nine.
-function pack(cols,rows){
- const used=new Set(),o=[];
- for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
-  if(used.has(y*cols+x))continue;need(o.length+1);
-  const f=S.fl[o.length];let n=f.z>.92&&cols>4?3:f.z>.62&&cols>2?2:1;
-  const free=n=>{if(x+n>cols||y+n>rows)return false;for(let j=0;j<n;j++)for(let i=0;i<n;i++)if(used.has((y+j)*cols+x+i))return false;return true};
-  while(!free(n))n--;
-  for(let j=0;j<n;j++)for(let i=0;i<n;i++)used.add((y+j)*cols+x+i);
-  o.push({f,x,y,n});
+const bulk=(f,W,H)=>{const z=1+BIG.filter(v=>f.z>v).length;return z>1&&Math.min(W,H)>640?z+1:z};
+// Still: the snow hangs in the air. Each flake takes the roomiest of a few random spots, so they spread out with no rows
+// or columns. Worked out once for each set of flakes.
+const hung=new WeakMap();
+function hang(W,H){
+ const key=`${W}|${H}|${S.cols}`,had=hung.get(S.fl);if(had?.key===key)return had.at;
+ const n=crowd(30,W,H,110);need(n);
+ const r=rng(S.fl[0].s^0x2545f491),at=[];let room=W*H*.5;
+ for(const{f,i}of S.fl.slice(0,n).map((f,i)=>({f,i})).sort((a,b)=>bulk(b.f,W,H)-bulk(a.f,W,H)||a.i-b.i)){
+  const z=bulk(f,W,H),rad=N*z*.42;if((room-=Math.PI*rad*rad)<0&&at.length>7)continue;
+  let best=null,far=-1e9;
+  for(let k=0;k<26;k++){
+   const x=r()*W,y=r()*(H-12);let gap=1e9;for(const o of at)gap=Math.min(gap,Math.hypot(o.x-x,o.y-y)-o.rad-rad);
+   gap=Math.min(gap,60)+r()*14; // roomy enough is good enough: keeps it loose
+   if(gap>far){far=gap;best={i,z,rad,x,y}}
+  }
+  at.push(best);
  }
- return o;
+ hung.set(S.fl,{key,at});return at;
 }
 // d = device pixels per CSS pixel, so still flakes can use the sharpest whole-pixel size
 function scene(time,W,H,loop,d=1){
  if(S.w==='still'){
-  const cols=Math.max(S.cols,Math.round(S.cols*Math.min(3,W/H*.8))),rows=Math.max(1,Math.round(H/(W/cols))),u=Math.min(W/cols,H/rows),ox=(W-u*cols)/2,oy=(H-u*rows)/2;
-  return pack(cols,rows).map((p,i)=>{const z=Math.max(1,Math.floor(p.n*u*d/N))/d,pad=(p.n*u-z*N)/2;return{f:p.f,i,z,x:ox+p.x*u+pad,y:oy+p.y*u+pad,m:0}});
+  return hang(W,H).map(p=>({f:S.fl[p.i],i:p.i,z:p.z,x:p.x-N*p.z/2,y:p.y-N*p.z/2,m:0})).sort((a,b)=>a.z-b.z||a.i-b.i);
  }
- const M=AIR[S.w],n=crowd(M.n,W,H,160),o=[],roomy=Math.min(W,H)>640;need(n);
+ const M=AIR[S.w],n=crowd(M.n,W,H,160),o=[];need(n);
  for(let i=0;i<n;i++){
-  const f=S.fl[i],p=way(f.s),b=BIG;let z=1+b.filter(v=>f.z>v).length;if(roomy&&z>1)z++;
+  const f=S.fl[i],p=way(f.s),z=bulk(f,W,H);
   const s=N*z,q=fly(p,z,s,time,W,H,loop),zone=Math.max(80,s*.8);
   o.push({f,i,z,x:q.x,y:q.y,m:S.melt?q.fall*Math.min(1,Math.max(0,(q.y+s/2-H+zone)/zone)):0});
  }
@@ -349,30 +357,39 @@ const bank=(x,W,H,rise,time)=>rise<=0?0:Math.min(150,H*.2)*rise*(.62+.26*Math.si
 const U=4;
 // deep = extra rows of water below the waterline, for the strip behind a browser bar.
 function ground(items,wet,W,H,rise,time,tick,deep=0){
- const w=Math.ceil(W/U),h=Math.max(8,Math.ceil(Math.min(156,H*.22)/U)),b=new Uint8Array(w*(h+deep)),hue=new Uint8Array(w),up=new Float32Array(w),base=cool();
- if(rise>0)for(let x=0;x<w;x++){const top=Math.round(bank(x*U,W,H,rise,time)/U);
+ const w=Math.ceil(W/U),h=Math.max(8,Math.ceil(Math.min(156,H*.22)/U)),b=new Uint8Array(w*(h+deep)),hue=new Uint8Array(w),up=new Float32Array(w),now=cool(),was=turnover?during(turnover.old,cool):now,tone=x=>now===was||hash(x*53+9)<ease(turnover.p*1.2)?now:was;let base=now;
+ if(rise>0)for(let x=0;x<w;x++){base=tone(x);const top=Math.round(bank(x*U,W,H,rise,time)/U);
   for(let y=0;y<top;y++){const deep=(top-y)/6,k=deep+((x+y)%2?.45:0)+hash(x*91+y*17)*.35;b[(h-1-y)*w+x]=y===top-1?WHITE:ink(base,6-Math.min(4,Math.floor(k)))}}
  if(S.melt||wet.length){
   const pool=(cx,rad,c,lift)=>{for(let x=Math.max(0,Math.floor((cx-rad)/U));x<Math.min(w,(cx+rad)/U);x++){hue[x]=c;up[x]=Math.max(up[x],lift*(1-Math.abs(x*U-cx)/rad))}};
   for(const p of items)if(p.m>.2)pool(p.x+N*p.z/2,N*p.z*.55*p.m,tintOf(p.f,gene(p.f).coreCol[0][0]),2.2*p.m);
   for(const p of wet)pool(p.x,p.r*U*1.7,p.c,2.5);
-  for(let x=0;x<w;x++){const wave=Math.sin(x*.45+tick*TAU/12)+Math.sin(x*.21-tick*TAU/24),top=Math.round(2+up[x]+(wave>1.1?1:0));
+  for(let x=0;x<w;x++){base=tone(x);const wave=Math.sin(x*.45+tick*TAU/12)+Math.sin(x*.21-tick*TAU/24),top=Math.round(2+up[x]+(wave>1.1?1:0));
    for(let y=0;y<top&&y<h;y++){const c=hue[x]||ink(base,2),sh=(c-1)%7;b[(h-1-y)*w+x]=y===top-1?(c===WHITE?WHITE:c-sh+Math.min(6,sh+2)):hash(x*13+y*57+(tick>>2)%6*101)>.93?WHITE:c===WHITE?ink(base,5):c-sh+Math.max(0,sh-y%2)}}
  }
- for(let y=0;y<deep;y++)for(let x=0;x<w;x++){const c=hue[x],near=c&&c!==WHITE&&y/7+hash(x*29+y*83)*.8<1,k=near?c-(c-1)%7:ink(base,0);
+ for(let y=0;y<deep;y++)for(let x=0;x<w;x++){base=tone(x);const c=hue[x],near=c&&c!==WHITE&&y/7+hash(x*29+y*83)*.8<1,k=near?c-(c-1)%7:ink(base,0);
   b[(h+y)*w+x]=hash(x*13+y*57+((tick>>2)+x*5)%6*101)>.985?ink(base,4):k+(hash(x*7+y*131)>y/16+.25?1:0)}
  return{b,w,h};
 }
 
-// ---- the weather changes by itself: flurries, heavy snow, drifting snow, and now and then everything stops in a still grid
+// ---- the weather changes by itself: flurries, heavy snow, drifting snow, and now and then everything hangs still in the air
 const DAYS={flurry:[45,80],heavy:[35,60],drift:[45,70],still:[18,28]},TURN=5,span=w=>DAYS[w][0]+Math.random()*(DAYS[w][1]-DAYS[w][0]);
 let outlook=span(S.w),turnover=null;
-const during=(w,f)=>{const now=S.w;S.w=w;try{return f()}finally{S.w=now}};
+// Run f as the sky was before the change
+const during=(old,f)=>{const now=S;S={...S,...old};try{return f()}finally{S=now}};
+const TINT=2.2;
+// Call before changing S. If the last change is still under way, what is on screen right now melts from where it is.
+function begin(secs){
+ if(!run){turnover=null;return}
+ const old={w:S.w,cols:S.cols,h:S.h,p:S.p,mp:S.mp,fl:S.fl};
+ turnover={old,secs,p:0,W,H,at:new Map(),ghosts:turnover?items.filter(p=>!p.gone&&p.m<.98).map(p=>({...p})):null};
+}
 function turnTo(w){
- if(w===S.w)return;turnover={from:S.w,p:0,W,H,at:new Map()};S.w=w;outlook=span(w)+TURN;
+ if(w===S.w)return;begin(TURN);S.w=w;S.cols=amount();S.fl=S.fl.map(f=>!f.keep&&Math.random()<.35?make():f); // a third are new each time
+ outlook=span(w)+TURN;
 }
 function forecast(dt){
- if(turnover){turnover.p+=dt/TURN;if(turnover.p>=1||turnover.W!==W||turnover.H!==H){turnover=null;dirty=true;record();save()}return}
+ if(turnover){turnover.p+=dt/turnover.secs;if(turnover.p>=1||turnover.W!==W||turnover.H!==H){turnover=null;dirty=true;record();save()}return}
  // Never in the middle of something: a swarm, a held snowball, or a flake being looked at
  if((outlook-=dt)>0||open>=0||grip||swarm.size)return;
  turnTo(one(['flurry','flurry','flurry','heavy','heavy','drift','drift','still','still'].filter(w=>w!==S.w)));
@@ -380,9 +397,9 @@ function forecast(dt){
 // Each flake leaves its old path and joins its new one by the shortest way, in its own time. Flakes that only one side
 // has melt away or form. Paths wrap at the edges, so both are followed without wrapping and only the result is wrapped.
 function blend(){
- const T0=turnover,was=new Map(during(T0.from,()=>scene(clock,W,H,0,D)).map(p=>[p.i,p])),out=[];
+ const T0=turnover,was=new Map((T0.ghosts||during(T0.old,()=>scene(clock,W,H,0,D))).map((p,n)=>[T0.ghosts?'g'+n:p.i,p])),out=[];
  for(const b of scene(clock,W,H,0,D)){
-  const a=was.get(b.i),e=ease(T0.p*1.4-hash(b.f.s&0xffff)*.4);
+  const a=was.get(b.i)?.f===b.f?was.get(b.i):null,e=ease(T0.p*1.4-hash(b.f.s&0xffff)*.4);
   if(!a){out.push({...b,m:Math.max(b.m,1-e)});continue}
   was.delete(b.i);
   const airborne=S.w==='still'?a:b,s=N*airborne.z,X=W+s,Y=H+s,ax=a.x+N*a.z/2,ay=a.y+N*a.z/2,bx=b.x+N*b.z/2,by=b.y+N*b.z/2;
@@ -396,22 +413,23 @@ function blend(){
  return out.sort((a,b)=>a.z-b.z||a.i-b.i);
 }
 // The fine snow swaps over speck by speck
-const powder=()=>{const e=turnover.p,go=(l,on)=>l.filter((_,i)=>hash(i*37+5)<e===on);return[...go(during(turnover.from,()=>dots(clock,W,H,0,grown)),false),...go(dots(clock,W,H,0,grown),true)]};
+const powder=()=>{const e=turnover.p,go=(l,on)=>l.filter((_,i)=>hash(i*37+5)<e===on);return[...go(during(turnover.old,()=>dots(clock,W,H,0,grown)),false),...go(dots(clock,W,H,0,grown),true)]};
 
 // ---- drawing
 let cx=$('view').getContext('2d');const cv=$('view'),PAL=new Uint32Array(RGB.map(([r,g,b],i)=>i?(255<<24|b<<16|g<<8|r)>>>0:0));
 let W=0,H=0,FULL=0,D=1,items=[]; // H: the waterline, at the bottom of what you can see. FULL: the canvas, which runs on under the browser bar
 const stamp=(c,b,w,h)=>{if(c.width!==w||c.height!==h){c.width=w;c.height=h}const x=c.getContext('2d'),im=x.createImageData(w,h),q=new Uint32Array(im.data.buffer);for(let i=0;i<b.length;i++)q[i]=PAL[b[i]];x.putImageData(im,0,0)};
 const sprites=new WeakMap(),floor=document.createElement('canvas');let floorKey='',floorTop=0;
+let brush=0; // flakes redrawn this frame: at most 40, so a packed sky never stalls; the rest follow a frame later
 function sprite(p,t){
  let s=sprites.get(p.f);if(!s){s={c:document.createElement('canvas'),k:''};sprites.set(p.f,s)}
- const k=`${t}|${Math.round(p.m*30)}|${S.rot}|${icy(p.f)}`;if(s.k!==k){s.k=k;const b=thaw(frame(p.f,t),p.m);stamp(s.c,icy(p.f)?frost(b):b,N,N)}
+ const k=`${t}|${Math.round(p.m*30)}|${S.rot}|${icy(p.f)}`;if(s.k!==k&&(!s.k||brush<40)){brush++;s.k=k;const b=thaw(frame(p.f,t),p.m);stamp(s.c,icy(p.f)?frost(b):b,N,N)}
  return s.c;
 }
 const fit=(c,px)=>{const d=devicePixelRatio||1,z=Math.max(1,Math.floor(px*d/N));c.width=c.height=z*N;c.style.width=c.style.height=z*N/d+'px'};
 const tickOf=(p,t)=>(t+p.i*5)%L;
 function draw(){
- const t=Math.floor(clock*FPS),px=v=>Math.round(v*D)/D;
+ brush=0;const t=Math.floor(clock*FPS),px=v=>Math.round(v*D)/D;
  cx.setTransform(D,0,0,D,0,0);cx.imageSmoothingEnabled=false;cx.fillStyle=COL[0];cx.fillRect(0,0,W,FULL);
  items=turnover?blend():scene(clock,W,H,0,D);if(swarm.size||lure)enlist(items);
  for(const p of turnover?powder():dots(clock,W,H,0,grown)){cx.fillStyle=COL[p.c];cx.fillRect(px(p.x),px(p.y),p.s,p.s)}
@@ -439,7 +457,7 @@ function draw(){
 const cur=()=>shelf?book[open]:S.fl[open],large=t=>paint($('big'),cur(),t%L,shelf||S.rot);
 
 // ---- hold still for 2.5 seconds and the snow comes to the finger, as on fogday.com/twinkle: it eases in, follows,
-// waits two seconds after letting go, then wanders off (or back to its place, in a grid).
+// waits two seconds after letting go, then wanders off (or back to its place, when the snow is still).
 let lure=null,homes=[];
 const swarm=new Map(),HOLD=2500,ease=v=>{v=Math.min(1,Math.max(0,v));return v*v*(3-2*v)};
 const near1=(v,span)=>v-span*Math.round(v/span);
@@ -624,7 +642,7 @@ function add(f){
  while(have.size>CAP){let i=book.findIndex(b=>b&&!b.keep);if(i<0)i=book.findIndex(Boolean);have.delete(key(book[i]));book.splice(i,1)}
  return true;
 }
-function record(){let n=0;for(const i of items.map(p=>p.i).sort((a,b)=>a-b))if(add(S.fl[i]))n++;if(n)stock()}
+function record(){let n=0;for(const i of items.map(p=>p.i).sort((a,b)=>a-b))if(S.fl[i]&&add(S.fl[i]))n++;if(n)stock()}
 const cells=$('cells'),slots=$('slots'),sheet=$('sheet'),faces=new Map();
 const cols=()=>Math.round(across*Math.max(1,cells.clientWidth/480)),EDGE=0;
 // Room above the first row and below the last, so both can clear the floating title and buttons
@@ -721,7 +739,7 @@ function arrive(now){
  if(have.size>=CAP&&!makeRoom())return;
  const n=cols(),w=(cells.clientWidth-2*EDGE)/n,a=Math.max(0,Math.floor(scrolled()/w))*n,b=Math.min(book.length,a+Math.ceil(cells.clientHeight/w+1)*n),gaps=[];
  for(let i=a;i<b;i++)if(!book[i])gaps.push(i);
- let i=gaps.length?one(gaps):book.findIndex(f=>!f);const f={...make(),...varied(),born:calm?0:now};if(Math.random()<.25)f.p='white'; // one in four, whatever colors are chosenif(have.has(key(f)))return;
+ let i=gaps.length?one(gaps):book.findIndex(f=>!f);const f={...make(),...varied(),born:calm?0:now};const luck=Math.random();if(luck<.25)f.p='white';else if(luck<.38)f.p='spectral'; // whatever colors are chosenif(have.has(key(f)))return;
  have.add(key(f));if(i<0){book.push(f);measure()}else book[i]=f;
  due=now+(i<0?Math.max(120,2400/n):220);slotKey='';tally();stock();
 }
@@ -886,12 +904,12 @@ globalThis.visualViewport?.addEventListener('resize',()=>{bars();layout()});
 const press=(id,v)=>$(id).setAttribute('aria-pressed',!!v);
 function sync(){
  for(const[id,k,v]of[['schemes','p',S.p]])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset[k]===v);
- $('cols').value=S.cols;
  for(const b of[$('gif'),$('png')])if(b.file){b.file=null;b.textContent=b.dataset.was}
  if(open>=0){const k=!!cur().keep;press('keep',k);$('keep').textContent=k?'Kept':'Keep'}
  layout();save();
 }
-const change=(o,again)=>{Object.assign(S,o);if(again){deal();S.fl=S.fl.map(f=>f.keep?f:again(f))}sync()};
+// Any change makes new flakes, in a new amount
+const change=o=>{begin(TINT);Object.assign(S,o);S.cols=amount();deal();S.fl=S.fl.map(f=>f.keep?f:make());sync()};
 const show=i=>{open=i;$('msg').textContent='';$('one').showModal();sync()};
 const goFull=root.requestFullscreen||root.webkitRequestFullscreen;
 const canFull=!!goFull&&!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
@@ -899,14 +917,12 @@ $('full').onclick=()=>{try{const r=isFull()?(document.exitFullscreen||document.w
 for(const e of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(e,()=>{$('full').textContent=isFull()?'Exit full screen':'Full screen';bars();layout()});
 // Android can go truly full screen, but only from a tap: take the first one.
 if(canFull&&!app&&/Android/.test(navigator.userAgent))addEventListener('pointerup',()=>{if(!isFull())goFull.call(root,{navigationUI:'hide'})?.catch?.(()=>{})},{once:true});
-const fold=v=>{$('glossary').hidden=!v;$('bar').setAttribute('aria-expanded',v);$('panel').hidden=!v;$('full').hidden=!v||!canFull;};
+const fold=v=>{$('glossary').hidden=$('pick').hidden=!v;$('bar').setAttribute('aria-expanded',v);$('panel').hidden=!v;$('full').hidden=!v||!canFull;};
 // The toggle drops to the bottom as the controls close: ignore a closing tap that lands on it
 $('bar').onclick=()=>{if(performance.now()-shutAt>400)fold($('panel').hidden)};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('panel').hidden&&!document.querySelector('dialog[open]')){fold(false);$('bar').focus()}});
-$('new').onclick=()=>change({},make);
-$('schemes').onclick=e=>{const p=e.target.dataset.p;if(p)change({p},f=>({...f,...tint()}))};
+$('schemes').onclick=e=>{const p=e.target.dataset.p;if(p)change({p})};
 
-$('cols').oninput=e=>{S.cols=+e.target.value;layout();save()};
 $('pick').onclick=()=>{const q=items.filter(p=>!p.gone&&p.m<.3&&p.x>-40&&p.y>-40&&p.x<W-20&&p.y<H-20);if(q.length||items.length)show(one(q.length?q:items).i)};
 const edit=o=>{if(shelf){const f={...cur(),keep:undefined,...o};add(f);open=book.findIndex(b=>b&&key(b)===key(f));$('msg').textContent='';stock();sync();return}S.fl[open]={...S.fl[open],...o};$('msg').textContent='';sync()};
 $('vary').onclick=()=>edit({s:seed()});
