@@ -721,7 +721,7 @@ const root=document.documentElement,app=matchMedia('(display-mode:standalone),(d
 const Motion=globalThis.DeviceMotionEvent,apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1;
 const mustAsk=apple&&typeof Motion?.requestPermission==='function';
 const canTilt=!!Motion&&matchMedia('(pointer:coarse)').matches;
-const FALL=120,NOTE=$('note').textContent;let heard=0,wanted=false;
+const FALL=120,NOTE=$('note').textContent;let heard=0,wanted=false,asking=false;
 function feel(e){
  const a=e.accelerationIncludingGravity;if(!a||a.x===null||a.y===null)return;
  // iPhones report the opposite sign to everyone else
@@ -745,16 +745,18 @@ function tilt(on,why){
 }
 // iPhones show their own question, and only in answer to a tap
 async function ask(loud){
+ if(asking)return;asking=true;
  try{const r=mustAsk?await Motion.requestPermission():'granted';wanted=false;
   if(r==='granted'){tilt(true);if(loud)setTimeout(()=>{if(pull.on&&!heard)tilt(false,'This phone is not sending any motion.')},1500)}
-  else tilt(false,loud?'Motion is off for this page. Close Safari fully, come back, then choose Allow.':'')}
- catch{if(loud)tilt(false,'Motion could not start. Tap Tilt again.')}
+  else{tilt(false,loud?'Motion is off for this page. Close Safari fully, come back, then choose Allow.':'');if(!loud)try{localStorage.setItem('snow:tilt','0')}catch{}}} // said no: don't ask on every visit
+ catch{if(loud)tilt(false,'Motion could not start. Tap Tilt again.')} // the first touch was a swipe, not a tap: the next one asks
+ asking=false;
 }
 if(canTilt){
  let saved=null;try{saved=localStorage.getItem('snow:tilt')}catch{}
- if(!mustAsk){if(saved!=='0')tilt(true)}
- else if(saved==='1'){wanted=true;addEventListener('touchend',()=>{if(wanted)ask(false)})} // said yes before: pick it up at the first touch
- $('tilt').onclick=()=>{wanted=false;const on=!pull.on;try{localStorage.setItem('snow:tilt',on?'1':'0')}catch{}on?ask(true):tilt(false)};
+ // On unless turned off. An iPhone has to be asked, and only a tap may ask, so the first tap anywhere does.
+ if(saved!=='0'){if(!mustAsk)tilt(true);else{wanted=true;$('tilt').setAttribute('aria-pressed',true);addEventListener('touchend',e=>{if(wanted&&!e.target.closest?.('#tilt'))ask(false)})}}
+ $('tilt').onclick=()=>{const on=!(pull.on||wanted);wanted=false;try{localStorage.setItem('snow:tilt',on?'1':'0')}catch{}on?ask(true):tilt(false)};
 }
 let nag=0;
 // Only suggest the swipe once the bars have been showing for a moment, so it never flickers
