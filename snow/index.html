@@ -127,6 +127,7 @@ dialog[open]{display:flex;flex-direction:column}
 #say{position:absolute;left:calc(77px*var(--k));width:calc(926px*var(--k))}
 #caption{display:block;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;outline-offset:4px;background:none;color:#fff;-webkit-text-fill-color:transparent;caret-color:#34c759;font:inherit;line-height:1.2;text-transform:inherit;text-align:center;resize:none;overflow:hidden;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text;touch-action:none;cursor:text}
 #caption:focus{-webkit-text-fill-color:#fff}
+#caption:not(:focus):not(:placeholder-shown){opacity:0}   /* Safari still draws the red heart of clear text, so it has to be hidden altogether */
 #caption:focus{outline:0}
 /* A blinking cursor after the message, to show that it can be changed. It is not sent */
 #blink{position:absolute;width:calc(8px*var(--k));min-width:2px;background:#34c759;pointer-events:none;animation:blink 1.1s steps(1) infinite}
@@ -574,8 +575,7 @@ function draw(){
  if(open>=0&&!shelf)large(t);
 }
 const cur=()=>shelf?book[open]:S.fl[open];
-// The card on the page. The frame stays put; the open flake (slot[0]) and the one sliding in (slot[1]) move inside it. The message
-// glides from the place it has with one to the place it has with the other. A slot asks for a new card only when something on it changed.
+// The card on the page. The frame stays put; the open flake (slot[0]) and the one sliding in (slot[1]) move inside it. A slot asks for a new card only when something on it changed.
 const CROP=285,typed=()=>document.activeElement===$('caption'),slot=[{},{}];let shown='';
 const picture=(px,w,h,pal,from=0)=>{const x=pen(w,h),im=x.createImageData(w,h),q=new Uint32Array(im.data.buffer);for(let i=0;i<q.length;i++){const c=px[from+i];q[i]=c||from?pal[c]:0}x.putImageData(im,0,0);return x.canvas};
 function deal2(n,f){
@@ -594,7 +594,7 @@ function large(t){
  x.drawImage(a.still,0,0);x.save();x.beginPath();x.rect(CARD.side+8,CARD.top-CROP+4,1080-2*CARD.side-16,CARD.end-CARD.top-8);x.clip();
  for(const[c,dx]of b?[[a,off],[b,off+deck.dir*run]]:[[a,off]]){if(Math.abs(dx)>=run)continue;const g=frame(c.f,t,true);for(let i=0;i<g.length;i++)if(g[i]){x.fillStyle=COL[g[i]];x.fillRect(Math.round(c.at[0]+dx)+(i%N-c.from)*z,c.at[1]+((i/N|0)-c.from)*z,z,z)}}
  x.restore();
- if(a.words)x.drawImage(a.words.img,a.words.x,Math.round(a.y+(b?(b.y-a.y)*Math.min(1,Math.abs(off)/run):0)));
+ if(a.words)x.drawImage(a.words.img,a.words.x,a.y);
 }
 // Puts the text box, and the cursor, exactly where the card has the message
 function seat(){
@@ -776,7 +776,8 @@ const G=b=>new Blob([b],{type:'image/gif'});
 // to the card itself, the rest to the colors of emoji.
 // 1080 by 1920, the size of an Instagram story. The whole frame, name and address too, sits inside the
 // middle 1080 by 1350: clear of Instagram's own buttons in a story, and of the 4:5 crop of a post in the feed.
-const CARD={w:1080,h:1920,z:20,top:330,end:1590,side:32},HUES=[[17,26,46],[70,85,122],[246,241,234],[185,192,211]],[PANEL,RIM,PALE,DIM]=[170,171,172,173];
+const CARD={w:1080,h:1920,z:20,top:330,end:1590,side:32,flake:838,bare:870,note:1350}, // flake: its middle, or bare when there is no message. note: the middle of the message's first line, the same for every flake
+ HUES=[[17,26,46],[70,85,122],[246,241,234],[185,192,211]],[PANEL,RIM,PALE,DIM]=[170,171,172,173];
 const face=()=>getComputedStyle(document.body).fontFamily;
 const pen=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d',{willReadFrequently:true})};
 // The message in the page's own pixel type, w wide. One line if it can be, else up to three, smaller if it is long
@@ -819,15 +820,15 @@ let lastCard=Promise.resolve();const inTurn=job=>{const p=lastCard.then(job);las
 async function postcard(note,reach,open,loose){ // loose: the message is handed back instead of being put on the card
  RGB.length=WHITE+1;RGB.push(...HUES);
  const{w,h,z,top,end,side}=CARD,T=8,size=(2*reach+1)*z,name=await line('PIXELFLAKES',55,600,PALE),site=await line('FOGDAY.COM/SNOW',44,400,DIM),words1=await words(note,w-2*side-90),said=words1||(open?{h:92,size:77,lines:1,tail:0}:null);
- // Weighted to the bottom: less room above the flake than below it. The message sits just above the middle of the room below
- const e=size/2,free=end-top-2*e,below=Math.min(free-46,Math.max(free*(said?.64:.54),said?said.h+100:0)),foot=Math.round(end-below);
- const px=new Uint8Array(w*h),x=(w-size)>>1,y=Math.round(foot-e-size/2);
+ // Everything has a fixed place, so nothing but the flake changes from one card to the next. It sits high, with the message just
+ // above the middle of the room between an ordinary flake and the address
+ const px=new Uint8Array(w*h),x=(w-size)>>1,y=(said?CARD.flake:CARD.bare)-(size>>1);
  const box=(x0,y0,bw,bh,c)=>{for(let r=y0;r<y0+bh;r++)px.fill(c,r*w+x0,r*w+x0+bw)},put=(q,x0,y0)=>{for(let r=0;r<q.h;r++)for(let k=0;k<q.w;k++){const c=q.px[r*q.w+k];if(c)px[(y0+r)*w+x0+k]=c}};
  const bw=name.w+64,bh=name.h+44,by=top-(bh>>1),bx=(w-bw)>>1;
  box(side,top-T/2,w-2*side,T,RIM);box(side,end-T/2,w-2*side,T,RIM);box(side,top-T/2,T,end-top+T,RIM);box(w-side-T,top-T/2,T,end-top+T,RIM);
  box(bx,by,bw,bh,RIM);box(bx+T,by+T,bw-2*T,bh-2*T,PANEL);put(name,(w-name.w)>>1,by+((bh-name.h)>>1));
  box((w-site.w-56)>>1,end-T/2,site.w+56,T,0);put(site,(w-site.w)>>1,end-(site.h>>1));
- const at=said||{h:92,size:77,lines:1,tail:0},sy=Math.round(foot+below*.46-at.h/2);if(words1&&!open&&!loose)put(words1,(w-words1.w)>>1,sy);
+ const at=said||{h:92,size:77,lines:1,tail:0},sy=Math.round(CARD.note-at.h/at.lines/2);if(words1&&!open&&!loose)put(words1,(w-words1.w)>>1,sy);
  return{px,x,y,size,words:open?null:words1,said:{y:sy,h:at.h,size:at.size,lines:at.lines,tail:at.tail}};
 }
 // ---- the same card as a video, for Instagram and others that do not play GIFs. The phone's own encoder makes the frames;
