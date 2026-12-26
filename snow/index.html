@@ -62,6 +62,11 @@ canvas{display:block}
 /* Language: tap to go on to the next, as on /tides */
 #lang{align-self:flex-start;min-width:44px;padding:0 8px;margin-left:-8px;background:none;border:0;text-align:left;letter-spacing:.08em;color:#34c759;-webkit-tap-highlight-color:transparent}
 #lang:focus-visible{outline-offset:-3px}
+/* After the first few seconds only the language code stays; a tap on the snow opens the glossary */
+#home>*,#make p{transition:opacity .5s steps(5),background-color .5s steps(5),border-color .5s steps(5)}
+#home.bare>#make{background:none;border-color:transparent}
+#home.bare p,#home.bare>#glossary:not(:focus-visible){opacity:0;pointer-events:none}
+#home.bare #lang{margin:0 0 -2px -10px;padding:0 10px;background:var(--panel);border:2px solid var(--line);text-align:center;min-width:48px;min-height:48px}
 @keyframes flash{0%{opacity:1}65%{opacity:0}}
 footer{position:fixed;inset:auto env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));max-height:85%;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 footer button,footer label{pointer-events:auto}
@@ -99,6 +104,12 @@ dialog[open]{display:flex;flex-direction:column}
 #text{background:#34c759;border-color:#34c759;color:var(--bg)}   /* knockout: the arrow is the sky showing through */
 #tools #done{flex:0 0 64px}
 #text:empty::before{content:"";display:block;margin:auto;width:36px;height:36px;background:currentColor;--a:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges'%3E%3Cpath d='M4 0h2v1h1v1h1v1h1v1h1v2H8V5H7V4H6v6H4V4H3v1H2v1H0V4h1V3h1V2h1V1h1z'/%3E%3C/svg%3E");-webkit-mask:var(--a) center/100% no-repeat;mask:var(--a) center/100% no-repeat}
+#swipe{display:none;justify-content:center;color:var(--ink);padding:4px 0 6px;touch-action:none}.shelf #swipe{display:flex}
+#swipe svg{width:48px;height:48px;animation:swipe 3.2s steps(12) infinite}   /* the hand goes right, turns, and comes back left, in pixel steps */
+@keyframes swipe{0%{transform:translateX(-28px)}40%,49.9%{transform:translateX(28px)}50%{transform:translateX(28px) scaleX(-1)}90%,100%{transform:translateX(-28px) scaleX(-1)}}
+@media(max-height:500px){#swipe svg{width:32px;height:32px}}
+#caption{width:100%;height:50px;margin:0;padding:0 12px;border:2px solid var(--line);border-radius:0;background:var(--panel);color:var(--ink);font:inherit;text-transform:inherit;text-align:center;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text;touch-action:manipulation}
+#caption::placeholder{color:var(--dim);opacity:1}
 #msg:empty{display:none}#msg{text-align:center;color:var(--dim)}
 </style>
 <style>
@@ -125,11 +136,13 @@ dialog[open]{display:flex;flex-direction:column}
 <dialog id="book" aria-labelledby="bookName">
 <div id="top"><h2 id="bookName" tabindex="-1" autofocus data-t="book">Snowflake glossary</h2></div>
 <div id="cells"><canvas id="sheet" aria-hidden="true"></canvas><div id="slots"></div></div>
-<div id="size"><a id="back" href="https://fogday.com/snow/" aria-label="Back to the snow" data-a="toSnow">&lt;</a><p id="tap" data-t="tap">Tap a snowflake to send</p></div>
+<div id="size"><a id="back" href="https://fogday.com/snow/" aria-label="Back to the snow" data-a="toSnow">&lt;</a><p id="tap" data-t="tap">Select</p></div>
 </dialog>
 <dialog id="one" aria-label="One snowflake" data-a="one">
 <div id="stage" tabindex="-1" autofocus><canvas id="big"></canvas><canvas id="near" hidden></canvas></div>
+<div id="swipe" aria-hidden="true"><!-- swipe, Gentleface (gentleface.com), MIT, (c) 2026 Alexander Kiselev --><svg viewBox="0 0 16 16" fill="currentColor"><path d="M15.003 3.5C15.003 3.636 14.953 3.754 14.854 3.854L12.854 5.854C12.754 5.953 12.636 6.003 12.5 6.003C12.364 6.003 12.246 5.953 12.146 5.854C12.049 5.756 12 5.638 12 5.5C12 5.362 12.049 5.244 12.146 5.146L13.293 4L8.5 4C8.359 4 8.241 3.952 8.144 3.856C8.048 3.759 8 3.641 8 3.5C8 3.359 8.048 3.241 8.144 3.144C8.241 3.048 8.359 3 8.5 3L13.293 3L12.146 1.854C12.049 1.756 12 1.638 12 1.5C12 1.362 12.049 1.244 12.146 1.146C12.246 1.047 12.364 0.997 12.5 0.997C12.636 0.997 12.754 1.047 12.854 1.146L14.854 3.146C14.953 3.246 15.003 3.364 15.003 3.5ZM12.649 11.84C12.395 12.482 12.024 13.047 11.536 13.536C11.047 14.024 10.482 14.395 9.84 14.649C9.249 14.883 8.636 15 8 15L5.5 15C5.362 15 5.244 14.951 5.146 14.854L1.146 10.854C1.049 10.756 1 10.638 1 10.5C1 10.182 1.059 9.875 1.176 9.58C1.303 9.259 1.488 8.976 1.732 8.732C1.976 8.488 2.259 8.303 2.58 8.176C2.875 8.059 3.182 8 3.5 8C3.638 8 3.756 8.049 3.854 8.146L4 8.293L4 3.5C4 3.309 4.035 3.125 4.105 2.948C4.182 2.755 4.293 2.586 4.439 2.439C4.586 2.293 4.755 2.182 4.948 2.105C5.125 2.035 5.309 2 5.5 2C5.691 2 5.875 2.035 6.052 2.105C6.245 2.182 6.414 2.293 6.561 2.439C6.707 2.586 6.818 2.755 6.895 2.948C6.965 3.125 7 3.309 7 3.5L7 5.086C7.161 5.029 7.328 5 7.5 5C7.691 5 7.875 5.035 8.052 5.105C8.245 5.182 8.414 5.293 8.561 5.439C8.707 5.586 8.818 5.755 8.895 5.948C8.915 6 8.933 6.052 8.947 6.106L8.948 6.105C9.125 6.035 9.309 6 9.5 6C9.691 6 9.875 6.035 10.052 6.105C10.245 6.182 10.414 6.293 10.561 6.439C10.707 6.586 10.818 6.755 10.895 6.948C10.915 7 10.933 7.052 10.947 7.106L10.948 7.105C11.125 7.035 11.309 7 11.5 7C11.691 7 11.875 7.035 12.052 7.105C12.245 7.182 12.414 7.293 12.561 7.439C12.707 7.586 12.818 7.755 12.895 7.948C12.965 8.125 13 8.309 13 8.5L13 10C13 10.636 12.883 11.249 12.649 11.84ZM8.856 8.856C8.759 8.952 8.641 9 8.5 9C8.359 9 8.241 8.952 8.144 8.856C8.048 8.759 8 8.641 8 8.5L8 6.5C8 6.362 7.951 6.244 7.854 6.146C7.756 6.049 7.638 6 7.5 6C7.362 6 7.244 6.049 7.146 6.146C7.049 6.244 7 6.362 7 6.5L7 8.5C7 8.641 6.952 8.759 6.856 8.856C6.759 8.952 6.641 9 6.5 9C6.359 9 6.241 8.952 6.144 8.856C6.048 8.759 6 8.641 6 8.5L6 3.5C6 3.362 5.951 3.244 5.854 3.146C5.756 3.049 5.638 3 5.5 3C5.362 3 5.244 3.049 5.146 3.146C5.049 3.244 5 3.362 5 3.5L5 9.5C5 9.638 4.951 9.756 4.854 9.854C4.754 9.953 4.636 10.003 4.5 10.003C4.364 10.003 4.246 9.953 4.146 9.854L3.305 9.012C3.183 9.028 3.064 9.059 2.948 9.105C2.755 9.182 2.586 9.293 2.439 9.439C2.293 9.586 2.182 9.755 2.105 9.948C2.059 10.064 2.028 10.183 2.012 10.305L5.707 14L8 14C8.509 14 8.999 13.906 9.472 13.719C9.986 13.516 10.438 13.219 10.828 12.828C11.219 12.438 11.516 11.986 11.719 11.472C11.906 10.999 12 10.509 12 10L12 8.5C12 8.362 11.951 8.244 11.854 8.146C11.756 8.049 11.638 8 11.5 8C11.362 8 11.244 8.049 11.146 8.146C11.049 8.244 11 8.362 11 8.5C11 8.641 10.952 8.759 10.856 8.856C10.759 8.952 10.641 9 10.5 9C10.359 9 10.241 8.952 10.144 8.856C10.048 8.759 10 8.641 10 8.5L10 7.5C10 7.362 9.951 7.244 9.854 7.146C9.756 7.049 9.638 7 9.5 7C9.362 7 9.244 7.049 9.146 7.146C9.049 7.244 9 7.362 9 7.5L9 8.5C9 8.641 8.952 8.759 8.856 8.856Z"/></svg></div>
 <div id="tools"><div id="msg" role="status"></div>
+<input id="caption" type="text" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="Add a caption" aria-label="Add a caption" data-p="caption" data-a="caption">
 <div class="row"><button id="done" type="button" aria-label="Back to the glossary" data-a="toBook">&lt;</button><button id="text" type="button" aria-label="Send this snowflake" data-a="sendThis"></button></div></div>
 </dialog>
 <script>
@@ -277,28 +290,28 @@ async function gif(w,h,count,get,tell){
 // After changing any Chinese, run _build/fonts.py: its font holds only the characters used here.
 const TALK={
 en:{html:'en',code:'EN',name:'English',
- ball:'Make a snowball.',swirl:'Swirl finger.',flick:'Flick.',send:'Send a snowflake.',book:'Snowflake glossary',tap:'Tap a snowflake to send',making:'Making',again:'Send',failed:'That did not save. Tap again.',full:'Full screen',unfull:'Exit full screen',controls:'controls',sky:'Pixel snowflakes blowing across the screen',toSnow:'Back to the snow',toBook:'Back to the glossary',sendThis:'Send this snowflake',one:'One snowflake',nth:'Snowflake {n}',kept:', kept',langAria:'Language: English. Tap for {next}.'
+ ball:'Make a snowball.',swirl:'Swirl finger.',flick:'Flick.',send:'Send a snowflake.',book:'Snowflake glossary',tap:'Select',caption:'Add a caption',making:'Making',again:'Send',failed:'That did not save. Tap again.',full:'Full screen',unfull:'Exit full screen',controls:'controls',sky:'Pixel snowflakes blowing across the screen',toSnow:'Back to the snow',toBook:'Back to the glossary',sendThis:'Send this snowflake',one:'One snowflake',nth:'Snowflake {n}',kept:', kept',langAria:'Language: English. Tap for {next}.'
 },
 fr:{html:'fr',code:'FR',name:'Français',
- ball:'Faites une boule de neige.',swirl:'Tournez le doigt.',flick:'Lancez.',send:'Envoyez un flocon.',book:'Glossaire des flocons',tap:'Touchez un flocon pour l’envoyer',making:'Création',again:'Envoyer',failed:'Échec de l’enregistrement. Touchez à nouveau.',full:'Plein écran',unfull:'Quitter le plein écran',controls:'commandes',sky:'Flocons de neige en pixels qui volent sur l’écran',toSnow:'Retour à la neige',toBook:'Retour au glossaire',sendThis:'Envoyer ce flocon',one:'Un flocon',nth:'Flocon {n}',kept:', conservé',langAria:'Langue : français. Touchez pour {next}.'
+ ball:'Faites une boule de neige.',swirl:'Tournez le doigt.',flick:'Lancez.',send:'Envoyez un flocon.',book:'Glossaire des flocons',tap:'Sélectionnez',caption:'Ajoutez une légende',making:'Création',again:'Envoyer',failed:'Échec de l’enregistrement. Touchez à nouveau.',full:'Plein écran',unfull:'Quitter le plein écran',controls:'commandes',sky:'Flocons de neige en pixels qui volent sur l’écran',toSnow:'Retour à la neige',toBook:'Retour au glossaire',sendThis:'Envoyer ce flocon',one:'Un flocon',nth:'Flocon {n}',kept:', conservé',langAria:'Langue : français. Touchez pour {next}.'
 },
 es:{html:'es',code:'ES',name:'Español',
- ball:'Haga una bola de nieve.',swirl:'Gire el dedo.',flick:'Láncela.',send:'Envíe un copo de nieve.',book:'Glosario de copos',tap:'Toque un copo para enviarlo',making:'Creando',again:'Enviar',failed:'No se guardó. Toque otra vez.',full:'Pantalla completa',unfull:'Salir de pantalla completa',controls:'controles',sky:'Copos de nieve en píxeles que vuelan por la pantalla',toSnow:'Volver a la nieve',toBook:'Volver al glosario',sendThis:'Enviar este copo',one:'Un copo de nieve',nth:'Copo {n}',kept:', guardado',langAria:'Idioma: español. Toque para {next}.'
+ ball:'Haga una bola de nieve.',swirl:'Gire el dedo.',flick:'Láncela.',send:'Envíe un copo de nieve.',book:'Glosario de copos',tap:'Seleccione',caption:'Añada un texto',making:'Creando',again:'Enviar',failed:'No se guardó. Toque otra vez.',full:'Pantalla completa',unfull:'Salir de pantalla completa',controls:'controles',sky:'Copos de nieve en píxeles que vuelan por la pantalla',toSnow:'Volver a la nieve',toBook:'Volver al glosario',sendThis:'Enviar este copo',one:'Un copo de nieve',nth:'Copo {n}',kept:', guardado',langAria:'Idioma: español. Toque para {next}.'
 },
 it:{html:'it',code:'IT',name:'Italiano',
- ball:'Fai una palla di neve.',swirl:'Ruota il dito.',flick:'Lancia.',send:'Invia un fiocco di neve.',book:'Glossario dei fiocchi',tap:'Tocca un fiocco per inviarlo',making:'Creazione',again:'Invia',failed:'Salvataggio non riuscito. Tocca di nuovo.',full:'Schermo intero',unfull:'Esci da schermo intero',controls:'controlli',sky:'Fiocchi di neve in pixel che volano sullo schermo',toSnow:'Torna alla neve',toBook:'Torna al glossario',sendThis:'Invia questo fiocco',one:'Un fiocco di neve',nth:'Fiocco {n}',kept:', conservato',langAria:'Lingua: italiano. Tocca per {next}.'
+ ball:'Fai una palla di neve.',swirl:'Ruota il dito.',flick:'Lancia.',send:'Invia un fiocco di neve.',book:'Glossario dei fiocchi',tap:'Seleziona',caption:'Aggiungi una didascalia',making:'Creazione',again:'Invia',failed:'Salvataggio non riuscito. Tocca di nuovo.',full:'Schermo intero',unfull:'Esci da schermo intero',controls:'controlli',sky:'Fiocchi di neve in pixel che volano sullo schermo',toSnow:'Torna alla neve',toBook:'Torna al glossario',sendThis:'Invia questo fiocco',one:'Un fiocco di neve',nth:'Fiocco {n}',kept:', conservato',langAria:'Lingua: italiano. Tocca per {next}.'
 },
 de:{html:'de',code:'DE',name:'Deutsch',
- ball:'Schneeball formen.',swirl:'Finger kreisen.',flick:'Werfen.',send:'Schneeflocke senden.',book:'Schneeflocken-Glossar',tap:'Zum Senden eine Flocke antippen',making:'Erstelle',again:'Senden',failed:'Nicht gespeichert. Noch einmal tippen.',full:'Vollbild',unfull:'Vollbild beenden',controls:'Steuerung',sky:'Pixel-Schneeflocken wehen über den Bildschirm',toSnow:'Zurück zum Schnee',toBook:'Zurück zum Glossar',sendThis:'Diese Schneeflocke senden',one:'Eine Schneeflocke',nth:'Schneeflocke {n}',kept:', behalten',langAria:'Sprache: Deutsch. Tippen für {next}.'
+ ball:'Schneeball formen.',swirl:'Finger kreisen.',flick:'Werfen.',send:'Schneeflocke senden.',book:'Schneeflocken-Glossar',tap:'Auswählen',caption:'Text hinzufügen',making:'Erstelle',again:'Senden',failed:'Nicht gespeichert. Noch einmal tippen.',full:'Vollbild',unfull:'Vollbild beenden',controls:'Steuerung',sky:'Pixel-Schneeflocken wehen über den Bildschirm',toSnow:'Zurück zum Schnee',toBook:'Zurück zum Glossar',sendThis:'Diese Schneeflocke senden',one:'Eine Schneeflocke',nth:'Schneeflocke {n}',kept:', behalten',langAria:'Sprache: Deutsch. Tippen für {next}.'
 },
 ru:{html:'ru',code:'RU',name:'Русский',
- ball:'Слепите снежок.',swirl:'Водите пальцем по кругу.',flick:'Бросьте.',send:'Отправьте снежинку.',book:'Словарь снежинок',tap:'Коснитесь снежинки, чтобы отправить',making:'Создаём',again:'Отправить',failed:'Не удалось сохранить. Коснитесь ещё раз.',full:'Во весь экран',unfull:'Выйти из полного экрана',controls:'управление',sky:'Пиксельные снежинки летят по экрану',toSnow:'Назад к снегу',toBook:'Назад к словарю',sendThis:'Отправить эту снежинку',one:'Одна снежинка',nth:'Снежинка {n}',kept:', сохранена',langAria:'Язык: русский. Нажмите, чтобы выбрать {next}.'
+ ball:'Слепите снежок.',swirl:'Водите пальцем по кругу.',flick:'Бросьте.',send:'Отправьте снежинку.',book:'Словарь снежинок',tap:'Выберите',caption:'Добавьте подпись',making:'Создаём',again:'Отправить',failed:'Не удалось сохранить. Коснитесь ещё раз.',full:'Во весь экран',unfull:'Выйти из полного экрана',controls:'управление',sky:'Пиксельные снежинки летят по экрану',toSnow:'Назад к снегу',toBook:'Назад к словарю',sendThis:'Отправить эту снежинку',one:'Одна снежинка',nth:'Снежинка {n}',kept:', сохранена',langAria:'Язык: русский. Нажмите, чтобы выбрать {next}.'
 },
 zh:{html:'zh-Hans',code:'ZH 简',name:'简体中文',
- ball:'滚个雪球。',swirl:'手指画圈。',flick:'甩出去。',send:'送一片雪花。',book:'雪花图鉴',tap:'点一片雪花即可发送',making:'制作中',again:'发送',failed:'未能保存，请再点一次。',full:'全屏',unfull:'退出全屏',controls:'控制',sky:'像素雪花飘过屏幕',toSnow:'返回雪景',toBook:'返回图鉴',sendThis:'发送这片雪花',one:'一片雪花',nth:'雪花 {n}',kept:'，已保留',langAria:'语言：简体中文。点按切换到{next}。'
+ ball:'滚个雪球。',swirl:'手指画圈。',flick:'甩出去。',send:'送一片雪花。',book:'雪花图鉴',tap:'选择',caption:'添加文字',making:'制作中',again:'发送',failed:'未能保存，请再点一次。',full:'全屏',unfull:'退出全屏',controls:'控制',sky:'像素雪花飘过屏幕',toSnow:'返回雪景',toBook:'返回图鉴',sendThis:'发送这片雪花',one:'一片雪花',nth:'雪花 {n}',kept:'，已保留',langAria:'语言：简体中文。点按切换到{next}。'
 },
 zht:{html:'zh-Hant',code:'ZH 繁',name:'繁體中文',
- ball:'滾個雪球。',swirl:'手指畫圈。',flick:'甩出去。',send:'送一片雪花。',book:'雪花圖鑑',tap:'點一片雪花即可傳送',making:'製作中',again:'傳送',failed:'未能儲存，請再點一次。',full:'全螢幕',unfull:'結束全螢幕',controls:'控制',sky:'像素雪花飄過螢幕',toSnow:'返回雪景',toBook:'返回圖鑑',sendThis:'傳送這片雪花',one:'一片雪花',nth:'雪花 {n}',kept:'，已保留',langAria:'語言：繁體中文。點按切換到{next}。'
+ ball:'滾個雪球。',swirl:'手指畫圈。',flick:'甩出去。',send:'送一片雪花。',book:'雪花圖鑑',tap:'選擇',caption:'加上文字',making:'製作中',again:'傳送',failed:'未能儲存，請再點一次。',full:'全螢幕',unfull:'結束全螢幕',controls:'控制',sky:'像素雪花飄過螢幕',toSnow:'返回雪景',toBook:'返回圖鑑',sendThis:'傳送這片雪花',one:'一片雪花',nth:'雪花 {n}',kept:'，已保留',langAria:'語言：繁體中文。點按切換到{next}。'
 },
 };
 const TONGUES=Object.keys(TALK);let lang='en';
@@ -308,10 +321,15 @@ const titled=()=>document.title=$('book').open?say('book').toLowerCase():'pixelf
 function speak(){
  document.documentElement.lang=TALK[lang].html;
  for(const e of document.querySelectorAll('[data-t]'))e.textContent=say(e.dataset.t);
+ for(const e of document.querySelectorAll('[data-p]'))e.placeholder=say(e.dataset.p);
  for(const e of document.querySelectorAll('[data-a]'))e.setAttribute('aria-label',say(e.dataset.a));
  $('lang').textContent=TALK[lang].code;$('lang').setAttribute('aria-label',say('langAria',{next:TALK[after()].name}));$('lang').title=TALK[after()].name;
 }
-$('lang').onclick=()=>{lang=after();try{localStorage.setItem('snow:lang',lang)}catch{}speak()};
+// The two boxes show for a few seconds, once a visit, and again when the language changes
+let hush=0;
+const greet=()=>{clearTimeout(hush);$('home').classList.remove('bare');hush=setTimeout(()=>$('home').classList.add('bare'),8000)};
+$('lang').onclick=()=>{lang=after();try{localStorage.setItem('snow:lang',lang)}catch{}speak();greet()};
+let keyed=false;addEventListener('keydown',()=>keyed=true,true);addEventListener('pointerdown',()=>keyed=false,true);greet();
 speak();
 const KEY='snow:wall',WX=['flurry','heavy','drift','still'];
 const ok=f=>f&&['s','c','z'].every(k=>Number.isFinite(f[k]))&&(f.h===undefined||f.h===null||Number.isFinite(f.h))&&(f.k==='star'||f.k==='crystal')&&SCHEMES.includes(f.p);
@@ -660,8 +678,9 @@ function finish(p,cancel){
  if(g.lure){lure=null;return}
  if(g.ball){toss(g,p);return}
  if(cancel||g.far>10)return;
- // A tap on the snow only ever closes the controls. Nothing but the toggle opens them.
- if(isOpen()){shutAt=performance.now();fold(false)}
+ // A tap on the snow closes the controls if they are open. Otherwise it opens the glossary.
+ if(isOpen()){shutAt=performance.now();fold(false);return}
+ if(p.t-g.start.t<600){tapped=entered=performance.now();visit()}
 }
 cv.onpointerup=e=>drop(e);// While its bars are showing, a phone browser takes over any finger that moves up or down. Its touches still arrive, so follow those.
 cv.onpointercancel=e=>{if(grip&&e.pointerId===grip.id&&fingers===1&&!locked())grip.touch=true;else drop(e,true)};
@@ -691,8 +710,37 @@ async function send(btn,name,build){
  btn.textContent=was;
 }
 const G=b=>new Blob([b],{type:'image/gif'});
-// Up arrow: a looping GIF of this flake, straight to the share sheet, where Messages is
-$('text').onclick=e=>{const f=cur(),rot=shelf||S.rot,z=14,e2=N*z;send(e.currentTarget,'pixelflake.gif',async tell=>G(await gif(e2,e2,L,t=>{const b=frame(f,t,rot),px=new Uint8Array(e2*e2);for(let y=0;y<e2;y++)for(let x=0;x<e2;x++)px[y*e2+x]=b[(y/z|0)*N+(x/z|0)];return px},tell)))};
+// The caption, drawn under the flake in the page's own pixel type, as rows of palette numbers w wide
+async function words(text,w){
+ text=text.trim();if(!text)return null;
+ const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true}),face=getComputedStyle(document.body).fontFamily,wide=w-48;
+ text=text.toLocaleUpperCase(document.documentElement.lang);
+ let size=44,rows;
+ for(;;size-=11){
+  const font=`400 ${size}px ${face}`;try{await document.fonts.load(font,text)}catch{}x.font=font;rows=[];let row='';
+  // Break between words, or anywhere in Chinese and in a word too long for a line
+  for(const bit of text.match(/[\u3000-\u9fff\uff00-\uffef]|[^\s\u3000-\u9fff\uff00-\uffef]+|\s+/g)||[]){
+   if(x.measureText(row+bit).width<=wide){row+=bit;continue}
+   if(row.trim())rows.push(row.trim());row='';
+   for(const ch of bit.trim()){if(row&&x.measureText(row+ch).width>wide){rows.push(row);row=''}row+=ch}
+  }
+  if(row.trim())rows.push(row.trim());if(rows.length<4||size<=22)break;
+ }
+ const tall=Math.round(size*1.2),h=rows.length*tall+36;c.width=w;c.height=h;
+ x.font=`400 ${size}px ${face}`;x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';rows.forEach((r,i)=>x.fillText(r,w/2,6+tall*(i+.5)));
+ const d=x.getImageData(0,0,w,h).data,out=new Uint8Array(w*h),near=new Map();
+ for(let i=0;i<out.length;i++){const a=i*4;if(d[a+3]<128)continue;
+  const k=d[a]>>3<<10|d[a+1]>>3<<5|d[a+2]>>3; // emoji keep their colors, as near as the palette has them
+  if(!near.has(k)){let best=WHITE,far=1e9;for(let n=1;n<RGB.length;n++){const v=RGB[n],q=(v[0]-d[a])**2+(v[1]-d[a+1])**2+(v[2]-d[a+2])**2;if(q<far){far=q;best=n}}near.set(k,best)}
+  out[i]=near.get(k)}
+ return{px:out,h};
+}
+// Up arrow: a looping GIF of this flake and its caption, straight to the share sheet, where Messages is
+$('text').onclick=e=>{const f=cur(),rot=shelf||S.rot,z=14,e2=N*z,note=$('caption').value;$('caption').blur();
+ send(e.currentTarget,'pixelflake.gif',async tell=>{const cap=await words(note,e2),h=e2+(cap?cap.h:0);
+  return G(await gif(e2,h,L,t=>{const b=frame(f,t,rot),px=new Uint8Array(e2*h);for(let y=0;y<e2;y++)for(let x=0;x<e2;x++)px[y*e2+x]=b[(y/z|0)*N+(x/z|0)];if(cap)px.set(cap.px,e2*e2);return px},tell))})};
+const stale=()=>{const b=$('text');if(b.file){b.file=null;b.textContent=b.dataset.was}}; // a GIF made ready before the caption changed
+$('caption').oninput=stale;$('caption').onkeydown=e=>{e.stopPropagation();if(e.isComposing)return;if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();$('caption').blur()}};
 
 // ---- glossary: every flake made here, up to five thousand, stored oldest first and shown newest on top. Only the ones on screen are drawn.
 const CAP=5000,LEAST=5,MOST=10, // five to ten columns on a phone (wider screens fit more at the same size)
@@ -895,15 +943,17 @@ slots.onclick=e=>{const b=e.target.closest('button');if(b&&performance.now()-tap
 // The glossary is its own address (#glossary), so the phone's Back gesture leaves it too
 const enter=()=>{if(shelf)return;shelf=true;away={balls,bits};balls=[];bits=[];eaten=[];hand=null;coast=0;lure=null;grip=null;swarm.clear();homes=[];seen=new Set();due=performance.now()+1200;$('book').showModal();base=rows();measure();
  cells.scrollTop=calm?PAD:PAD+tall()*.8;settle();titled()};
-$('glossary').onclick=()=>{try{history.pushState({book:1},'','#glossary')}catch{}enter()};
-const leave=()=>{if(closing())return;if(history.state?.book)history.back();else{try{history.replaceState(null,'',location.pathname+location.search)}catch{}$('book').close()}};
+let entered=-1e4;   // so the click that follows a tap on the snow does not land on the back button
+const visit=()=>{try{history.pushState({book:1},'','#glossary')}catch{}enter()};
+$('glossary').onclick=visit;
+const leave=()=>{if(closing()||performance.now()-entered<400)return;if(history.state?.book)history.back();else{try{history.replaceState(null,'',location.pathname+location.search)}catch{}$('book').close()}};
 $('back').onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();leave()};
 $('book').addEventListener('cancel',e=>{if(e.target===$('book')){e.preventDefault();leave()}});
 addEventListener('popstate',()=>{if(location.hash==='#flake')history.back();else if($('one').open&&(location.hash==='#glossary'||!shelf))$('one').close();else if(location.hash==='#glossary')enter();else if(shelf){if($('one').open)$('one').close();$('book').close()}});
 $('book').addEventListener('close',()=>{shelf=false;titled();({balls,bits}=away);eaten=[];hand=null;lure=null;swarm.clear();homes=[];
  // Close the gaps
  book=book.filter(Boolean);stock();flush();
- for(const c of faces.values())c.c.width=c.c.height=0;faces.clear();slots.textContent='';slotKey='';dirty=true;$('glossary').focus()});
+ for(const c of faces.values())c.c.width=c.c.height=0;faces.clear();slots.textContent='';slotKey='';dirty=true;if(keyed)$('glossary').focus();else document.activeElement?.blur()});
 
 // ---- controls
 let shutAt=-1e4;
@@ -1047,7 +1097,7 @@ $('one').addEventListener('pointerup',e=>endSwipe(e));$('one').addEventListener(
 // One flake is a step of its own in the history, so the phone's Back gesture returns to the glossary or the sky
 let opened=0,backing=-1e4;
 const closing=()=>performance.now()-backing<400;   // so the second half of a double tap does nothing
-const show=i=>{if(closing())return;open=i;$('one').classList.toggle('shelf',shelf);named();opened=performance.now();seen1={f:null};$('msg').textContent='';try{history.pushState({flake:shelf?1:2},'','#flake')}catch{}$('one').showModal();sync();if(shelf)nudge()};
+const show=i=>{if(closing())return;open=i;$('caption').value='';$('one').classList.toggle('shelf',shelf);named();opened=performance.now();seen1={f:null};$('msg').textContent='';try{history.pushState({flake:shelf?1:2},'','#flake')}catch{}$('one').showModal();sync();if(shelf)nudge()};
 const shut=()=>{if(!$('one').open)return;$('one').close();if(history.state?.flake){backing=performance.now();history.back()}};
 const goFull=root.requestFullscreen||root.webkitRequestFullscreen;
 const canFull=!!goFull&&!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
@@ -1063,7 +1113,8 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&isOpen()&&!document.querySel
 
 $('done').onclick=()=>shut();
 // A tap anywhere outside the three buttons' strip closes it, once the tap that opened it is over
-$('one').onclick=e=>{if(!e.target.closest('#tools')&&performance.now()-opened>400&&performance.now()-deck.at>300)shut()};
+let typing=-1e4;$('caption').onblur=()=>typing=performance.now();   // a tap beside the caption only puts the keyboard away
+$('one').onclick=e=>{if(!e.target.closest('#tools,#swipe')&&performance.now()-typing>500&&performance.now()-opened>400&&performance.now()-deck.at>300)shut()};
 // Escape is handled here because Chrome can close both dialogs with one press
 $('one').addEventListener('keydown',e=>{
  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();shut()}
