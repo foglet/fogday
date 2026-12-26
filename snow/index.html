@@ -40,7 +40,7 @@ button:disabled{opacity:.4;cursor:default}
 html.roam{height:auto}
 html.roam body{position:static;height:calc(100vh + 4000px);height:calc(100lvh + 4000px);overflow:visible}
 html.roam:not(.held) #view{touch-action:pan-y}
-html.roam footer{padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))}   /* clear of the strip where a tap brings Safari's bars back */
+html.roam footer{--foot:calc(30px + env(safe-area-inset-bottom,0px))}   /* clear of the strip where a tap brings Safari's bars back */
 html.held footer{touch-action:none}
 #sky{position:fixed;inset:0 0 auto;height:100%;height:100lvh;overflow:hidden}
 #front{position:fixed;left:0;top:0;pointer-events:none}   /* same place and size as the sky, but above the controls */
@@ -59,15 +59,16 @@ canvas{display:block}
 #home>#make{display:flex;flex-direction:column;justify-content:space-between;padding:10px 8px}
 #make p{margin:auto 0}
 #make p b,#how2 b{font-weight:inherit;display:inline-block}   /* lines break between sentences first */
-/* Language: always there, at the bottom left of the screen. Tap to go on to the next, as on /tides */
-#lang{align-self:flex-start;min-width:48px;min-height:48px;margin-left:16px;padding:0 10px;text-align:center;letter-spacing:.08em;color:#34c759;-webkit-tap-highlight-color:transparent}
+/* Language: above the boxes at first; when they go it falls to the bottom left of the screen (.down) and stays. Tap to go on to the next, as on /tides */
+#head #lang{min-width:48px;min-height:48px;margin-right:auto;padding:0 10px;text-align:center;letter-spacing:.08em;color:#34c759;-webkit-tap-highlight-color:transparent}
+#head #lang.down{position:absolute;left:16px;bottom:var(--foot);margin:0}
 /* .bare: both boxes are out of sight, and a tap anywhere on the snow opens the glossary. The keyboard still finds the green one */
 #home>*,#make p{transition:opacity .5s steps(5),background-color .5s steps(5),border-color .5s steps(5)}
 #home.snap,#home.snap *{transition:none}   /* a tap hides them at once; the timer fades them */
 #home.bare>#make{background:none;border-color:transparent}
 #home.bare p,#home.bare>#glossary:not(:focus-visible){opacity:0;pointer-events:none}
 @keyframes flash{0%{opacity:1}65%{opacity:0}}
-footer{position:fixed;inset:auto env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));max-height:85%;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+footer{position:fixed;inset:auto env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);--foot:calc(14px + env(safe-area-inset-bottom,0px));padding-bottom:var(--foot);max-height:85%;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 footer button,footer label{pointer-events:auto}
 #head button{padding:0 11px}@media(max-width:350px){#head{gap:6px}#head button:not(#bar){padding:0 6px}}
 #head{display:flex;justify-content:flex-end;gap:8px;width:100%;max-width:760px;margin:0 auto;padding:0 16px}
@@ -82,16 +83,15 @@ h1:has(#bar[aria-expanded=true]:not(:focus-visible)){position:absolute}
 .row{display:flex;gap:8px;align-items:center}
 .row>button{flex:1 1 auto;padding:0 6px}
 .row>.go{flex:2 1 0;min-height:50px}
-@media(max-height:500px){#home{max-width:none}.row>.go{min-height:44px}footer{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}#head{max-width:none}}
+@media(max-height:500px){#home{max-width:none}.row>.go{min-height:44px}footer{--foot:calc(8px + env(safe-area-inset-bottom,0px))}#head{max-width:none}}
 @media(max-width:374px){.row{gap:5px}}
 label{display:flex;align-items:center;gap:10px;color:var(--ink);background:var(--panel);border:2px solid var(--line);padding:0 12px;height:50px}
 .row>label{flex:1 1 0}
 input[type=range]{flex:1;width:100%;height:44px;margin:0;background:none;accent-color:var(--red)}
 </style>
 <footer>
-<div id="head"><button id="full" type="button" hidden data-t="full">Full screen</button><h1><span class="sr">pixelflakes</span><button id="bar" type="button" hidden aria-expanded="false" aria-controls="full"><span class="sr" data-t="controls">controls</span><i></i></button></h1></div>
+<div id="head"><button id="lang" type="button">EN</button><button id="full" type="button" hidden data-t="full">Full screen</button><h1><span class="sr">pixelflakes</span><button id="bar" type="button" hidden aria-expanded="false" aria-controls="full"><span class="sr" data-t="controls">controls</span><i></i></button></h1></div>
 <div id="home"><div id="make"><p><b data-t="ball">Make a snowball.</b> <span id="how2" class="flash"><b data-t="swirl">Swirl finger.</b> <b data-t="flick">Flick.</b></span></p></div><button id="glossary" type="button" data-t="send">Send a snowflake.</button></div>
-<button id="lang" type="button">EN</button>
 </footer>
 <canvas id="front" aria-hidden="true"></canvas>
 <style>
@@ -326,7 +326,19 @@ function speak(){
 }
 // The two boxes show for four seconds, once a visit; a tap beside them hides them sooner, and a change of language while they show starts the wait again
 let hush=0;
-const bare=()=>$('home').classList.contains('bare'),hide=now=>{clearTimeout(hush);$('home').classList.toggle('snap',now===true);$('home').classList.add('bare')};
+const bare=()=>$('home').classList.contains('bare'),hide=now=>{clearTimeout(hush);if(bare())return;$('home').classList.toggle('snap',now===true);$('home').classList.add('bare');fall()};
+// The language code comes down like a snowflake: swaying, a little tilted, then two small bounces in the corner
+function fall(){
+ const b=$('lang'),a=b.getBoundingClientRect();b.classList.add('down');
+ const z=b.getBoundingClientRect(),dx=a.left-z.left,dy=a.top-z.top;
+ if(matchMedia('(prefers-reduced-motion:reduce)').matches||!b.animate)return;
+ const air=1200,hops=[[340,16],[220,6]],all=air+340+220,frames=[];
+ for(let t=0;t<=all;t+=20){let x=0,y=0,turn=0;
+  if(t<air){const p=t/air,q=Math.sin(p*Math.PI*3)*(1-p);x=dx*(1-p*p*(3-2*p))+q*16;y=dy*(1-(.45*p+.55*p*p));turn=q*9}
+  else{let u=t-air;for(const[ms,up]of hops){if(u<ms){const v=u/ms;y=-up*4*v*(1-v);break}u-=ms}}
+  frames.push({offset:t/all,transform:`translate(${Math.round(x)}px,${Math.round(y)}px) rotate(${turn.toFixed(1)}deg)`})}
+ b.animate(frames,{duration:all});
+}
 const greet=()=>{clearTimeout(hush);$('home').classList.remove('bare','snap');hush=setTimeout(hide,4000)};
 const turnTongue=()=>{lang=after();try{localStorage.setItem('snow:lang',lang)}catch{}speak();if(!bare())greet()};
 $('lang').onclick=turnTongue;
