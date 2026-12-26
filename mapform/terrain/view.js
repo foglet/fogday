@@ -454,9 +454,9 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
  let busy=true
  // the description shows for a few seconds, and again while More is open
  let hintT=0
- function hint(s,stay){$('say').textContent=s;$('say').classList.remove('gone');clearTimeout(hintT);if(!stay)hintT=setTimeout(()=>{if($('more').hidden)$('say').classList.add('gone')},6000);$('say').dataset.stay=stay?1:''}
+ function hint(s,stay){if(!s){$('say').textContent='';$('say').classList.add('gone');return}$('say').textContent=s;$('say').classList.remove('gone');clearTimeout(hintT);if(!stay)hintT=setTimeout(()=>{if($('more').hidden)$('say').classList.add('gone')},6000);$('say').dataset.stay=stay?1:''}
  function moreOpen(o){if($('more').hidden===!o)return;$('more').hidden=!o;$('moreBtn').setAttribute('aria-expanded',o);document.body.style.setProperty('--dock',$('dock').offsetHeight+'px')
-  if(o)$('say').classList.remove('gone');else if(!$('say').dataset.stay)$('say').classList.add('gone');dirty=true}
+  if(o&&$('say').textContent)$('say').classList.remove('gone');else if(!$('say').dataset.stay)$('say').classList.add('gone');dirty=true}
  $('extraBtn').onclick=()=>{const o=$('extra').hidden;$('extra').hidden=!o;$('extraBtn').setAttribute('aria-pressed',o);$('extraBtn').setAttribute('aria-expanded',o)};
 $('findBtn').onclick=()=>{if($('hills').hidden)$('hillBtn').click();$('hillFind').focus()};
 $('hillFind').oninput=e=>{const q=e.target.value.trim().toLowerCase();for(const li of $('list').children)li.hidden=!!q&&!li.textContent.toLowerCase().includes(q)};
@@ -544,7 +544,7 @@ function show(v,jump){
  cv.addEventListener('keydown',e=>{const k=e.key,a={ArrowLeft:[-14,0],ArrowRight:[14,0],ArrowUp:[0,-14],ArrowDown:[0,14]}[k]
   if(a){stop();e.shiftKey?pan(-a[0]*2,-a[1]*2):turn(...a)}else if(k==='+'||k==='=')stop(),zoom(.85);else if(k==='-')stop(),zoom(1.18);else return
   e.preventDefault()})
- $('views').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v){show(v);history.replaceState(null,'','#'+v)}}
+ $('views').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v){if(v==='color'&&relief){relief=0;document.body.classList.remove('relief','teal','paper');if($('reliefBtn'))$('reliefBtn').setAttribute('aria-pressed','false');}show(v);history.replaceState(null,'','#'+v)}}
  let flat=false,flatEx=3
  $('replay').onclick=()=>{if(TIMED(view))setPlay(!play);else{t0=now;dirty=true}}
  $('time').oninput=e=>{if(play)setPlay(false);wind+=(+e.target.value-tod)*22;clock(+e.target.value)}
