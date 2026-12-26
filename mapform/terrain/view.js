@@ -1,7 +1,7 @@
 document.body.prepend(document.getElementById('wait'));
 document.body.append(document.getElementById('key'));
 document.body.classList.toggle("sf",document.body.dataset.area==="");document.body.classList.toggle("hasAreas",!!document.getElementById("areas"))
-{const b=document.getElementById("infoBtn"),p=document.getElementById("infoPanel");if(b&&p)b.addEventListener("click",()=>{p.hidden=!p.hidden;b.setAttribute("aria-expanded",String(!p.hidden))});const r=document.getElementById("readout"),x=document.getElementById("extra");if(r&&x)x.after(r)}
+{const b=document.getElementById("infoBtn"),p=document.getElementById("infoPanel");let infoT=0;const closeInfo=()=>{clearTimeout(infoT);if(!p.hidden){p.hidden=true;b.setAttribute("aria-expanded","false")}};const kickInfo=()=>{clearTimeout(infoT);infoT=setTimeout(closeInfo,2500)};if(b&&p){b.addEventListener("click",()=>{p.hidden=!p.hidden;b.setAttribute("aria-expanded",String(!p.hidden));if(!p.hidden)kickInfo()});document.addEventListener("pointerdown",e=>{if(p.hidden)return;if(e.target.closest&&e.target.closest("#infoBtn"))return;closeInfo()},true);document.addEventListener("pointermove",()=>{if(!p.hidden)kickInfo()},true);document.addEventListener("keydown",()=>{if(!p.hidden)kickInfo()},true)}const r=document.getElementById("readout"),x=document.getElementById("extra");if(r&&x)x.after(r)}
 {const a=document.getElementById("area"),m=document.getElementById("more");if(a&&m)m.prepend(a)}
 {const mv=()=>{const l=document.getElementById('layerBtn'),f=document.getElementById('findBtn');if(l&&f&&f.nextElementSibling!==l)f.after(l)};new MutationObserver(mv).observe(document.body,{childList:true,subtree:true});mv()}
 // Shared engine for every area. An area folder holds:
@@ -536,7 +536,7 @@ function show(v,jump){
   if(view==='ripple'){origin=[p.x,p.y];t0=now;dirty=true;if(!calm)return}
   const G=active.find(t=>p.x>=t.nx&&p.x<t.nx+5000&&p.y>=t.ny&&p.y<t.ny+5000)??BASE;if(G!==BASE&&p.h>=.05)p.h=hAt(p.x,p.y,G)
   const tip=$('tip');drift=false;moveT=1;const at=p.f&&p.f.z>=0?`Flat or pond · ${p.f.z.toFixed(1)} m high · ${HOW[p.f.s]}`:p.f?`${Math.max(0,-p.f.z).toFixed(p.f.z>-10?1:0)} m deep · ${Math.max(0,ft(-p.f.z))} ft · ${HOW[p.f.s]}`:p.h<.05?'Water or outside this area':view==='slope'?`${slopeAt(p.x,p.y,G)}° slope`:`${Math.round(p.h)} m · ${Math.round(p.h*3.28084)} ft`,on=layers?.identify(p.x,p.y)||[]
-  tip.replaceChildren(...on.map(t=>el('p',t)),...(on.length&&p.h<.05&&!p.f?[]:[el('span',at)]));tip.className=on.length?'wide':''
+  tip.replaceChildren(...on.map(t=>el('p',t)),...(p.h<.05&&!p.f?[]:[el('span',at)]));if(!tip.childElementCount){tip.hidden=true;return}tip.className=on.length?'wide':''
   tip.hidden=false;const w=tip.offsetWidth;tip.style.transform=`translate(${Math.max(6,Math.min(innerWidth-w-6,e.clientX-w/2))}px,${Math.max(6,e.clientY-46)}px)`}
  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up)
  cv.addEventListener('wheel',e=>{e.preventDefault();stop();zoom(Math.exp(Math.max(-60,Math.min(60,e.deltaY*(e.deltaMode?20:1)))*(e.ctrlKey?.01:.003)),e.clientX,e.clientY)},{passive:false})
