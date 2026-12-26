@@ -77,7 +77,7 @@ input[type=range]{flex:1;width:100%;height:44px;margin:0;background:none;accent-
 <div class="row" id="weather" role="group" aria-label="Weather"><button type="button" data-w="flurry">Flurries</button><button type="button" data-w="heavy">Heavy</button><button type="button" data-w="drift">Drift</button><button type="button" data-w="still">Still</button></div>
 <div class="row" id="shapes" role="group" aria-label="Shape"><button type="button" data-k="mix">Any shape</button><button type="button" data-k="star">Stars</button><button type="button" data-k="crystal">Crystals</button></div>
 <div class="row" id="schemes" role="group" aria-label="Colors"><button type="button" data-p="any">Any</button><button type="button" data-p="mono">Mono</button><button type="button" data-p="opp">Opposite</button><button type="button" data-p="split">Split</button><button type="button" data-p="multi">Multi</button></div>
-<div class="row" role="group" aria-label="Effects"><button id="match" type="button">Match colors</button><button id="spin" type="button">Spin</button><button id="melt" type="button">Melt</button><button id="play" type="button">Pause</button></div>
+<div class="row" role="group" aria-label="Effects"><button id="match" type="button">Match colors</button><button id="spin" type="button">Spin</button><button id="melt" type="button">Melt</button></div>
 <div class="row"><button id="ball" type="button">Snowball</button><button id="pick" type="button">Open one</button><button id="saveWall" type="button" aria-label="Save GIF">GIF</button><button id="undo" type="button" disabled>Undo</button></div>
 <div class="row"><label for="cols">Amount<input id="cols" type="range" min="2" max="9" value="4"></label><button id="new" type="button" class="go">New flakes</button></div>
 </div>
@@ -256,7 +256,7 @@ const KEY='snow:wall',WX=['flurry','heavy','drift','still'];
 const ok=f=>f&&['s','c','z'].every(k=>Number.isFinite(f[k]))&&(f.h===undefined||f.h===null||Number.isFinite(f.h))&&(f.k==='star'||f.k==='crystal')&&SCHEMES.includes(f.p);
 let S={w:'flurry',rot:true,melt:true,k:'mix',p:'any',match:false,h:Math.floor(Math.random()*24),mp:'mono',cols:4,fl:[]},undo=[],open=-1,clock=0,grown=0,dirty=true;
 try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&Array.isArray(o.fl)&&o.fl.every(ok)&&['any',...SCHEMES].includes(o.p)&&SCHEMES.includes(o.mp)&&Number.isFinite(o.h)&&['mix','star','crystal'].includes(o.k))S={...S,...o,w:WX.includes(o.w)?o.w:'flurry',cols:Math.min(9,Math.max(2,o.cols|0))}}catch{}
-let run=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+const run=!matchMedia('(prefers-reduced-motion:reduce)').matches;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const one=a=>a[Math.floor(Math.random()*a.length)],TAU=2*Math.PI;
 const tint=()=>{const c={c:seed(),p:S.p!=='any'?S.p:S.match?S.mp:one(SCHEMES),h:undefined};if(S.match)c.h=S.h;return c};
@@ -806,7 +806,7 @@ const press=(id,v)=>$(id).setAttribute('aria-pressed',!!v);
 function sync(){
  for(const[id,k,v]of[['weather','w',S.w],['shapes','k',S.k],['schemes','p',S.p]])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset[k]===v);
  press('match',S.match);press('spin',S.rot);press('melt',S.melt);
- $('cols').value=S.cols;$('undo').disabled=!undo.length;$('play').textContent=run?'Pause':'Play';
+ $('cols').value=S.cols;$('undo').disabled=!undo.length;
  for(const b of[$('gif'),$('png'),$('saveWall')])if(b.file){b.file=null;b.textContent=b.dataset.was}
  if(open>=0){const k=!!cur().keep;press('keep',k);$('keep').textContent=k?'Kept':'Keep'}
  layout();save();
@@ -832,7 +832,6 @@ $('spin').onclick=()=>change({rot:!S.rot});
 $('melt').onclick=()=>change({melt:!S.melt});
 $('cols').oninput=e=>{S.cols=+e.target.value;layout();save()};
 $('undo').onclick=()=>{if(undo.length){S=JSON.parse(undo.pop());sync()}};
-$('play').onclick=()=>{run=!run;sync()};
 $('pick').onclick=()=>{const q=items.filter(p=>!p.gone&&p.m<.3&&p.x>-40&&p.y>-40&&p.x<W-20&&p.y<H-20);if(q.length||items.length)show(one(q.length?q:items).i)};
 $('ball').onclick=()=>{const left=Math.random()<.5,b=newBall(left?W*.12:W*.88,H*.6);b.r=Math.min(biggest(),9);gather(b,50);Object.assign(b,{held:false,vx:(left?1:-1)*(380+Math.random()*350),vy:-220-Math.random()*160})};
 const edit=o=>{if(shelf){const f={...cur(),keep:undefined,...o};add(f);open=book.findIndex(b=>b&&key(b)===key(f));$('msg').textContent='';stock();sync();return}mark();S.fl[open]={...S.fl[open],...o};$('msg').textContent='';sync()};
