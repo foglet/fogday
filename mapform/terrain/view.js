@@ -333,6 +333,17 @@ const FOV=.6,ISO_FOV=.02,ISO_PITCH=Math.atan(Math.SQRT2),DIAG=Math.PI/4;let iso=
    cam.d=Math.min(80,cam.d*Math.max((x1-x0)/(Rt-L),(y1-y0)/Math.max(80,B-T)))}
   const g={...cam};cam=keep;return g
  }
+ // opened inside the globe: start on its spot, looking straight down, then ease into this view's normal angle
+ const utmOf=(lat,lon)=>{const a=6378137,f=1/298.257223563,e2=f*(2-f),ep2=e2/(1-e2),k0=.9996,lon0=-123*Math.PI/180
+  const p=lat*Math.PI/180,l=lon*Math.PI/180,N=a/Math.sqrt(1-e2*Math.sin(p)**2),T=Math.tan(p)**2,C=ep2*Math.cos(p)**2,A=Math.cos(p)*(l-lon0)
+  const Mm=a*((1-e2/4-3*e2*e2/64)*p-(3*e2/8+3*e2*e2/32)*Math.sin(2*p)+(15*e2*e2/256)*Math.sin(4*p))
+  return[k0*N*(A+(1-T+C)*A**3/6+(5-18*T+T*T+72*C-58*ep2)*A**5/120)+500000,k0*(Mm+N*Math.tan(p)*(A*A/2+(5-T+9*C+4*C*C)*A**4/24+(61-58*T+T*T+600*C-330*ep2)*A**6/720))]}
+ function spotFromGlobe(lat,lon){
+  const u=utmOf(lat,lon),O=M.utm||[542615,4187600],g=home(view)
+  cam={x:(u[0]-O[0]-CX)*KM,y:(CY-(O[1]-u[1]))*KM,d:g.d*2.5,yaw:g.yaw,pitch:0};matrices()
+  goal=g;from={...cam};moveT=0;drift=false;dirty=true
+  if(calm){cam={...g};moveT=1}
+ }
  const ground=(px,py)=>{ // ray through a screen point
   const t=Math.tan(PF/2),a=(px/innerWidth*2-1)*t*innerWidth/innerHeight,b=(1-py/innerHeight*2)*t
   return[0,1,2].map(i=>cam.R[i]*a+cam.U[i]*b-cam.B[i])}
@@ -567,7 +578,7 @@ $('isoBtn').onclick=()=>setIso(!iso)
   upload(c,win,cx,cy,fill){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,drapeT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
  now=performance.now();
-$('wait').hidden=true;show(location.hash.slice(1)||M.defaultView||'lines',true);if($('floorBtn')){$('floorBtn').hidden=!FL;}if($('reliefBtn'))$('reliefBtn').onclick=()=>{relief=(relief+1)%4;document.body.classList.toggle('relief',relief>0);document.body.classList.toggle('teal',relief===2);document.body.classList.toggle('paper',relief===3);$('reliefBtn').setAttribute('aria-pressed',relief>0);if(relief&&view!=='color')show('color');dirty=true};if($('floorBtn'))$('floorBtn').onclick=()=>{wantFloor=!wantFloor;$('floorBtn').setAttribute('aria-pressed',wantFloor);if(wantFloor)loadFloor();ticks();dirty=true};if(M.focus){focusAt(M.focus[0],M.focus[1],M.focusZoom||10);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
+$('wait').hidden=true;show(location.hash.slice(1)||M.defaultView||'lines',true);if(window.parent!==window)addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='globe-spot')return;spotFromGlobe(e.data.lat,e.data.lon);e.source.postMessage({type:'globe-spot-ready'},location.origin)});if($('floorBtn')){$('floorBtn').hidden=!FL;}if($('reliefBtn'))$('reliefBtn').onclick=()=>{relief=(relief+1)%4;document.body.classList.toggle('relief',relief>0);document.body.classList.toggle('teal',relief===2);document.body.classList.toggle('paper',relief===3);$('reliefBtn').setAttribute('aria-pressed',relief>0);if(relief&&view!=='color')show('color');dirty=true};if($('floorBtn'))$('floorBtn').onclick=()=>{wantFloor=!wantFloor;$('floorBtn').setAttribute('aria-pressed',wantFloor);if(wantFloor)loadFloor();ticks();dirty=true};if(M.focus){focusAt(M.focus[0],M.focus[1],M.focusZoom||10);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
 
 }
 

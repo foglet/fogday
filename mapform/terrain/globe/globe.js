@@ -107,7 +107,14 @@ let diveSite=null
 function nearestSite(){const c=center();let best=null,bd=.12;for(const s of SITES){const d=d3.geoDistance([s[3],s[2]],c);if(d<bd){bd=d;best=s}}return best}
 function openDive(s){
  diveSite=s;dive.hidden=false;dive.style.opacity=0
- dive.onload=()=>{if(diveSite!==s)return;dive.style.opacity=1;cv.style.opacity=0;back.hidden=false}
+ let shown=false,timer=0
+ // the page answers once it has moved its camera to this spot; then the terrain fades in
+ const reveal=()=>{if(shown||diveSite!==s)return;shown=true;clearInterval(timer);removeEventListener('message',onMsg);dive.style.opacity=1;cv.style.opacity=0;back.hidden=false}
+ const onMsg=e=>{if(e.source===dive.contentWindow&&e.data?.type==='globe-spot-ready')setTimeout(reveal,150)} // one frame to draw the spot
+ const send=()=>{if(!shown&&diveSite===s&&dive.contentWindow)dive.contentWindow.postMessage({type:'globe-spot',lat:s[2],lon:s[3]},location.origin)}
+ addEventListener('message',onMsg)
+ timer=setInterval(send,150);setTimeout(reveal,15000) // the terrain takes a few seconds to start on a phone
+ dive.onload=send
  dive.src=s[4]
 }
 function closeDive(){
