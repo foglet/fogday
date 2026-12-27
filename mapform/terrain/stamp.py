@@ -8,9 +8,7 @@ def h(files, n):
     return x.hexdigest()[:n]
 # terrain pages: view.js, view.css, layers.js, layers.json
 TV = h([T+'view.js', T+'view.css', T+'layers.js', T+'layers.json'], 8)
-# globe: every js, css, json and relief file, same as the globe patch
-G = T+'globe/'
-GV = h(sorted(glob.glob(G+'*.js')+glob.glob(G+'*.css')+glob.glob(G+'*.json')+glob.glob(G+'relief/*')), 10)
+GV = ''  # the globe was removed; no globe tags remain
 changed = []
 for p in glob.glob(T+'**/index.html', recursive=True):
     s = open(p).read(); o = s
@@ -18,8 +16,6 @@ for p in glob.glob(T+'**/index.html', recursive=True):
     if m:
         old = m.group(1)
         s = s.replace(f'view.js?v={old}', f'view.js?v={TV}').replace(f'view.css?v={old}', f'view.css?v={TV}').replace(f'data-v="{old}"', f'data-v="{TV}"')
-    s = re.sub(r'(/mapform/terrain/globe/[\w.]+\?v=)[0-9a-f]+', lambda m: m.group(1)+GV, s)
-    s = re.sub(r'data-v="[0-9a-f]{10}" defer', f'data-v="{GV}" defer', s)
     if s != o:
         open(p, 'w').write(s); changed.append(os.path.relpath(p, T))
-print('terrain', TV, 'globe', GV, 'pages changed', len(changed))
+print('terrain', TV, 'pages changed', len(changed))

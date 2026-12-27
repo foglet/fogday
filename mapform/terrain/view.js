@@ -334,32 +334,7 @@ const FOV=.6,ISO_FOV=.02,ISO_PITCH=Math.atan(Math.SQRT2),DIAG=Math.PI/4;let iso=
    cam.d=Math.min(80,cam.d*Math.max((x1-x0)/(Rt-L),(y1-y0)/Math.max(80,B-T)))}
   const g={...cam};cam=keep;return g
  }
- // opened inside the globe: start on its spot, looking straight down, then ease into this view's normal angle
- const utmOf=(lat,lon)=>{const a=6378137,f=1/298.257223563,e2=f*(2-f),ep2=e2/(1-e2),k0=.9996,lon0=-123*Math.PI/180
-  const p=lat*Math.PI/180,l=lon*Math.PI/180,N=a/Math.sqrt(1-e2*Math.sin(p)**2),T=Math.tan(p)**2,C=ep2*Math.cos(p)**2,A=Math.cos(p)*(l-lon0)
-  const Mm=a*((1-e2/4-3*e2*e2/64)*p-(3*e2/8+3*e2*e2/32)*Math.sin(2*p)+(15*e2*e2/256)*Math.sin(4*p))
-  return[k0*N*(A+(1-T+C)*A**3/6+(5-18*T+T*T+72*C-58*ep2)*A**5/120)+500000,k0*(Mm+N*Math.tan(p)*(A*A/2+(5-T+9*C+4*C*C)*A**4/24+(61-58*T+T*T+600*C-330*ep2)*A**6/720))]}
- function spotFromGlobe(lat,lon,mpp){
-  const u=utmOf(lat,lon),O=M.utm||[542615,4187600],g=home(view)
-  // the same scale the globe had at this spot (meters per screen pixel), straight down; then it eases to the normal view
-  const d=mpp?mpp*innerHeight/(2*Math.tan(FOV/2)*1000*K):g.d*2.5
-  cam={x:(u[0]-O[0]-CX)*KM,y:(CY-(O[1]-u[1]))*KM,d,yaw:g.yaw,pitch:0};matrices()
-  goal=g;from={...cam};moveT=0;drift=false;dirty=true
-  if(calm){cam={...g};moveT=1}
- }
- // inverse of utmOf (zone 10N): metres to [lat, lon] in degrees
- const utmInv=(x,y)=>{const a=6378137,f=1/298.257223563,e2=f*(2-f),ep2=e2/(1-e2),k0=.9996,lon0=-123*Math.PI/180,e1=(1-Math.sqrt(1-e2))/(1+Math.sqrt(1-e2))
-  const mu=(y/k0)/(a*(1-e2/4-3*e2*e2/64-5*e2**3/256)),p1=mu+(3*e1/2-27*e1**3/32)*Math.sin(2*mu)+(21*e1*e1/16-55*e1**4/32)*Math.sin(4*mu)+(151*e1**3/96)*Math.sin(6*mu)+(1097*e1**4/512)*Math.sin(8*mu)
-  const N1=a/Math.sqrt(1-e2*Math.sin(p1)**2),T1=Math.tan(p1)**2,C1=ep2*Math.cos(p1)**2,R1=a*(1-e2)/(1-e2*Math.sin(p1)**2)**1.5,D=(x-500000)/(N1*k0)
-  const lat=p1-(N1*Math.tan(p1)/R1)*(D*D/2-(5+3*T1+10*C1-4*C1*C1-9*ep2)*D**4/24+(61+90*T1+298*C1+45*T1*T1-252*ep2-3*C1*C1)*D**6/720)
-  const lon=lon0+(D-(1+2*T1+C1)*D**3/6+(5-2*C1+28*T1-3*C1*C1+8*ep2+24*T1*T1)*D**5/120)/Math.cos(p1)
-  return[lat*180/Math.PI,lon*180/Math.PI]}
- // the globe reads the terrain's place and scale when it opens, and the terrain takes the globe's place when it closes
- window.terrainSpot=()=>{if(!cam)return null;const O=M.utm||[542615,4187600],ll=utmInv(cam.x/KM+CX+O[0],O[1]-CY+cam.y/KM);return{lat:ll[0],lon:ll[1],mpp:cam.d*2*Math.tan(FOV/2)*1000*K/innerHeight}}
- window.terrainGoto=(lat,lon,mpp)=>{const O=M.utm||[542615,4187600],u=utmOf(lat,lon),x=(u[0]-O[0]-CX)*KM,y=(CY-(O[1]-u[1]))*KM
-  if(Math.abs(x/KM)>CX||Math.abs(y/KM)>CY)return false // outside this page's area: keep the terrain's own place
-  cam={...cam,x,y,d:Math.min(80,mpp*innerHeight/(2*Math.tan(FOV/2)*1000*K))};matrices();moveT=1;drift=false;dirty=true;return true}
- const ground=(px,py)=>{ // ray through a screen point
+  const ground=(px,py)=>{ // ray through a screen point
   const t=Math.tan(PF/2),a=(px/innerWidth*2-1)*t*innerWidth/innerHeight,b=(1-py/innerHeight*2)*t
   return[0,1,2].map(i=>cam.R[i]*a+cam.U[i]*b-cam.B[i])}
  const m2=(p)=>[p[0]/KM+CX,CY-p[1]/KM]
@@ -474,7 +449,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
   if(moveT<1){moveT=Math.min(1,moveT+dt/1.1);const k=moveT*moveT*(3-2*moveT);for(const q of['x','y','d','yaw','pitch'])cam[q]=mix(from[q],goal[q],k);live=true}
   else if(drift&&!iso&&!calm){cam.yaw+=dt*.035;live=true} // slow turn on its own until a touch
   if(TIMED(view)&&play&&!calm){const a=+$('time').min,b=+$('time').max;wind+=dt*420;clock(tod+dt*(b-a)/(view==='fog'?26:18)>b?a:tod+dt*(b-a)/(view==='fog'?26:18));if(ts-t0>12e4)setPlay(false)}
-  if((live||dirty||busy)&&!window.globeOpen){dirty=false;busy=draw()} // the globe is on top: skip the 3D redraw until it closes
+  if(live||dirty||busy){dirty=false;busy=draw()}
   requestAnimationFrame(frame)
  }
  let busy=true
@@ -593,7 +568,7 @@ $('isoBtn').onclick=()=>setIso(!iso)
   upload(c,win,cx,cy,fill){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,drapeT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
  now=performance.now();
-$('wait').hidden=true;show(location.hash.slice(1)||M.defaultView||'lines',true);if(window.parent!==window)addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='globe-spot')return;spotFromGlobe(e.data.lat,e.data.lon,e.data.mpp);e.source.postMessage({type:'globe-spot-ready'},location.origin)});if($('floorBtn')){$('floorBtn').hidden=!FL;}if($('reliefBtn'))$('reliefBtn').onclick=()=>{relief=(relief+1)%4;document.body.classList.toggle('relief',relief>0);document.body.classList.toggle('teal',relief===2);document.body.classList.toggle('paper',relief===3);$('reliefBtn').setAttribute('aria-pressed',relief>0);if(relief&&view!=='color')show('color');dirty=true};if($('floorBtn'))$('floorBtn').onclick=()=>{wantFloor=!wantFloor;$('floorBtn').setAttribute('aria-pressed',wantFloor);if(wantFloor)loadFloor();ticks();dirty=true};if(M.focus){focusAt(M.focus[0],M.focus[1],M.focusZoom||10);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
+$('wait').hidden=true;show(location.hash.slice(1)||M.defaultView||'lines',true);if($('floorBtn')){$('floorBtn').hidden=!FL;}if($('reliefBtn'))$('reliefBtn').onclick=()=>{relief=(relief+1)%4;document.body.classList.toggle('relief',relief>0);document.body.classList.toggle('teal',relief===2);document.body.classList.toggle('paper',relief===3);$('reliefBtn').setAttribute('aria-pressed',relief>0);if(relief&&view!=='color')show('color');dirty=true};if($('floorBtn'))$('floorBtn').onclick=()=>{wantFloor=!wantFloor;$('floorBtn').setAttribute('aria-pressed',wantFloor);if(wantFloor)loadFloor();ticks();dirty=true};if(M.focus){focusAt(M.focus[0],M.focus[1],M.focusZoom||10);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
 
 }
 
