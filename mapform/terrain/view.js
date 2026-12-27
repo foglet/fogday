@@ -108,7 +108,7 @@ const RIM=`vec3 rim(vec3 c,float d){if(uMode!=1)return c;float w=fwidth(d);float
  void main(){vec3 c=uMode==10?vec3(.96,.96,.94):uMode==8?vec3(.91,.87,.76):uMode==9?vec3(.10,.44,.46):uMode==3?vec3(.035,.075,.17):uMode==5?vec3(.02,.03,.05):vec3(.016,.027,.036);
  if(uMode==4||uMode==6){float d=smoothstep(-.12,.35,uSun.z);c=mix(vec3(.010,.018,.034),vec3(.10,.19,.27),d);}
  if(uMode==7)c=vec3(.03,.045,.06);if(uMode<3){vec2 k=m/${K>2?'5000':'1000'}.;vec2 w=fwidth(k);vec2 g=1.-smoothstep(w*.5,w*1.4,abs(fract(k-.5)-.5));
-  float far=1.-smoothstep(${(7000*K).toFixed(1)},${(15000*K).toFixed(1)},distance(m,C));c+=vec3(.10,.14,.17)*max(g.x,g.y)*far*.75;}
+  float far=1.-smoothstep(${(7000*K).toFixed(1)},${(15000*K).toFixed(1)},distance(m,C));c+=vec3(.16,.62,.66)*max(g.x,g.y)*far*.5;}
  c=overSea(c,m);
  o=vec4(rim(c,distance(m,uO)),1.);}`)
  const S=Math.max(30,Math.ceil(Math.max(W,H)*cell/900/cell)*cell),NX=Math.floor(W*cell/S)+1,NY=Math.floor(H*cell/S)+1
@@ -338,9 +338,11 @@ const FOV=.6,ISO_FOV=.02,ISO_PITCH=Math.atan(Math.SQRT2),DIAG=Math.PI/4;let iso=
   const p=lat*Math.PI/180,l=lon*Math.PI/180,N=a/Math.sqrt(1-e2*Math.sin(p)**2),T=Math.tan(p)**2,C=ep2*Math.cos(p)**2,A=Math.cos(p)*(l-lon0)
   const Mm=a*((1-e2/4-3*e2*e2/64)*p-(3*e2/8+3*e2*e2/32)*Math.sin(2*p)+(15*e2*e2/256)*Math.sin(4*p))
   return[k0*N*(A+(1-T+C)*A**3/6+(5-18*T+T*T+72*C-58*ep2)*A**5/120)+500000,k0*(Mm+N*Math.tan(p)*(A*A/2+(5-T+9*C+4*C*C)*A**4/24+(61-58*T+T*T+600*C-330*ep2)*A**6/720))]}
- function spotFromGlobe(lat,lon){
+ function spotFromGlobe(lat,lon,mpp){
   const u=utmOf(lat,lon),O=M.utm||[542615,4187600],g=home(view)
-  cam={x:(u[0]-O[0]-CX)*KM,y:(CY-(O[1]-u[1]))*KM,d:g.d*2.5,yaw:g.yaw,pitch:0};matrices()
+  // the same scale the globe had at this spot (meters per screen pixel), straight down; then it eases to the normal view
+  const d=mpp?mpp*innerHeight/(2*Math.tan(FOV/2)*1000*K):g.d*2.5
+  cam={x:(u[0]-O[0]-CX)*KM,y:(CY-(O[1]-u[1]))*KM,d,yaw:g.yaw,pitch:0};matrices()
   goal=g;from={...cam};moveT=0;drift=false;dirty=true
   if(calm){cam={...g};moveT=1}
  }
@@ -578,7 +580,7 @@ $('isoBtn').onclick=()=>setIso(!iso)
   upload(c,win,cx,cy,fill){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,drapeT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);gl.activeTexture(gl.TEXTURE0);drape={win,cx,cy,fill};dirty=true}})}).catch(e=>console.error(e))
  now=performance.now();
-$('wait').hidden=true;show(location.hash.slice(1)||M.defaultView||'lines',true);if(window.parent!==window)addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='globe-spot')return;spotFromGlobe(e.data.lat,e.data.lon);e.source.postMessage({type:'globe-spot-ready'},location.origin)});if($('floorBtn')){$('floorBtn').hidden=!FL;}if($('reliefBtn'))$('reliefBtn').onclick=()=>{relief=(relief+1)%4;document.body.classList.toggle('relief',relief>0);document.body.classList.toggle('teal',relief===2);document.body.classList.toggle('paper',relief===3);$('reliefBtn').setAttribute('aria-pressed',relief>0);if(relief&&view!=='color')show('color');dirty=true};if($('floorBtn'))$('floorBtn').onclick=()=>{wantFloor=!wantFloor;$('floorBtn').setAttribute('aria-pressed',wantFloor);if(wantFloor)loadFloor();ticks();dirty=true};if(M.focus){focusAt(M.focus[0],M.focus[1],M.focusZoom||10);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
+$('wait').hidden=true;show(location.hash.slice(1)||M.defaultView||'lines',true);if(window.parent!==window)addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='globe-spot')return;spotFromGlobe(e.data.lat,e.data.lon,e.data.mpp);e.source.postMessage({type:'globe-spot-ready'},location.origin)});if($('floorBtn')){$('floorBtn').hidden=!FL;}if($('reliefBtn'))$('reliefBtn').onclick=()=>{relief=(relief+1)%4;document.body.classList.toggle('relief',relief>0);document.body.classList.toggle('teal',relief===2);document.body.classList.toggle('paper',relief===3);$('reliefBtn').setAttribute('aria-pressed',relief>0);if(relief&&view!=='color')show('color');dirty=true};if($('floorBtn'))$('floorBtn').onclick=()=>{wantFloor=!wantFloor;$('floorBtn').setAttribute('aria-pressed',wantFloor);if(wantFloor)loadFloor();ticks();dirty=true};if(M.focus){focusAt(M.focus[0],M.focus[1],M.focusZoom||10);picked=null;drift=true}if(document.body.dataset.area==='bay')areaSync();$('wait').hidden=true;requestAnimationFrame(frame)
 
 }
 

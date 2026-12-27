@@ -1,5 +1,5 @@
-// Rotatable globe for the Bay Area terrain pages: continents, a lat/lon grid, and the Regions at their true coordinates.
-// Motion follows the cube page: a drag sets the turn, a swipe leaves a spin that coasts to a stop, and tapping a place flies in.
+// Rotatable globe for the Bay Area terrain pages: continents, a lat/lon grid, the county shapes, and the Regions at their true coordinates.
+// Zoom is logarithmic from the whole Earth down to the terrain's own scale; past the handoff scale over a place, its terrain takes over.
 (()=>{
 const $=id=>document.getElementById(id)
 const btn=$('globeBtn'),box=$('globe'),cv=$('globeCv'),read=$('globeRead'),sel=$('globeSel'),home=$('globeHome'),dive=$('globeDive'),back=$('globeBack')
@@ -16,25 +16,39 @@ const SITES=[
  ['monterey','Monterey',36.351,-121.088,'monterey/'],['santa-cruz','Santa Cruz',37.068,-121.949,'santa-cruz/'],
  ['san-benito','San Benito',36.597,-121.118,'san-benito/'],['bay','Bay to Big Sur',37.332,-121.842,'']
 ].map(s=>[s[0],s[1],s[2],s[3],BASE+s[4]])
+// which county shapes a region covers
+const BAY9=['sf','marin','san-mateo','alameda','contra-costa','santa-clara','sonoma','napa','solano']
+const GROUP={bay9:BAY9,bay:[...BAY9,'santa-cruz','monterey','san-benito']}
 const HOME_VIEW=[37.9,-122.1] // where the globe starts and returns to
 const REDUCE=matchMedia('(prefers-reduced-motion: reduce)').matches // with Reduce Motion on: no resting spin, and flights jump
-const SPIN=4,FLICK_MAX=240,ZOOM_IN=2.6,ZOOM_MIN=.6,ZOOM_MAX=3.5,SWITCH=3.1 // degrees per second; FLICK_MAX caps a swipe; SWITCH: past this zoom over a place, its terrain takes over
-const grat=d3.geoGraticule().step([15,15])(),sphere={type:'Sphere'}
+const SPIN=4,FLICK_MAX=240 // degrees per second; FLICK_MAX caps a swipe
+const EARTH=6371000,HANDOFF_MPP=40,REGION_MPP=170 // meters per screen pixel: where a region is framed, and where its terrain takes over
+const grat=null,sphere={type:'Sphere'}
 const equator={type:'LineString',coordinates:Array.from({length:361},(_,i)=>[i-180,0])}
 const proj=d3.geoOrthographic().clipAngle(90).precision(.4),path=d3.geoPath(proj,ctx)
-let land=null,loading=false,open=false,loopOn=false,last=0
-// rot: [longitude turn, latitude turn] in degrees, the globe's center is [-rot[0], -rot[1]]
-let rot=[-HOME_VIEW[1],-HOME_VIEW[0],0],zoom=1,R=200,cx=0,cy=0,W=0,H=0,hover=null,pick=null,down=null,moved=0,anim=null,readText='',w=[-SPIN,0],tr=[],lastRot=null
+let land=null,counties=null,loading=false,open=false,loopOn=false,last=0
+// rot: [longitude turn, latitude turn] in degrees; the globe's center is [-rot[0], -rot[1]]
+// lz: log of the zoom; R = R0 * exp(lz), so R is the globe's radius in pixels
+let rot=[-HOME_VIEW[1],-HOME_VIEW[0],0],lz=0,lzGoal=0,R0=200,R=200,lzMax=10,cx=0,cy=0,W=0,H=0,hover=null,pick=null,down=null,moved=0,anim=null,readText='',w=[-SPIN,0],tr=[],lastRot=null,streak=0,lastWheel=0
 const pts=new Map(),K=57.3 // degrees of turn per pixel at the globe's radius
 const ll=(lat,lon)=>`${Math.abs(lat).toFixed(2)}° ${lat>=0?'N':'S'}, ${Math.abs(lon).toFixed(2)}° ${lon>=0?'E':'W'}`
 const center=()=>[-rot[0],-rot[1]]
 const clampLat=v=>Math.max(-90,Math.min(90,v))
-const clampZoom=z=>Math.max(ZOOM_MIN,Math.min(ZOOM_MAX,z))
+const clampLz=v=>Math.max(0,Math.min(lzMax,v))
 const lerp=(a,b,k)=>a+(b-a)*k
 const easeIO=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2
+const lzFor=mpp=>Math.log(EARTH/mpp/R0)
 
 function stroke(obj,color,w,blur,glow){ctx.save();ctx.beginPath();path(obj);ctx.lineWidth=w;ctx.strokeStyle=color;ctx.shadowColor=glow;ctx.shadowBlur=blur;ctx.stroke();ctx.restore()}
-function size(){const dpr=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);cx=W/2;cy=H/2}
+function size(){const dpr=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);cx=W/2;cy=H/2;R0=Math.min(W,H)*.42;lzMax=lzFor(HANDOFF_MPP)}
+
+// grid lines every step that fits the screen: coarse when far out, fine when close in; only the part on screen is drawn
+function graticule(){
+ const ppd=R*Math.PI/180,cands=[15,5,1,.5,.1,.05,.01,.005,.001,.0005]
+ const s=cands.find(c=>c*ppd<=150)||cands[cands.length-1]
+ const c=center(),win=Math.max(2,Math.min(90,W/(2*ppd)*1.4))
+ return d3.geoGraticule().extent([[Math.max(-180,c[0]-win),Math.max(-89.9,c[1]-win)],[Math.min(180,c[0]+win),Math.min(89.9,c[1]+win)]]).step([s,s])()
+}
 
 function draw(){
  proj.scale(R).translate([cx,cy]).rotate(rot)
@@ -42,16 +56,21 @@ function draw(){
  const g=ctx.createRadialGradient(cx-R*.35,cy-R*.4,R*.05,cx,cy,R)
  g.addColorStop(0,'rgba(70,190,220,.30)');g.addColorStop(.75,'rgba(12,58,84,.22)');g.addColorStop(1,'rgba(4,20,32,.6)')
  ctx.beginPath();path(sphere);ctx.fillStyle=g;ctx.fill()
- stroke(grat,'rgba(110,230,255,.38)',.8,10,'rgba(80,230,255,.9)')
- if(land){ctx.beginPath();path(land);ctx.fillStyle='rgba(130,240,255,.14)';ctx.fill();stroke(land,'rgba(170,248,255,.85)',1.1,8,'rgba(90,235,255,.9)')}
+ if(land&&R<4000){ctx.beginPath();path(land);ctx.fillStyle='rgba(130,240,255,.14)';ctx.fill();stroke(land,'rgba(170,248,255,.85)',1.1,8,'rgba(90,235,255,.9)')}
+ stroke(graticule(),'rgba(110,230,255,.42)',.8,10,'rgba(80,230,255,.9)')
  stroke(equator,'#ffb347',1.8,16,'rgba(255,170,60,.95)')
+ // county shapes: all faint, the picked region bright
+ if(counties){const on=pick?GROUP[pick]||[pick]:[]
+  for(const k in counties){const hit=on.includes(k);ctx.beginPath();path(counties[k]);if(hit){ctx.fillStyle='rgba(120,240,255,.16)';ctx.fill()}
+   ctx.lineWidth=hit?1.6:.7;ctx.strokeStyle=hit?'rgba(255,179,71,.95)':'rgba(140,240,255,.45)';ctx.shadowColor=hit?'rgba(255,170,60,.9)':'rgba(80,230,255,.5)';ctx.shadowBlur=hit?12:4;ctx.stroke();ctx.shadowBlur=0}}
  stroke(sphere,'rgba(140,240,255,.7)',1.2,14,'rgba(80,230,255,.9)')
  const c=center()
  ctx.font='600 12px system-ui,sans-serif';ctx.textBaseline='middle';const placed=[]
  // the picked place goes first and always gets its label; other labels skip any spot already taken
  for(const s of [...SITES].sort((a,b)=>(pick===b[0])-(pick===a[0]))){
   if(d3.geoDistance([s[3],s[2]],c)>Math.PI/2)continue
-  const q=proj([s[3],s[2]]),on=pick===s[0]
+  const q=proj([s[3],s[2]]);if(!q||q[0]<-50||q[0]>W+50||q[1]<-50||q[1]>H+50)continue
+  const on=pick===s[0]
   ctx.save();ctx.beginPath();ctx.arc(q[0],q[1],on?6:3.5,0,Math.PI*2);ctx.fillStyle=on?'#ffb347':'#dff9ff';ctx.shadowColor=on?'#ffb347':'#5ee6ff';ctx.shadowBlur=12;ctx.fill();ctx.restore()
   const tw=ctx.measureText(s[1]).width,rx=q[0]+8,ry=q[1]-7,box=[rx-2,ry-8,rx+tw+2,ry+8]
   if(on||!placed.some(b=>box[0]<b[2]&&box[2]>b[0]&&box[1]<b[3]&&box[3]>b[1])){placed.push(box);ctx.save();ctx.fillStyle='#dff9ff';ctx.shadowColor='#37d6ff';ctx.shadowBlur=6;ctx.fillText(s[1],rx,ry);ctx.restore()}
@@ -61,33 +80,38 @@ function draw(){
  if(t!==readText){readText=t;read.textContent=t}
 }
 
-// one loop while the globe is open: it runs a flight if one is set, else coasts
+// one loop while the globe is open: it runs a flight if one is set, else coasts and eases its zoom
 function frame(now){
  loopOn=false
  if(!open)return
  const dt=last?Math.min(.064,(now-last)/1000):0;last=now
  if(anim){
   const k=anim.ms?Math.min(1,(now-anim.t0)/anim.ms):1,e=easeIO(k),f=anim.from,t=anim.to
-  rot=[lerp(f[0],t[0],e),lerp(f[1],t[1],e),0];zoom=lerp(f[2],t[2],e)
+  rot=[lerp(f[0],t[0],e),lerp(f[1],t[1],e),0];lz=lerp(f[2],t[2],e);lzGoal=lz
   if(k>=1)anim=null
- }else if(!down&&pts.size===0){
-  // coasts like the cube: the speed above the resting turn dies off with the cube's curve; the resting turn stays (none while a place is picked)
-  const base=REDUCE||pick?[0,0]:[-SPIN,0],ex=[w[0]-base[0],w[1]-base[1]],sp=Math.hypot(...ex)*Math.PI/180
-  const k=Math.exp(-(.45+.75*Math.exp(-sp/3))*dt)
-  w=[base[0]+ex[0]*k,base[1]+ex[1]*k]
-  rot[0]+=w[0]*dt;rot[1]=clampLat(rot[1]+w[1]*dt);if(Math.abs(rot[1])>=90)w[1]=0
+ }else{
+  if(!down&&pts.size===0){
+   // coasts like the cube: the speed above the resting turn dies off with the cube's curve; the resting turn stays (none while a place is picked)
+   const base=REDUCE||pick?[0,0]:[-SPIN,0],ex=[w[0]-base[0],w[1]-base[1]],sp=Math.hypot(...ex)*Math.PI/180
+   const k=Math.exp(-(.45+.75*Math.exp(-sp/3))*dt)
+   w=[base[0]+ex[0]*k,base[1]+ex[1]*k]
+   rot[0]+=w[0]*dt;rot[1]=clampLat(rot[1]+w[1]*dt);if(Math.abs(rot[1])>=90)w[1]=0
+  }
+  lz+=(lzGoal-lz)*(1-Math.exp(-10*dt))
+  // reaching the handoff scale over a place: its terrain takes over
+  if(!diveSite&&lz>=lzMax-.02&&pts.size<2){const s=nearestSite(.026);if(s){lz=lzMax;openDive(s)}}
  }
- R=Math.min(W,H)*.42*zoom
- if(!diveSite&&!anim&&zoom>=SWITCH&&pts.size<2){const s=nearestSite();if(s)openDive(s)}
+ lz=clampLz(lz);lzGoal=clampLz(lzGoal)
+ R=R0*Math.exp(lz)
  draw()
  loopOn=true;requestAnimationFrame(frame)
 }
 function start(){if(!loopOn&&open){loopOn=true;last=0;requestAnimationFrame(frame)}}
 
-// fly to a place: turn the shortest way round, then zoom in
-function fly(lat,lon,z,ms){
- w=[0,0];const a=[rot[0],rot[1],zoom];const dl=((-lon-a[0])%360+540)%360-180
- anim={t0:performance.now(),ms:REDUCE?0:ms,from:a,to:[a[0]+dl,clampLat(-lat),clampZoom(z)]}
+// fly to a place: turn the shortest way round, then zoom to the region's scale
+function fly(lat,lon,lzTo,ms){
+ w=[0,0];const a=[rot[0],rot[1],lz];const dl=((-lon-a[0])%360+540)%360-180
+ anim={t0:performance.now(),ms:REDUCE?0:ms,from:a,to:[a[0]+dl,clampLat(-lat),clampLz(lzTo)]}
  start()
 }
 function show(s){
@@ -95,23 +119,32 @@ function show(s){
  sel.append(`${s[1]} · ${ll(s[2],s[3])} `)
  const a=document.createElement('a');a.href=s[4];a.textContent='Open terrain';sel.append(a)
 }
-function resetView(){pick=null;sel.hidden=true;fly(HOME_VIEW[0],HOME_VIEW[1],1,1400)}
+function resetView(){pick=null;sel.hidden=true;fly(HOME_VIEW[0],HOME_VIEW[1],0,1400)}
 function pickAt(x,y){
  const c=center();let best=null,bd=18
  for(const s of SITES){if(d3.geoDistance([s[3],s[2]],c)>Math.PI/2)continue;const q=proj([s[3],s[2]]),d=Math.hypot(q[0]-x,q[1]-y);if(d<bd){bd=d;best=s}}
  return best
 }
-function loadLand(){if(loading)return;loading=true;fetch(BASE+'globe/land.json').then(r=>r.json()).then(j=>{land=j}).catch(e=>console.warn('No land data',e))}
-// past SWITCH over a place, its terrain page fades in over the globe once loaded: no blank page, no extra tap
+function loadData(){if(loading)return;loading=true
+ fetch(BASE+'globe/land.json').then(r=>r.json()).then(j=>{land=j}).catch(e=>console.warn('No land data',e))
+ fetch(BASE+'globe/counties.json').then(r=>r.json()).then(j=>{counties=j}).catch(e=>console.warn('No county data',e))
+}
+function setOpen(o){
+ if(!o&&diveSite){diveSite=null;dive.hidden=true;dive.removeAttribute('src');back.hidden=true;cv.style.opacity=1}
+ open=o;box.hidden=!o;btn.setAttribute('aria-pressed',o)
+ if(o){loadData();size();start();cv.focus()}
+}
+
+// past the handoff scale over a place, its terrain page fades in over the globe once it has started: no blank page, no extra tap
 let diveSite=null
-function nearestSite(){const c=center();let best=null,bd=.12;for(const s of SITES){const d=d3.geoDistance([s[3],s[2]],c);if(d<bd){bd=d;best=s}}return best}
+function nearestSite(maxRad){const c=center();let best=null,bd=maxRad;for(const s of SITES){const d=d3.geoDistance([s[3],s[2]],c);if(d<bd){bd=d;best=s}}return best}
 function openDive(s){
  diveSite=s;dive.hidden=false;dive.style.opacity=0
  let shown=false,timer=0
- // the page answers once it has moved its camera to this spot; then the terrain fades in
+ // the page answers once it has moved its camera to this spot and scale; then the terrain fades in
  const reveal=()=>{if(shown||diveSite!==s)return;shown=true;clearInterval(timer);removeEventListener('message',onMsg);dive.style.opacity=1;cv.style.opacity=0;back.hidden=false}
  const onMsg=e=>{if(e.source===dive.contentWindow&&e.data?.type==='globe-spot-ready')setTimeout(reveal,150)} // one frame to draw the spot
- const send=()=>{if(!shown&&diveSite===s&&dive.contentWindow)dive.contentWindow.postMessage({type:'globe-spot',lat:s[2],lon:s[3]},location.origin)}
+ const send=()=>{if(!shown&&diveSite===s&&dive.contentWindow)dive.contentWindow.postMessage({type:'globe-spot',lat:s[2],lon:s[3],mpp:EARTH/R},location.origin)}
  addEventListener('message',onMsg)
  timer=setInterval(send,150);setTimeout(reveal,15000) // the terrain takes a few seconds to start on a phone
  dive.onload=send
@@ -119,14 +152,9 @@ function openDive(s){
 }
 function closeDive(){
  const s=diveSite;diveSite=null;dive.hidden=true;dive.removeAttribute('src');dive.style.opacity=0;back.hidden=true;cv.style.opacity=1
- if(s){pick=s[0];sel.hidden=false;fly(s[2],s[3],ZOOM_IN,600)}
+ if(s){pick=s[0];sel.hidden=false;fly(s[2],s[3],lzFor(REGION_MPP),600)}
 }
 back.addEventListener('click',closeDive)
-function setOpen(o){
- if(!o&&diveSite){diveSite=null;dive.hidden=true;dive.removeAttribute('src');back.hidden=true;cv.style.opacity=1}
- open=o;box.hidden=!o;btn.setAttribute('aria-pressed',o)
- if(o){loadLand();size();start();cv.focus()}
-}
 
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);anim=null;w=[0,0]
  if(pts.size===1){down=[e.clientX,e.clientY,rot[0],rot[1]];moved=0;tr=[];lastRot=[rot[0],rot[1]]}else{down=null}})
@@ -135,7 +163,7 @@ cv.addEventListener('pointermove',e=>{
  const prev=pts.get(e.pointerId),cur=[e.clientX,e.clientY]
  if(pts.size===2){
   const o=[...pts].find(([id])=>id!==e.pointerId)[1],d0=Math.hypot(prev[0]-o[0],prev[1]-o[1]),d1=Math.hypot(cur[0]-o[0],cur[1]-o[1])
-  if(d0>0)zoom=clampZoom(zoom*d1/d0);pts.set(e.pointerId,cur);return
+  if(d0>0&&d1>0)lzGoal=clampLz(lzGoal+Math.log(d1/d0));pts.set(e.pointerId,cur);return
  }
  pts.set(e.pointerId,cur)
  if(down){const dx=cur[0]-down[0],dy=cur[1]-down[1];moved=Math.max(moved,Math.hypot(dx,dy))
@@ -143,7 +171,7 @@ cv.addEventListener('pointermove',e=>{
   tr.push([e.timeStamp,rot[0]-lastRot[0],rot[1]-lastRot[1]]);lastRot=[rot[0],rot[1]];while(tr.length&&e.timeStamp-tr[0][0]>90)tr.shift()}
 })
 const up=e=>{
- if(pts.has(e.pointerId)&&pts.size===1&&down&&moved<6){const s=pickAt(e.clientX,e.clientY);if(s){show(s);fly(s[2],s[3],ZOOM_IN,1400)}}
+ if(pts.has(e.pointerId)&&pts.size===1&&down&&moved<6){const s=pickAt(e.clientX,e.clientY);if(s){show(s);fly(s[2],s[3],lzFor(REGION_MPP),1400)}}
  const swiped=pts.size===1&&down&&moved>=6
  pts.delete(e.pointerId)
  if(pts.size===0){
@@ -157,7 +185,11 @@ const up=e=>{
 cv.addEventListener('pointerup',up)
 cv.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);if(pts.size===0){down=null;w=[-SPIN,0]}})
 cv.addEventListener('pointerleave',()=>{if(!down)hover=null})
-cv.addEventListener('wheel',e=>{e.preventDefault();zoom=clampZoom(zoom*(e.deltaY<0?1.1:1/1.1))},{passive:false})
+// scroll zoom eases in: each step in one gesture is a little bigger than the last, so a slow start speeds up
+cv.addEventListener('wheel',e=>{e.preventDefault();const now=performance.now()
+ streak=now-lastWheel>260?1:streak+1;lastWheel=now;anim=null
+ const dir=e.deltaY<0?1:-1
+ lzGoal=clampLz(lzGoal+dir*.02*Math.min(streak,14)*Math.min(2,Math.max(.4,Math.abs(e.deltaY)/40)))},{passive:false})
 cv.addEventListener('keydown',e=>{const s=3;let k=true
  if(e.key==='ArrowLeft')rot[0]+=s;else if(e.key==='ArrowRight')rot[0]-=s;else if(e.key==='ArrowUp')rot[1]=clampLat(rot[1]-s);else if(e.key==='ArrowDown')rot[1]=clampLat(rot[1]+s);else k=false
  if(k){e.preventDefault();anim=null;w=[0,0]}})
