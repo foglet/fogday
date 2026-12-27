@@ -151,6 +151,7 @@ const RIM=`vec3 rim(vec3 c,float d){if(uMode!=1)return c;float w=fwidth(d);float
  if(uMode==3){col=vec3(.05,.1,.24);al*=(major?.55*uMaj:.32)*uDim;}
  if(uMode==4||uMode==5){col=vec3(.01,.02,.04);al*=(major?.4*uMaj:.18)*uDim;}
  if(uMode==7){if(uInt<0.){col=mix(vec3(.02,.10,.22),vec3(.75,.88,.95),smoothstep(6.,12.,a.z));al*=(major?.6:.38)*uDim;}else{col=vec3(.01,.02,.04);al*=(major?.35*uMaj:.15)*uDim;}}
+ if(uMode<3)al*=.7; // the turquoise grid shows through the contours on land
  c=vec4(col,al*q);}`,
  `in vec4 c;in float e;uniform float uW;out vec4 o;void main(){float a=c.a*clamp(uW*.5+.5-abs(e),0.,1.);if(a<.004)discard;o=vec4(c.rgb,a);}`)
  // the floor of the Bay: its own 60 m grid of depths, on texture unit 3
