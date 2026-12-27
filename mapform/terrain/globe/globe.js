@@ -3,6 +3,7 @@
 const $=id=>document.getElementById(id)
 const btn=$('globeBtn'),box=$('globe'),cv=$('globeCv'),read=$('globeRead'),sel=$('globeSel')
 if(!btn||!box||!cv||!window.d3)return
+document.body.appendChild(box) // the page's dock is not closed in its markup, so a fixed overlay inside it would size to the dock
 const ctx=cv.getContext('2d'),d3=window.d3,BASE='/mapform/terrain/'
 // [key, name, lat, lon, link from the Bay page]; coordinates are each area's center (meta.json ll)
 const SITES=[
