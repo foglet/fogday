@@ -48,13 +48,17 @@ jobs:
           # Taiwan voices skip 微臣告退 and 赐死: Taiwan reads 微 wéi and 赐 sì, so they would not match the card.
           only=$(python3 -c "import json; print(','.join(w['w'] for w in json.load(open('zhcy/tone/_build/films.json')) if w['w'] not in ('微臣告退', '赐死')))")
           python3 zhcy/tone/_build/tts.py films zh41 "HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW" "$only"
+          # Re-record only the clips listed in remake.txt, same names. Not `tts.py remake`: that also re-checks (and may replace) own Ondoku clips.
+          if [ -s zhcy/tone/_build/remake.txt ]; then
+            cd zhcy/tone/_build && python3 -c "import asyncio, tts; asyncio.run(tts.remake())"
+          fi
 
       - name: Rebuild and push
         if: ${{ !cancelled() }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          mkdir -p assets/echo/zh41; git add assets/echo/zh41
+          mkdir -p assets/echo/zh41; git add assets/echo/zh41 zhcy/tone/_build/remake.txt
           git diff --cached --quiet || git commit -m "films: Azure voices"
           git reset -q --hard HEAD
           for i in 1 2 3 4 5; do
