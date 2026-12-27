@@ -233,6 +233,21 @@ function genes(f){
   g.tip=r()<.4;
  }
  g.spin=(r()<.5?-1:1)*(r()<.65?1:2);
+ // Most flakes are delicate: a tiny or open centre, and nothing starts until there is air round it. The rest keep a bold heart.
+ const e=rng(f.s^0x5F1A4E);
+ if(e()<.9){
+  const open=e()<.45;
+  g.fine=1;g.coreR=open?2+Math.floor(e()*2):1;g.from=open?g.coreR+1:0;
+  g.core=g.core.map(()=>({sh:open?'open':e()<.5?'dot':'plus',d:0}));
+  if(g.rays){ // side rays begin where they are two clear pixels from the next one; thirds only when there are no halves
+   if(g.rays.some(l=>l.a===.5))g.rays=g.rays.filter(l=>l.a!==1/3);
+   for(const l of g.rays){l.from=Math.max(g.from,l.a===0?0:l.a===1?4:8);if(l.a)l.len=Math.max(l.len,l.from+2)}
+  }else{
+   if(g.mid)g.mid.from=6;
+   let last=-9;g.br=g.br.filter(l=>l.at>=g.from+2&&l.at-last>=4&&(last=l.at)); // branches at least four apart
+   for(const l of g.br)l.max=Math.max(2,l.at-(g.mid?3:2)); // and they stop short of the next arm's
+  }
+ }
  return g;
 }
 const memo=new Map();
@@ -250,13 +265,19 @@ function frame(f,time,rot=S.rot){
  const lit=(l,k)=>l.per===1||mod(k-flow(t,l.per,l.m),l.per)<Math.min(l.on,l.per-1);
  const hue=(l,k)=>{const n=l.ramp.length;return l.ramp[mod(k-flow(t,n,l.cm),n)]};
  if(star)for(let i=g.rays.length;i--;){const l=g.rays[i],n=len(l),th=Math.atan(l.a);
-  for(let k=1;k<=n;k++)if(lit(l,k)){all(th,k,0,hue(l,k));if(l.a&&l.a<1)all(-th,k,0,hue(l,k))}}
+  for(let k=l.from||1;k<=n;k++)if(lit(l,k)){all(th,k,0,hue(l,k));if(l.a&&l.a<1)all(-th,k,0,hue(l,k))}}
  else{
   const up=Math.PI/2;
-  if(g.mid)for(let k=3;k<=len(g.mid);k++)if(lit(g.mid,k))all(0,k,0,hue(g.mid,k));
-  for(const l of g.br){const n=len(l);for(let k=1;k<=n;k++)if(lit(l,k))for(const s of[-1,1])all(up,l.at+k*.5,s*k*.866,hue(l,k))}
-  const n=Math.min(20,len(g.arm));for(let k=0;k<=n;k++)all(up,k,0,hue(g.arm,k));
+  if(g.mid)for(let k=g.mid.from||3;k<=len(g.mid);k++)if(lit(g.mid,k))all(0,k,0,hue(g.mid,k));
+  for(const l of g.br){const n=Math.min(len(l),l.max||C);for(let k=1;k<=n;k++)if(lit(l,k))for(const s of[-1,1])all(up,l.at+k*.5,s*k*.866,hue(l,k))}
+  const n=Math.min(20,len(g.arm));for(let k=g.from||0;k<=n;k++)all(up,k,0,hue(g.arm,k));
   if(g.tip)for(const s of[-1,1])all(up,n-1,s*1.3,hue(g.arm,n));
+ }
+ if(g.fine){ // the small centre: a dot, a plus, or a thin ring with a dot in it
+  const s=g.core[Math.floor(t/6)],a=g.coreCol[0][0],c=g.coreCol[1],d=c[c.length-1],R=g.coreR;
+  if(s.sh==='plus')for(const[x,y]of[[1,0],[-1,0],[0,1],[0,-1]])put(x,y,a);
+  if(s.sh==='open')for(let y=-R;y<=R;y++)for(let x=-R;x<=R;x++)if(Math.round(Math.hypot(x,y))===R)put(x,y,a);
+  put(0,0,d);return b;
  }
  const s=g.core[Math.floor(t/6)],R=Math.max(1,g.coreR+s.d),[p,q]=g.coreCol,ca=p[0],cb=q[q.length-1],cA=Math.cos(A),sA=Math.sin(A);
  for(let y=-R-2;y<=R+2;y++)for(let x=-R-2;x<=R+2;x++){
