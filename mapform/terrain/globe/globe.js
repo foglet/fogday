@@ -26,7 +26,9 @@ const EARTH=6371000,HANDOFF_MPP=40,REGION_MPP=170 // meters per screen pixel: wh
 const grat=null,sphere={type:'Sphere'}
 const equator={type:'LineString',coordinates:Array.from({length:361},(_,i)=>[i-180,0])}
 const proj=d3.geoOrthographic().clipAngle(90).precision(.4),path=d3.geoPath(proj,ctx)
-let land=null,counties=null,loading=false,open=false,loopOn=false,last=0
+const GV=(document.currentScript&&document.currentScript.dataset.v)||'' // cache-busting version from the page
+const vq=p=>BASE+'globe/'+p+(GV?'?v='+GV:'')
+let land=null,counties=null,relief=null,reliefImg={},loading=false,open=false,loopOn=false,last=0
 // rot: [longitude turn, latitude turn] in degrees; the globe's center is [-rot[0], -rot[1]]
 // lz: log of the zoom; R = R0 * exp(lz), so R is the globe's radius in pixels
 let rot=[-HOME_VIEW[1],-HOME_VIEW[0],0],lz=0,lzGoal=0,R0=200,R=200,lzMax=10,cx=0,cy=0,W=0,H=0,hover=null,pick=null,down=null,moved=0,anim=null,readText='',w=[-SPIN,0],tr=[],lastRot=null,streak=0,lastWheel=0
@@ -50,6 +52,25 @@ function graticule(){
  return d3.geoGraticule().extent([[Math.max(-180,c[0]-win),Math.max(-89.9,c[1]-win)],[Math.min(180,c[0]+win),Math.min(89.9,c[1]+win)]]).step([s,s])()
 }
 
+// the terrain of the area under the centre, laid on the globe at its true place and size; it fades in as the area grows on screen
+function drawRelief(){
+ if(!relief)return
+ const c=center();let best=null,area=1e9
+ for(const k in relief){const q=relief[k].corners,la=[q.nw[0],q.ne[0],q.sw[0]],lo=[q.nw[1],q.ne[1],q.sw[1]]
+  const a0=Math.min(...la),a1=Math.max(...la),o0=Math.min(...lo),o1=Math.max(...lo)
+  if(c[1]>=a0&&c[1]<=a1&&c[0]>=o0&&c[0]<=o1){const A=(a1-a0)*(o1-o0);if(A<area){area=A;best=k}}}
+ if(!best)return
+ const r=relief[best],q=r.corners,P=['nw','ne','sw'].map(n=>proj([q[n][1],q[n][0]]))
+ if(P.some(p=>!p))return
+ const wpx=Math.hypot(P[1][0]-P[0][0],P[1][1]-P[0][1]),alpha=Math.max(0,Math.min(1,(wpx-30)/170))
+ if(alpha<=0)return
+ const im=reliefImg[best]||(reliefImg[best]=(()=>{const i=new Image();i.src=vq('relief/'+best+'.png');return i})())
+ if(!im.complete||!im.naturalWidth)return
+ ctx.save();ctx.globalAlpha=alpha;ctx.imageSmoothingEnabled=true
+ // map the image's north-west, north-east and south-west corners onto the screen
+ ctx.transform((P[1][0]-P[0][0])/r.w,(P[1][1]-P[0][1])/r.w,(P[2][0]-P[0][0])/r.h,(P[2][1]-P[0][1])/r.h,P[0][0],P[0][1])
+ ctx.drawImage(im,0,0);ctx.restore()
+}
 function draw(){
  proj.scale(R).translate([cx,cy]).rotate(rot)
  ctx.fillStyle='#03070c';ctx.fillRect(0,0,W,H)
@@ -59,6 +80,8 @@ function draw(){
  if(land&&R<4000){ctx.beginPath();path(land);ctx.fillStyle='rgba(130,240,255,.14)';ctx.fill();stroke(land,'rgba(170,248,255,.85)',1.1,8,'rgba(90,235,255,.9)')}
  stroke(graticule(),'rgba(110,230,255,.42)',.8,10,'rgba(80,230,255,.9)')
  stroke(equator,'#ffb347',1.8,16,'rgba(255,170,60,.95)')
+ drawRelief()
+ stroke(graticule(),'rgba(110,230,255,.5)',.6,6,'rgba(80,230,255,.8)') // the grid again, over the relief
  // county shapes: all faint, the picked region bright
  if(counties){const on=pick?GROUP[pick]||[pick]:[]
   for(const k in counties){const hit=on.includes(k);ctx.beginPath();path(counties[k]);if(hit){ctx.fillStyle='rgba(120,240,255,.16)';ctx.fill()}
@@ -126,8 +149,10 @@ function pickAt(x,y){
  return best
 }
 function loadData(){if(loading)return;loading=true
- fetch(BASE+'globe/land.json').then(r=>r.json()).then(j=>{land=j}).catch(e=>console.warn('No land data',e))
- fetch(BASE+'globe/counties.json').then(r=>r.json()).then(j=>{counties=j}).catch(e=>console.warn('No county data',e))
+ fetch(vq('land.json')).then(r=>r.json()).then(j=>{land=j}).catch(e=>console.warn('No land data',e))
+ fetch(vq('counties.json'))
+ fetch(vq('relief/relief.json')).then(r=>r.json()).then(j=>{relief=j}).catch(e=>console.warn('No relief data',e))
+ .then(r=>r.json()).then(j=>{counties=j}).catch(e=>console.warn('No county data',e))
 }
 function setOpen(o){
  if(!o&&diveSite){diveSite=null;dive.hidden=true;dive.removeAttribute('src');back.hidden=true;cv.style.opacity=1}

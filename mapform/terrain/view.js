@@ -134,7 +134,7 @@ const RIM=`vec3 rim(vec3 c,float d){if(uMode!=1)return c;float w=fwidth(d);float
   vec3 S[5]=vec3[5](vec3(24,36,52),vec3(46,94,120),vec3(236,196,92),vec3(236,104,50),vec3(255,72,140));c=S[0];for(int i=0;i<4;i++)c=mix(c,S[i+1],clamp(s/10.-float(i),0.,1.));c=c/255.*mix(.8,1.08,l);c=over(c,m,mix(.62,1.12,l));}
  else if(uMode==7){c=over(mix(vec3(.20,.215,.21),vec3(.62,.60,.55),sqrt(clamp(h/${M.max.toFixed(1)},0.,1.))),m,1.)*mix(.55,1.15,l);}
  else c=over(vec3(.022,.034,.044)+vec3(.03,.042,.05)*l,m,mix(.5,1.08,l));
- o=vec4(rim(c,distance(m,uO)),1.);}`)
+ vec2 gk=m/${K>2?'5000':'1000'}.;vec2 gw=fwidth(gk);vec2 gg=1.-smoothstep(gw*.5,gw*1.4,abs(fract(gk-.5)-.5));if(uMode<3)c=mix(c,vec3(.25,.85,.92),max(gg.x,gg.y)*.6);o=vec4(rim(c,distance(m,uO)),1.);}`)
  const line=prog(`in vec4 a;in vec4 b;uniform vec2 uPx;uniform vec2 uLO;uniform float uW,uFine,uMaj,uLU,uInt,uPull,uDim;out vec4 c;out float e;${CMH}
  void main(){vec2 k=vec2(gl_VertexID&1,(gl_VertexID>>1)&1);vec2 A=uLO+a.xy*uLU,B=uLO+b.xy*uLU;float z=a.z*uInt,L=z/${interval}.;
  if(uBase==1&&fine((A+B)*.5)||uClip==1&&off(A)||cOut((A+B)*.5)){gl_Position=vec4(2.,2.,2.,1.);c=vec4(0.);e=0.;return;}
