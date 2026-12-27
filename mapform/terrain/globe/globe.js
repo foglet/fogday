@@ -117,7 +117,7 @@ function frame(now){
  }else{
   if(!down&&pts.size===0){
    // coasts like the cube: the speed above the resting turn dies off with the cube's curve; the resting turn stays (none while a place is picked)
-   const base=REDUCE||pick?[0,0]:[-SPIN,0],ex=[w[0]-base[0],w[1]-base[1]],sp=Math.hypot(...ex)*Math.PI/180
+   const base=REDUCE||pick||still?[0,0]:[-SPIN,0],ex=[w[0]-base[0],w[1]-base[1]],sp=Math.hypot(...ex)*Math.PI/180
    const k=Math.exp(-(.45+.75*Math.exp(-sp/3))*dt)
    w=[base[0]+ex[0]*k,base[1]+ex[1]*k]
    rot[0]+=w[0]*dt;rot[1]=clampLat(rot[1]+w[1]*dt);if(Math.abs(rot[1])>=90)w[1]=0
@@ -164,12 +164,12 @@ function setOpen(o){
  if(o){loadData();size();start();cv.focus()
   // opened from the terrain: the globe starts at the terrain's current place and scale
   const s=window.terrainSpot&&window.terrainSpot()
-  if(s){pick=null;sel.hidden=true;anim=null;w=[0,0];rot=[-s.lon,-s.lat,0];lzGoal=lz=clampLz(lzFor(s.mpp));noDive=true}
+  if(s){pick=null;sel.hidden=true;anim=null;w=[0,0];rot=[-s.lon,-s.lat,0];lzGoal=lz=clampLz(lzFor(s.mpp));noDive=true;still=true}
  }
 }
 
 // past the handoff scale over a place, its terrain page fades in over the globe once it has started: no blank page, no extra tap
-let diveSite=null,noDive=false // noDive: opened from the terrain at close range, so no handoff until the view has zoomed out
+let diveSite=null,noDive=false,still=false // still: opened from the terrain, so the place stays put until a swipe // noDive: opened from the terrain at close range, so no handoff until the view has zoomed out
 function nearestSite(maxRad){const c=center();let best=null,bd=maxRad;for(const s of SITES){const d=d3.geoDistance([s[3],s[2]],c);if(d<bd){bd=d;best=s}}return best}
 function openDive(s){
  diveSite=s;dive.hidden=false;dive.style.opacity=0
@@ -211,8 +211,9 @@ const up=e=>{
   down=null;hover=null
   // the last 90 ms of a swipe become the spin it leaves behind
   const a=tr.filter(t=>e.timeStamp-t[0]<90)
+  if(swiped)still=false
   if(swiped&&a.length){const T=Math.max((e.timeStamp-a[0][0])/1000,.03);w=[a.reduce((s,t)=>s+t[1],0)/T,a.reduce((s,t)=>s+t[2],0)/T];const l=Math.hypot(...w);if(l>FLICK_MAX)w=w.map(v=>v*FLICK_MAX/l)}
-  else if(!anim)w=[pick||REDUCE?0:-SPIN,0]
+  else if(!anim)w=[pick||REDUCE||still?0:-SPIN,0]
  }
 }
 cv.addEventListener('pointerup',up)
