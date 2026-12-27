@@ -107,7 +107,7 @@ const RIM=`vec3 rim(vec3 c,float d){if(uMode!=1)return c;float w=fwidth(d);float
  `in vec2 m;out vec4 o;${RIM}
  void main(){vec3 c=uMode==10?vec3(.96,.96,.94):uMode==8?vec3(.91,.87,.76):uMode==9?vec3(.10,.44,.46):uMode==3?vec3(.035,.075,.17):uMode==5?vec3(.02,.03,.05):vec3(.016,.027,.036);
  if(uMode==4||uMode==6){float d=smoothstep(-.12,.35,uSun.z);c=mix(vec3(.010,.018,.034),vec3(.10,.19,.27),d);}
- if(uMode==7)c=vec3(.03,.045,.06);if(uMode<3){vec2 k=m/${K>2?'5000':'1000'}.;vec2 w=fwidth(k);vec2 g=1.-smoothstep(w*.5,w*1.4,abs(fract(k-.5)-.5));
+ if(uMode==7)c=vec3(.03,.045,.06);if(uMode<6){vec2 k=m/${K>2?'5000':'1000'}.;vec2 w=fwidth(k);vec2 g=1.-smoothstep(w*.5,w*1.4,abs(fract(k-.5)-.5));
   float far=1.-smoothstep(${(7000*K).toFixed(1)},${(15000*K).toFixed(1)},distance(m,C));c+=vec3(.16,.62,.66)*max(g.x,g.y)*far*.5;}
  c=overSea(c,m);
  o=vec4(rim(c,distance(m,uO)),1.);}`)
@@ -134,7 +134,7 @@ const RIM=`vec3 rim(vec3 c,float d){if(uMode!=1)return c;float w=fwidth(d);float
   vec3 S[5]=vec3[5](vec3(24,36,52),vec3(46,94,120),vec3(236,196,92),vec3(236,104,50),vec3(255,72,140));c=S[0];for(int i=0;i<4;i++)c=mix(c,S[i+1],clamp(s/10.-float(i),0.,1.));c=c/255.*mix(.8,1.08,l);c=over(c,m,mix(.62,1.12,l));}
  else if(uMode==7){c=over(mix(vec3(.20,.215,.21),vec3(.62,.60,.55),sqrt(clamp(h/${M.max.toFixed(1)},0.,1.))),m,1.)*mix(.55,1.15,l);}
  else c=over(vec3(.022,.034,.044)+vec3(.03,.042,.05)*l,m,mix(.5,1.08,l));
- vec2 gk=m/${K>2?'5000':'1000'}.;vec2 gw=fwidth(gk);vec2 gg=1.-smoothstep(gw*.5,gw*1.4,abs(fract(gk-.5)-.5));if(uMode<3)c=mix(c,vec3(.25,.85,.92),max(gg.x,gg.y)*.6);o=vec4(rim(c,distance(m,uO)),1.);}`)
+ vec2 gk=m/${K>2?'5000':'1000'}.;vec2 gw=fwidth(gk);vec2 gg=1.-smoothstep(gw*.5,gw*1.4,abs(fract(gk-.5)-.5));if(uMode<6)c=mix(c,vec3(.25,.85,.92),max(gg.x,gg.y)*.6);o=vec4(rim(c,distance(m,uO)),1.);}`)
  const line=prog(`in vec4 a;in vec4 b;uniform vec2 uPx;uniform vec2 uLO;uniform float uW,uFine,uMaj,uLU,uInt,uPull,uDim;out vec4 c;out float e;${CMH}
  void main(){vec2 k=vec2(gl_VertexID&1,(gl_VertexID>>1)&1);vec2 A=uLO+a.xy*uLU,B=uLO+b.xy*uLU;float z=a.z*uInt,L=z/${interval}.;
  if(uBase==1&&fine((A+B)*.5)||uClip==1&&off(A)||cOut((A+B)*.5)){gl_Position=vec4(2.,2.,2.,1.);c=vec4(0.);e=0.;return;}
@@ -347,6 +347,18 @@ const FOV=.6,ISO_FOV=.02,ISO_PITCH=Math.atan(Math.SQRT2),DIAG=Math.PI/4;let iso=
   goal=g;from={...cam};moveT=0;drift=false;dirty=true
   if(calm){cam={...g};moveT=1}
  }
+ // inverse of utmOf (zone 10N): metres to [lat, lon] in degrees
+ const utmInv=(x,y)=>{const a=6378137,f=1/298.257223563,e2=f*(2-f),ep2=e2/(1-e2),k0=.9996,lon0=-123*Math.PI/180,e1=(1-Math.sqrt(1-e2))/(1+Math.sqrt(1-e2))
+  const mu=(y/k0)/(a*(1-e2/4-3*e2*e2/64-5*e2**3/256)),p1=mu+(3*e1/2-27*e1**3/32)*Math.sin(2*mu)+(21*e1*e1/16-55*e1**4/32)*Math.sin(4*mu)+(151*e1**3/96)*Math.sin(6*mu)+(1097*e1**4/512)*Math.sin(8*mu)
+  const N1=a/Math.sqrt(1-e2*Math.sin(p1)**2),T1=Math.tan(p1)**2,C1=ep2*Math.cos(p1)**2,R1=a*(1-e2)/(1-e2*Math.sin(p1)**2)**1.5,D=(x-500000)/(N1*k0)
+  const lat=p1-(N1*Math.tan(p1)/R1)*(D*D/2-(5+3*T1+10*C1-4*C1*C1-9*ep2)*D**4/24+(61+90*T1+298*C1+45*T1*T1-252*ep2-3*C1*C1)*D**6/720)
+  const lon=lon0+(D-(1+2*T1+C1)*D**3/6+(5-2*C1+28*T1-3*C1*C1+8*ep2+24*T1*T1)*D**5/120)/Math.cos(p1)
+  return[lat*180/Math.PI,lon*180/Math.PI]}
+ // the globe reads the terrain's place and scale when it opens, and the terrain takes the globe's place when it closes
+ window.terrainSpot=()=>{if(!cam)return null;const O=M.utm||[542615,4187600],ll=utmInv(cam.x/KM+CX+O[0],O[1]-CY+cam.y/KM);return{lat:ll[0],lon:ll[1],mpp:cam.d*2*Math.tan(FOV/2)*1000*K/innerHeight}}
+ window.terrainGoto=(lat,lon,mpp)=>{const O=M.utm||[542615,4187600],u=utmOf(lat,lon),x=(u[0]-O[0]-CX)*KM,y=(CY-(O[1]-u[1]))*KM
+  if(Math.abs(x/KM)>CX||Math.abs(y/KM)>CY)return false // outside this page's area: keep the terrain's own place
+  cam={...cam,x,y,d:Math.min(80,mpp*innerHeight/(2*Math.tan(FOV/2)*1000*K))};matrices();moveT=1;drift=false;dirty=true;return true}
  const ground=(px,py)=>{ // ray through a screen point
   const t=Math.tan(PF/2),a=(px/innerWidth*2-1)*t*innerWidth/innerHeight,b=(1-py/innerHeight*2)*t
   return[0,1,2].map(i=>cam.R[i]*a+cam.U[i]*b-cam.B[i])}

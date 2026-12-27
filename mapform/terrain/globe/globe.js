@@ -2,8 +2,10 @@
 // Zoom is logarithmic from the whole Earth down to the terrain's own scale; past the handoff scale over a place, its terrain takes over.
 (()=>{
 const $=id=>document.getElementById(id)
-const btn=$('globeBtn'),box=$('globe'),cv=$('globeCv'),read=$('globeRead'),sel=$('globeSel'),home=$('globeHome'),dive=$('globeDive'),back=$('globeBack')
-if(!btn||!box||!cv||!window.d3)return
+const box=$('globe'),cv=$('globeCv'),read=$('globeRead'),sel=$('globeSel'),home=$('globeHome'),dive=$('globeDive'),back=$('globeBack')
+if(!box||!cv||!window.d3)return
+// the one on/off control, always on top: opens the globe, or closes it along with any terrain it had opened
+const btn=document.createElement('button');btn.id='globeToggle';btn.type='button';btn.textContent='Globe';btn.setAttribute('aria-pressed','false');document.body.appendChild(btn)
 document.body.appendChild(box) // the page's dock is not closed in its markup, so a fixed overlay inside it would size to the dock
 const ctx=cv.getContext('2d'),d3=window.d3,BASE='/mapform/terrain/'
 // [key, name, lat, lon, link from the Bay page]; coordinates are each area's center (meta.json ll)
@@ -122,7 +124,8 @@ function frame(now){
   }
   lz+=(lzGoal-lz)*(1-Math.exp(-10*dt))
   // reaching the handoff scale over a place: its terrain takes over
-  if(!diveSite&&lz>=lzMax-.02&&pts.size<2){const s=nearestSite(.026);if(s){lz=lzMax;openDive(s)}}
+  if(lz<lzMax-.3)noDive=false
+  if(!diveSite&&!noDive&&lz>=lzMax-.02&&pts.size<2){const s=nearestSite(.026);if(s){lz=lzMax;openDive(s)}}
  }
  lz=clampLz(lz);lzGoal=clampLz(lzGoal)
  R=R0*Math.exp(lz)
@@ -156,12 +159,17 @@ function loadData(){if(loading)return;loading=true
 }
 function setOpen(o){
  if(!o&&diveSite){diveSite=null;dive.hidden=true;dive.removeAttribute('src');back.hidden=true;cv.style.opacity=1}
- open=o;box.hidden=!o;btn.setAttribute('aria-pressed',o)
- if(o){loadData();size();start();cv.focus()}
+ if(!o&&open&&window.terrainGoto){const c=center();window.terrainGoto(c[1],c[0],EARTH/R)} // the terrain takes the globe's place and scale
+ open=o;box.hidden=!o;btn.setAttribute('aria-pressed',o);btn.textContent=o?'Close globe':'Globe'
+ if(o){loadData();size();start();cv.focus()
+  // opened from the terrain: the globe starts at the terrain's current place and scale
+  const s=window.terrainSpot&&window.terrainSpot()
+  if(s){pick=null;sel.hidden=true;anim=null;w=[0,0];rot=[-s.lon,-s.lat,0];lzGoal=lz=clampLz(lzFor(s.mpp));noDive=true}
+ }
 }
 
 // past the handoff scale over a place, its terrain page fades in over the globe once it has started: no blank page, no extra tap
-let diveSite=null
+let diveSite=null,noDive=false // noDive: opened from the terrain at close range, so no handoff until the view has zoomed out
 function nearestSite(maxRad){const c=center();let best=null,bd=maxRad;for(const s of SITES){const d=d3.geoDistance([s[3],s[2]],c);if(d<bd){bd=d;best=s}}return best}
 function openDive(s){
  diveSite=s;dive.hidden=false;dive.style.opacity=0
@@ -219,7 +227,6 @@ cv.addEventListener('keydown',e=>{const s=3;let k=true
  if(e.key==='ArrowLeft')rot[0]+=s;else if(e.key==='ArrowRight')rot[0]-=s;else if(e.key==='ArrowUp')rot[1]=clampLat(rot[1]-s);else if(e.key==='ArrowDown')rot[1]=clampLat(rot[1]+s);else k=false
  if(k){e.preventDefault();anim=null;w=[0,0]}})
 btn.addEventListener('click',()=>setOpen(!open))
-$('globeClose').addEventListener('click',()=>setOpen(false))
 if(home)home.addEventListener('click',resetView)
 addEventListener('keydown',e=>{if(open&&e.key==='Escape')setOpen(false)})
 addEventListener('resize',()=>{if(open)size()})
