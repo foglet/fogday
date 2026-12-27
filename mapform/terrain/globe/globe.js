@@ -1,7 +1,8 @@
 // Rotatable globe for the Bay Area terrain pages: continents, a lat/lon grid, and the Regions at their true coordinates.
+// Motion follows the cube page: a drag sets the turn, a swipe leaves a spin that coasts to a stop, and tapping a place flies in.
 (()=>{
 const $=id=>document.getElementById(id)
-const btn=$('globeBtn'),box=$('globe'),cv=$('globeCv'),read=$('globeRead'),sel=$('globeSel'),home=$('globeHome')
+const btn=$('globeBtn'),box=$('globe'),cv=$('globeCv'),read=$('globeRead'),sel=$('globeSel'),home=$('globeHome'),dive=$('globeDive'),back=$('globeBack')
 if(!btn||!box||!cv||!window.d3)return
 document.body.appendChild(box) // the page's dock is not closed in its markup, so a fixed overlay inside it would size to the dock
 const ctx=cv.getContext('2d'),d3=window.d3,BASE='/mapform/terrain/'
@@ -16,13 +17,14 @@ const SITES=[
  ['san-benito','San Benito',36.597,-121.118,'san-benito/'],['bay','Bay to Big Sur',37.332,-121.842,'']
 ].map(s=>[s[0],s[1],s[2],s[3],BASE+s[4]])
 const HOME_VIEW=[37.9,-122.1] // where the globe starts and returns to
-const REDUCE=matchMedia('(prefers-reduced-motion: reduce)').matches // with Reduce Motion on: no spin, and flights jump
-const SPIN=4,ZOOM_IN=2.6,ZOOM_MIN=.6,ZOOM_MAX=3.5
+const REDUCE=matchMedia('(prefers-reduced-motion: reduce)').matches // with Reduce Motion on: no resting spin, and flights jump
+const SPIN=4,FLICK_MAX=240,ZOOM_IN=2.6,ZOOM_MIN=.6,ZOOM_MAX=3.5,SWITCH=3.1 // degrees per second; FLICK_MAX caps a swipe; SWITCH: past this zoom over a place, its terrain takes over
 const grat=d3.geoGraticule().step([15,15])(),sphere={type:'Sphere'}
 const equator={type:'LineString',coordinates:Array.from({length:361},(_,i)=>[i-180,0])}
 const proj=d3.geoOrthographic().clipAngle(90).precision(.4),path=d3.geoPath(proj,ctx)
 let land=null,loading=false,open=false,loopOn=false,last=0
-let rot=[-HOME_VIEW[1],-HOME_VIEW[0],0],zoom=1,R=200,cx=0,cy=0,W=0,H=0,hover=null,pick=null,down=null,moved=0,anim=null,resumeAt=0,readText=''
+// rot: [longitude turn, latitude turn] in degrees, the globe's center is [-rot[0], -rot[1]]
+let rot=[-HOME_VIEW[1],-HOME_VIEW[0],0],zoom=1,R=200,cx=0,cy=0,W=0,H=0,hover=null,pick=null,down=null,moved=0,anim=null,readText='',w=[-SPIN,0],tr=[],lastRot=null
 const pts=new Map(),K=57.3 // degrees of turn per pixel at the globe's radius
 const ll=(lat,lon)=>`${Math.abs(lat).toFixed(2)}° ${lat>=0?'N':'S'}, ${Math.abs(lon).toFixed(2)}° ${lon>=0?'E':'W'}`
 const center=()=>[-rot[0],-rot[1]]
@@ -51,7 +53,7 @@ function draw(){
   if(d3.geoDistance([s[3],s[2]],c)>Math.PI/2)continue
   const q=proj([s[3],s[2]]),on=pick===s[0]
   ctx.save();ctx.beginPath();ctx.arc(q[0],q[1],on?6:3.5,0,Math.PI*2);ctx.fillStyle=on?'#ffb347':'#dff9ff';ctx.shadowColor=on?'#ffb347':'#5ee6ff';ctx.shadowBlur=12;ctx.fill();ctx.restore()
-  const w=ctx.measureText(s[1]).width,rx=q[0]+8,ry=q[1]-7,box=[rx-2,ry-8,rx+w+2,ry+8]
+  const tw=ctx.measureText(s[1]).width,rx=q[0]+8,ry=q[1]-7,box=[rx-2,ry-8,rx+tw+2,ry+8]
   if(on||!placed.some(b=>box[0]<b[2]&&box[2]>b[0]&&box[1]<b[3]&&box[3]>b[1])){placed.push(box);ctx.save();ctx.fillStyle='#dff9ff';ctx.shadowColor='#37d6ff';ctx.shadowBlur=6;ctx.fillText(s[1],rx,ry);ctx.restore()}
  }
  let t='Center   '+ll(c[1],c[0])
@@ -59,7 +61,7 @@ function draw(){
  if(t!==readText){readText=t;read.textContent=t}
 }
 
-// one loop while the globe is open: it runs a flight if one is set, else spins slowly until touched
+// one loop while the globe is open: it runs a flight if one is set, else coasts
 function frame(now){
  loopOn=false
  if(!open)return
@@ -68,8 +70,15 @@ function frame(now){
   const k=anim.ms?Math.min(1,(now-anim.t0)/anim.ms):1,e=easeIO(k),f=anim.from,t=anim.to
   rot=[lerp(f[0],t[0],e),lerp(f[1],t[1],e),0];zoom=lerp(f[2],t[2],e)
   if(k>=1)anim=null
- }else if(!down&&!REDUCE&&!pick&&pts.size===0&&now>resumeAt){rot[0]-=SPIN*dt} // a picked place stays put; Whole globe starts the spin again
+ }else if(!down&&pts.size===0){
+  // coasts like the cube: the speed above the resting turn dies off with the cube's curve; the resting turn stays (none while a place is picked)
+  const base=REDUCE||pick?[0,0]:[-SPIN,0],ex=[w[0]-base[0],w[1]-base[1]],sp=Math.hypot(...ex)*Math.PI/180
+  const k=Math.exp(-(.45+.75*Math.exp(-sp/3))*dt)
+  w=[base[0]+ex[0]*k,base[1]+ex[1]*k]
+  rot[0]+=w[0]*dt;rot[1]=clampLat(rot[1]+w[1]*dt);if(Math.abs(rot[1])>=90)w[1]=0
+ }
  R=Math.min(W,H)*.42*zoom
+ if(!diveSite&&!anim&&zoom>=SWITCH&&pts.size<2){const s=nearestSite();if(s)openDive(s)}
  draw()
  loopOn=true;requestAnimationFrame(frame)
 }
@@ -77,9 +86,8 @@ function start(){if(!loopOn&&open){loopOn=true;last=0;requestAnimationFrame(fram
 
 // fly to a place: turn the shortest way round, then zoom in
 function fly(lat,lon,z,ms){
- const a=[rot[0],rot[1],zoom];const dl=((-lon-a[0])%360+540)%360-180
+ w=[0,0];const a=[rot[0],rot[1],zoom];const dl=((-lon-a[0])%360+540)%360-180
  anim={t0:performance.now(),ms:REDUCE?0:ms,from:a,to:[a[0]+dl,clampLat(-lat),clampZoom(z)]}
- resumeAt=performance.now()+(REDUCE?0:ms)+4000
  start()
 }
 function show(s){
@@ -94,13 +102,27 @@ function pickAt(x,y){
  return best
 }
 function loadLand(){if(loading)return;loading=true;fetch(BASE+'globe/land.json').then(r=>r.json()).then(j=>{land=j}).catch(e=>console.warn('No land data',e))}
+// past SWITCH over a place, its terrain page fades in over the globe once loaded: no blank page, no extra tap
+let diveSite=null
+function nearestSite(){const c=center();let best=null,bd=.12;for(const s of SITES){const d=d3.geoDistance([s[3],s[2]],c);if(d<bd){bd=d;best=s}}return best}
+function openDive(s){
+ diveSite=s;dive.hidden=false;dive.style.opacity=0
+ dive.onload=()=>{if(diveSite!==s)return;dive.style.opacity=1;cv.style.opacity=0;back.hidden=false}
+ dive.src=s[4]
+}
+function closeDive(){
+ const s=diveSite;diveSite=null;dive.hidden=true;dive.removeAttribute('src');dive.style.opacity=0;back.hidden=true;cv.style.opacity=1
+ if(s){pick=s[0];sel.hidden=false;fly(s[2],s[3],ZOOM_IN,600)}
+}
+back.addEventListener('click',closeDive)
 function setOpen(o){
+ if(!o&&diveSite){diveSite=null;dive.hidden=true;dive.removeAttribute('src');back.hidden=true;cv.style.opacity=1}
  open=o;box.hidden=!o;btn.setAttribute('aria-pressed',o)
  if(o){loadLand();size();start();cv.focus()}
 }
 
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);anim=null
- if(pts.size===1){down=[e.clientX,e.clientY,rot[0],rot[1]];moved=0}else{down=null}})
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);anim=null;w=[0,0]
+ if(pts.size===1){down=[e.clientX,e.clientY,rot[0],rot[1]];moved=0;tr=[];lastRot=[rot[0],rot[1]]}else{down=null}})
 cv.addEventListener('pointermove',e=>{
  if(!pts.has(e.pointerId)){if(!down){const v=proj.invert([e.clientX,e.clientY]);hover=v&&d3.geoDistance(v,center())<=Math.PI/2?v:null}return}
  const prev=pts.get(e.pointerId),cur=[e.clientX,e.clientY]
@@ -110,19 +132,28 @@ cv.addEventListener('pointermove',e=>{
  }
  pts.set(e.pointerId,cur)
  if(down){const dx=cur[0]-down[0],dy=cur[1]-down[1];moved=Math.max(moved,Math.hypot(dx,dy))
-  rot=[down[2]+dx*K/R,clampLat(down[3]-dy*K/R),0];hover=null}
+  rot=[down[2]+dx*K/R,clampLat(down[3]-dy*K/R),0];hover=null
+  tr.push([e.timeStamp,rot[0]-lastRot[0],rot[1]-lastRot[1]]);lastRot=[rot[0],rot[1]];while(tr.length&&e.timeStamp-tr[0][0]>90)tr.shift()}
 })
 const up=e=>{
  if(pts.has(e.pointerId)&&pts.size===1&&down&&moved<6){const s=pickAt(e.clientX,e.clientY);if(s){show(s);fly(s[2],s[3],ZOOM_IN,1400)}}
+ const swiped=pts.size===1&&down&&moved>=6
  pts.delete(e.pointerId)
- if(pts.size===0){down=null;hover=null;resumeAt=performance.now()+4000}
+ if(pts.size===0){
+  down=null;hover=null
+  // the last 90 ms of a swipe become the spin it leaves behind
+  const a=tr.filter(t=>e.timeStamp-t[0]<90)
+  if(swiped&&a.length){const T=Math.max((e.timeStamp-a[0][0])/1000,.03);w=[a.reduce((s,t)=>s+t[1],0)/T,a.reduce((s,t)=>s+t[2],0)/T];const l=Math.hypot(...w);if(l>FLICK_MAX)w=w.map(v=>v*FLICK_MAX/l)}
+  else if(!anim)w=[pick||REDUCE?0:-SPIN,0]
+ }
 }
-cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);if(pts.size===0){down=null;resumeAt=performance.now()+4000}})
+cv.addEventListener('pointerup',up)
+cv.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);if(pts.size===0){down=null;w=[-SPIN,0]}})
 cv.addEventListener('pointerleave',()=>{if(!down)hover=null})
-cv.addEventListener('wheel',e=>{e.preventDefault();zoom=clampZoom(zoom*(e.deltaY<0?1.1:1/1.1));resumeAt=performance.now()+4000},{passive:false})
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=clampZoom(zoom*(e.deltaY<0?1.1:1/1.1))},{passive:false})
 cv.addEventListener('keydown',e=>{const s=3;let k=true
  if(e.key==='ArrowLeft')rot[0]+=s;else if(e.key==='ArrowRight')rot[0]-=s;else if(e.key==='ArrowUp')rot[1]=clampLat(rot[1]-s);else if(e.key==='ArrowDown')rot[1]=clampLat(rot[1]+s);else k=false
- if(k){e.preventDefault();anim=null;resumeAt=performance.now()+4000}})
+ if(k){e.preventDefault();anim=null;w=[0,0]}})
 btn.addEventListener('click',()=>setOpen(!open))
 $('globeClose').addEventListener('click',()=>setOpen(false))
 if(home)home.addEventListener('click',resetView)
