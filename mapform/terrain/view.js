@@ -474,7 +474,7 @@ const CTY=new URLSearchParams(location.search).has('counties')&&M.counties?M.cou
   if(moveT<1){moveT=Math.min(1,moveT+dt/1.1);const k=moveT*moveT*(3-2*moveT);for(const q of['x','y','d','yaw','pitch'])cam[q]=mix(from[q],goal[q],k);live=true}
   else if(drift&&!iso&&!calm){cam.yaw+=dt*.035;live=true} // slow turn on its own until a touch
   if(TIMED(view)&&play&&!calm){const a=+$('time').min,b=+$('time').max;wind+=dt*420;clock(tod+dt*(b-a)/(view==='fog'?26:18)>b?a:tod+dt*(b-a)/(view==='fog'?26:18));if(ts-t0>12e4)setPlay(false)}
-  if(live||dirty||busy){dirty=false;busy=draw()}
+  if((live||dirty||busy)&&!window.globeOpen){dirty=false;busy=draw()} // the globe is on top: skip the 3D redraw until it closes
   requestAnimationFrame(frame)
  }
  let busy=true

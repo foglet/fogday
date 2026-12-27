@@ -34,7 +34,7 @@ let land=null,counties=null,relief=null,reliefImg={},loading=false,open=false,lo
 // rot: [longitude turn, latitude turn] in degrees; the globe's center is [-rot[0], -rot[1]]
 // lz: log of the zoom; R = R0 * exp(lz), so R is the globe's radius in pixels
 let rot=[-HOME_VIEW[1],-HOME_VIEW[0],0],lz=0,lzGoal=0,R0=200,R=200,lzMax=10,cx=0,cy=0,W=0,H=0,hover=null,pick=null,down=null,moved=0,anim=null,readText='',w=[-SPIN,0],tr=[],lastRot=null,streak=0,lastWheel=0
-const pts=new Map(),K=57.3 // degrees of turn per pixel at the globe's radius
+let hint=$('globeHint');const pts=new Map(),K=57.3 // degrees of turn per pixel at the globe's radius
 const ll=(lat,lon)=>`${Math.abs(lat).toFixed(2)}° ${lat>=0?'N':'S'}, ${Math.abs(lon).toFixed(2)}° ${lon>=0?'E':'W'}`
 const center=()=>[-rot[0],-rot[1]]
 const clampLat=v=>Math.max(-90,Math.min(90,v))
@@ -79,11 +79,11 @@ function draw(){
  const g=ctx.createRadialGradient(cx-R*.35,cy-R*.4,R*.05,cx,cy,R)
  g.addColorStop(0,'rgba(70,190,220,.30)');g.addColorStop(.75,'rgba(12,58,84,.22)');g.addColorStop(1,'rgba(4,20,32,.6)')
  ctx.beginPath();path(sphere);ctx.fillStyle=g;ctx.fill()
- if(land&&R<4000){ctx.beginPath();path(land);ctx.fillStyle='rgba(130,240,255,.14)';ctx.fill();stroke(land,'rgba(170,248,255,.85)',1.1,8,'rgba(90,235,255,.9)')}
- stroke(graticule(),'rgba(110,230,255,.42)',.8,10,'rgba(80,230,255,.9)')
+ if(land){const fa=R<4000?.14:Math.max(0,.14*(1-(R-4000)/16000));if(fa>0){ctx.beginPath();path(land);ctx.fillStyle=`rgba(130,240,255,${fa})`;ctx.fill()}stroke(land,'rgba(170,248,255,.85)',1.1,0,'')}
+ stroke(graticule(),'rgba(110,230,255,.42)',.8,0,'')
  stroke(equator,'#ffb347',1.8,16,'rgba(255,170,60,.95)')
  drawRelief()
- stroke(graticule(),'rgba(110,230,255,.5)',.6,6,'rgba(80,230,255,.8)') // the grid again, over the relief
+ stroke(graticule(),'rgba(110,230,255,.5)',.6,0,'') // the grid again, over the relief
  // county shapes: all faint, the picked region bright
  if(counties){const on=pick?GROUP[pick]||[pick]:[]
   for(const k in counties){const hit=on.includes(k);ctx.beginPath();path(counties[k]);if(hit){ctx.fillStyle='rgba(120,240,255,.16)';ctx.fill()}
@@ -117,12 +117,13 @@ function frame(now){
  }else{
   if(!down&&pts.size===0){
    // coasts like the cube: the speed above the resting turn dies off with the cube's curve; the resting turn stays (none while a place is picked)
-   const base=REDUCE||pick||still?[0,0]:[-SPIN,0],ex=[w[0]-base[0],w[1]-base[1]],sp=Math.hypot(...ex)*Math.PI/180
+   const base=REDUCE||pick||still||lz>2?[0,0]:[-SPIN,0],ex=[w[0]-base[0],w[1]-base[1]],sp=Math.hypot(...ex)*Math.PI/180
    const k=Math.exp(-(.45+.75*Math.exp(-sp/3))*dt)
    w=[base[0]+ex[0]*k,base[1]+ex[1]*k]
    rot[0]+=w[0]*dt;rot[1]=clampLat(rot[1]+w[1]*dt);if(Math.abs(rot[1])>=90)w[1]=0
   }
   lz+=(lzGoal-lz)*(1-Math.exp(-10*dt))
+  if(hint&&lz>2){hint.hidden=true;hint=null}
   // reaching the handoff scale over a place: its terrain takes over
   if(lz<lzMax-.3)noDive=false
   if(!diveSite&&!noDive&&lz>=lzMax-.02&&pts.size<2){const s=nearestSite(.026);if(s){lz=lzMax;openDive(s)}}
@@ -160,7 +161,7 @@ function loadData(){if(loading)return;loading=true
 function setOpen(o){
  if(!o&&diveSite){diveSite=null;dive.hidden=true;dive.removeAttribute('src');back.hidden=true;cv.style.opacity=1}
  if(!o&&open&&window.terrainGoto){const c=center();window.terrainGoto(c[1],c[0],EARTH/R)} // the terrain takes the globe's place and scale
- open=o;box.hidden=!o;btn.setAttribute('aria-pressed',o);btn.textContent=o?'Close globe':'Globe'
+ open=o;window.globeOpen=o;box.hidden=!o;btn.setAttribute('aria-pressed',o);btn.textContent=o?'Close globe':'Globe'
  if(o){loadData();size();start();cv.focus()
   // opened from the terrain: the globe starts at the terrain's current place and scale
   const s=window.terrainSpot&&window.terrainSpot()
@@ -213,7 +214,7 @@ const up=e=>{
   const a=tr.filter(t=>e.timeStamp-t[0]<90)
   if(swiped)still=false
   if(swiped&&a.length){const T=Math.max((e.timeStamp-a[0][0])/1000,.03);w=[a.reduce((s,t)=>s+t[1],0)/T,a.reduce((s,t)=>s+t[2],0)/T];const l=Math.hypot(...w);if(l>FLICK_MAX)w=w.map(v=>v*FLICK_MAX/l)}
-  else if(!anim)w=[pick||REDUCE||still?0:-SPIN,0]
+  else if(!anim)w=[pick||REDUCE||still||lz>2?0:-SPIN,0]
  }
 }
 cv.addEventListener('pointerup',up)
@@ -223,7 +224,7 @@ cv.addEventListener('pointerleave',()=>{if(!down)hover=null})
 cv.addEventListener('wheel',e=>{e.preventDefault();const now=performance.now()
  streak=now-lastWheel>260?1:streak+1;lastWheel=now;anim=null
  const dir=e.deltaY<0?1:-1
- lzGoal=clampLz(lzGoal+dir*.02*Math.min(streak,14)*Math.min(2,Math.max(.4,Math.abs(e.deltaY)/40)))},{passive:false})
+ lzGoal=clampLz(lzGoal+dir*.03*Math.min(streak,8)*Math.min(2,Math.max(.8,Math.abs(e.deltaY)/40)))},{passive:false})
 cv.addEventListener('keydown',e=>{const s=3;let k=true
  if(e.key==='ArrowLeft')rot[0]+=s;else if(e.key==='ArrowRight')rot[0]-=s;else if(e.key==='ArrowUp')rot[1]=clampLat(rot[1]-s);else if(e.key==='ArrowDown')rot[1]=clampLat(rot[1]+s);else k=false
  if(k){e.preventDefault();anim=null;w=[0,0]}})
