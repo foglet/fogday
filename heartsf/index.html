@@ -99,7 +99,7 @@ const sky=(()=>{const x=$('cosmos').getContext('2d'),R=(a,b)=>a+Math.random()*(b
    const b=t*.95+m.turn,P=place(m,t,w,h,k),N=place(m,t+.05,w,h,k),dx=N[0]-P[0],dy=N[1]-P[1],v=Math.hypot(dx,dy)||1,up=ease(.62+.75*Math.sin(b+.5));
    return[P[0],P[1],dx/v*1.05*up+m.tilt*.4+Math.sin(t*m.spin+m.turn)*.16,Math.max(0,Math.min(1,Math.sin(b)*1.8)),(dx<0?-1:1)*Math.max(.6,Math.tanh(Math.abs(dx/v)*4)),P[2],P[3],up]};
  const fly=(x,w,h,t,front,k)=>{for(const m of crew){const a=(t-m.start)/m.life;if(a<0||a>1)continue;const[X,Y,q,burn,side,near,deep,up]=pose(m,t,w,h,k);if(near!==front)continue;const z=m.size*k*deep;
-    for(let i=44;i>0;i--){const o=i*.035,[X,Y,q,b,side]=pose(m,t-o,w,h,k);if(b<.05)continue;const c=Math.cos(q),n=Math.sin(q),u=-6*side*z,v=(12+i*.5)*z;x.globalAlpha=.075*b*(1-i/45);x.fillStyle='#dfe8ff';x.beginPath();x.arc(X+u*c-v*n,Y+u*n+v*c,(1.8+i*.16)*z,0,tau);x.fill()}
+    x.strokeStyle='#dfe8ff';x.lineCap='butt';for(let i=44,l=null;i>0;i--){const[X,Y,q,b,side]=pose(m,t-i*.035,w,h,k),c=Math.cos(q),n=Math.sin(q),u=-6*side*z,v=(12+i*.5)*z,e=[X+u*c-v*n,Y+u*n+v*c];if(b>=.05&&l){x.globalAlpha=.2*b*(1-i/45);x.lineWidth=(3.6+i*.32)*z;x.beginPath();x.moveTo(...l);x.lineTo(...e);x.stroke()}l=e}
     x.save();x.globalAlpha=1;x.translate(X,Y);x.rotate(q);x.scale(z*side,z);
     if(burn>.05){const L=(16+3*Math.sin(t*41+m.turn)+2*Math.sin(t*67))*burn;for(const[c,wd,ln]of[['#ff8a3c',3.1,1],['#ffd98a',2,.68],['#e8f6ff',1.1,.4]]){x.fillStyle=c;x.beginPath();x.moveTo(-6-wd,8);x.quadraticCurveTo(-6-wd*.8,8+L*ln*.6,-6,8+L*ln);x.quadraticCurveTo(-6+wd*.8,8+L*ln*.6,-6+wd,8);x.fill()}}
     const f=(c,...b)=>{x.fillStyle=c;x.fillRect(...b)},e=(c,...b)=>{x.fillStyle=c;x.beginPath();x.ellipse(...b,0,0,tau);x.fill()};
@@ -206,9 +206,11 @@ vec3 field(vec2 p){float X=sqrt(p.x*p.x+.0012);vec2 g=vec2(X/1.12,(p.y-TOP+1.86)
 // above 0 inside the heart, 0 on its surface. xyz: slope, w: value
 vec4 heart(vec3 p){vec3 u=field(p.xy);return vec4(u.yz,-2.*p.z/(DEEP*DEEP),u.x-p.z*p.z/(DEEP*DEEP));}
 uniform float mir;vec2 cover(vec2 uv,float a,float b){return(uv-.5)*vec2(mir,1)*(a>b?vec2(1,b/a):vec2(a/b,1))+.5;}  // a: picture asked for, b: picture there is
-// the camera view behind the heart as soft square pixels, 50 across, counted from the left edge and the top. The grid travels with the heart; its colors stay true to the place they cover
-const float CELL=2./50.;   // 50 squares across the heart
-vec2 square(vec2 u){vec2 a=vec2(-1,TOP);return a+(floor((u-a)/CELL)+.5)*CELL;}   // the middle of the square a point is in
+// the camera view behind the heart as soft square pixels, 50 across, counted from the left edge and the top. The grid travels with the heart and goes round its edge:
+// the more the surface turns away, the further it has slid (ROUND: how round the edge is)
+const float ROUND=.42,OUT=1.+ROUND*.3984,CELL=2.*OUT/50.;   // 50 squares across the heart
+vec2 slide(vec3 n){float t=min(length(n.xy),1.)*.98;return n.xy*(t>.01?ROUND*(asin(t)-t)/t:0.);}
+vec2 square(vec2 u){vec2 a=vec2(-OUT,TOP+OUT-1.);return a+(floor((u-a)/CELL)+.5)*CELL;}   // the middle of the square a point is in
 vec3 pixels(vec2 u){vec2 k=square(u),q=cover((k+off)*zoom/res+.5,res.x/res.y,aR.x/aR.y);
  float l=log2(max(CELL*zoom*(res.x/res.y>aR.x/aR.y?aR.x/res.x:aR.y/res.y),1.));   // the picture's own pixels under one block, averaged
  vec2 e=vec2(.22*exp2(l))/aR;return(textureLod(rear,q+e,l).rgb+textureLod(rear,q-e,l).rgb+textureLod(rear,q+vec2(e.x,-e.y),l).rgb+textureLod(rear,q+vec2(-e.x,e.y),l).rgb)*.25;}
@@ -225,7 +227,7 @@ void main(){vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;o=face=vec4(0);
    if(b<bd){bd=b;bt=t;}if(b<.0005){hit=true;break;}
    if(g>0.)b=min(-h.w/g,b*1.15);t+=min(b*.85,.22);if(t>31.4)break;}
   float a=hit?1.:clamp(1.-bd/px,0.,1.);
-  if(a>0.){o=vec4(min(shade(u),1.)*a,a);face=vec4(normalize(M*-heart(q+v*bt).xyz)*.5+.5,1);}}}`;
+  if(a>0.){vec3 n=normalize(M*-heart(q+v*bt).xyz);o=vec4(min(shade(u+slide(n)),1.)*a,a);face=vec4(n*.5+.5,1);}}}`;
 const FS=`#version 300 es
 precision highp float;
 uniform vec2 res;uniform float zoom;uniform vec2 aR,off;uniform mat3 M;uniform sampler2D rear;uniform int aa;uniform vec4 F[NF];uniform float side[6],dip[17];layout(location=0)out vec4 o;layout(location=1)out vec4 face;
@@ -337,9 +339,16 @@ ${SET}
 float h1(vec2 g,float s){vec3 q=fract(vec3(g.xyx+s*7.31+seed)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 float px;   // one screen pixel
+// A pattern is not laid on flat: where the heart curves away, near its outline, it goes round the edge, as printed paper round a ball. slid: how far the pattern has slid here (bend: the same, while one is being drawn),
+// tight: how much it is pressed together. The outline is found by feeling around within reach: how much of the heart is there, and to which side it is missing
+vec2 bend=vec2(0),slid=vec2(0);float tight=1.;
+void wrap(vec2 s){const float reach=.42;float l=log2(max(reach*zoom*.2,1.)),n=0.,sum=0.;vec2 v=vec2(0);
+ for(int i=0;i<28;i++){float q=(float(i)+.5)/28.,t=float(i)*2.39996;vec2 e=sqrt(q)*vec2(cos(t),sin(t));float a=textureLod(sc,s+e*reach*zoom/res,l).a;n+=a;sum+=1.;v-=a*e;}
+ float u=clamp((n/sum-.35)/.65,0.,1.),t=(1.-u*(.785+.215*u*u*u*u))*.975,m=length(v);
+ slid=v/max(m,.35)*reach*(asin(t)-t);tight=min(1./sqrt(1.-t*t),4.);}
 float ed(float d){return clamp(.5-d/px,0.,1.);}   // inside a shape whose distance is below 0
 // the heart's color around p, averaged over a patch w wide. Past its rim the nearest color it has
-vec3 src(vec2 p,float w){vec2 uv=(p+off)*zoom/res+.5;float l=max(0.,log2(w*zoom));
+vec3 src(vec2 p,float w){p-=bend;vec2 uv=(p+off)*zoom/res+.5;float l=max(0.,log2(w*zoom));
  for(int i=0;i<4;i++){vec4 t=textureLod(sc,uv,l);if(t.a>.12)return t.rgb/t.a;l+=1.5;}return textureLod(sc,vec2(.5),20.).rgb/max(textureLod(sc,vec2(.5),20.).a,.01);}
 float lum(vec3 c){return dot(c,LW);}
 vec3 dots(vec2 p){float cell=2./cols;vec2 g=floor(p/cell),k=(g+.5)*cell,q=vec2(k.x*.5+.5,.5-k.y/1.735);float n=h1(g,1.),r=cell*.5*dm;
@@ -395,7 +404,8 @@ vec3 poster(vec2 p){vec3 c=src(p,prn);float s=max(.05,range.y-range.x),l=clamp((
  float lb=l+(h1(floor(p/.005),11.)-.5)*pstip*.34,e=prn*.6;vec2 k=vec2(e,0);vec2 g=vec2(lum(src(p+k,e))-lum(src(p-k,e)),lum(src(p+k.yx,e))-lum(src(p-k.yx,e)))/s;
  int q=lb<.2?0:l<.44?1:l<.68?2:l<.9?3:4;vec3 r=pr[q];if(q>0&&q<4&&w>pacc)r=pr[5];else if(q==1&&l>.44-phat*.16&&fract((p.x-p.y)/.02)<.42)r=pr[5];
  return length(g)>mix(.75,.22,plines)?pr[0]:r;}
-vec3 skin(vec2 p){return warh>0.?warhol(p):mine>0.?blocks(p):guil>0.?engrave(p):seu>0.?dabs(p):px_>0.?art(p):prn>0.?poster(p):base(p);}
+vec3 skin(vec2 p){if(clean>.5&&warh+mine+guil+seu+px_+prn<=0.)return base(p);
+ float e=px;bend=slid;p+=slid;px*=.5+.5*tight;vec3 c=warh>0.?warhol(p):mine>0.?blocks(p):guil>0.?engrave(p):seu>0.?dabs(p):px_>0.?art(p):prn>0.?poster(p):base(p);px=e;bend=vec2(0);return c;}
 vec3 scr(vec3 a,vec3 b){return 1.-(1.-clamp(a,0.,1.))*(1.-clamp(b,0.,1.));}
 vec3 hue(float h){return clamp(abs(mod(h*6.+vec3(0,4,2),6.)-3.)-1.,0.,1.);}
 float curve(float v,float a){return clamp(.5+(v-.5)*a+(v-.5)*(1.-abs(2.*v-1.))*(a-1.)*.5,0.,1.);}
@@ -430,7 +440,7 @@ vec3 lights(vec3 c,vec2 p){
  if(streak>0.){float s=0.;for(int i=-5;i<6;i++){float v=clamp((lum(src(p+vec2(float(i)*.11,0),.045))-.6)/.4,0.,1.);s+=v*v*(1.-abs(float(i))/6.);}c=scr(c,vec3(.55,.8,1)*min(1.,streak*1.4)*s*.24);}return c;}
 void main(){vec2 s=gl_FragCoord.xy/res;px=1./zoom;vec2 at=cover(s,res.x/res.y,aR.x/aR.y);vec3 b=under(textureLod(rear,at,0.).rgb,s);
  vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off,p=u;float a=edge(s);
- if(a>0.){float c=shift*.05;   // color fringes, and bands of the heart pushed sideways
+ if(a>0.){wrap(s);float c=shift*.05;   // color fringes, and bands of the heart pushed sideways
   if(glitch>0.){float n=3.+floor(glitch*14.+.5);for(float i=0.;i<n;i++){float y=h1(vec2(i,30),15.)*1.8-.9,h=h1(vec2(i,31),15.);if(p.y<y&&p.y>y-max(.008,h*h*.2)){p.x-=(h1(vec2(i,32),15.)-.5)*glitch*.6;if(h1(vec2(i,33),15.)<.5)c+=glitch*.034;break;}}}
   vec3 r=tone(p);if(c>0.){r.r=tone(p-vec2(c,0)).r;r.b=tone(p+vec2(c,0)).b;}
   b=set(b,lights(r,u),a,s,at);}
