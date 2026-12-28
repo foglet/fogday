@@ -5,7 +5,7 @@
 <link rel="canonical" href="https://fogday.com/heartsf/">
 <meta name="theme-color" content="#1d2841">
 <meta property="og:site_name" content="heartsf"><meta property="og:title" content="A crystal heart for San Francisco"><meta property="og:description" content="It floats in the scene around you.">
-<meta property="og:type" content="website"><meta property="og:url" content="https://fogday.com/heartsf/"><meta property="og:image" content="https://fogday.com/heartsf/banner.jpg?v=12">
+<meta property="og:type" content="website"><meta property="og:url" content="https://fogday.com/heartsf/"><meta property="og:image" content="https://fogday.com/heartsf/banner.jpg?v=13">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon-180.png"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -94,7 +94,7 @@ const FACES=(()=>{let v=[];for(let i=0;i<EDGE.length;i+=2)v.push([EDGE[i],EDGE[i
 const gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false});
 const FS=`#version 300 es
 precision highp float;
-uniform vec2 res;uniform float zoom;uniform vec2 aR,off;uniform mat3 M;uniform sampler2D rear,spill;uniform int aa;uniform vec4 F[NF];out vec4 o;
+uniform vec2 res;uniform float zoom;uniform vec2 aR,off;uniform mat3 M;uniform sampler2D rear;uniform int aa;uniform vec4 F[NF];out vec4 o;
 vec2 cover(vec2 uv,float a,float b){return(uv-.5)*(a>b?vec2(1,b/a):vec2(a/b,1))+.5;}  // a: picture asked for, b: picture there is
 vec3 back(vec2 s,float l){float v=res.x/res.y;return textureLod(rear,cover(s,v,aR.x/aR.y),l).rgb;}
 vec3 mean;   // the camera picture's overall color
@@ -139,13 +139,6 @@ vec4 crystal(vec2 u){vec3 p=vec3(0,0,30.)*M,d=normalize(vec3(u,-30.))*M;   // ti
  col=mix(col,col*col*(3.-2.*min(col,1.)),.35);col=mix(col,vec3(1.)*max(.55,L*1.4),e1*.22);col=mix(col,vec3(1),e0*.42);   // creases catch the light
  return vec4(col,1);}
 void main(){vec2 s=gl_FragCoord.xy/res;vec3 col=back(s,0.);vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;mean=textureLod(rear,vec2(.5),12.).rgb;
- // the light the crystal throws down, lying on a floor below it that runs toward you
- {float z=(-.86-u.y-off.y)/.32;vec2 f=vec2(u.x/(1.+.10*z),z);
-  if(z>-1.1&&z<3.1&&abs(f.x)<2.3){vec2 q=vec2(f.x/4.8+.5,(f.y+1.6)/4.8);float b=1.3+.5*clamp(z+.4,0.,2.5),e=.0022*exp2(b);
-   vec3 g=(textureLod(spill,q+vec2(e,e*.4),b).rgb+textureLod(spill,q+vec2(-e*.4,e),b).rgb+textureLod(spill,q+vec2(-e,-e*.4),b).rgb+textureLod(spill,q+vec2(e*.4,-e),b).rgb)*.25;
-   g*=2.3*smoothstep(-1.1,-.5,z)*exp(-.15*length(f-vec2(0,.8)))*smoothstep(2.3,1.6,abs(f.x))*mix(vec3(1),mean/max(max(mean.r,max(mean.g,mean.b)),.05),.6);
-   float m=max(g.r,max(g.g,g.b));if(m>.002){g*=1./(1.+.55*m);m=max(g.r,max(g.g,g.b));   // it adds light, and on bright ground, where there is no room for more, it colors it instead
-    vec3 hue=g/m;col=mix(col,col*mix(vec3(1),hue,.85),min(1.,m*1.1));col+=g*(.30+.55*sqrt(col))*(1.-.45*col);}}}
  if(abs(u.x)<1.2&&abs(u.y)<1.1){dim=clamp(.52/max(dot(mean,vec3(.3,.59,.11)),.02),.95,2.2);vec4 sum=vec4(0);
   for(int i=0;i<aa;i++){vec2 j=i==0?vec2(.125,.375):i==1?vec2(-.125,-.375):i==2?vec2(-.375,.125):vec2(.375,-.125);vec4 c=crystal(u+(aa==1?vec2(0):j)/zoom);sum+=vec4(min(c.rgb,1.)*c.a,c.a);}
   sum/=float(aa);col=col*(1.-sum.a)+sum.rgb;}
@@ -156,50 +149,11 @@ if(gl){const sh=(t,s)=>{const h=gl.createShader(t);gl.shaderSource(h,s);gl.compi
 void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}`));
  gl.attachShader(P,sh(gl.FRAGMENT_SHADER,FS.replaceAll('NF',FACES.length)));
  gl.linkProgram(P);gl.useProgram(P);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
- for(const n of['res','zoom','off','M','aR','rear','aa','F','spill'])U[n]=gl.getUniformLocation(P,n);
+ for(const n of['res','zoom','off','M','aR','rear','aa','F'])U[n]=gl.getUniformLocation(P,n);
  ['rear'].forEach((n,i)=>{tex[n]={t:gl.createTexture(),i,w:1,h:1};gl.uniform1i(U[n],i);gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[n].t);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);const w=gl.MIRRORED_REPEAT;gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,w);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,w)})}
 if(gl)gl.uniform4fv(U.F,FACES.flat());
-// ---------- the light thrown down, worked out as on fogday.com/cube: rays from a lamp high behind the heart are followed through the facets, split into
-// colors where they leave, and drawn where they land. Neighboring rays that took the same way through make a patch; the tighter it lands, the brighter
-let cast=()=>{};
-if(gl){const half=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')),Q=512,sh=(t,c)=>{const h=gl.createShader(t);gl.shaderSource(h,c);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(h));return h};
- const G=gl.createProgram();gl.attachShader(G,sh(gl.VERTEX_SHADER,`#version 300 es
-layout(location=0)in vec2 p;layout(location=1)in vec3 c;out vec3 k;void main(){k=c;gl_Position=vec4(p.x/2.4,(p.y-.8)/2.4,0,1);}`));
- gl.attachShader(G,sh(gl.FRAGMENT_SHADER,`#version 300 es
-precision highp float;in vec3 k;out vec4 o;void main(){o=vec4(k,1);}`));gl.linkProgram(G);
- const bare=gl.createVertexArray(),va=gl.createVertexArray(),vb=gl.createBuffer(),tx=gl.createTexture(),fb=gl.createFramebuffer();
- gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tx);gl.texStorage2D(gl.TEXTURE_2D,10,half?gl.RGBA16F:gl.RGBA8,Q,Q);
- for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
- gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tx,0);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
- gl.bindVertexArray(va);gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(0,2,gl.FLOAT,false,20,0);gl.vertexAttribPointer(1,3,gl.FLOAT,false,20,8);gl.bindVertexArray(bare);
- gl.useProgram(P);gl.uniform1i(U.spill,1);gl.activeTexture(gl.TEXTURE0);
- const N=1.55,FLOOR=1.75,NF=FACES.length,F=new Float64Array(FACES.flat()),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],unit=v=>{const l=Math.hypot(...v);return v.map(c=>c/l)};
- const L=unit([.20,-.93,.12]),A=unit([L[1],-L[0],0]),B=[A[1]*L[2]-A[2]*L[1],A[2]*L[0]-A[0]*L[2],A[0]*L[1]-A[1]*L[0]];
- // seven colors, red to violet, that add up to white
- const W=7,ink=Array.from({length:W},(_,i)=>[.08,.48,.88].map(c=>Math.exp(-(((i/(W-1)-c)/.17)**2)))),all=[0,1,2].map(c=>ink.reduce((s,k)=>s+k[c],0));
- const hit=(p,d)=>{let t0=-1e9,t1=1e9,a=0,b=0;for(let i=0;i<NF*4;i+=4){const k=d[0]*F[i]+d[1]*F[i+1]+d[2]*F[i+2],t=(F[i+3]-p[0]*F[i]-p[1]*F[i+1]-p[2]*F[i+2])/(Math.abs(k)<1e-7?1e-7:k);if(k<0){if(t>t0){t0=t;a=i}}else if(t<t1){t1=t;b=i}}return[t0,a,t1,b]};
- const bend=(d,n,c,r)=>{const k=1-r*r*(1-c*c);if(k<0)return null;const q=r*c-Math.sqrt(k);return[r*d[0]+q*n[0],r*d[1]+q*n[1],r*d[2]+q*n[2]]};   // n against d, c=-n.d
- const S=40,wide=2.5,data=new Float32Array(S*S*2*W*15);
- cast=M=>{const into=v=>[M[0]*v[0]+M[1]*v[1]+M[2]*v[2],M[3]*v[0]+M[4]*v[1]+M[5]*v[2],M[6]*v[0]+M[7]*v[1]+M[8]*v[2]],D=into(L),rays=[];
-  for(let j=0;j<=S;j++)for(let i=0;i<=S;i++){const a=(i/S-.5)*wide,b=(j/S-.5)*wide;let p=into([0,1,2].map(c=>A[c]*a+B[c]*b-L[c]*4)),d=D,s=1;
-   let h=hit(p,d);const p2=[-p[0],p[1],p[2]],d2=[-d[0],d[1],d[2]],g=hit(p2,d2);if(!(h[0]<h[2])||g[0]<g[2]&&g[0]<h[0]){if(!(g[0]<g[2])){rays.push(null);continue}h=g;p=p2;d=d2;s=-1}
-   p=p.map((c,k)=>c+d[k]*h[0]);let n=[F[h[1]],F[h[1]+1],F[h[1]+2]],key=s*(h[1]+1),out=null;d=bend(d,n,-dot(d,n),1/N);if(!d){rays.push(null);continue}
-   for(let k=0;k<7;k++){const e=hit(p.map((c,q)=>c-d[q]*1e-6),d);p=p.map((c,q)=>c+d[q]*e[2]);key=key*131%1000003+e[3];if(e[3]===0){d=[-d[0],d[1],d[2]];p[0]=0;s=-s;continue}
-    n=[F[e[3]],F[e[3]+1],F[e[3]+2]];const c=dot(d,n);
-    if(1-N*N*(1-c*c)>.02){const w=[];for(let j=0;j<W;j++){const q=bend(d,n.map(v=>-v),c,N-.05+.13*j/(W-1));if(!q){w.push(null);continue}
-      const X=(v,r)=>M[r]*v[0]*s+M[r+3]*v[1]+M[r+6]*v[2],y=X(q,1);if(y>-.12){w.push(null);continue}const t=(-FLOOR-X(p,1))/y;w.push(t<0?null:[X(p,0)+X(q,0)*t,X(p,2)+X(q,2)*t])}out=w;break}
-    d=d.map((v,q)=>v-2*c*n[q])}
-   rays.push(out?{key,w:out}:null)}
-  let m=0;const cell=(wide/S)**2/2;
-  for(let j=0;j<S;j++)for(let i=0;i<S;i++){const a=rays[j*(S+1)+i],b=rays[j*(S+1)+i+1],c=rays[(j+1)*(S+1)+i],d=rays[(j+1)*(S+1)+i+1];
-   for(const[x,y,z]of[[a,b,c],[b,d,c]]){if(!x||!y||!z||x.key!==y.key||x.key!==z.key)continue;
-    for(let k=0;k<W;k++){const p=x.w[k],q=y.w[k],r=z.w[k];if(!p||!q||!r)continue;const area=Math.abs((q[0]-p[0])*(r[1]-p[1])-(r[0]-p[0])*(q[1]-p[1]))/2,g=Math.min(2.6,cell/Math.max(area,1e-6))*(half?1:.4);
-     for(const v of[p,q,r]){data[m++]=v[0];data[m++]=v[1];for(let c=0;c<3;c++)data[m++]=ink[k][c]/all[c]*g}}}}
-  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,Q,Q);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(G);gl.bindVertexArray(va);gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,m),gl.DYNAMIC_DRAW);
-  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.drawArrays(gl.TRIANGLES,0,m/5);gl.disable(gl.BLEND);gl.bindVertexArray(bare);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  gl.activeTexture(gl.TEXTURE1);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);gl.useProgram(P)}}
-else $('hint').textContent='This browser cannot draw the heart';
+if(!gl)$('hint').textContent='This browser cannot draw the heart';
 const load=(n,src,w,h)=>{const t=tex[n];if(!t)return;gl.activeTexture(gl.TEXTURE0+t.i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);gl.generateMipmap(gl.TEXTURE_2D);t.w=w;t.h=h};
 load('rear',plaza,1024,1024);
 // sway: how far the phone's own movement has turned the heart; drift: how far it has slid it; bob, lean: hovering
@@ -207,7 +161,6 @@ const sway={x:0,y:0,z:0},drift={x:0,y:0};let bob=0,lean=0,idle=0;
 const push={x:0,y:0};   // speed given by the accelerometer; it dies away without swinging back
 let fine=2,scale=1;   // samples a pixel and sharpness: both step down by themselves on a phone that cannot keep up
 // pose: which way the heart is turned (a quaternion), spin: how fast and about what. The same free turning as fogday.com/cube
-let lay=null,beat=0;
 let turnq=[0,0,0,1],spin=[0,0,0],home=null,held=false,W=0,H=0,zoom=1;
 function turn(v){const a=Math.hypot(...v);if(a<1e-7)return;const s=Math.sin(a/2)/a,[x,y,z]=v.map(c=>c*s),w=Math.cos(a/2),[i,j,k,l]=turnq;
  turnq=[w*i+x*l+y*k-z*j,w*j-x*k+y*l+z*i,w*k+x*j-y*i+z*l,w*l-x*i-y*j-z*k];const n=Math.hypot(...turnq);turnq=turnq.map(c=>c/n)}
@@ -217,8 +170,6 @@ function draw(w,h,n4=fine){if(!gl)return;if(cv.width!==w||cv.height!==h){cv.widt
  for(let k=0;k<9;k+=3){const p=R[k],q=R[k+1];R[k]=e*p-f*q;R[k+1]=f*p+e*q}
  const[i,j,k,l]=turnq,Q=[1-2*(j*j+k*k),2*(i*j+l*k),2*(i*k-l*j),2*(i*j-l*k),1-2*(i*i+k*k),2*(j*k+l*i),2*(i*k+l*j),2*(j*k-l*i),1-2*(i*i+j*j)],T=[];
  for(let c=0;c<3;c++)for(let r=0;r<3;r++)T.push(R[r]*Q[c*3]+R[r+3]*Q[c*3+1]+R[r+6]*Q[c*3+2]);
- // the light on the floor is worked out again when the heart has turned enough to show
- if(!lay||T.some((v,i)=>Math.abs(v-lay[i])>.004)&&++beat%2===0){lay=T;cast(T)}
  gl.viewport(0,0,w,h);gl.uniformMatrix3fv(U.M,false,T);gl.uniform2f(U.off,.13*Math.tanh(drift.x/.13),.2*Math.tanh(drift.y/.2)+bob);gl.uniform2f(U.aR,tex.rear.w,tex.rear.h);gl.uniform1i(U.aa,n4);gl.drawArrays(gl.TRIANGLES,0,3)}
 const fit=()=>{const r=Math.min(devicePixelRatio||1,2)*scale;W=Math.max(1,Math.round(cv.clientWidth*r));H=Math.max(1,Math.round(cv.clientHeight*r));sized()};new ResizeObserver(fit).observe(cv);fit();
 
