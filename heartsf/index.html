@@ -50,7 +50,9 @@ button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 #tools button,#flip{width:48px;height:44px;padding:0;display:grid;place-items:center;background:none;border:0;color:var(--ink)}
 #tools .f{fill:currentColor;fill-opacity:.34}
 #kind[data-kind=crystal] #g1,#kind[data-kind=pixel] #g0{display:none}
-:is(#wand,#flip)[aria-pressed=true]{color:var(--go)}
+/* a tapped icon lights up green and fades back to how it was */
+.lit{animation:lit 2.5s ease-out}
+@keyframes lit{from{color:var(--go)}to{color:var(--ink)}}
 #flip:disabled{opacity:.5}
 #told{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
@@ -69,18 +71,20 @@ const sky=(()=>{const x=pen(2,2),R=(a,b)=>a+Math.random()*(b-a),any=a=>a[Math.ra
  const course=v=>{const a=R(0,tau);return{x:R(.13,.87),y:R(.12,.88),vx:Math.cos(a)*v,vy:Math.sin(a)*v,bend:R(-.55,.55),turn:R(1.2,3.4)}},
   at=(b,t)=>{const u=Math.hypot(w,h),c=b.bend*(1-Math.cos(t*b.turn))/b.turn;return[b.x*w+(b.vx*t-b.vy*c)*u,b.y*h+(b.vy*t+b.vx*c)*u]},
   shape=(n,f)=>{const p=new Path2D();for(let i=0;i<n;i++)p[i?'lineTo':'moveTo'](...f(i));p.closePath();return p};
+ // the astronauts behind the heart are part of the sky, those in front are drawn over it
+ const fly=(x,w,h,t,front,k)=>{for(const m of crew){const a=(t-m.start)/m.life;if(m.front!==front||a<0||a>1)continue;const l=(a-.5)*(1.6*Math.hypot(w,h)+80*k),dx=Math.cos(m.a),dy=Math.sin(m.a);x.save();x.globalAlpha=1;x.translate(m.X*w+dx*l,m.Y*h+dy*l+Math.sin(t*1.1+m.turn)*3*k);x.rotate(m.tilt+Math.sin(t*m.spin+m.turn)*.5);x.scale(m.size*k*(dx<0?-1:1),m.size*k);
+    const f=(c,...b)=>{x.fillStyle=c;x.fillRect(...b)},e=(c,...b)=>{x.fillStyle=c;x.beginPath();x.ellipse(...b,0,0,tau);x.fill()};
+    f('#aab5bf',-9,-5,6,13);x.strokeStyle='#e3e8ed';x.lineWidth=4;x.lineCap='round';x.beginPath();const g=Math.sin(t*1.7+m.turn);for(const[a,b,c,d]of[[-4,-2,-11,3+g],[4,-2,11,-7-2*g],[-3,6,-6-g,15],[3,6,8+g,13]]){x.moveTo(a,b);x.lineTo(c,d)}x.stroke();
+    f('#e5e8eb',-5,-5,10,13);e('#e5e8eb',0,-10,6,6);e('#bd934b',1,-10,4.5,3.5);e('#ffe9b0',2.6,-11.2,1.1,.7);f('#778c9e',-3,-2,6,4);x.restore()}};
  const paint=(t,cw,ch)=>{cw=Math.max(1,cw);ch=Math.max(1,ch);if(cw!==w||ch!==h){w=cw;h=ch;const k=Math.min(1.5,1200/Math.max(w,h));x.canvas.width=Math.round(w*k);x.canvas.height=Math.round(h*k);x.setTransform(k,0,0,k,0,0);
    ground=[['#112753',.22,.28],['#0b2047',.80,.82]].map(([c,a,b])=>{const g=x.createRadialGradient(a*w,b*h,0,a*w,b*h,Math.max(w,h)*.55);g.addColorStop(0,c);g.addColorStop(1,c+'00');return g});
    stars=Array.from({length:Math.max(72,Math.min(480,Math.round(w*h/1900)))},()=>{const kind=any([0,0,0,0,4,4,6]),size=kind?R(1.4,3.8):R(.35,1.25),X=R(0,w),Y=R(0,h),o=R(-.4,.4),dot=q=>{const p=new Path2D();p.arc(X,Y,q,0,tau);return p};
     return{path:kind?shape(kind*2,i=>{const a=o+i*Math.PI/kind,q=i%2?size*.24:size;return[X+Math.cos(a)*q,Y+Math.sin(a)*q]}):dot(size),glint:kind?dot(size*.95):null,color:any(['#cfdbff','#b4caff','#f4e4cf','#d3dbff','#d7c8ff']),bright:R(.46,.9),speed:R(1.1,3),phase:R(0,tau)}})}
   x.globalAlpha=1;x.fillStyle='#06122b';x.fillRect(0,0,w,h);for(const g of ground){x.fillStyle=g;x.fillRect(0,0,w,h)}
   for(const s of stars){const k=.5+.5*Math.sin(s.phase+t*s.speed);x.fillStyle=s.color;if(s.glint){x.globalAlpha=s.bright*.2*k**4;x.fill(s.glint)}x.globalAlpha=s.bright*(.16+.84*k*k);x.fill(s.path)}
-  if(!calm){visit||=t+1.5;   // an astronaut, now and then two, floats by: the one of fogday.com/automata. Mostly above or below the heart, sometimes behind it
-   if(t>=visit){const n=Math.random()<.45?2:1,d=any([1,-1]),up=any([1,0]);for(let i=0;i<n;i++)crew.push({start:t+i*R(.8,2.2),d,size:R(1.5,2.3)*(i?.8:1),y:(Math.random()<.2&&!i?R(.3,.6):up^i?R(.12,.2):R(.76,.82))*h,rise:R(-.05,.05)*h,life:R(11,16),turn:R(0,tau),spin:R(.35,.6)});visit=t+R(17,28)}
-   crew=crew.filter(m=>t-m.start<m.life);for(const m of crew){const a=(t-m.start)/m.life;if(a<0)continue;x.save();x.globalAlpha=1;x.translate(w/2+m.d*(a-.5)*(w+90),m.y+m.rise*(a-.5)+Math.sin(t*1.1+m.turn)*4);x.rotate(Math.sin(t*m.spin+m.turn)*.45);x.scale(m.size*m.d,m.size);
-    const f=(c,...b)=>{x.fillStyle=c;x.fillRect(...b)},e=(c,...b)=>{x.fillStyle=c;x.beginPath();x.ellipse(...b,0,0,tau);x.fill()};
-    f('#aab5bf',-9,-5,6,13);x.strokeStyle='#e3e8ed';x.lineWidth=4;x.lineCap='round';x.beginPath();const k=Math.sin(t*1.7+m.turn);for(const[a,b,c,d]of[[-4,-2,-11,3+k],[4,-2,11,-7-2*k],[-3,6,-6-k,15],[3,6,8+k,13]]){x.moveTo(a,b);x.lineTo(c,d)}x.stroke();
-    f('#e5e8eb',-5,-5,10,13);e('#e5e8eb',0,-10,6,6);e('#bd934b',1,-10,4.5,3.5);e('#ffe9b0',2.6,-11.2,1.1,.7);f('#778c9e',-3,-2,6,4);x.restore()}
+  if(!calm){visit||=t+4;   // an astronaut, now and then two, floats by every three minutes: the one of fogday.com/automata. From any side, behind the heart or in front of it
+   if(t>=visit){const n=Math.random()<.35?2:1,a=R(0,tau),X=R(.25,.75),Y=R(.2,.75);for(let i=0;i<n;i++)crew.push({start:t+i*R(.8,2.2),a:a+i*R(-.12,.12),X:X+i*any([-.2,.2]),Y:Y+i*any([-.14,.14]),front:Math.random()<.65,size:R(.75,1.15)*(i?.85:1),life:R(22,28),turn:R(0,tau),spin:R(.35,.6),tilt:R(-.5,.5)});visit=t+180}
+   crew=crew.filter(m=>t-m.start<m.life);fly(x,w,h,t,false,1);
    shower||=t+R(2,4);rock||=t+R(8,24);
    if(t>=rock){rocks.push({...course(R(.026,.061)),start:t,life:R(5,11),size:R(3.4,8.8),spin:R(-1.2,1.2),pull:R(-.65,.85),edges:Array.from({length:8},()=>R(.68,1.15))});rock=t+R(9,29)}
    rocks=rocks.filter(m=>t-m.start<m.life);for(const m of rocks){const a=t-m.start,[X,Y]=at(m,a*(1+m.pull*a/(2*m.life))),p=shape(8,i=>{const q=a*m.spin+i*tau/8;return[X+Math.cos(q)*m.size*m.edges[i],Y+Math.sin(q)*m.size*m.edges[i]]});x.globalAlpha=Math.sin(Math.PI*a/m.life)*.72;x.fillStyle='#273c65';x.strokeStyle='#9db7e8';x.lineWidth=1;x.fill(p);x.stroke(p)}
@@ -88,7 +92,7 @@ const sky=(()=>{const x=pen(2,2),R=(a,b)=>a+Math.random()*(b-a),any=a=>a[Math.ra
    meteors=meteors.filter(m=>t-m.start<m.life);for(const m of meteors){const a=t-m.start;if(a<=0)continue;const l=Math.max(0,Math.sin(a/m.life*Math.PI))**.65,c=Math.atan2(m.vy,m.vx);
     for(const g of m.grains){const[X,Y]=at(m,a-g.late),q=X-Math.sin(c)*g.off,z=Y+Math.cos(c)*g.off;x.globalAlpha=l*(1-g.late*4);x.fillStyle=g.color;x.fill(shape(5,i=>{const b=g.angle+i*tau/5,e=g.size*(i%2?.68:1);return[q+Math.cos(b)*e,z+Math.sin(b)*e]}))}}}
   x.globalAlpha=1;return x.canvas};
- return{paint}})();
+ return{paint,fly,near:t=>crew.some(m=>m.front&&t>=m.start&&t<m.start+m.life)}})();
 
 // ---------- the message
 const FACE=getComputedStyle(document.documentElement).getPropertyValue('--face').trim(),LOVE=$('caption').value,cap=$('caption'),ruler=pen(1,1),wide=(t,size)=>{ruler.font=`500 ${size}px ${FACE}`;return ruler.measureText(t).width};
@@ -550,6 +554,7 @@ addEventListener('click',e=>{if(!gated(e))return;if(e.target!==cv){e.preventDefa
 function choose(k){kind=k;if(gl&&!gl.isContextLost())ready(k);wear(null);$('told').textContent='';$('wand').setAttribute('aria-pressed',false);const b=$('kind'),n=['crystal','pixel'];b.dataset.kind=n[k];b.setAttribute('aria-label',(k?'Pixel heart. Switch to crystal':'Crystal heart. Switch to pixel')+' heart')}
 try{const k=JSON.parse(sessionStorage.kept||'null');sessionStorage.removeItem('kept');if(k){cap.value=String(k[0]).slice(0,28);kind=+!!k[1];wrote=!!cap.value&&cap.value!==LOVE;sized()}}catch(e){}
 choose(kind);
+for(const b of[$('kind'),$('wand'),$('flip')])b.addEventListener('click',()=>{b.classList.remove('lit');void b.offsetWidth;b.classList.add('lit')});
 $('kind').onclick=()=>choose(1-kind);
 $('flip').onclick=()=>state==='on'||free?flip():start();   // with the camera off, it turns it on
 $('wand').onclick=()=>{const R=recipe();wear(R);$('wand').setAttribute('aria-pressed',true);$('told').textContent='Surprise: '+R.name};
@@ -559,7 +564,7 @@ if(gl)setTimeout(()=>{if(gl.isContextLost())return;ready(1-kind);looks??=make(LO
 async function card(){const w=1080,h=1920,side=32,top=330,end=1590,T=3,x=pen(w,h),face=FACE,note=cap.value.trim();
  try{await Promise.all([document.fonts.load(`700 39px ${face}`,'\u2764 SF'),document.fonts.load(`600 32px ${face}`,note+'\u2764A')])}catch{}
  x.fillStyle='#1d2841';x.fillRect(0,0,w,h);feed();draw(w-2*side,end-top,4);const edge=k=>{const a=[side+k,top+k,w-2*side-2*k,end-top-2*k];x.beginPath();x.roundRect?x.roundRect(...a,22-k):x.rect(...a)};   // the labels' corners: 8 px on a phone, 22 here
- x.save();edge(1);x.clip();x.drawImage(cv,side,top);x.translate(side,top);smoke(x,w-2*side,end-top);x.restore();draw(W,H);
+ x.save();edge(1);x.clip();x.drawImage(cv,side,top);x.translate(side,top);if(starlit)sky.fly(x,w-2*side,end-top,performance.now()/1000,true,(w-2*side)/cv.clientWidth);smoke(x,w-2*side,end-top);x.restore();draw(W,H);
  x.strokeStyle='#46557a';x.lineWidth=T;edge(T/2);x.stroke();
  const tag=(n,y)=>{const a=[(w-n)/2+T/2,y-30+T/2,n-T,60-T];x.beginPath();x.roundRect?x.roundRect(...a,20.5):x.rect(...a);x.fillStyle='#111a2e';x.fill();x.stroke()};   // a label with the frame's line around it
  x.textAlign='center';x.textBaseline='alphabetic';x.font=`700 39px ${face}`;const n=2*Math.round(x.measureText('\u2764 SF').width/2+26);
@@ -588,7 +593,7 @@ function smoulder(dt){const l=Math.hypot(...spin);heat=Math.max(0,Math.min(1,hea
   puffs.push({x,y,u:go*(.15+Math.random()*.35)+(Math.random()-.5)*.25,v:.2+Math.random()*.35,r:.07+Math.random()*.09,t:0,life:1.5+Math.random()*1.7,a:.2+.32*heat,c:Math.random()*3|0,w:Math.random()*6.3,q:Math.random()*2-1})}if(owed>1)owed=0;
  for(const p of puffs){p.t+=dt;p.u*=Math.exp(-.9*dt);p.v+=.16*dt;p.x+=(p.u+Math.sin(p.w+p.t*2.2)*.09)*dt;p.y+=p.v*dt}puffs=puffs.filter(p=>p.t<p.life)}
 const smoke=(x,w,h)=>{const z=Math.min(w/2.3,h/2.5);for(const p of puffs){const k=p.t/p.life,r=(p.r+k*.34)*z;x.globalAlpha=p.a*Math.min(1,k*7)*(1-k)**1.3;x.save();x.translate(w/2+p.x*z,h/2-p.y*z);x.rotate(p.w+p.q*p.t*.6);x.drawImage(PUFF[p.c],-r,-r*.86,r*2,r*1.72);x.restore()}x.globalAlpha=1};
-function vent(){if(!puffs.length&&!sooty)return;const c=fumes.canvas,w=cv.clientWidth,h=cv.clientHeight;if(c.width!==w||c.height!==h){c.width=w;c.height=h}else fumes.clearRect(0,0,w,h);smoke(fumes,w,h);sooty=puffs.length>0}
+function vent(){const t=performance.now()/1000,out=starlit&&sky.near(t);if(!puffs.length&&!sooty&&!out)return;const k=Math.min(2,devicePixelRatio||1),c=fumes.canvas,w=Math.round(cv.clientWidth*k),h=Math.round(cv.clientHeight*k);if(c.width!==w||c.height!==h){c.width=w;c.height=h}else fumes.clearRect(0,0,w,h);if(out)sky.fly(fumes,w,h,t,true,k);smoke(fumes,w,h);sooty=out||puffs.length>0}
 
 // The next frame is asked for first and a frame that goes wrong is let go by, so nothing can stop the heart
 function go(now){if(!window.still)requestAnimationFrame(go);try{step(now)}catch(e){console.error(e);home=null;spin=[0,0,0];turnq=[0,0,0,1]}}
