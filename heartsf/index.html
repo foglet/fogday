@@ -119,10 +119,10 @@ const body=()=>{const o=new Float32Array(GW*GH*4),n=SRC.length/2,m=EDGE.length/2
 
 // ---------- drawing
 const gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false});
-// bare: the heart by itself, for a Surprise look to be laid over
+// The hearts are drawn by themselves, off screen: o is the color, face the way the surface looks (0: it brings its own shine). Then they are set into the scene
 const FSP=`#version 300 es
 precision highp float;
-uniform int bare;uniform vec2 res;uniform float zoom;uniform vec2 aR,off;uniform mat3 M;uniform sampler2D rear;uniform highp sampler2D body;out vec4 o;
+uniform vec2 res;uniform float zoom;uniform vec2 aR,off;uniform mat3 M;uniform sampler2D rear;uniform highp sampler2D body;layout(location=0)out vec4 o;layout(location=1)out vec4 face;
 const float DEEP=20./36.,TOP=0.8675;   // half the depth, and half the height, next to half the width
 // height field and its slope, blended by hand between its points
 vec3 field(vec2 p){vec2 g=vec2(abs(p.x)/1.12,(p.y-TOP+1.86)/1.96)*vec2(287,511);g=clamp(g,vec2(0),vec2(286.99,510.99));ivec2 i=ivec2(g);vec2 f=g-vec2(i);
@@ -131,7 +131,6 @@ vec3 field(vec2 p){vec2 g=vec2(abs(p.x)/1.12,(p.y-TOP+1.86)/1.96)*vec2(287,511);
 // above 0 inside the heart, 0 on its surface. xyz: slope, w: value
 vec4 heart(vec3 p){vec3 u=field(p.xy);return vec4(u.yz,-2.*p.z/(DEEP*DEEP),u.x-p.z*p.z/(DEEP*DEEP));}
 uniform float mir;vec2 cover(vec2 uv,float a,float b){return(uv-.5)*vec2(mir,1)*(a>b?vec2(1,b/a):vec2(a/b,1))+.5;}  // a: picture asked for, b: picture there is
-vec3 back(vec2 s,float l){float v=res.x/res.y;return textureLod(rear,cover(s,v,aR.x/aR.y),l).rgb;}
 // the camera view behind the heart as soft square pixels, 50 across, counted from the left edge and the top. The grid travels with the heart; its colors stay true to the place they cover
 const float CELL=2./50.;   // 50 squares across the heart
 vec2 square(vec2 u){vec2 a=vec2(-1,TOP);return a+(floor((u-a)/CELL)+.5)*CELL;}   // the middle of the square a point is in
@@ -141,20 +140,17 @@ vec3 pixels(vec2 u){vec2 k=square(u),q=cover((k+off)*zoom/res+.5,res.x/res.y,aR.
 // flat blocks right up to the outline. Each is a shade lighter high up and a shade darker low down, so the heart stays visible against a plain wall or sky
 vec3 shade(vec2 at){vec3 c=pixels(at);vec2 k=square(at);
  return max(mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.2),0.)*(1.+.13*clamp(k.y-.25*k.x,-1.,1.));}
-void main(){vec2 s=gl_FragCoord.xy/res;vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;
- vec3 col=back(s,0.);
+void main(){vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;o=face=vec4(0);
  vec3 ro=vec3(0,0,30.),d=normalize(vec3(u,-30.)); 
  if(abs(u.x)<1.35&&abs(u.y)<1.45){mat3 I=transpose(M);vec3 q=I*ro,v=I*d;float t=28.6,px=1./zoom,bd=1e3,bt=t;bool hit=false;
   for(int i=0;i<96;i++){vec3 p=q+v*t;vec4 h=heart(p);float g=dot(h.xyz,v),b=-h.w/max(length(h.xyz),.05);
    if(b<bd){bd=b;bt=t;}if(b<.0005){hit=true;break;}
    if(g>0.)b=min(-h.w/g,b*1.15);t+=min(b*.85,.22);if(t>31.4)break;}
   float a=hit?1.:clamp(1.-bd/px,0.,1.);
-  if(bare==1){o=vec4(min(shade(u),1.)*a,a);return;}if(a>0.)col=mix(col,shade(u),a);}
- else if(bare==1){o=vec4(0);return;}
- o=vec4(col,1);}`;
+  if(a>0.){o=vec4(min(shade(u),1.)*a,a);face=vec4(normalize(M*-heart(q+v*bt).xyz)*.5+.5,1);}}}`;
 const FS=`#version 300 es
 precision highp float;
-uniform int bare;uniform vec2 res;uniform float zoom;uniform vec2 aR,off;uniform mat3 M;uniform sampler2D rear;uniform int aa;uniform vec4 F[NF];uniform float side[6],dip[17];out vec4 o;
+uniform vec2 res;uniform float zoom;uniform vec2 aR,off;uniform mat3 M;uniform sampler2D rear;uniform int aa;uniform vec4 F[NF];uniform float side[6],dip[17];layout(location=0)out vec4 o;layout(location=1)out vec4 face;
 uniform float mir;vec2 cover(vec2 uv,float a,float b){return(uv-.5)*vec2(mir,1)*(a>b?vec2(1,b/a):vec2(a/b,1))+.5;}  // a: picture asked for, b: picture there is
 vec3 back(vec2 s,float l){float v=res.x/res.y;return textureLod(rear,cover(s,v,aR.x/aR.y),l).rgb;}
 vec3 mean;   // the camera picture's overall color
@@ -203,11 +199,42 @@ vec4 crystal(vec2 u){vec3 p=vec3(0,0,30.)*M,d=normalize(vec3(u,-30.))*M;   // ti
  float L=dot(col,vec3(.3,.59,.11));col=max(mix(vec3(L),col,1.25),0.);
  col=mix(col,col*col*(3.-2.*min(col,1.)),.35);col=mix(col,vec3(1.)*max(.55,L*1.4),e1*.22);col=mix(col,vec3(1),e0*.42);   // creases catch the light
  return vec4(col,1);}
-void main(){vec2 s=gl_FragCoord.xy/res;vec3 col=back(s,0.);vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;mean=textureLod(rear,vec2(.5),12.).rgb;
+void main(){o=face=vec4(0);vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;mean=textureLod(rear,vec2(.5),12.).rgb;
  if(abs(u.x)<1.2&&abs(u.y)<1.1){dim=clamp(.52/max(dot(mean,vec3(.3,.59,.11)),.02),.95,2.2);vec4 sum=vec4(0);
   for(int i=0;i<aa;i++){vec2 j=i==0?vec2(.125,.375):i==1?vec2(-.125,-.375):i==2?vec2(-.375,.125):vec2(.375,-.125);vec4 c=crystal(u+(aa==1?vec2(0):j)/zoom);sum+=vec4(min(c.rgb,1.)*c.a,c.a);}
-  sum/=float(aa);if(bare==1){o=sum;return;}col=col*(1.-sum.a)+sum.rgb;}
- o=bare==1?vec4(0):vec4(col,1);}`;
+  o=sum/float(aa);}}`;
+// ---------- setting the heart into the scene, so that it does not look pasted on. It hangs in the air, so nothing touches it and its shadow falls below.
+// SCENE reads the light from the camera picture: tint, the color of the light; ends, its darkest and brightest parts; lamp, the side it comes from
+const SCENE=`uniform sampler2D rear;uniform vec2 aR;uniform float mir;flat out vec3 tint,lamp;flat out vec2 ends;
+void scene(float v){float b=aR.x/aR.y,l=log2(max((v>b?aR.x:aR.y*v)/8.,1.));vec3 sum=vec3(0);vec2 g=vec2(0);float lo=1.,hi=0.;
+ for(int j=0;j<8;j++)for(int i=0;i<8;i++){vec2 k=(vec2(i,j)+.5)/8.-.5;vec3 c=textureLod(rear,k*vec2(mir,1)*(v>b?vec2(1,b/v):vec2(v/b,1))+.5,l).rgb;float L=dot(c,vec3(.2126,.7152,.0722));sum+=c;g+=k*L;lo=min(lo,L);hi=max(hi,L);}
+ sum/=64.;float m=max(dot(sum,vec3(.2126,.7152,.0722)),.02);tint=clamp(sum/m,.6,1.5);ends=vec2(lo,max(hi,lo+.05));
+ lamp=normalize(vec3(clamp(g/(64.*m)*9.,vec2(-.8,-.3),vec2(.8))+vec2(0,.45),.85));}   // mostly from above, as light usually is
+`,
+// SET lays the heart's color c over the picture. worn: how far c is brought to the scene's light and range (a look brings its own colors; a plain heart has the camera's)
+SET=`uniform sampler2D form;uniform float worn,hang;flat in vec3 tint,lamp;flat in vec2 ends;
+vec3 soft(sampler2D t,vec2 s,float l){vec2 e=.5*exp2(l)/vec2(textureSize(t,0));return(textureLod(t,s+e,l).rgb+textureLod(t,s-e,l).rgb+textureLod(t,s+vec2(e.x,-e.y),l).rgb+textureLod(t,s+vec2(-e.x,e.y),l).rgb)*.25;}
+float cut(vec2 s,float l){vec2 e=.5*exp2(l)/res;return(textureLod(sc,s+e,l).a+textureLod(sc,s-e,l).a+textureLod(sc,s+vec2(e.x,-e.y),l).a+textureLod(sc,s+vec2(-e.x,e.y),l).a)*.25;}
+// how sharp the picture is: one of its own pixels, in pixels of the screen
+float grainy(){float v=res.x/res.y,b=aR.x/aR.y;return v>b?res.x/aR.x:res.y/aR.y;}
+float edge(vec2 s){return cut(s,clamp(log2(max(grainy(),.5)),-1.,.8));}   // the outline, no sharper than the picture
+// the shadow: the heart's outline as it is turned now, pressed flat a little below it, and pushed away from the light
+vec3 under(vec3 b,vec2 s){vec2 q=(gl_FragCoord.xy-.5*res)/zoom;float d=(q.y+1.12)/.12;if(abs(d)>2.4)return b;
+ float x=q.x+lamp.x*.22,n=0.;for(int i=0;i<5;i++)n+=cut(vec2(x,-.7+.3*float(i)+off.y)*zoom/res+.5,log2(max(.2*zoom,1.)));
+ n=min(n/3.6,1.);return b*(1.-.42*pow(n,1.4)*exp(-d*d/(.12+n*n))*mix(vec3(1),2.-tint,.35));}
+vec3 set(vec3 b,vec3 c,float a,vec2 s,vec2 at){float v=res.x/res.y,big=log2(max(aR.x,aR.y));
+ if(worn>0.){float l=dot(c,vec3(.2126,.7152,.0722));c=mix(c,ends.x*.8+c*(min(ends.y*1.08,1.)-ends.x*.8),.6*worn);c*=mix(vec3(1),tint,.45*worn);}
+ vec4 f=textureLod(form,s,0.);if(f.a>.5){float k=dot(normalize(f.xyz*2.-1.),lamp)/lamp.z;c*=1.+hang*(clamp(k,-.4,1.7)-1.);}
+ // at the rim a little of what is behind comes round
+ float w=clamp(2.-2.*cut(s,log2(max(.07*zoom,1.))),0.,1.);c=mix(c,soft(rear,at,max(big-5.,0.)),w*w*mix(.14,.3,worn));
+ return mix(b,min(c,1.),a);}
+`;
+// a heart with no look on
+const PLAIN=`#version 300 es
+precision highp float;uniform sampler2D sc,rear;uniform vec2 res,off,aR;uniform float zoom,mir;out vec4 o;
+${SET}
+void main(){vec2 s=gl_FragCoord.xy/res,at=(s-.5)*vec2(mir,1)*(res.x/res.y>aR.x/aR.y?vec2(1,aR.x/aR.y*res.y/res.x):vec2(res.x/res.y*aR.y/aR.x,1))+.5;
+ vec3 b=under(textureLod(rear,at,0.).rgb,s);float a=edge(s);if(a>0.){vec4 c=textureLod(sc,s,0.);if(c.a<.5)c=textureLod(sc,s,1.5);b=set(b,c.rgb/max(c.a,.01),a,s,at);}o=vec4(b,1);}`;
 // ---------- the magic wand: a new look each time, made by the Surprise recipe of fogday.com/maude and drawn live. Its numbers are given for a photo;
 // a heart on a phone is smaller, so dots, blocks and lines are somewhat larger here
 const LOOK=`#version 300 es
@@ -220,6 +247,7 @@ uniform vec3 pal[10],bg,ink,paper,ssh,shi,duoA,duoB,pr[6],wc[36];
 flat in vec2 range;out vec4 o;
 const float TOP=.8675,TAU=6.28318;const vec3 LW=vec3(.2126,.7152,.0722);
 uniform float mir;vec2 cover(vec2 uv,float a,float b){return(uv-.5)*vec2(mir,1)*(a>b?vec2(1,b/a):vec2(a/b,1))+.5;}
+${SET}
 float h1(vec2 g,float s){vec3 q=fract(vec3(g.xyx+s*7.31+seed)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 float px;   // one screen pixel
@@ -314,15 +342,16 @@ vec3 lights(vec3 c,vec2 p){
  if(flare>0.){vec2 f=vec2(.5,.45);float d=length(p-f);c=scr(c,flare*(vec3(1,.9,.75)*exp(-d*d*180.)+vec3(1,.6,.32)*.35*max(0.,1.-d*1.3)+vec3(.55,.78,1)*(.25*ed(abs(d-.5)-.01)+.6*ed(abs(p.y-f.y)-.007)*max(0.,1.-abs(p.x-f.x)))));
   for(int i=0;i<5;i++){float k=i==0?.35:i==1?.7:i==2?1.2:i==3?1.6:2.,r=i==0?.09:i==1?.15:i==2?.05:i==3?.24:.1;c=scr(c,hue(.45+float(i)*.23)*.16*flare*ed(length(p-f*(1.-k))-r));}}
  if(streak>0.){float s=0.;for(int i=-5;i<6;i++){float v=clamp((lum(src(p+vec2(float(i)*.11,0),.045))-.6)/.4,0.,1.);s+=v*v*(1.-abs(float(i))/6.);}c=scr(c,vec3(.55,.8,1)*min(1.,streak*1.4)*s*.24);}return c;}
-void main(){vec2 s=gl_FragCoord.xy/res;px=1./zoom;vec3 b=textureLod(rear,cover(s,res.x/res.y,aR.x/aR.y),0.).rgb;
- vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off,p=u;float a=textureLod(sc,s,0.).a;
+void main(){vec2 s=gl_FragCoord.xy/res;px=1./zoom;vec2 at=cover(s,res.x/res.y,aR.x/aR.y);vec3 b=under(textureLod(rear,at,0.).rgb,s);
+ vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off,p=u;float a=edge(s);
  if(a>0.){float c=shift*.05;   // color fringes, and bands of the heart pushed sideways
   if(glitch>0.){float n=3.+floor(glitch*14.+.5);for(float i=0.;i<n;i++){float y=h1(vec2(i,30),15.)*1.8-.9,h=h1(vec2(i,31),15.);if(p.y<y&&p.y>y-max(.008,h*h*.2)){p.x-=(h1(vec2(i,32),15.)-.5)*glitch*.6;if(h1(vec2(i,33),15.)<.5)c+=glitch*.034;break;}}}
   vec3 r=tone(p);if(c>0.){r.r=tone(p-vec2(c,0)).r;r.b=tone(p+vec2(c,0)).b;}
-  b=mix(b,lights(r,u),a);}
+  b=set(b,lights(r,u),a,s,at);}
  o=vec4(b,1);}`,LOOKV=`#version 300 es
 precision highp float;uniform sampler2D sc;uniform vec2 res,off;uniform float zoom;flat out vec2 range;
-void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);
+${SCENE}
+void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);scene(res.x/res.y);
  // the darkest and brightest parts of the heart, so that looks made of a few flat inks use them all
  float a=1.,b=0.;for(int j=0;j<11;j++)for(int i=0;i<11;i++){vec4 t=textureLod(sc,(vec2(i,j)*.18-.9+off)*zoom/res+.5,log2(zoom*.06));if(t.a<.7)continue;float l=dot(t.rgb/t.a,vec3(.2126,.7152,.0722));a=min(a,l);b=max(b,l);}
  range=b>a?vec2(a,b):vec2(0,1);}`;
@@ -352,25 +381,25 @@ function recipe(){const dot=odds(.5),R={dot_:+dot,seed:Math.random()*400|0,cols:
 let mirror=1,tex={},kind=0,skin=null,since=0,room=null;
 const HERE=`#version 300 es
 void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}`;
-// a program and its settings. Units: 0 the camera, 1 the pixel heart's body, 2 the bare heart
+// a program and its settings. Units: 0 the camera, 1 the pixel heart's body, 2 the bare heart, 3 the way its surface faces
 function make(vs,fs){const sh=(t,s)=>{const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);return h},p=gl.createProgram(),a=sh(gl.VERTEX_SHADER,vs),b=sh(gl.FRAGMENT_SHADER,fs),u={};
  gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error(gl.getShaderInfoLog(a),gl.getShaderInfoLog(b),gl.getProgramInfoLog(p));
  gl.useProgram(p);for(let i=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i--;){const n=gl.getActiveUniform(p,i).name.replace('[0]','');u[n]=gl.getUniformLocation(p,n)}
- for(const[n,i]of[['rear',0],['body',1],['sc',2]])if(u[n])gl.uniform1i(u[n],i);return{p,u}}
-const hearts=[null,null];let looks=null;
+ for(const[n,i]of[['rear',0],['body',1],['sc',2],['form',3]])if(u[n])gl.uniform1i(u[n],i);return{p,u}}
+const hearts=[null,null];let looks=null,plain=null;
 const ready=k=>{if(hearts[k])return;hearts[k]=make(HERE,k?FSP:FS.replaceAll('NF',FACES.length));if(!k){const u=hearts[0].u;gl.uniform4fv(u.F,FACES.flat());gl.uniform1fv(u.side,SIDE);gl.uniform1fv(u.dip,DIP);return}
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,GW,GH,0,gl.RGBA,gl.FLOAT,body());for(const n of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,n,gl.NEAREST);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)};
-// where the bare heart is drawn when it wears a look, as large as the view
-function space(w,h){if(room?.w===w&&room.h===h)return room;if(room)gl.deleteTexture(room.t);else room={f:gl.createFramebuffer()};Object.assign(room,{w,h,t:gl.createTexture()});gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,room.t);gl.texStorage2D(gl.TEXTURE_2D,1+Math.floor(Math.log2(Math.max(w,h))),gl.RGBA8,w,h);
+// where the bare heart is drawn, as large as the view
+function space(w,h){if(room?.w===w&&room.h===h)return room;if(room){gl.deleteTexture(room.t);gl.deleteTexture(room.n)}else room={f:gl.createFramebuffer()};Object.assign(room,{w,h,t:gl.createTexture(),n:gl.createTexture()});gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,room.n);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,w,h);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,room.t);gl.texStorage2D(gl.TEXTURE_2D,1+Math.floor(Math.log2(Math.max(w,h))),gl.RGBA8,w,h);
  for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
- gl.bindFramebuffer(gl.FRAMEBUFFER,room.f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,room.t,0);return room}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,room.f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,room.t,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,room.n,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);return room}
 if(gl){gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);tex.rear={t:gl.createTexture(),i:0,w:1,h:1};gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex.rear.t);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);for(const n of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,n,gl.MIRRORED_REPEAT);
- kind=+(location.hash==='#pixel');ready(kind)}
+ kind=+(location.hash==='#pixel');ready(kind);plain=make(LOOKV,PLAIN)}
 // put a look on. Settings a recipe does not name are 0
 const VEC=['pal','bg','ink','paper','ssh','shi','duoA','duoB','pr','wc'];
 function wear(R){if(!gl)return;skin=R;since=performance.now();if(!R)return;looks??=make(LOOKV,LOOK);gl.useProgram(looks.p);
- for(const n in looks.u){if(['sc','rear','res','off','aR','zoom','mir','front'].includes(n))continue;VEC.includes(n)?R[n]&&gl.uniform3fv(looks.u[n],R[n]):gl.uniform1f(looks.u[n],R[n]||0)}}
+ for(const n in looks.u){if(['sc','rear','form','worn','hang','res','off','aR','zoom','mir','front'].includes(n))continue;VEC.includes(n)?R[n]&&gl.uniform3fv(looks.u[n],R[n]):gl.uniform1f(looks.u[n],R[n]||0)}}
 if(!gl)$('hint').textContent='This browser cannot draw the heart';
 const load=(n,src,w,h)=>{const t=tex[n];if(!t)return;gl.activeTexture(gl.TEXTURE0+t.i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);gl.generateMipmap(gl.TEXTURE_2D);t.w=w;t.h=h};
 load('rear',plaza,1024,1024);
@@ -389,10 +418,10 @@ function draw(w,h,n4=fine){if(!gl)return;if(cv.width!==w||cv.height!==h){cv.widt
  const[i,j,k,l]=turnq,Q=[1-2*(j*j+k*k),2*(i*j+l*k),2*(i*k-l*j),2*(i*j-l*k),1-2*(i*i+k*k),2*(j*k+l*i),2*(i*k+l*j),2*(j*k-l*i),1-2*(i*i+j*j)],T=[];
  for(let c=0;c<3;c++)for(let r=0;r<3;r++)T.push(R[r]*Q[c*3]+R[r+3]*Q[c*3+1]+R[r+6]*Q[c*3+2]);
  const at=[.13*Math.tanh(drift.x/.13),.2*Math.tanh(drift.y/.2)+bob],use=({p,u})=>{gl.useProgram(p);gl.uniform2f(u.res,w,h);gl.uniform1f(u.zoom,zoom);gl.uniform2f(u.off,...at);gl.uniform2f(u.aR,tex.rear.w,tex.rear.h);gl.uniform1f(u.mir,mirror);return u};
- if(skin)gl.bindFramebuffer(gl.FRAMEBUFFER,space(w,h).f);
- let u=use(hearts[kind]);gl.viewport(0,0,w,h);gl.uniformMatrix3fv(u.M,false,T);gl.uniform1i(u.bare,+!!skin);if(u.aa)gl.uniform1i(u.aa,n4);gl.drawArrays(gl.TRIANGLES,0,3);if(!skin)return;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,space(w,h).f);
+ let u=use(hearts[kind]);gl.viewport(0,0,w,h);gl.uniformMatrix3fv(u.M,false,T);if(u.aa)gl.uniform1i(u.aa,n4);gl.drawArrays(gl.TRIANGLES,0,3);
  // dots arrive in a sweep, as on /maude
- const t=calm?1:Math.min(1,(performance.now()-since)/1300);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE2);gl.generateMipmap(gl.TEXTURE_2D);u=use(looks);gl.uniform1f(u.front,(skin.reveal||0)*t*(2-t)*(1+skin.jit+skin.band));gl.drawArrays(gl.TRIANGLES,0,3)}
+ const t=calm?1:Math.min(1,(performance.now()-since)/1300);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE2);gl.generateMipmap(gl.TEXTURE_2D);u=use(skin?looks:plain);gl.uniform1f(u.worn,+!!skin);gl.uniform1f(u.hang,skin?.5:.32);if(skin)gl.uniform1f(u.front,(skin.reveal||0)*t*(2-t)*(1+skin.jit+skin.band));gl.drawArrays(gl.TRIANGLES,0,3)}
 const fit=()=>{const r=Math.min(devicePixelRatio||1,2)*scale;W=Math.max(1,Math.round(cv.clientWidth*r));H=Math.max(1,Math.round(cv.clientHeight*r));sized()};new ResizeObserver(fit).observe(cv);fit();
 
 // ---------- the camera: the back one, or the front one after a tap on the flip button. Always one or the other, never both. It is the scene, and what the crystal bends
