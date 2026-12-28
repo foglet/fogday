@@ -44,7 +44,7 @@ h1{top:-15px;padding:6px 10px;font-size:15px;line-height:1;font-weight:700;backg
 #beat{position:absolute;top:7px;left:0;width:2px;height:18px;border-radius:1px;background:var(--ink);pointer-events:none}
 button{position:absolute;font:inherit;text-transform:inherit;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
-/* The arrow sits in the pill once something is typed; the pill grows by as much as it takes */
+/* The arrow sits in the pill once the field is tapped; the pill grows by as much as it takes */
 #say{animation:rise .5s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}
 #say.go{width:min(276px,calc(100% - 32px))}
@@ -140,14 +140,14 @@ function dusk(on){if(document.body.classList.contains('night')===on)return;docum
 const FACE=getComputedStyle(document.documentElement).getPropertyValue('--face').trim(),LOVE=$('caption').value,cap=$('caption'),ruler=pen(1,1),wide=(t,size)=>{ruler.font=`500 ${size}px ${FACE}`;return ruler.measureText(t).width};
 // one line, always: a very wide message is set smaller. Never under 16px while typing, or an iPhone zooms the page in
 const sizeFor=(t,most,room)=>Math.min(most,Math.floor(most*room/Math.max(1,wide(t,most))));
-let wrote=false;   // wrote: the message is the visitor's own
-function sized(){const on=wrote&&!!cap.value.trim();$('say').classList.toggle('go',on);$('send').hidden=!on;const typing=document.activeElement===cap,room=cap.offsetWidth-28;let z=sizeFor(cap.value,16,room);if(typing)z=Math.max(16,z);cap.style.fontSize=z+'px';
+let wrote=false,tapped=false;   // wrote: the message is the visitor's own. tapped: the field has been tapped, so the arrow is there, words or no words
+function sized(){const on=tapped||wrote&&!!cap.value.trim();$('say').classList.toggle('go',on);$('send').hidden=!on;const typing=document.activeElement===cap,room=cap.offsetWidth-28;let z=sizeFor(cap.value,16,room);if(typing)z=Math.max(16,z);cap.style.fontSize=z+'px';
  // the cursor: after the words, or where you are typing. In a message too wide for the pill the phone's own takes over
  const t=cap.value,a=typing?cap.selectionStart:t.length,all=wide(t,z),long=typing&&all>room,b=$('beat'),x=wide(t.slice(0,a),z)-all/2;
  cap.classList.toggle('long',long);b.hidden=!typing||long||a!==cap.selectionEnd;b.style.left=(cap.offsetWidth/2+x+(t&&a===t.length?2:0)).toFixed(1)+'px';}
 cap.oninput=e=>{wrote=!!cap.value;if(!e.isComposing&&cap.value.includes('\ufe0f')){const cut=t=>t.replace(/\u2764\ufe0f/g,'\u2764'),n=cut(cap.value.slice(0,cap.selectionStart)).length;cap.value=cut(cap.value);cap.setSelectionRange(n,n)}sized()}; // a red heart from the keyboard turns into the page's own
 cap.onclick=()=>{if(!wrote&&cap.value===LOVE)cap.setSelectionRange(LOVE.length,LOVE.length);sized()};   // it holds only two hearts, a big and a little one, to write after or erase
-cap.onfocus=sized;document.addEventListener('selectionchange',()=>{if(document.activeElement===cap)sized()});for(const t of['keyup','select','pointerup'])cap.addEventListener(t,sized);cap.onblur=()=>{if(!cap.value.trim()||!wrote&&cap.value.trim()===LOVE){cap.value=LOVE;wrote=false}sized();scrollTo(0,0)};
+cap.onfocus=()=>{tapped=true;sized()};document.addEventListener('selectionchange',()=>{if(document.activeElement===cap)sized()});for(const t of['keyup','select','pointerup'])cap.addEventListener(t,sized);cap.onblur=()=>{if(!cap.value.trim()||!wrote&&cap.value.trim()===LOVE){cap.value=LOVE;wrote=false}sized();scrollTo(0,0)};
 cap.onkeydown=e=>{if(!e.isComposing&&(e.key==='Enter'||e.key==='Escape')){e.preventDefault();cap.blur()}};
 document.fonts.load('500 20px '+FACE,LOVE).then(sized,()=>{});
 
