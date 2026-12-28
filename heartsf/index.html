@@ -125,9 +125,10 @@ precision highp float;
 uniform vec2 res;uniform float zoom;uniform vec2 aR,off;uniform mat3 M;uniform sampler2D rear;uniform highp sampler2D body;layout(location=0)out vec4 o;layout(location=1)out vec4 face;
 const float DEEP=20./36.,TOP=0.8675;   // half the depth, and half the height, next to half the width
 // height field and its slope, blended by hand between its points
-vec3 field(vec2 p){vec2 g=vec2(abs(p.x)/1.12,(p.y-TOP+1.86)/1.96)*vec2(287,511);g=clamp(g,vec2(0),vec2(286.99,510.99));ivec2 i=ivec2(g);vec2 f=g-vec2(i);
+// The two halves run into each other over a short stretch, so the notch and the tip are rounded and no seam shows
+vec3 field(vec2 p){float X=sqrt(p.x*p.x+.0012);vec2 g=vec2(X/1.12,(p.y-TOP+1.86)/1.96)*vec2(287,511);g=clamp(g,vec2(0),vec2(286.99,510.99));ivec2 i=ivec2(g);vec2 f=g-vec2(i);
  vec3 a=mix(mix(texelFetch(body,i,0).xyz,texelFetch(body,i+ivec2(1,0),0).xyz,f.x),mix(texelFetch(body,i+ivec2(0,1),0).xyz,texelFetch(body,i+ivec2(1,1),0).xyz,f.x),f.y);
- a.y*=p.x<0.?-1.:1.;return a;}
+ a.y*=p.x/X;return a;}
 // above 0 inside the heart, 0 on its surface. xyz: slope, w: value
 vec4 heart(vec3 p){vec3 u=field(p.xy);return vec4(u.yz,-2.*p.z/(DEEP*DEEP),u.x-p.z*p.z/(DEEP*DEEP));}
 uniform float mir;vec2 cover(vec2 uv,float a,float b){return(uv-.5)*vec2(mir,1)*(a>b?vec2(1,b/a):vec2(a/b,1))+.5;}  // a: picture asked for, b: picture there is
@@ -174,21 +175,23 @@ const vec3 FLIP=vec3(-1,1,1);
 // distance from a point on face f to the nearest crease
 float crease(vec3 p,int f){float m=1.;for(int i=1;i<NF;i++){float c=dot(F[i].xyz,F[f].xyz);if(i==f||c>.99999)continue;m=min(m,(F[i].w-dot(p,F[i].xyz))/sqrt(1.-c*c));}return m;}
 // the true edge near the tip: below 0 outside it
-float rim(vec2 p){float t=((p.x-side[4])*-side[1]+(p.y-side[5])*side[0])/side[3];if(t<=0.||t>=1.)return 1.;t*=16.;int i=int(t);return side[2]-dot(p,vec2(side[0],side[1]))-mix(dip[i],dip[i+1],t-float(i));}
+float rim(vec2 p){p.x=sqrt(p.x*p.x+.0012);float t=((p.x-side[4])*-side[1]+(p.y-side[5])*side[0])/side[3];if(t<=0.||t>=1.)return 1.;t*=16.;int i=int(t);return side[2]-dot(p,vec2(side[0],side[1]))-mix(dip[i],dip[i+1],t-float(i));}
 // a ray that comes in outside that edge goes on until it reaches it, or misses. True if it was moved
 bool trim(vec3 p,vec3 d,inout vec4 a){if(a.x>=a.z||rim((p+d*a.x).xy)>=0.)return false;float t=a.x,s=(a.z-a.x)/14.;
  for(int i=0;i<14;i++){float q=t+s;if(rim((p+d*q).xy)>=0.){for(int j=0;j<7;j++){float m=.5*(t+q);if(rim((p+d*m).xy)<0.)t=m;else q=m;}a.x=q;return true;}t=q;}a.x=a.z+1.;return false;}
+// Where the halves meet, front and back, the surface is polished round, so that facets run across the middle and no seam shows
+vec3 round1(vec3 n,float x,vec3 d){vec3 m=normalize(vec3(n.x*smoothstep(0.,.36,abs(x)),n.yz));return dot(m,d)*dot(n,d)>0.&&abs(dot(m,d))>.03?m:n;}
 vec4 crystal(vec2 u){vec3 p=vec3(0,0,30.)*M,d=normalize(vec3(u,-30.))*M;   // times M: from the room into the heart's own axes
  vec4 a=half1(p,d),b=half1(p*FLIP,d*FLIP);bool ta=trim(p,d,a),tb=trim(p*FLIP,d*FLIP,b),A=a.x<a.z,B=b.x<b.z;if(!A&&!B)return vec4(0);
  vec3 sx=vec3(1);if(!A||B&&b.x<a.x){a=b;ta=tb;sx=FLIP;}
- vec3 D=d;p=p*sx+d*sx*a.x;d*=sx;int f=int(a.y+.5);vec3 n=F[f].xyz;if(ta){f=1;vec2 e=vec2(.004,0);n=-normalize(vec3(rim(p.xy+e)-rim(p.xy-e),rim(p.xy+e.yx)-rim(p.xy-e.yx),0));if(dot(n,d)>-.02)n=normalize(n-d*(dot(n,d)+.02));}
+ vec3 D=d;p=p*sx+d*sx*a.x;d*=sx;int f=int(a.y+.5);vec3 n=F[f].xyz;if(ta){f=1;vec2 e=vec2(.004,0);n=-normalize(vec3(rim(p.xy+e)-rim(p.xy-e),rim(p.xy+e.yx)-rim(p.xy-e.yx),0));if(dot(n,d)>-.02)n=normalize(n-d*(dot(n,d)+.02));}else n=round1(n,p.x,d);
  const float N=1.55;float R=min(1.,fres(-dot(d,n),N)*1.7+.13),e0=f==0||ta?0.:1.-smoothstep(.001,.006,crease(p,f)),thr=1.-R;
  #define ROOM(v) (M*((v)*sx))
  vec3 col=R*1.15*world(ROOM(p),ROOM(reflect(d,n)));
- d=refract(d,n,1./N);float path=0.,e1=0.,bent=0.;
- for(int i=0;i<9;i++){vec4 h=half1(p-d*1e-4,d);int g=int(h.w+.5);float t=h.z-1e-4;p+=d*t;path+=t;
+ d=refract(d,n,1./N);float e1=0.;int back=0;
+ for(int i=0;i<9;i++){vec4 h=half1(p-d*1e-4,d);int g=int(h.w+.5);float t=h.z-1e-4;p+=d*t;
   if(g==0){p.x=0.;d.x=-d.x;sx.x=-sx.x;continue;}
-  n=F[g].xyz;float c=dot(d,n),k=fres(c,1./N);
+  n=back++<2?round1(F[g].xyz,p.x,d):F[g].xyz;float c=dot(d,n),k=fres(c,1./N);
   if(i<3)e1=max(e1,(1.-smoothstep(.0005,.004,crease(p,g)))*(i==0?.8:.45));
   if(k<.98){vec3 s=vec3(0),w=vec3(0);   // out: each color bends by its own amount, red least and violet most
    for(int j=0;j<5;j++){float x=float(j)/4.,m=N-.045+.12*x;vec3 q=refract(d,-n,m);if(dot(q,q)<.5)q=normalize(d-n*(c-.04));
