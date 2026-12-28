@@ -116,7 +116,7 @@ const body=()=>{const o=new Float32Array(GW*GH*4),n=SRC.length/2,m=EDGE.length/2
 
 // ---------- drawing
 const gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false});
-// The hearts are drawn by themselves, off screen: o is the color, face the way the surface looks (0: it brings its own shine). Then they are set into the scene
+// The hearts are drawn by themselves, off screen: o is the color, face the way the surface looks (on the crystal only a look uses it; by itself it brings its own shine). Then they are set into the scene
 const FSP=`#version 300 es
 precision highp float;
 uniform vec2 res;uniform float zoom;uniform vec2 aR,off;uniform mat3 M;uniform sampler2D rear;uniform highp sampler2D body;layout(location=0)out vec4 o;layout(location=1)out vec4 face;
@@ -178,12 +178,14 @@ bool trim(vec3 p,vec3 d,inout vec4 a){if(a.x>=a.z||rim((p+d*a.x).xy)>=0.)return 
  for(int i=0;i<14;i++){float q=t+s;if(rim((p+d*q).xy)>=0.){for(int j=0;j<7;j++){float m=.5*(t+q);if(rim((p+d*m).xy)<0.)t=m;else q=m;}a.x=q;return true;}t=q;}a.x=a.z+1.;return false;}
 // Where the halves meet, front and back, the surface is polished round, so that facets run across the middle and no seam shows
 vec3 round1(vec3 n,float x,vec3 d){vec3 m=normalize(vec3(n.x*smoothstep(0.,.36,abs(x)),n.yz));return dot(m,d)*dot(n,d)>0.&&abs(dot(m,d))>.03?m:n;}
+vec3 facet;   // the way the facet looks that a ray meets first
 vec4 crystal(vec2 u){vec3 p=vec3(0,0,30.)*M,d=normalize(vec3(u,-30.))*M;   // times M: from the room into the heart's own axes
  vec4 a=half1(p,d),b=half1(p*FLIP,d*FLIP);bool ta=trim(p,d,a),tb=trim(p*FLIP,d*FLIP,b),A=a.x<a.z,B=b.x<b.z;if(!A&&!B)return vec4(0);
  vec3 sx=vec3(1);if(!A||B&&b.x<a.x){a=b;ta=tb;sx=FLIP;}
  vec3 D=d;p=p*sx+d*sx*a.x;d*=sx;int f=int(a.y+.5);vec3 n=F[f].xyz;if(ta){f=1;vec2 e=vec2(.004,0);n=-normalize(vec3(rim(p.xy+e)-rim(p.xy-e),rim(p.xy+e.yx)-rim(p.xy-e.yx),0));if(dot(n,d)>-.02)n=normalize(n-d*(dot(n,d)+.02));}else n=round1(n,p.x,d);
  const float N=1.55;float R=min(1.,fres(-dot(d,n),N)*1.7+.13),e0=f==0||ta?0.:1.-smoothstep(.001,.006,crease(p,f)),thr=1.-R;
  #define ROOM(v) (M*((v)*sx))
+ facet=ROOM(n);
  vec3 col=R*1.15*world(ROOM(p),ROOM(reflect(d,n)));
  d=refract(d,n,1./N);float e1=0.;int back=0;
  for(int i=0;i<9;i++){vec4 h=half1(p-d*1e-4,d);int g=int(h.w+.5);float t=h.z-1e-4;p+=d*t;
@@ -200,9 +202,9 @@ vec4 crystal(vec2 u){vec3 p=vec3(0,0,30.)*M,d=normalize(vec3(u,-30.))*M;   // ti
  col=mix(col,col*col*(3.-2.*min(col,1.)),.35);col=mix(col,vec3(1.)*max(.55,L*1.4),e1*.22);col=mix(col,vec3(1),e0*.42);   // creases catch the light
  return vec4(col,1);}
 void main(){o=face=vec4(0);vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;mean=textureLod(rear,vec2(.5),12.).rgb;
- if(abs(u.x)<1.2&&abs(u.y)<1.1){dim=clamp(.52/max(dot(mean,vec3(.3,.59,.11)),.02),.95,2.2);vec4 sum=vec4(0);
-  for(int i=0;i<aa;i++){vec2 j=i==0?vec2(.125,.375):i==1?vec2(-.125,-.375):i==2?vec2(-.375,.125):vec2(.375,-.125);vec4 c=crystal(u+(aa==1?vec2(0):j)/zoom);sum+=vec4(min(c.rgb,1.)*c.a,c.a);}
-  o=sum/float(aa);}}`;
+ if(abs(u.x)<1.2&&abs(u.y)<1.1){dim=clamp(.52/max(dot(mean,vec3(.3,.59,.11)),.02),.95,2.2);vec4 sum=vec4(0);vec3 way=vec3(0);
+  for(int i=0;i<aa;i++){vec2 j=i==0?vec2(.125,.375):i==1?vec2(-.125,-.375):i==2?vec2(-.375,.125):vec2(.375,-.125);vec4 c=crystal(u+(aa==1?vec2(0):j)/zoom);sum+=vec4(min(c.rgb,1.)*c.a,c.a);way+=facet*c.a;}
+  o=sum/float(aa);if(sum.a>0.&&dot(way,way)>.01)face=vec4(normalize(way)*.5+.5,1);}}`;
 // ---------- setting the heart into the scene, so that it does not look pasted on. It hangs in the air, so nothing touches it and its shadow falls below.
 // SCENE reads the light from the camera picture: tint, the color of the light; ends, its darkest and brightest parts; lamp, the side it comes from
 const SCENE=`uniform sampler2D rear;uniform vec2 aR;uniform float mir;flat out vec3 tint,lamp;flat out vec2 ends;
@@ -241,7 +243,7 @@ const LOOK=`#version 300 es
 precision highp float;
 // A Surprise look from fogday.com/maude, laid over the heart. sc is the heart by itself; p is a place on it: 0 in the middle, 1 at its side
 uniform sampler2D sc,rear;uniform vec2 res,off,aR;uniform float zoom;
-uniform float dot_,cols,dm,sq,dir,front,band,wash,jit,sat,con,clear_,np,mode,ang,gain,hcon,light,inv,riley,shp,warh,wmix,mine,mpal,guil,gpat,gink,seu,smix,px_,prn,plight,plines,pstip,pacc,phat;
+uniform float dot_,clean,cols,dm,sq,dir,front,band,wash,jit,sat,con,clear_,np,mode,ang,gain,hcon,light,inv,riley,shp,warh,wmix,mine,mpal,guil,gpat,gink,seu,smix,px_,prn,plight,plines,pstip,pacc,phat;
 uniform float stock,ssat,scon,warm,lift,mono,purple,grain,hal,film,famt,duo,grade,gamt,shift,glitch,leak,flare,streak,seed;
 uniform vec3 pal[10],bg,ink,paper,ssh,shi,duoA,duoB,pr[6],wc[36];
 flat in vec2 range;out vec4 o;
@@ -277,7 +279,7 @@ vec3 halftone(vec2 p){vec3 w,c;
  if(mode<.5){c=vec3(.145);c=1.-(1.-c)*(1.-vec3(1,.165,.10)*screen(p,ang-30.,0,w));c=1.-(1.-c)*(1.-vec3(.094,.878,.29)*screen(p,ang+30.,1,w));return 1.-(1.-c)*(1.-vec3(.165,.36,1)*screen(p,ang,2,w));}
  if(mode>2.5){c=paper;c*=mix(vec3(1),vec3(0,.627,.89),screen(p,ang-30.,0,w));c*=mix(vec3(1),vec3(.898,0,.494),screen(p,ang+30.,1,w));c*=mix(vec3(1),vec3(1,.902,0),screen(p,ang-45.,2,w));return c*mix(vec3(1),vec3(.114),screen(p,ang,3,w));}
  float a=screen(p,ang,0,w);return mix(paper,mode<1.5?ink:w,a);}
-vec3 base(vec2 p){return dot_>.5?dots(p):halftone(p);}
+vec3 base(vec2 p){return clean>.5?src(p,.001):dot_>.5?dots(p):halftone(p);}
 // Warhol: four or nine panels over the heart, each in its own four flat inks
 vec3 warhol(vec2 p){vec2 q=clamp(vec2(p.x*.5+.5,.5-p.y/1.735),0.,.9999);vec2 g=floor(q*warh);int k=int(mod(g.y*warh+g.x+wmix,9.));
  float v=(lum(src(p,.008))-range.x)/max(.05,range.y-range.x);return wc[k*4+int(clamp(v*4.,0.,3.))];}
@@ -362,10 +364,13 @@ const PALETTES={confetti:['#5ccfa6','#f27b5b','#f2b431','#e2559b','#7a5af0','#4d
  PRINTS=[['#111214','#2c6fb7','#63aee3','#a9aaa8','#ece8df','#e07a2e'],['#15110f','#a8232b','#e8665a','#a7b9b2','#f2ead8','#1f8a8a'],['#10140f','#2e6b45','#7fb98a','#b8b2a6','#f3eee4','#e5679a'],['#120f18','#4b2f8f','#8f78d6','#b0acb8','#f2efe6','#f2c230'],['#121212','#4a4a4a','#8a8a8a','#c4c2bc','#f1ede4','#c8312b']],
  // film: saturation, contrast, warmth, shadow tint, highlight tint, lifted blacks, grain, glow
  STOCKS=[[.92,.95,.03,[.01,0,.02],[.03,.015,-.01],.03,10,0,0],[.95,.97,.045,[0,.01,.03],[.04,.02,-.015],.035,16,0,0],[1.02,1.02,.05,[0,.01,.04],[.05,.02,-.02],.04,24,0,0],[1.3,1.12,.02,[0,0,.03],[.03,0,-.02],0,6,0,0],[1.12,1.05,.08,[.02,0,-.01],[.06,.04,-.04],.03,18,0,0],[1.08,1,.09,[.03,0,-.01],[.06,.035,-.05],.05,22,0,0],[1.18,1.08,.06,[0,0,.02],[.05,.03,-.03],.03,22,0,0],[.95,.96,-.06,[0,.02,.05],[.03,.01,-.01],.05,20,.5,0],[.9,.94,-.02,[0,.03,.04],[.01,.03,.01],.05,16,0,0],[1.12,1.06,-.01,[0,.03,.03],[.02,.03,-.01],.03,22,0,0],[1.05,1.03,0,[0,.03,.02],[.02,.03,-.02],.04,20,0,0],[1.2,1.08,.03,[.03,0,0],[.05,0,-.02],.03,20,0,0],[1.3,1.15,.04,[0,0,.04],[.04,.02,-.04],.02,16,0,0],[1.1,1.08,0,[0,0,0],[0,0,0],.03,22,0,2],[1,1.02,-.08,[0,.03,.07],[.05,.02,0],.04,22,1,0],[1.05,1,0,[0,.02,.05],[.03,.02,0],.03,8,.6,0],[1.15,1.15,-.03,[0,0,.04],[0,.01,.02],0,8,0,0],[1.18,1.2,.05,[.03,0,-.02],[.04,.02,-.03],0,10,0,0],[1.45,1.22,0,[0,0,.05],[.02,.02,-.02],0,6,0,0],[1.15,1.12,-.01,[0,.01,.03],[.01,.01,0],0,6,0,0],[1.05,1.02,.02,[.01,0,.02],[.03,.015,0],.02,6,0,0],[1,1.2,0,[0,0,0],[0,0,0],.03,30,0,1],[1,1.08,0,[0,0,0],[0,0,0],0,8,0,1],[1,1.1,0,[0,0,0],[0,0,0],.04,28,0,1],[1,1.15,0,[0,0,0],[0,0,0],.06,48,0,1],[1,1.25,0,[0,0,0],[0,0,0],0,5,0,1],[1,1.12,0,[0,0,0],[0,0,0],.02,14,0,1],[1,1.1,0,[0,0,0],[0,0,0],0,8,0,1],[.85,.9,.05,[0,.03,.06],[.05,.03,-.02],.09,10,0,0],[1.05,1.05,-.02,[0,.02,.04],[.02,.02,0],.05,8,0,0]];
+const FILMS=['cross processing','infrared','sepia','expired film','diffusion haze','forced perspective','split focus','lens smudge','double exposure','pre-exposed','film soup'];
+let worn='';   // the kind of look before this one: the next is another
 function recipe(){const dot=odds(.5),R={dot_:+dot,seed:Math.random()*400|0,cols:0};let name;
  if(dot){const k=one(Object.keys(PALETTES)),p=PALETTES[k].map(rgb);Object.assign(R,{cols:num(24,72)|0,dm:num(.7,1),sq:+odds(.5),dir:Math.random()*6|0,reveal:num(.55,1),band:num(.08,.5),wash:num(0,.8),jit:num(0,.5),sat:num(.9,1.5),con:num(.95,1.5),clear_:+odds(.5),np:p.length,pal:p.flat(),bg:rgb(one(['#ffffff','#fbfbf8','#f6f1e7','#1d2622','#111111','#1f3b3a']))});name='dot matrix, '+k}
  else{const m=Math.random()*4|0,r=odds(.12);Object.assign(R,{cols:num(26,72)|0,mode:m,ang:num(0,90),shp:Math.random()*3|0,gain:num(.8,1.4),hcon:num(.95,1.7),light:num(-.2,.15),inv:+(m<3&&odds(.1)),riley:+r,ink:rgb(one(['#1d2622','#b8352b','#1f5c4a','#35399d','#e2559b','#111111','#7a5af0'])),paper:rgb(one(['#ffffff','#f6f1e7','#fbfbf8','#ffe600','#f7a1c4']))});name=r?'Riley lines':'halftone, '+['RGB','one ink','image color','CMYK'][m]}
- const s=one(['','','warhol','mine','guil','seurat','px','duo','vhs','film','print']),f=s==='film',v=s==='vhs';
+ let s;do s=one(['','','','warhol','warhol','mine','guil','seurat','px','duo','duo','duo','vhs','film','film','film','print']);while(s&&s===worn);worn=s;
+ const f=s==='film',v=s==='vhs';
  if(s==='warhol'){R.warh=one([2,3]);R.wmix=Math.random()*9|0;R.wc=WARHOL.flat().map(rgb).flat();name='Warhol'}
  if(s==='mine'){R.mine=num(.045,.10);R.mpal=+odds(.67);name='blocks'}
  if(s==='guil'){R.guil=1.735/num(36,62);R.gpat=Math.random()*7|0;R.gink=Math.random()*3|0;name='engraving'}
@@ -373,8 +378,10 @@ function recipe(){const dot=odds(.5),R={dot_:+dot,seed:Math.random()*400|0,cols:
  if(s==='px'){R.px_=num(.012,.034);name='pixel art'}
  if(s==='print'){const l=num(.2,.8);Object.assign(R,{prn:num(.012,.03),pr:one(PRINTS).map(rgb).flat(),plight:num(-.05,.05),plines:l,pstip:num(0,.8),pacc:.5-num(.2,.7)*.42,phat:num(0,.6)});name='screen print'}
  if(odds(.35)){const[a,b,w,x,y,l,g,h,m]=one(STOCKS);Object.assign(R,{stock:1,ssat:a,scon:b,warm:w,ssh:x,shi:y,lift:l,grain:g/100*.3,hal:h,mono:+(m===1),purple:+(m===2)})}
- if(odds(.25)){R.film=1+(Math.random()*11|0);R.famt=num(.5,1)}
- if(s==='duo'){const d=one(DUOS);R.duo=num(.7,1);R.duoA=rgb(d[0]);R.duoB=rgb(d[1]);name+=', duotone'}
+ if(f||odds(.2)){const n=Math.random()*11|0;R.film=n+1;R.famt=f?num(.75,1):num(.5,1);if(f)name=FILMS[n]}
+ // duotone, film and video looks sit right on the heart more often than on dots
+ if((f||v||s==='duo')&&odds(.65)){R.clean=1;if(!f)name=v?'video glitch':'plain'}else if(f)name+=', dots'
+ if(s==='duo'){const d=one(DUOS);R.duo=num(.7,1);R.duoA=rgb(d[0]);R.duoB=rgb(d[1]);name=R.clean?'duotone':name+', duotone'}
  R.shift=v?num(.25,.6):odds(.15)?num(.1,.4):0;R.glitch=v?num(.2,.5):odds(.12)?num(.1,.4):0;R.leak=f?num(.3,.7):odds(.2)?num(.1,.5):0;R.flare=odds(.15)?num(.2,.7):0;R.streak=odds(.15)?num(.2,.7):0;
  R.grade=f?one([3,5]):odds(.45)?1+(Math.random()*6|0):0;R.gamt=num(.5,1);R.name=name;return R}
 
@@ -422,7 +429,7 @@ function draw(w,h,n4=fine){if(!gl||!plain||gl.isContextLost())return;if(cv.width
  gl.bindFramebuffer(gl.FRAMEBUFFER,space(w,h).f);
  let u=use(hearts[kind]);gl.viewport(0,0,w,h);gl.uniformMatrix3fv(u.M,false,T);if(u.aa)gl.uniform1i(u.aa,n4);gl.drawArrays(gl.TRIANGLES,0,3);
  // dots arrive in a sweep, as on /maude
- const t=calm?1:Math.min(1,(performance.now()-since)/1300);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE2);gl.generateMipmap(gl.TEXTURE_2D);u=use(skin?looks:plain);gl.uniform1f(u.worn,+!!skin);gl.uniform1f(u.hang,skin?.5:.32);if(skin)gl.uniform1f(u.front,(skin.reveal||0)*t*(2-t)*(1+skin.jit+skin.band));gl.drawArrays(gl.TRIANGLES,0,3)}
+ const t=calm?1:Math.min(1,(performance.now()-since)/1300);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE2);gl.generateMipmap(gl.TEXTURE_2D);u=use(skin?looks:plain);gl.uniform1f(u.worn,+!!skin);gl.uniform1f(u.hang,skin?(kind?.5:.45):kind?.32:0);if(skin)gl.uniform1f(u.front,(skin.reveal||0)*t*(2-t)*(1+skin.jit+skin.band));gl.drawArrays(gl.TRIANGLES,0,3)}
 const fit=()=>{const r=Math.min(devicePixelRatio||1,2)*scale;W=Math.max(1,Math.round(cv.clientWidth*r));H=Math.max(1,Math.round(cv.clientHeight*r));sized()};new ResizeObserver(fit).observe(cv);fit();
 
 // ---------- the camera: the back one, or the front one after a tap on the flip button. Always one or the other, never both. It is the scene, and what the crystal bends
@@ -485,13 +492,13 @@ const motion=async e=>{if(settled||asking||e?.target.closest?.('button,#caption,
 for(const t of['touchend','click'])addEventListener(t,motion,true);motion();
 
 // ---------- the buttons on the left. The heart changes between crystal and pixel, and its picture shows which one is on; it also takes a Surprise look off.
-// The wand puts a new look on, a different one every time, always on the pixel heart
+// The wand puts a new look on, a different one every time, on the heart that is showing
 function choose(k){kind=k;if(gl&&!gl.isContextLost())ready(k);wear(null);$('told').textContent='';$('wand').setAttribute('aria-pressed',false);const b=$('kind'),n=['crystal','pixel'];b.dataset.kind=n[k];b.setAttribute('aria-label',(k?'Pixel heart. Switch to crystal':'Crystal heart. Switch to pixel')+' heart')}
 try{const k=JSON.parse(sessionStorage.kept||'null');sessionStorage.removeItem('kept');if(k){cap.value=String(k[0]).slice(0,28);kind=+!!k[1];sized()}}catch(e){}
 choose(kind);
 $('kind').onclick=()=>choose(1-kind);
 $('flip').onclick=flip;
-$('wand').onclick=()=>{if(!kind)choose(1);const R=recipe();wear(R);$('wand').setAttribute('aria-pressed',true);$('told').textContent='Surprise: '+R.name};
+$('wand').onclick=()=>{const R=recipe();wear(R);$('wand').setAttribute('aria-pressed',true);$('told').textContent='Surprise: '+R.name};
 if(gl)setTimeout(()=>{if(gl.isContextLost())return;ready(1-kind);looks??=make(LOOKV,LOOK)},2500);   // so that the first tap does not wait
 
 // ---------- send: the card of fogday.com/snow, 1080 by 1920, with the picture in its frame
