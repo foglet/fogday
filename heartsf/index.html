@@ -466,20 +466,19 @@ const fit=()=>{const r=Math.min(devicePixelRatio||1,2)*scale;W=Math.max(1,Math.r
 // ---------- the camera: the back one, or the front one after a tap on the flip button. Always one or the other, never both. It is the scene, and what the crystal bends
 const cam=$('vr'),wait=ms=>new Promise(k=>setTimeout(k,ms));
 let hintT=0;const say=(t,ms)=>{clearTimeout(hintT);$('hint').textContent=t;if(ms)hintT=setTimeout(()=>$('hint').textContent='',ms)};
-const TAP='Tap to let it move with your phone';
 let facing='environment',stream=null,state='off',busy=false,fresh=0;
 const alive=()=>{const t=stream?.getVideoTracks()[0];return !!t&&t.readyState==='live'&&!t.muted};
 async function open(){stream?.getTracks().forEach(t=>t.stop());const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing==='user'?'user':{exact:'environment'},width:{ideal:1920},height:{ideal:1080}}});
  stream=s;fresh=performance.now();last=-1;cam.srcObject=s;await Promise.race([cam.play().catch(()=>{}),wait(3000)])}
 let tried=false;
 async function start(){if(busy||state==='on')return;if(!navigator.mediaDevices?.getUserMedia)return say('No camera in this browser',4000);tried=busy=true;say('');
- try{await open();state='on';settled?say(''):say(TAP)}
+ try{await open();state='on';say('')}
  catch(e){free=e.name!=='NotAllowedError';if(['NotFoundError','OverconstrainedError'].includes(e.name))say('No back camera here. Flip to use the front one',5000);else say(e.name==='NotAllowedError'?'Camera is off. Tap to ask again, or allow it in browser settings':'Camera is busy. Tap to try again')}
  busy=false}
 // the flip button: the camera in use is turned off, then the other one on. If that one does not start, the first comes back
 async function flip(){if(busy||!navigator.mediaDevices?.getUserMedia)return;tried=busy=true;say("");const b=$('flip'),old=facing,on=state==='on',name=()=>{b.setAttribute('aria-label',facing==='user'?'Switch to the back camera':'Switch to the front camera');b.setAttribute('aria-pressed',facing==='user')};b.disabled=true;
  facing=old==='user'?'environment':'user';
- try{await open();state='on';settled?say(''):say(TAP)}
+ try{await open();state='on';say('')}
  catch(e){facing=old;state='off';if(e.name==='NotAllowedError')say('Camera is off. Tap to ask again, or allow it in browser settings');else{say(old==='user'?'No back camera here':'No front camera here',4000);if(on)try{await open();state='on'}catch(x){say('Tap to turn the camera back on')}}}
  name();b.disabled=busy=false}
 // back from another app: the phone may have taken the camera away
@@ -522,7 +521,7 @@ const pushed=e=>{const a=e.acceleration;if(!a||a.x==null)return;const o=(screen.
 const listen=()=>{if(settled)return;settled=true;addEventListener('deviceorientation',turned);addEventListener('devicemotion',pushed)};
 // iPhone asks once, and only in answer to a tap. Elsewhere it just works
 const motion=async e=>{if(settled||asking||e?.target.closest?.('button,#caption,#site'))return;const need=window.DeviceOrientationEvent?.requestPermission;if(!need)return listen();if(!tried||busy)return;   // one question at a time, the camera first
- asking=true;try{const a=await need.call(DeviceOrientationEvent);if(a==='granted'||e){a==='granted'?listen():settled=true;if($('hint').textContent===TAP)say('')}}catch(x){}asking=false};
+ asking=true;try{const a=await need.call(DeviceOrientationEvent);if(a==='granted'||e){a==='granted'?listen():settled=true;}}catch(x){}asking=false};
 for(const t of['touchend','click'])addEventListener(t,motion,true);motion();
 
 // Until the camera is allowed, a tap on anything but the message asks for it and does nothing else. A device without a usable camera is let through
