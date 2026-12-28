@@ -145,7 +145,7 @@ const sway={x:0,y:0,z:0},drift={x:0,y:0};let bob=0,lean=0,idle=0;
 const push={x:0,y:0};   // speed given by the accelerometer; it dies away without swinging back
 // pose: which way the heart is turned (a quaternion), spin: how fast and about what. The same free turning as fogday.com/cube
 let across=20;   // squares across the heart
-let turnq=[0,0,0,1],spin=[0,0,0],goal=null,held=false,W=0,H=0,zoom=1;
+let turnq=[0,0,0,1],spin=[0,0,0],home=null,held=false,W=0,H=0,zoom=1;
 function turn(v){const a=Math.hypot(...v);if(a<1e-7)return;const s=Math.sin(a/2)/a,[x,y,z]=v.map(c=>c*s),w=Math.cos(a/2),[i,j,k,l]=turnq;
  turnq=[w*i+x*l+y*k-z*j,w*j-x*k+y*l+z*i,w*k+x*j-y*i+z*l,w*l-x*i-y*j-z*k];const n=Math.hypot(...turnq);turnq=turnq.map(c=>c/n)}
 function draw(w,h){if(!gl)return;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}zoom=Math.min(w/2.3,h/2.5);gl.viewport(0,0,w,h);
@@ -178,17 +178,17 @@ document.addEventListener('visibilitychange',async()=>{if(document.hidden||state
 // newest picture onto the graphics chip. The first moments of a camera are dark, so they are let go by
 const feed=()=>{if(!alive()||cam.readyState<2||!cam.videoWidth||cam.currentTime===last||performance.now()-fresh<450)return;last=cam.currentTime;load('rear',cam,cam.videoWidth,cam.videoHeight)};
 
-// ---------- touch: drag to turn it any way, flick to send it spinning, twist with two fingers. Two quick taps bring it round to face you.
-// A tap also asks for the camera if it is off
-const pts=new Map();let trail=[],moved=0,cx=0,cy=0,ang=0,tapped=-1e4;
+// ---------- touch: drag to turn it any way, flick to send it spinning, twist with two fingers. Left alone, it comes back round to face you.
+// A tap asks for the camera if it is off
+const pts=new Map();let trail=[],moved=0,cx=0,cy=0,ang=0;
 const grip=()=>{const a=[...pts.values()];cx=a.reduce((s,p)=>s+p[0],0)/a.length;cy=a.reduce((s,p)=>s+p[1],0)/a.length;ang=a[1]?Math.atan2(a[1][1]-a[0][1],a[1][0]-a[0][0]):0};
 cv.onpointerdown=e=>{if(document.activeElement===cap){cap.blur();return}   // while typing, a tap beside the message only puts the keyboard away
- try{cv.setPointerCapture(e.pointerId)}catch{}if(!pts.size){moved=0;trail=[]}else moved=99;pts.set(e.pointerId,[e.clientX,e.clientY]);held=true;goal=null;spin=[0,0,0];grip()};
+ try{cv.setPointerCapture(e.pointerId)}catch{}if(!pts.size){moved=0;trail=[]}else moved=99;pts.set(e.pointerId,[e.clientX,e.clientY]);held=true;home=null;spin=[0,0,0];grip()};
 cv.onpointermove=e=>{if(!pts.has(e.pointerId))return;const ox=cx,oy=cy,oa=ang;pts.set(e.pointerId,[e.clientX,e.clientY]);grip();const dx=cx-ox,dy=cy-oy;moved+=Math.hypot(dx,dy);if(moved<6)return;
  const k=3.6/Math.min(cv.clientWidth,cv.clientHeight),v=[dy*k,dx*k,0];if(pts.size>1){let t=oa-ang;t-=6.28318*Math.round(t/6.28318);v[2]=t}
  turn(v);trail.push([e.timeStamp,v]);if(trail.length>24)trail.shift()};
 cv.onpointerup=cv.onpointercancel=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=false;
- if(moved<6){if(e.type!=='pointerup')return;if(e.timeStamp-tapped<350)goal=[0,0,0,1];tapped=e.timeStamp;start();return}
+ if(moved<6){if(e.type!=='pointerup')return;start();return}
  const a=trail.filter(t=>e.timeStamp-t[0]<90);if(!a.length)return;const T=Math.max((e.timeStamp-a[0][0])/1000,.03);spin=[0,1,2].map(i=>a.reduce((s,t)=>s+t[1][i],0)/T);
  const l=Math.hypot(...spin);spin=spin.map(c=>c*Math.min(30/(l||1),1+Math.min(1,Math.max(0,l-9)/12)))};
 
@@ -232,8 +232,13 @@ $('send').onclick=async()=>{if(!gl)return;const b=$('send');cap.blur();b.disable
 let was=performance.now();
 function go(now){const dt=Math.min(.05,(now-was)/1000);was=now;
  if(!held){
-  if(goal){let d=turnq.reduce((a,c,i)=>a+c*goal[i],0),g=d<0?goal.map(c=>-c):goal;const f=1-Math.exp(-4.5*dt);turnq=turnq.map((c,i)=>c+(g[i]-c)*f);const n=Math.hypot(...turnq);turnq=turnq.map(c=>c/n);if(Math.abs(d)>.999999)goal=null}
-  else{const l=Math.hypot(...spin);if(l>.004){const f=Math.exp(-(.45+.75*Math.exp(-l/3))*dt);spin=spin.map(c=>c*f);turn(spin.map(c=>c*dt))}else spin=[0,0,0]}}
+  const l=Math.hypot(...spin),away=1-Math.abs(turnq[3])>1e-6;
+  spin=l>.004?spin.map(c=>c*Math.exp(-(.45+.75*Math.exp(-l/3))*dt)):[0,0,0];
+  // Once a spin has slowed, the way home: it starts off gently, gathers speed and lands softly, while what is left of the spin runs out underneath
+  if(!home&&away&&l<.9)home={t:0,from:turnq};
+  if(home){turnq=home.from;turn(spin.map(c=>c*dt));let a=home.from=turnq;home.t+=dt/2.2;const t=Math.min(1,home.t),e=t*t*t*(t*(6*t-15)+10);if(a[3]<0)a=a.map(c=>-c);
+   const w=Math.acos(Math.min(1,a[3])),k=w<1e-4?0:Math.sin((1-e)*w)/Math.sin(w);turnq=[a[0]*k,a[1]*k,a[2]*k,Math.cos((1-e)*w)];if(t===1){home=null;spin=[0,0,0];turnq=[0,0,0,1]}}
+  else if(l>.004)turn(spin.map(c=>c*dt))}
  
  {const k=Math.exp(-.8*dt),q=Math.exp(-1.3*dt);sway.x*=k;sway.y*=k;sway.z*=k;drift.x=(drift.x+push.x*dt)*q;drift.y=(drift.y+push.y*dt)*q;push.x*=Math.exp(-5*dt);push.y*=Math.exp(-5*dt);
   bob=calm?0:Math.sin(now/1300)*.032+Math.sin(now/2100)*.012;lean=calm?0:Math.sin(now/1900)*.022;idle=calm?0:Math.sin(now/2600)*.07}
