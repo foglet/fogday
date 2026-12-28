@@ -3,7 +3,7 @@
 <title>Heart SF. Show more love.</title>
 <meta name="description" content="Heart SF. Show more love.">
 <link rel="canonical" href="https://fogday.com/heartsf/">
-<meta name="theme-color" content="#1d2841">
+<meta name="theme-color" content="#0a1839">
 <meta property="og:site_name" content="heartsf"><meta property="og:title" content="Heart SF. Show more love."><meta property="og:description" content="Heart SF. Show more love.">
 <meta property="og:type" content="website"><meta property="og:url" content="https://fogday.com/heartsf/"><meta property="og:image" content="https://fogday.com/heartsf/banner.jpg?v=16">
 <meta name="twitter:card" content="summary_large_image">
@@ -34,7 +34,10 @@ h1{top:-15px;padding:6px 10px;font-size:15px;line-height:1;font-weight:700;backg
 @keyframes pop{from{transform:scale(.6);opacity:0}}
 @media(prefers-reduced-motion:reduce){#hint:not(:empty){animation:none}}
 /* The message: a dark pill, half see-through, 28 characters. A steady line shows where you are typing; nothing blinks */
-#fumes{position:absolute;inset:0;width:100%;height:100%;border-radius:7px;pointer-events:none}
+#fumes{position:absolute;left:0;top:0;pointer-events:none}   /* as large as the page: placed by frame() */
+/* While the camera is off the stars fill the whole page, behind the frame, the labels and the icons */
+#cosmos{position:absolute;left:0;top:0;width:100%;height:100lvh;pointer-events:none}
+.night{background:#06122b}
 #say{position:absolute;left:50%;translate:-50% 0;bottom:26px;width:min(240px,calc(100% - 32px));height:32px;border-radius:16px;background:#0b121580}
 #caption{position:absolute;left:0;top:-10px;width:100%;height:44px;margin:0;padding:8px 12px 0;border:0;border-radius:0;outline:0;background:none;color:var(--ink);caret-color:transparent;text-shadow:0 1px 3px #000a;font:inherit;text-transform:none;text-align:center;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text;cursor:text}
 #caption.long{caret-color:var(--ink)}
@@ -61,7 +64,7 @@ button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 #flip:disabled{opacity:.5}
 #told{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
-</style></head><body>
+</style></head><body class="night"><canvas id="cosmos" aria-hidden="true"></canvas>
 <video id="vr" muted playsinline autoplay aria-hidden="true" tabindex="-1"></video>
 <main><canvas id="view" role="img" aria-label="A floating heart over the scene from your camera."></canvas><canvas id="fumes" aria-hidden="true"></canvas>
 <h1 aria-label="heart SF">&#10084; SF</h1><p id="hint" role="status"></p><div id="say" hidden><input id="caption" type="text" maxlength="28" autocomplete="off" enterkeyhint="done" aria-label="Message" value="&#128149;"><i id="beat"></i><button id="send" aria-label="Send photo" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4.5M5.5 11 12 4.5l6.5 6.5"/></svg></button></div><a id="site" href="https://www.instagram.com/heartsf.co/" target="_blank" rel="noopener" aria-label="@heartsf.co on Instagram">@heartsf.co</a></main>
@@ -71,44 +74,67 @@ const $=i=>document.getElementById(i),cv=$('view'),calm=matchMedia('(prefers-red
 const pen=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')};
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 
-// ---------- the starfield of fogday.com/twinkle, shown until the camera is on: stars that twinkle, now and then a shower of meteors, a drifting rock or an astronaut
-const sky=(()=>{const x=pen(2,2),R=(a,b)=>a+Math.random()*(b-a),any=a=>a[Math.random()*a.length|0],tau=Math.PI*2;let w=0,h=0,stars=[],meteors=[],rocks=[],shower=0,rock=0,crew=[],visit=0,ground=null;
+// ---------- the starfield of fogday.com/twinkle, shown until the camera is on: stars that twinkle, a shower of meteors every five minutes, now and then a drifting rock or an astronaut
+const sky=(()=>{const x=$('cosmos').getContext('2d'),R=(a,b)=>a+Math.random()*(b-a),any=a=>a[Math.random()*a.length|0],tau=Math.PI*2;let w=0,h=0,stars=[],meteors=[],rocks=[],shower=0,rock=0,crew=[],visit=0,met=false,ground=null,box=[0,0,1,1];
  const course=v=>{const a=R(0,tau);return{x:R(.13,.87),y:R(.12,.88),vx:Math.cos(a)*v,vy:Math.sin(a)*v,bend:R(-.55,.55),turn:R(1.2,3.4)}},
   at=(b,t)=>{const u=Math.hypot(w,h),c=b.bend*(1-Math.cos(t*b.turn))/b.turn;return[b.x*w+(b.vx*t-b.vy*c)*u,b.y*h+(b.vy*t+b.vx*c)*u]},
   shape=(n,f)=>{const p=new Path2D();for(let i=0;i<n;i++)p[i?'lineTo':'moveTo'](...f(i));p.closePath();return p};
  // the astronauts behind the heart are part of the sky, those in front are drawn over it
  // It leans the way it flies, and between bursts it straightens up to wave or to do jumping jacks. The jetpack fires in bursts, each of which pushes it along and leaves a little vapor
  const ease=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
- const pose=(m,t,w,h,k)=>{const b=t*.95+m.turn,l=((t-m.start)/m.life-.5)*(1.6*Math.hypot(w,h)+80*k)-13*k*Math.cos(b),dx=Math.cos(m.a),dy=Math.sin(m.a);
-   return[m.X*w+dx*l,m.Y*h+dy*l+Math.sin(t*1.1+m.turn)*3*k,Math.atan2(dx,-dy)*.75*ease(.62+.75*Math.sin(b+.5))+m.tilt*.4+Math.sin(t*m.spin+m.turn)*.16,Math.max(0,Math.min(1,Math.sin(b)*1.8))]};
- const fly=(x,w,h,t,front,k)=>{for(const m of crew){const a=(t-m.start)/m.life;if(m.front!==front||a<0||a>1)continue;const z=m.size*k,side=Math.cos(m.a)<0?-1:1;
-    for(let i=44;i>0;i--){const o=i*.035,[X,Y,q,b]=pose(m,t-o,w,h,k);if(b<.05)continue;const c=Math.cos(q),n=Math.sin(q),u=-6*side*z,v=(12+i*.5)*z;x.globalAlpha=.075*b*(1-i/45);x.fillStyle='#dfe8ff';x.beginPath();x.arc(X+u*c-v*n,Y+u*n+v*c,(1.8+i*.16)*z,0,tau);x.fill()}
-    const[X,Y,q,burn]=pose(m,t,w,h,k);x.save();x.globalAlpha=1;x.translate(X,Y);x.rotate(q);x.scale(z*side,z);
+ // Flying about, like the saucer that opens fogday.com/maude: a wandering path with sudden bursts of speed, each with a push some way or other. In by any side of the page and out by any,
+ // the same one too, head first whichever way that is, for there is no up. It changes between behind and in front of the heart while it is clear of it. Worked out once, 30 steps a second
+ const roam=()=>{const edge=d=>{const e=R(0,4)|0,q=R(.1,.9);return e<1?[q*w,-d]:e<2?[w+d,q*h]:e<3?[q*w,h+d]:[-d,q*h]},S=edge(40),E=edge(160),L=R(24,34),d=1/30,f=Array.from({length:4},()=>R(0,tau)),n=(s,i)=>(Math.sin(s*5.6+f[i])+.6*Math.sin(s*10.3+f[i+2]))/1.25,
+   [bx,by,bw,bh]=box,z=Math.min(bw/2.3,bh/2.5),path=[];let[x,y]=S,u=0,v=0,s=0,warp=2.6,next=R(1.5,4),up=1,ang=Math.atan2(w/2-x,y-h/2),front=Math.random()<.6,gone=0;
+   for(let i=0;i<1400&&gone<50;i++){const T=i*d;if((next-=d)<=0){warp=R(2.6,4.8);const a=R(0,tau),k=R(50,150);u+=Math.cos(a)*k;v+=Math.sin(a)*k;next=R(2.8,6)}
+    warp+=(1-warp)*d*1.1;s+=d*.1*warp;const go=ease(T/4),end=ease((T-L+4)/4),to=(c,o,e)=>(o+(c-o)*go)*(1-end)+e*end;
+    u+=(4*(to(w*(.5+.42*n(s,0)),S[0],E[0])-x)-4*u)*d;v+=(4*(to(h*(.5+.42*n(s,1)),S[1],E[1])-y)-4*v)*d;x+=u*d;y+=v*d;
+    const push=Math.max(0,Math.min(1,(warp-1.3)/1.1)),off=Math.atan2(u,-v)-ang,turn=Math.atan2(Math.sin(off),Math.cos(off));up+=((push>.1?1:0)-up)*d*3;ang+=turn*Math.min(1,d*4.5*up)+.18*Math.sin(T*.4+f[0])*(1-up)*d;
+    if((Math.abs(x-bx-bw/2)>1.2*z||Math.abs(y-by-bh/2)>1.05*z)&&Math.random()<.014)front=!front;
+    path.push([x/w,y/h,ang,push*Math.max(0,Math.cos(turn)),up,front]);gone=T>L&&(x<-35||y<-35||x>w+35||y>h+35)?gone+1:0}
+   return path};
+ // or around the heart: in from outside, a turn and a half on a tilted ring, passing behind it above and in front below, and out again
+ const place=(m,t,w,h,k)=>{const a=(t-m.start)/m.life,[bx,by,bw,bh]=box,z=Math.min(bw/2.3,bh/2.5)*k,q=m.a+m.way*tau*1.7*a,far=(ease(1-a/.2)+ease((a-.8)/.2))*(.56*Math.hypot(w,h)+40*k),X=Math.cos(q)*(1.13*z+far),Y=Math.sin(q)*(.4*z+far);return[(bx+bw/2)*k+X*.96-Y*.28*m.lean,(by+bh/2)*k+Y*.96+X*.28*m.lean,Math.sin(q)>0,1+.22*Math.sin(q)]};
+ const pose=(m,t,w,h,k)=>{if(m.path){const f=Math.max(0,Math.min(m.path.length-1.001,(t-m.start)*30)),i=f|0,A=m.path[i],B=m.path[i+1],q=n=>A[n]+(B[n]-A[n])*(f-i);return[q(0)*w,q(1)*h,q(2),q(3),m.way,A[5],1,q(4)]}
+   const b=t*.95+m.turn,P=place(m,t,w,h,k),N=place(m,t+.05,w,h,k),dx=N[0]-P[0],dy=N[1]-P[1],v=Math.hypot(dx,dy)||1,up=ease(.62+.75*Math.sin(b+.5));
+   return[P[0],P[1],dx/v*1.05*up+m.tilt*.4+Math.sin(t*m.spin+m.turn)*.16,Math.max(0,Math.min(1,Math.sin(b)*1.8)),(dx<0?-1:1)*Math.max(.6,Math.tanh(Math.abs(dx/v)*4)),P[2],P[3],up]};
+ const fly=(x,w,h,t,front,k)=>{for(const m of crew){const a=(t-m.start)/m.life;if(a<0||a>1)continue;const[X,Y,q,burn,side,near,deep,up]=pose(m,t,w,h,k);if(near!==front)continue;const z=m.size*k*deep;
+    for(let i=44;i>0;i--){const o=i*.035,[X,Y,q,b,side]=pose(m,t-o,w,h,k);if(b<.05)continue;const c=Math.cos(q),n=Math.sin(q),u=-6*side*z,v=(12+i*.5)*z;x.globalAlpha=.075*b*(1-i/45);x.fillStyle='#dfe8ff';x.beginPath();x.arc(X+u*c-v*n,Y+u*n+v*c,(1.8+i*.16)*z,0,tau);x.fill()}
+    x.save();x.globalAlpha=1;x.translate(X,Y);x.rotate(q);x.scale(z*side,z);
     if(burn>.05){const L=(16+3*Math.sin(t*41+m.turn)+2*Math.sin(t*67))*burn;for(const[c,wd,ln]of[['#ff8a3c',3.1,1],['#ffd98a',2,.68],['#e8f6ff',1.1,.4]]){x.fillStyle=c;x.beginPath();x.moveTo(-6-wd,8);x.quadraticCurveTo(-6-wd*.8,8+L*ln*.6,-6,8+L*ln);x.quadraticCurveTo(-6+wd*.8,8+L*ln*.6,-6+wd,8);x.fill()}}
     const f=(c,...b)=>{x.fillStyle=c;x.fillRect(...b)},e=(c,...b)=>{x.fillStyle=c;x.beginPath();x.ellipse(...b,0,0,tau);x.fill()};
-    f('#aab5bf',-9,-5,6,13);f('#6f7f8f',-8.2,7.4,4.4,1.8);x.strokeStyle='#e3e8ed';x.lineWidth=4;x.lineCap='round';x.beginPath();const g=Math.sin(t*1.7+m.turn),free=1-ease(.62+.75*Math.sin(t*.95+m.turn+.5)),mix=(p,q)=>p.map((v,i)=>v+(q[i]-v)*free);
+    f('#aab5bf',-9,-5,6,13);f('#6f7f8f',-8.2,7.4,4.4,1.8);x.strokeStyle='#e3e8ed';x.lineWidth=4;x.lineCap='round';x.beginPath();const g=Math.sin(t*1.7+m.turn),free=1-up,mix=(p,q)=>p.map((v,i)=>v+(q[i]-v)*free);
      let hands=[[-11,3+g],[11,2-g]],feet=[[-6-g,15],[7+g,14]];
-     if(m.act==='wave'){const q=.62+.5*Math.sin(t*8.5+m.turn);hands=[hands[0],mix(hands[1],[4+11.5*Math.sin(q),-2-11.5*Math.cos(q)])]}
-     else{const j=.5-.5*Math.cos(t*5.6+m.turn),q=.4+2.3*j,X=4+10.5*Math.sin(q),Y=-2+10.5*Math.cos(q);hands=[mix(hands[0],[-X,Y]),mix(hands[1],[X,Y])];feet=[mix(feet[0],[-3-7.5*j,15-1.5*j]),mix(feet[1],[3+7.5*j,15-1.5*j])]}
+     if(m.act==='wave'){const q=.62+.5*Math.sin(t*8.5*m.beat+m.turn);hands=[hands[0],mix(hands[1],[4+11.5*Math.sin(q),-2-11.5*Math.cos(q)])]}
+     else if(m.act==='jacks'){const j=.5-.5*Math.cos(t*5.6*m.beat+m.turn),q=.4+2.3*j,X=4+10.5*Math.sin(q),Y=-2+10.5*Math.cos(q);hands=[mix(hands[0],[-X,Y]),mix(hands[1],[X,Y])];feet=[mix(feet[0],[-3-7.5*j,15-1.5*j]),mix(feet[1],[3+7.5*j,15-1.5*j])]}
      x.moveTo(-4,-2);x.lineTo(...hands[0]);x.moveTo(4,-2);x.lineTo(...hands[1]);x.moveTo(-3,6);x.lineTo(...feet[0]);x.moveTo(3,6);x.lineTo(...feet[1]);x.stroke();
     f('#e5e8eb',-5,-5,10,13);e('#e5e8eb',0,-10,6,6);e('#bd934b',1,-10,4.5,3.5);e('#ffe9b0',2.6,-11.2,1.1,.7);f('#778c9e',-3,-2,6,4);x.restore()}};
- const paint=(t,cw,ch)=>{cw=Math.max(1,cw);ch=Math.max(1,ch);if(cw!==w||ch!==h){w=cw;h=ch;const k=Math.min(1.5,1200/Math.max(w,h));x.canvas.width=Math.round(w*k);x.canvas.height=Math.round(h*k);x.setTransform(k,0,0,k,0,0);
+ const paint=(t,cw,ch,at4)=>{box=at4;cw=Math.max(1,cw);ch=Math.max(1,ch);if(cw!==w||ch!==h){w=cw;h=ch;const k=Math.min(1.5,1400/Math.max(w,h));x.canvas.width=Math.round(w*k);x.canvas.height=Math.round(h*k);x.setTransform(k,0,0,k,0,0);
    ground=[['#112753',.22,.28],['#0b2047',.80,.82]].map(([c,a,b])=>{const g=x.createRadialGradient(a*w,b*h,0,a*w,b*h,Math.max(w,h)*.55);g.addColorStop(0,c);g.addColorStop(1,c+'00');return g});
    stars=Array.from({length:Math.max(72,Math.min(480,Math.round(w*h/1900)))},()=>{const kind=any([0,0,0,0,4,4,6]),size=kind?R(1.4,3.8):R(.35,1.25),X=R(0,w),Y=R(0,h),o=R(-.4,.4),dot=q=>{const p=new Path2D();p.arc(X,Y,q,0,tau);return p};
     return{path:kind?shape(kind*2,i=>{const a=o+i*Math.PI/kind,q=i%2?size*.24:size;return[X+Math.cos(a)*q,Y+Math.sin(a)*q]}):dot(size),glint:kind?dot(size*.95):null,color:any(['#cfdbff','#b4caff','#f4e4cf','#d3dbff','#d7c8ff']),bright:R(.46,.9),speed:R(1.1,3),phase:R(0,tau)}})}
   x.globalAlpha=1;x.fillStyle='#06122b';x.fillRect(0,0,w,h);for(const g of ground){x.fillStyle=g;x.fillRect(0,0,w,h)}
   for(const s of stars){const k=.5+.5*Math.sin(s.phase+t*s.speed);x.fillStyle=s.color;if(s.glint){x.globalAlpha=s.bright*.2*k**4;x.fill(s.glint)}x.globalAlpha=s.bright*(.16+.84*k*k);x.fill(s.path)}
-  if(!calm){visit||=t+4;   // an astronaut, now and then two, floats by every three minutes: the one of fogday.com/automata. From any side, behind the heart or in front of it
-   if(t>=visit){const n=Math.random()<.35?2:1,a=R(0,tau),X=R(.25,.75),Y=R(.2,.75),act=any(['wave','jacks']),pace=R(22,28),turn=R(0,tau),off=any([-1,1])*R(58,80);for(let i=0;i<n;i++)crew.push({start:t+i*.6,a,X:X-i*Math.sin(a)*off/w,Y:Y+i*Math.cos(a)*off/h,front:Math.random()<.65,act,size:R(.75,1.15)*(i?.85:1),life:pace,turn:turn+i*.25,spin:R(.35,.6),tilt:R(-.5,.5)});visit=t+180}
+  if(!calm){visit||=t+4;   // an astronaut, now and then two, comes by every three minutes: the one of fogday.com/automata. It flies about, or circles the heart
+   if(t>=visit){const n=Math.random()<.35?2:1,a=R(0,tau),ring=met&&Math.random()<.35,way=any([-1,1]),lean=any([-1,1]),long=R(33,42);met=true;
+     for(let i=0;i<n;i++){const path=ring?null:roam();crew.push({path,way,lean,start:t+(ring?0:i*R(.5,3)),a:a+i*Math.PI,act:any(['wave','wave','jacks','jacks','drift']),beat:R(.7,1.25),size:R(.75,1.15)*(i?.85:1),life:ring?long:(path.length-1)/30,turn:R(0,tau),spin:R(.35,.6),tilt:R(-.5,.5)})}visit=t+180}
    crew=crew.filter(m=>t-m.start<m.life);fly(x,w,h,t,false,1);
-   shower||=t+R(2,4);rock||=t+R(8,24);
+   shower||=t+45;rock||=t+R(8,24);
    if(t>=rock){rocks.push({...course(R(.026,.061)),start:t,life:R(5,11),size:R(3.4,8.8),spin:R(-1.2,1.2),pull:R(-.65,.85),edges:Array.from({length:8},()=>R(.68,1.15))});rock=t+R(9,29)}
    rocks=rocks.filter(m=>t-m.start<m.life);for(const m of rocks){const a=t-m.start,[X,Y]=at(m,a*(1+m.pull*a/(2*m.life))),p=shape(8,i=>{const q=a*m.spin+i*tau/8;return[X+Math.cos(q)*m.size*m.edges[i],Y+Math.sin(q)*m.size*m.edges[i]]});x.globalAlpha=Math.sin(Math.PI*a/m.life)*.72;x.fillStyle='#273c65';x.strokeStyle='#9db7e8';x.lineWidth=1;x.fill(p);x.stroke(p)}
-   if(t>=shower){meteors=Array.from({length:R(4,8)|0},(_,i)=>({...course(R(.28,.57)),start:t+i*R(.14,.25),life:R(.53,.97),grains:Array.from({length:12},(_,g)=>({late:g*.009,off:R(-12,12),size:g?R(1.1,3.1):R(3.2,4.8),color:any(['#ffdfae','#e8c399','#fff1cc','#b68c74']),angle:R(0,tau)}))}));shower=t+R(14,30)}
+   if(t>=shower){const a=R(0,tau);let at=t;meteors=Array.from({length:R(20,27)|0},()=>{const v=R(.34,.6),q=a+R(-.07,.07),c=Math.cos(q),n=Math.sin(q),life=R(.9,1.5),u=Math.hypot(w,h),X=R(-.05,1.05)-c*v*life*u/w/2,Y=R(-.05,1.05)-n*v*life*u/h/2;at+=R(.1,.75);
+     return{x:X,y:Y,vx:c*v,vy:n*v,bend:0,turn:1,start:at,life,grains:Array.from({length:12},(_,g)=>({late:g*.009,off:R(-9,9)*(1-g/16),size:g?R(1.1,3.1):R(3.2,4.8),color:any(['#ffdfae','#e8c399','#fff1cc','#b68c74']),angle:R(0,tau)}))}});shower=t+300}
    meteors=meteors.filter(m=>t-m.start<m.life);for(const m of meteors){const a=t-m.start;if(a<=0)continue;const l=Math.max(0,Math.sin(a/m.life*Math.PI))**.65,c=Math.atan2(m.vy,m.vx);
     for(const g of m.grains){const[X,Y]=at(m,a-g.late),q=X-Math.sin(c)*g.off,z=Y+Math.cos(c)*g.off;x.globalAlpha=l*(1-g.late*4);x.fillStyle=g.color;x.fill(shape(5,i=>{const b=g.angle+i*tau/5,e=g.size*(i%2?.68:1);return[q+Math.cos(b)*e,z+Math.sin(b)*e]}))}}}
   x.globalAlpha=1;return x.canvas};
- return{paint,fly,near:t=>crew.some(m=>m.front&&t>=m.start&&t<m.start+m.life)}})();
+ return{paint,fly,near:t=>crew.some(m=>t>=m.start&&t<m.start+m.life)}})();
+
+// where the frame is on the page: left, top, width, height, then the page's own width and height
+const part=pen(2,2);
+function frame(){const a=cv.getBoundingClientRect(),c=$('cosmos'),b=c.getBoundingClientRect(),f=[a.left-b.left,a.top-b.top,a.width||1,a.height||1,b.width||1,b.height||1],e=$('fumes').style;e.left=-f[0]+'px';e.top=-f[1]+'px';e.width=f[4]+'px';e.height=f[5]+'px';return f}
+// paints the sky over the whole page and hands back what is inside the frame, for the heart to stand in and reflect
+function heavens(t){const f=frame(),c=sky.paint(t,f[4],f[5],f),k=c.width/f[4],p=part.canvas,w=Math.max(1,Math.round(f[2]*k)),h=Math.max(1,Math.round(f[3]*k));if(p.width!==w||p.height!==h){p.width=w;p.height=h}part.drawImage(c,f[0]*k,f[1]*k,f[2]*k,f[3]*k,0,0,w,h);return p}
+function dusk(on){if(document.body.classList.contains('night')===on)return;document.body.classList.toggle('night',on);$('cosmos').style.visibility=on?'':'hidden';document.querySelector('meta[name=theme-color]').content=on?'#0a1839':'#1d2841'}
 
 // ---------- the message
 const FACE=getComputedStyle(document.documentElement).getPropertyValue('--face').trim(),LOVE=$('caption').value,cap=$('caption'),ruler=pen(1,1),wide=(t,size)=>{ruler.font=`500 ${size}px ${FACE}`;return ruler.measureText(t).width};
@@ -461,7 +487,7 @@ function space(w,h){if(room?.w===w&&room.h===h)return room;if(room){gl.deleteTex
 // Everything the graphics chip holds. A phone may take the chip away, for instance while another app is open; then all of it is made again
 function boot(){hearts[0]=hearts[1]=looks=plain=room=null;gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);tex.rear={t:gl.createTexture(),i:0,w:1,h:1};gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex.rear.t);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);for(const n of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,n,gl.MIRRORED_REPEAT);
- load('rear',sky.paint(performance.now()/1000,cv.clientWidth,cv.clientHeight),1,1);tex.rear.w=cv.clientWidth||1;tex.rear.h=cv.clientHeight||1;last=-1;ready(kind);plain=make(LOOKV,PLAIN);if(skin)wear(skin)}
+ load('rear',heavens(performance.now()/1000),1,1);tex.rear.w=cv.clientWidth||1;tex.rear.h=cv.clientHeight||1;last=-1;ready(kind);plain=make(LOOKV,PLAIN);if(skin)wear(skin)}
 // put a look on. Settings a recipe does not name are 0
 const VEC=['pal','bg','ink','paper','ssh','shi','duoA','duoB','pr','wc'];
 function wear(R){if(!gl)return;skin=R;since=performance.now();if(!R||gl.isContextLost())return;looks??=make(LOOKV,LOOK);gl.useProgram(looks.p);
@@ -521,8 +547,8 @@ document.addEventListener('visibilitychange',async()=>{if(document.hidden||state
 {let gone=0;setInterval(()=>{gone=gl&&gl.isContextLost()&&!document.hidden?gone+1:0;if(gone<4)return;gone=0;try{if(Date.now()-(sessionStorage.again||0)<60000)return;sessionStorage.again=Date.now();sessionStorage.kept=JSON.stringify([cap.value,kind]);location.reload()}catch(e){}},1000)}
 // newest picture onto the graphics chip. The first moments of a camera are dark, so they are let go by
 let starry=0;
-const stars=()=>{const t=performance.now();if(t-starry<30)return;starry=t;mirror=1;starlit=true;const w=cv.clientWidth,h=cv.clientHeight;if(w&&h)load('rear',sky.paint(t/1000,w,h),w,h)};
-const feed=()=>{if(state!=='on')return stars();if(!alive()||cam.readyState<2||!cam.videoWidth||cam.currentTime===last||performance.now()-fresh<450)return;last=cam.currentTime;starlit=false;mirror=facing==='user'?-1:1;load('rear',cam,cam.videoWidth,cam.videoHeight)};
+const stars=()=>{const t=performance.now();if(t-starry<30)return;starry=t;mirror=1;starlit=true;dusk(true);const w=cv.clientWidth,h=cv.clientHeight;if(w&&h)load('rear',heavens(t/1000),w,h)};
+const feed=()=>{if(state!=='on')return stars();if(!alive()||cam.readyState<2||!cam.videoWidth||cam.currentTime===last||performance.now()-fresh<450)return;last=cam.currentTime;starlit=false;dusk(false);mirror=facing==='user'?-1:1;load('rear',cam,cam.videoWidth,cam.videoHeight)};
 
 // ---------- a dirty lens. No page can see dirt, but grease shows: even where a scene has strong light and dark, no edge is crisp and the blacks turn milky,
 // and that stays so while the scene changes. A blank wall, the dark, a moving phone or a camera still finding its focus say nothing either way
@@ -603,7 +629,7 @@ if(gl)setTimeout(()=>{if(gl.isContextLost())return;ready(1-kind);looks??=make(LO
 async function card(){const w=1080,h=1920,side=32,top=330,end=1590,T=3,x=pen(w,h),face=FACE,note=cap.value.trim();
  try{await Promise.all([document.fonts.load(`700 39px ${face}`,'\u2764 SF'),document.fonts.load(`600 32px ${face}`,note+'\u2764A')])}catch{}
  x.fillStyle='#1d2841';x.fillRect(0,0,w,h);feed();draw(w-2*side,end-top,4);const edge=k=>{const a=[side+k,top+k,w-2*side-2*k,end-top-2*k];x.beginPath();x.roundRect?x.roundRect(...a,22-k):x.rect(...a)};   // the labels' corners: 8 px on a phone, 22 here
- x.save();edge(1);x.clip();x.drawImage(cv,side,top);x.translate(side,top);if(starlit)sky.fly(x,w-2*side,end-top,performance.now()/1000,true,(w-2*side)/cv.clientWidth);smoke(x,w-2*side,end-top);x.restore();draw(W,H);
+ x.save();edge(1);x.clip();x.drawImage(cv,side,top);x.translate(side,top);if(starlit){const f=frame(),k=(w-2*side)/f[2];x.save();x.translate((w-2*side)/2-(f[0]+f[2]/2)*k,(end-top)/2-(f[1]+f[3]/2)*k);sky.fly(x,f[4]*k,f[5]*k,performance.now()/1000,true,k);x.restore()}smoke(x,w-2*side,end-top);x.restore();draw(W,H);
  x.strokeStyle='#46557a';x.lineWidth=T;edge(T/2);x.stroke();
  const tag=(n,y)=>{const a=[(w-n)/2+T/2,y-30+T/2,n-T,60-T];x.beginPath();x.roundRect?x.roundRect(...a,20.5):x.rect(...a);x.fillStyle='#111a2e';x.fill();x.stroke()};   // a label with the frame's line around it
  x.textAlign='center';x.textBaseline='alphabetic';x.font=`700 39px ${face}`;const n=2*Math.round(x.measureText('\u2764 SF').width/2+26);
@@ -628,11 +654,15 @@ let slow=0,count=0;
 let heat=0,puffs=[],owed=0,sooty=false;
 const fumes=$('fumes').getContext('2d'),PUFF=['236,239,248','176,182,198','120,125,140'].map(c=>{const x=pen(64,64),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,`rgba(${c},.75)`);g.addColorStop(.45,`rgba(${c},.36)`);g.addColorStop(1,`rgba(${c},0)`);x.fillStyle=g;x.fillRect(0,0,64,64);return x.canvas});
 function smoulder(dt){const l=Math.hypot(...spin);heat=Math.max(0,Math.min(1,heat+(l>12?(l-12)/9*1.5:-.55)*dt));owed+=heat>.12?heat*heat*62*dt+8*dt:0;
- const go=Math.max(-1,Math.min(1,spin[1]/20));for(;owed>=1&&puffs.length<220;owed--){const x=(Math.random()*2-1)*.85,top=.62-.25*Math.abs(Math.abs(x)-.5)-(Math.abs(x)>.75?.2:0),y=Math.random()<.65?top:top-Math.random()*1.0*(1-Math.abs(x)*.7);
-  puffs.push({x,y,u:go*(.15+Math.random()*.35)+(Math.random()-.5)*.25,v:.2+Math.random()*.35,r:.07+Math.random()*.09,t:0,life:1.5+Math.random()*1.7,a:.2+.32*heat,c:Math.random()*3|0,w:Math.random()*6.3,q:Math.random()*2-1})}if(owed>1)owed=0;
- for(const p of puffs){p.t+=dt;p.u*=Math.exp(-.9*dt);p.v+=.16*dt;p.x+=(p.u+Math.sin(p.w+p.t*2.2)*.09)*dt;p.y+=p.v*dt}puffs=puffs.filter(p=>p.t<p.life)}
+ const go=Math.max(-1,Math.min(1,spin[1]/20));for(;owed>=1&&puffs.length<220;owed--){
+  // in space there is no up: it leaves from all around the heart and drifts off whichever way it was going. In front of the camera it rises
+  if(starlit){const q=Math.random()*6.2832,c=Math.cos(q),n=Math.sin(q),d=.5+Math.random()*.3,f=.16+Math.random()*.42;puffs.push({x:c*d*1.1,y:n*d,u:c*f+go*.18+(Math.random()-.5)*.2,v:n*f+(Math.random()-.5)*.2,up:0,r:.07+Math.random()*.09,t:0,life:1.7+Math.random()*2,a:.2+.32*heat,c:Math.random()*3|0,w:Math.random()*6.3,q:Math.random()*2-1});continue}
+  const x=(Math.random()*2-1)*.85,top=.62-.25*Math.abs(Math.abs(x)-.5)-(Math.abs(x)>.75?.2:0),y=Math.random()<.65?top:top-Math.random()*1.0*(1-Math.abs(x)*.7);
+  puffs.push({x,y,u:go*(.15+Math.random()*.35)+(Math.random()-.5)*.25,v:.2+Math.random()*.35,up:1,r:.07+Math.random()*.09,t:0,life:1.5+Math.random()*1.7,a:.2+.32*heat,c:Math.random()*3|0,w:Math.random()*6.3,q:Math.random()*2-1})}if(owed>1)owed=0;
+ for(const p of puffs){p.t+=dt;if(p.up){p.u*=Math.exp(-.9*dt);p.v+=.16*dt}p.x+=(p.u+Math.sin(p.w+p.t*2.2)*.09)*dt;p.y+=p.v*dt}puffs=puffs.filter(p=>p.t<p.life)}
 const smoke=(x,w,h)=>{const z=Math.min(w/2.3,h/2.5);for(const p of puffs){const k=p.t/p.life,r=(p.r+k*.34)*z;x.globalAlpha=p.a*Math.min(1,k*7)*(1-k)**1.3;x.save();x.translate(w/2+p.x*z,h/2-p.y*z);x.rotate(p.w+p.q*p.t*.6);x.drawImage(PUFF[p.c],-r,-r*.86,r*2,r*1.72);x.restore()}x.globalAlpha=1};
-function vent(){const t=performance.now()/1000,out=starlit&&sky.near(t);if(!puffs.length&&!sooty&&!out)return;const k=Math.min(2,devicePixelRatio||1),c=fumes.canvas,w=Math.round(cv.clientWidth*k),h=Math.round(cv.clientHeight*k);if(c.width!==w||c.height!==h){c.width=w;c.height=h}else fumes.clearRect(0,0,w,h);if(out)sky.fly(fumes,w,h,t,true,k);smoke(fumes,w,h);sooty=out||puffs.length>0}
+function vent(){const t=performance.now()/1000,out=starlit&&sky.near(t);if(!puffs.length&&!sooty&&!out)return;const k=Math.min(2,devicePixelRatio||1),c=fumes.canvas,f=frame(),w=Math.round(f[4]*k),h=Math.round(f[5]*k);if(c.width!==w||c.height!==h){c.width=w;c.height=h}else fumes.clearRect(0,0,w,h);if(out)sky.fly(fumes,w,h,t,true,k);
+ fumes.save();if(!starlit){fumes.beginPath();fumes.rect(f[0]*k,f[1]*k,f[2]*k,f[3]*k);fumes.clip()}fumes.translate(f[0]*k,f[1]*k);smoke(fumes,f[2]*k,f[3]*k);fumes.restore();sooty=out||puffs.length>0}
 
 // The next frame is asked for first and a frame that goes wrong is let go by, so nothing can stop the heart
 function go(now){if(!window.still)requestAnimationFrame(go);try{step(now)}catch(e){console.error(e);home=null;spin=[0,0,0];turnq=[0,0,0,1]}}
