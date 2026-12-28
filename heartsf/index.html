@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>heartsf</title>
-<meta name="description" content="A chrome heart for San Francisco. It mirrors the scene around you.">
+<meta name="description" content="A chrome heart for San Francisco. It floats in the scene around you.">
 <link rel="canonical" href="https://fogday.com/heartsf/">
 <meta name="theme-color" content="#1d2841">
-<meta property="og:site_name" content="heartsf"><meta property="og:title" content="A chrome heart for San Francisco"><meta property="og:description" content="It mirrors the scene around you.">
-<meta property="og:type" content="website"><meta property="og:url" content="https://fogday.com/heartsf/"><meta property="og:image" content="https://fogday.com/heartsf/banner.jpg?v=5">
+<meta property="og:site_name" content="heartsf"><meta property="og:title" content="A chrome heart for San Francisco"><meta property="og:description" content="It floats in the scene around you.">
+<meta property="og:type" content="website"><meta property="og:url" content="https://fogday.com/heartsf/"><meta property="og:image" content="https://fogday.com/heartsf/banner.jpg?v=6">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon-180.png"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -40,7 +40,7 @@ button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
 </style></head><body>
 <video id="vr" muted playsinline autoplay aria-hidden="true" tabindex="-1"></video>
-<main><canvas id="view" role="img" aria-label="A chrome heart on a stand; it reflects the scene from your camera."></canvas>
+<main><canvas id="view" role="img" aria-label="A floating chrome heart; it reflects the scene from your camera."></canvas>
 <h1>heartsf</h1><p id="hint" role="status"></p><div id="say"><input id="caption" type="text" maxlength="28" autocomplete="off" enterkeyhint="done" placeholder="Message" aria-label="Message" value="&#10084; Show more love"><i id="blink"></i></div><p id="site">fogday.com/heartsf</p></main>
 <button id="send" aria-label="Send photo"><svg width="22" height="22" viewBox="0 0 10 10" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M4 0h2v1h1v1h1v1h1v1h1v2H8V5H7V4H6v6H4V4H3v1H2v1H0V4h1V3h1V2h1V1h1z"/></svg></button>
 <script>
@@ -86,8 +86,7 @@ const body=(()=>{const o=new Float32Array(GW*GH*4),n=SRC.length/2,m=EDGE.length/
 const gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false});
 const FS=`#version 300 es
 precision highp float;
-uniform vec2 res;uniform float zoom,yaw,pitch;uniform vec2 aR;uniform sampler2D rear;uniform highp sampler2D body;out vec4 o;
-mat3 M;
+uniform vec2 res;uniform float zoom;uniform vec2 aR,off;uniform mat3 M;uniform sampler2D rear;uniform highp sampler2D body;out vec4 o;
 const float IN=1./36.,DEEP=20.*IN,TOP=30.*IN,TALL=60.*IN/1.735;   // 72 x 60 x 40 inches. TALL: from the traced height to the real one
 // height field and its slope, blended by hand between its points
 vec3 field(vec2 p){vec2 g=vec2(abs(p.x)/1.12,((p.y-TOP)/TALL+1.86)/1.96)*vec2(287,511);g=clamp(g,vec2(0),vec2(286.99,510.99));ivec2 i=ivec2(g);vec2 f=g-vec2(i);
@@ -95,61 +94,54 @@ vec3 field(vec2 p){vec2 g=vec2(abs(p.x)/1.12,((p.y-TOP)/TALL+1.86)/1.96)*vec2(28
  a.y*=p.x<0.?-1.:1.;a.z/=TALL;return a;}
 // above 0 inside the heart, 0 on its surface. xyz: slope, w: value
 vec4 heart(vec3 p){vec3 u=field(p.xy);return vec4(u.yz,-2.*p.z/(DEEP*DEEP),u.x-p.z*p.z/(DEEP*DEEP));}
-float box(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}
-float stand(vec3 p){float post=max(length(p.xz)-.03,abs(p.y+.846)-.06);return min(post,box(p-vec3(0,-.911,0),vec3(.53,.012,.2)));}
 vec2 cover(vec2 uv,float a,float b){return(uv-.5)*(a>b?vec2(1,b/a):vec2(a/b,1))+.5;}  // a: picture asked for, b: picture there is
 vec3 back(vec2 s,float l){float v=res.x/res.y;return textureLod(rear,cover(s,v,aR.x/aR.y),l).rgb;}
 vec3 mirror(vec3 r,vec3 n,vec3 p,vec2 s){
  // r.xy/sqrt(2+2z) runs from 0 where the heart faces you to 1 at its rim
  vec2 m=r.xy/sqrt(max(2.+2.*r.z,.02));float d=length(m);
- // the scene, bent and flipped
- vec2 g=m*.62+p.xy*.16;float v=aR.x/aR.y;vec2 h=v<1.?vec2(-g.x,g.y*v):vec2(-g.x/v,g.y);
- vec3 near=texture(rear,h*1.1+.5,-.5).rgb;
- vec3 room=back(vec2(.5)+vec2(-n.x*.42,n.y*.34)+p.xy*.10,.5);      // the scene bent around the edge
- vec3 c=mix(near,room,smoothstep(.93,.985,d));
- // polished metal: a little less color than the room, and far more contrast
- vec3 all=textureLod(rear,vec2(.5),12.).rgb;c*=clamp(.46/max(dot(all,vec3(.3,.59,.11)),.02),.85,2.6);   // in a dim room the metal still gleams
- float L=dot(c,vec3(.3,.59,.11));c=mix(vec3(L),c,.78);c=mix(c,smoothstep(vec3(.05),vec3(.97),c),.85);
- // what a mirror ball always shows: sky that brightens downward, a dark line where it meets the ground, then ground that brightens again.
- // Every direction ends at that line toward the rim, so the outline comes out dark and hard, as on real chrome
- float e=r.y,sky=mix(1.18,.84,smoothstep(.1,1.,e)),land=mix(.62,.96,smoothstep(.02,.70,-e));
- c*=mix(land,sky,smoothstep(-.06,.05,e));
- c*=vec3(.97,1.,1.035);c+=vec3(.92,.96,1.)*.11*mix(smoothstep(.1,.9,-e),smoothstep(1.,.1,e),step(0.,e))*(1.-c);   // silver of its own
+ // polished chrome rather than a mirror: the scene only lends its light and color, softly, bent and flipped
+ vec2 g=m*.62+p.xy*.16;float v=aR.x/aR.y;vec2 h=(v<1.?vec2(-g.x,g.y*v):vec2(-g.x/v,g.y))*1.1+.5;
+ float l=log2(max(aR.x,aR.y))-5.2;vec3 soft=vec3(0);   // a blur of the same width whatever the size of the camera picture
+ for(int i=0;i<8;i++){float a=float(i)*.785+.4;soft+=textureLod(rear,h+vec2(cos(a),sin(a)*v)*(i%2==0?.028:.058),l).rgb;}soft/=8.;
+ float all=max(dot(textureLod(rear,vec2(.5),12.).rgb,vec3(.3,.59,.11)),.02);soft*=clamp(.5/all,.8,2.8);   // in a dim room the metal still gleams
+ float L=dot(soft,vec3(.3,.59,.11));soft=mix(vec3(L),soft,1.15);
+ // the metal itself: silver that brightens down to a hard dark line, then dark ground that brightens again. The line waves with the surface
+ float e=r.y+.05*sin(r.x*2.6+.6);
+ vec3 sky=mix(vec3(1.,1.,1.),mix(vec3(.60,.66,.74),vec3(.30,.35,.43),smoothstep(.55,1.,e)),smoothstep(.02,.62,e));
+ vec3 land=mix(vec3(.07,.08,.10),mix(vec3(.50,.52,.55),vec3(.93,.94,.96),smoothstep(.42,.95,-e)),smoothstep(.0,.55,-e));
+ vec3 steel=mix(land,sky,smoothstep(-.022,.022,e));
+ vec3 c=steel*(.50+.62*soft)+soft*soft*.10;
+ c=mix(c,smoothstep(vec3(.02),vec3(1.02),c),.5);
  // crisp lamps, bent by the surface: a long tube down each side, and a bright line on the very rim
  #define PANE(v,lo,hi,s) (smoothstep(lo-s,lo+s,v)*smoothstep(hi+s,hi-s,v))
  float tube=PANE(n.x,-.90,-.845,.010)*PANE(n.y,-.42,.36,.05)+PANE(n.x,.875,.905,.008)*PANE(n.y,-.36,.30,.05);
  float low=PANE(d,.80,.835,.012)*smoothstep(-.52,-.62,n.y);
- c=mix(c,vec3(1.),clamp(tube*.85+low*.4,0.,1.));
+ c=mix(c,vec3(1.),clamp(tube*.9+low*.55,0.,1.));
  c=mix(c,vec3(1.),.6*smoothstep(.968,.995,d));
  return c;}
-vec3 shade(vec3 p,vec3 d,vec2 s,bool st){vec2 e=vec2(.0015,0);vec3 n;
- if(st)n=normalize(vec3(stand(p+e.xyy)-stand(p-e.xyy),stand(p+e.yxy)-stand(p-e.yxy),stand(p+e.yyx)-stand(p-e.yyx)));
- else n=normalize(-heart(p).xyz);
- vec3 w=M*n,r=reflect(d,w),P=M*p;float fr=pow(1.-max(dot(-d,w),0.),4.);
- if(st)return vec3(.035,.038,.045)+back(s+w.xy*.1,4.)*(.06+.3*fr)+max(w.y,0.)*.05;
+vec3 shade(vec3 p,vec3 d,vec2 s){
+ vec3 n=normalize(-heart(p).xyz);
+ vec3 w=M*n,r=reflect(d,w),P=M*p;
  vec3 c=mirror(r,w,P,s);
- float h=max(dot(r,normalize(vec3(.62,.45,.64))),0.),h2=max(dot(r,normalize(vec3(-.55,.62,.56))),0.);c+=vec3(1)*(pow(h,500.)*1.2+pow(h,50.)*.10+pow(h2,320.)*1.6+pow(h2,40.)*.14);
+ float h=max(dot(r,normalize(vec3(.62,.45,.64))),0.),h2=max(dot(r,normalize(vec3(-.55,.62,.56))),0.);c+=vec3(1)*(pow(h,420.)*1.3+pow(h,40.)*.12+pow(h2,240.)*1.8+pow(h2,30.)*.18);
  return c;}
-void main(){vec2 s=gl_FragCoord.xy/res;vec2 u=(gl_FragCoord.xy-.5*res)/zoom;
+void main(){vec2 s=gl_FragCoord.xy/res;vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;
  vec3 col=back(s,0.);
- // soft shadow of the stand on whatever is there
- vec2 g=(u-vec2(0,-.926))/vec2(.72,.08);col*=1.-.38*exp(-dot(g,g)*1.6);
  vec3 ro=vec3(0,0,6.),d=normalize(vec3(u,-6.)); 
- if(abs(u.x)<1.35&&abs(u.y)<1.45){mat3 I=transpose(M);vec3 q=I*ro,v=I*d;float t=4.6,px=1./zoom,bd=1e3,bt=t;bool hit=false,st=false;
-  for(int i=0;i<96;i++){vec3 p=q+v*t;vec4 h=heart(p);float a=stand(p),g=dot(h.xyz,v),b=-h.w/max(length(h.xyz),.05),m=min(a,b);
-   if(m<bd){bd=m;bt=t;st=a<b;}if(m<.0005){hit=true;break;}
-   if(g>0.)b=min(-h.w/g,b*1.15);t+=min(a,min(b*.85,.22));if(t>7.4)break;}
+ if(abs(u.x)<1.35&&abs(u.y)<1.45){mat3 I=transpose(M);vec3 q=I*ro,v=I*d;float t=4.6,px=1./zoom,bd=1e3,bt=t;bool hit=false;
+  for(int i=0;i<96;i++){vec3 p=q+v*t;vec4 h=heart(p);float g=dot(h.xyz,v),b=-h.w/max(length(h.xyz),.05);
+   if(b<bd){bd=b;bt=t;}if(b<.0005){hit=true;break;}
+   if(g>0.)b=min(-h.w/g,b*1.15);t+=min(b*.85,.22);if(t>7.4)break;}
   float a=hit?1.:clamp(1.-bd/px,0.,1.);
-  if(a>0.){vec3 p=q+v*bt;col=mix(col,shade(p,d,s,st),a);}}
+  if(a>0.){vec3 p=q+v*bt;col=mix(col,shade(p,d,s),a);}}
  o=vec4(col,1);}`;
 let P,U={},tex={};
 if(gl){const sh=(t,s)=>{const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(h));return h};
  P=gl.createProgram();gl.attachShader(P,sh(gl.VERTEX_SHADER,`#version 300 es
 void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}`));
- // the turn is the same for every pixel, so M is set once at the start of main
- gl.attachShader(P,sh(gl.FRAGMENT_SHADER,FS.replace('void main(){','void main(){float a_=cos(yaw),b_=sin(yaw),c_=cos(pitch),d_=sin(pitch);M=mat3(1,0,0,0,c_,d_,0,-d_,c_)*mat3(a_,0,-b_,0,1,0,b_,0,a_);')));
+ gl.attachShader(P,sh(gl.FRAGMENT_SHADER,FS));
  gl.linkProgram(P);gl.useProgram(P);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
- for(const n of['res','zoom','yaw','pitch','aR','rear','body'])U[n]=gl.getUniformLocation(P,n);
+ for(const n of['res','zoom','off','M','aR','rear','body'])U[n]=gl.getUniformLocation(P,n);
  ['rear'].forEach((n,i)=>{tex[n]={t:gl.createTexture(),i,w:1,h:1};gl.uniform1i(U[n],i);gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[n].t);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);const w=gl.MIRRORED_REPEAT;gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,w);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,w)})}
 if(gl){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.uniform1i(U.body,1);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
@@ -157,20 +149,28 @@ if(gl){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.createTextu
 else $('hint').textContent='This browser cannot draw the heart';
 const load=(n,src,w,h)=>{const t=tex[n];if(!t)return;gl.activeTexture(gl.TEXTURE0+t.i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);gl.generateMipmap(gl.TEXTURE_2D);t.w=w;t.h=h};
 load('rear',plaza,1024,1024);
+// sway: how far the phone's own movement has turned the heart; drift: how far it has slid it; bob, lean: hovering
+const sway={x:0,y:0,z:0},drift={x:0,y:0};let bob=0,lean=0;
+const push={x:0,y:0};   // speed given by the accelerometer; it dies away without swinging back
 let yaw=0,pitch=0,vy=0,vp=0,held=false,W=0,H=0,zoom=1;
-function draw(w,h){if(!gl)return;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}zoom=Math.min(w/2.1,h/2.75);gl.viewport(0,0,w,h);
- gl.uniform2f(U.res,w,h);gl.uniform1f(U.zoom,zoom);gl.uniform1f(U.yaw,yaw);gl.uniform1f(U.pitch,pitch);gl.uniform2f(U.aR,tex.rear.w,tex.rear.h);gl.drawArrays(gl.TRIANGLES,0,3)}
+function draw(w,h){if(!gl)return;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}zoom=Math.min(w/2.3,h/2.5);gl.viewport(0,0,w,h);
+ gl.uniform2f(U.res,w,h);gl.uniform1f(U.zoom,zoom);
+ // turn left and right, then nod, then lean
+ const y=yaw+sway.y,n=pitch+sway.x,z=sway.z+lean,a=Math.cos(y),b=Math.sin(y),c=Math.cos(n),d=Math.sin(n),e=Math.cos(z),f=Math.sin(z),R=[a,d*b,-c*b,0,c,d,b,-d*a,c*a];
+ for(let k=0;k<9;k+=3){const p=R[k],q=R[k+1];R[k]=e*p-f*q;R[k+1]=f*p+e*q}
+ gl.uniformMatrix3fv(U.M,false,R);gl.uniform2f(U.off,.13*Math.tanh(drift.x/.13),.2*Math.tanh(drift.y/.2)+bob);gl.uniform2f(U.aR,tex.rear.w,tex.rear.h);gl.drawArrays(gl.TRIANGLES,0,3)}
 const fit=()=>{const r=Math.min(devicePixelRatio||1,2);W=Math.max(1,Math.round(cv.clientWidth*r));H=Math.max(1,Math.round(cv.clientHeight*r));sized()};new ResizeObserver(fit).observe(cv);fit();
 
 // ---------- the camera: the normal one only, never the selfie camera. It is the scene, and what the heart reflects
 const cam=$('vr'),wait=ms=>new Promise(k=>setTimeout(k,ms));
 let hintT=0;const say=(t,ms)=>{clearTimeout(hintT);$('hint').textContent=t;if(ms)hintT=setTimeout(()=>$('hint').textContent='',ms)};
+const TAP='Tap to let it move with your phone';
 let stream=null,state='off',busy=false,fresh=0,last=-1;
 const alive=()=>{const t=stream?.getVideoTracks()[0];return !!t&&t.readyState==='live'&&!t.muted};
 async function open(){const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{exact:'environment'},width:{ideal:1920},height:{ideal:1080}}});
  stream?.getTracks().forEach(t=>t.stop());stream=s;fresh=performance.now();last=-1;cam.srcObject=s;await Promise.race([cam.play().catch(()=>{}),wait(3000)])}
 async function start(){if(busy||state==='on')return;if(!navigator.mediaDevices?.getUserMedia)return say('No camera in this browser',4000);busy=true;say('Allow the camera');
- try{await open();state='on';say('')}
+ try{await open();state='on';settled?say(''):say(TAP,7000)}
  catch(e){if(['NotFoundError','OverconstrainedError'].includes(e.name))say('Open on a phone to use your own scene',5000);else say(e.name==='NotAllowedError'?'Camera is off. Tap to ask again, or allow it in browser settings':'Camera is busy. Tap to try again')}
  busy=false}
 // back from another app: the phone may have taken the camera away
@@ -187,6 +187,23 @@ cv.onpointerdown=e=>{if(p0)return;if(document.activeElement===cap){cap.blur();re
  p0={id:e.pointerId,x:e.clientX,y:e.clientY};moved=0;held=true;try{cv.setPointerCapture(e.pointerId)}catch{}};
 cv.onpointermove=e=>{if(p0?.id!==e.pointerId)return;const dx=e.clientX-p0.x,dy=e.clientY-p0.y;p0.x=e.clientX;p0.y=e.clientY;moved+=Math.hypot(dx,dy);if(moved<6)return;vy=dx*.008;vp=dy*.005;yaw+=vy;pitch=Math.max(-.5,Math.min(.5,pitch+vp))};
 cv.onpointerup=cv.onpointercancel=e=>{if(p0?.id!==e.pointerId)return;p0=null;held=false;if(e.type==='pointerup'&&moved<8){vy=vp=0;start()}};
+
+// ---------- the phone moves the heart. It hangs in the air by itself: turn the phone and it slides and turns the other way, then drifts back.
+// Turns come from the orientation, compared from one reading to the next (its three angles jump about when a phone is held upright, their
+// difference as a rotation does not). Pushes and jolts come from the accelerometer
+let pose=null,moving=false,asking=false,settled=false;
+const turned=e=>{if(e.beta==null||e.gamma==null)return;const k=Math.PI/180,[a,b,g]=[(e.alpha||0)*k,e.beta*k,e.gamma*k],[A,B,C,D,E,F]=[Math.cos(a),Math.sin(a),Math.cos(b),Math.sin(b),Math.cos(g),Math.sin(g)];
+ const R=[A*E-B*D*F,-B*C,A*F+B*D*E, B*E+A*D*F,A*C,B*F-A*D*E, -C*F,D,C*E],P=pose;pose=R;moving=true;if(!P)return;
+ const at=(i,j)=>P[i]*R[j]+P[i+3]*R[j+3]+P[i+6]*R[j+6],x=(at(2,1)-at(1,2))/2,y=(at(0,2)-at(2,0))/2,z=(at(1,0)-at(0,1))/2;if(Math.hypot(x,y,z)>.6)return;   // a jump, not a movement
+ const o=(screen.orientation?.angle??window.orientation??0)*k,c=Math.cos(o),s=Math.sin(o),X=x*c-y*s,Y=x*s+y*c,lim=(v,m)=>Math.max(-m,Math.min(m,v));
+ sway.x=lim(sway.x-X*1.3,.7);sway.y=lim(sway.y-Y*1.8,1.1);sway.z=lim(sway.z-z*.9,.6);drift.x=lim(drift.x+Y*.9,.4);drift.y=lim(drift.y-X*.9,.5)};
+const pushed=e=>{const a=e.acceleration;if(!a||a.x==null)return;const o=(screen.orientation?.angle??window.orientation??0)*Math.PI/180,c=Math.cos(o),s=Math.sin(o),f=v=>Math.abs(v)<.25?0:Math.max(-12,Math.min(12,v));
+ push.x=Math.max(-1,Math.min(1,push.x-f(a.x*c-a.y*s)*.02));push.y=Math.max(-1,Math.min(1,push.y-f(a.x*s+a.y*c)*.02))};
+const listen=()=>{if(settled)return;settled=true;addEventListener('deviceorientation',turned);addEventListener('devicemotion',pushed)};
+// iPhone asks once, and only in answer to a tap. Elsewhere it just works
+const motion=async e=>{if(settled||asking||e?.target.closest?.('#send,#caption'))return;const need=window.DeviceOrientationEvent?.requestPermission;if(!need)return listen();
+ asking=true;try{const a=await need.call(DeviceOrientationEvent);if(a==='granted'||e){a==='granted'?listen():settled=true;if($('hint').textContent===TAP)say('')}}catch(x){}asking=false};
+for(const t of['touchend','click'])addEventListener(t,motion,true);motion();
 
 // ---------- send: the card of fogday.com/snow, 1080 by 1920, with the picture in its frame
 async function card(){const w=1080,h=1920,side=32,top=330,end=1590,T=8,x=pen(w,h),face=FACE,note=cap.value.trim().toUpperCase();
@@ -208,6 +225,8 @@ let was=performance.now();
 function go(now){const dt=Math.min(.05,(now-was)/1000);was=now;
  if(!held){yaw+=vy*60*dt;vy*=Math.exp(-2.5*dt);if(Math.abs(vy)<.02){yaw-=Math.round(yaw/6.2832)*6.2832;const rest=calm?0:Math.sin(now/2600)*.07;yaw+=(rest-yaw)*(1-Math.exp(-1.8*dt));pitch*=Math.exp(-1.8*dt)}}
  
+ {const k=Math.exp(-.8*dt),q=Math.exp(-1.3*dt);sway.x*=k;sway.y*=k;sway.z*=k;drift.x=(drift.x+push.x*dt)*q;drift.y=(drift.y+push.y*dt)*q;push.x*=Math.exp(-5*dt);push.y*=Math.exp(-5*dt);
+  bob=calm?0:Math.sin(now/1300)*.032+Math.sin(now/2100)*.012;lean=calm?0:Math.sin(now/1900)*.022}
  if(!document.hidden){feed();draw(W,H)}if(!window.still)requestAnimationFrame(go)}
 requestAnimationFrame(go);
 start();   // the phone's own camera question comes up at once
