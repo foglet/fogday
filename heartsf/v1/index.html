@@ -37,20 +37,11 @@ button{position:absolute;font:inherit;text-transform:inherit;cursor:pointer;touc
 button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 #send{right:max(calc(12px + env(safe-area-inset-right,0px)),calc(50% - 450px));bottom:calc(14px + env(safe-area-inset-bottom,0px));width:56px;height:44px;padding:0;display:grid;place-items:center;background:var(--go);border:2px solid #1c7a37;color:var(--bg)}
 #send:disabled{opacity:.5}
-#many{position:absolute;left:max(calc(12px + env(safe-area-inset-left,0px)),calc(50% - 450px));right:calc(max(calc(12px + env(safe-area-inset-right,0px)),calc(50% - 450px)) + 68px);bottom:calc(14px + env(safe-area-inset-bottom,0px));height:44px;display:flex;flex-direction:column;justify-content:space-between;font-size:13px;line-height:1;color:var(--dim)}
-#many span{display:flex;justify-content:space-between}#many output{color:var(--ink)}
-#many input{-webkit-appearance:none;appearance:none;width:100%;height:30px;margin:0;background:none;cursor:pointer;touch-action:none}
-#many input::-webkit-slider-runnable-track{height:8px;background:var(--panel);border:2px solid var(--line)}
-#many input::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-10px;background:var(--go);border:2px solid #1c7a37;border-radius:0}
-#many input::-moz-range-track{height:4px;background:var(--panel);border:2px solid var(--line)}
-#many input::-moz-range-thumb{width:20px;height:20px;background:var(--go);border:2px solid #1c7a37;border-radius:0}
-#many input:focus-visible{outline:3px solid #ffd23f}
 video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
 </style></head><body>
 <video id="vr" muted playsinline autoplay aria-hidden="true" tabindex="-1"></video>
 <main><canvas id="view" role="img" aria-label="A floating pixel heart; it shows the scene from your camera in soft pixels."></canvas>
 <h1>heartsf</h1><p id="hint" role="status"></p><div id="say"><input id="caption" type="text" maxlength="28" autocomplete="off" enterkeyhint="done" placeholder="Message" aria-label="Message" value="&#10084; Show more love"><i id="blink"></i></div><p id="site">fogday.com/heartsf</p></main>
-<label id="many"><span>Squares across <output id="count">20</output></span><input id="slide" type="range" min="4" max="60" step="1" value="20" aria-label="Squares across"></label>
 <button id="send" aria-label="Send photo"><svg width="22" height="22" viewBox="0 0 10 10" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M4 0h2v1h1v1h1v1h1v1h1v2H8V5H7V4H6v6H4V4H3v1H2v1H0V4h1V3h1V2h1V1h1z"/></svg></button>
 <script>
 const $=i=>document.getElementById(i),cv=$('view'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -105,17 +96,15 @@ vec3 field(vec2 p){vec2 g=vec2(abs(p.x)/1.12,(p.y-TOP+1.86)/1.96)*vec2(287,511);
 vec4 heart(vec3 p){vec3 u=field(p.xy);return vec4(u.yz,-2.*p.z/(DEEP*DEEP),u.x-p.z*p.z/(DEEP*DEEP));}
 vec2 cover(vec2 uv,float a,float b){return(uv-.5)*(a>b?vec2(1,b/a):vec2(a/b,1))+.5;}  // a: picture asked for, b: picture there is
 vec3 back(vec2 s,float l){float v=res.x/res.y;return textureLod(rear,cover(s,v,aR.x/aR.y),l).rgb;}
-// the camera view behind the heart as soft square pixels, so many across (see the slider), counted from the left edge and the top. The grid travels with the heart; its colors stay true to the place they cover
-uniform float CELL;
+// the camera view behind the heart as soft square pixels, 50 across, counted from the left edge and the top. The grid travels with the heart; its colors stay true to the place they cover
+const float CELL=2./50.;   // 50 squares across the heart
 vec2 square(vec2 u){vec2 a=vec2(-1,TOP);return a+(floor((u-a)/CELL)+.5)*CELL;}   // the middle of the square a point is in
 vec3 pixels(vec2 u){vec2 k=square(u),q=cover((k+off)*zoom/res+.5,res.x/res.y,aR.x/aR.y);
  float l=log2(max(CELL*zoom*(res.x/res.y>aR.x/aR.y?aR.x/res.x:aR.y/res.y),1.));   // the picture's own pixels under one block, averaged
  vec2 e=vec2(.22*exp2(l))/aR;return(textureLod(rear,q+e,l).rgb+textureLod(rear,q-e,l).rgb+textureLod(rear,q+vec2(e.x,-e.y),l).rgb+textureLod(rear,q+vec2(-e.x,e.y),l).rgb)*.25;}
 // flat blocks right up to the outline. Each is a shade lighter high up and a shade darker low down, so the heart stays visible against a plain wall or sky
 vec3 shade(vec2 at){vec3 c=pixels(at);vec2 k=square(at);
- // a hairline between squares, so they show even where neighbors have the same color. Gone when the squares get tiny
- vec2 e=(.5*CELL-abs(at-k))*zoom;float line=(1.-smoothstep(.4,1.4,min(e.x,e.y)))*smoothstep(5.,14.,CELL*zoom)*.30;
- return max(mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.2),0.)*(1.+.13*clamp(k.y-.25*k.x,-1.,1.))*(1.-line);}
+ return max(mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.2),0.)*(1.+.13*clamp(k.y-.25*k.x,-1.,1.));}
 void main(){vec2 s=gl_FragCoord.xy/res;vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;
  vec3 col=back(s,0.);
  vec3 ro=vec3(0,0,30.),d=normalize(vec3(u,-30.)); 
@@ -132,7 +121,7 @@ if(gl){const sh=(t,s)=>{const h=gl.createShader(t);gl.shaderSource(h,s);gl.compi
 void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}`));
  gl.attachShader(P,sh(gl.FRAGMENT_SHADER,FS));
  gl.linkProgram(P);gl.useProgram(P);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
- for(const n of['res','zoom','CELL','off','M','aR','rear','body'])U[n]=gl.getUniformLocation(P,n);
+ for(const n of['res','zoom','off','M','aR','rear','body'])U[n]=gl.getUniformLocation(P,n);
  ['rear'].forEach((n,i)=>{tex[n]={t:gl.createTexture(),i,w:1,h:1};gl.uniform1i(U[n],i);gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[n].t);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);const w=gl.MIRRORED_REPEAT;gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,w);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,w)})}
 if(gl){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.uniform1i(U.body,1);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
@@ -144,12 +133,11 @@ load('rear',plaza,1024,1024);
 const sway={x:0,y:0,z:0},drift={x:0,y:0};let bob=0,lean=0,idle=0;
 const push={x:0,y:0};   // speed given by the accelerometer; it dies away without swinging back
 // pose: which way the heart is turned (a quaternion), spin: how fast and about what. The same free turning as fogday.com/cube
-let across=20;   // squares across the heart
 let turnq=[0,0,0,1],spin=[0,0,0],home=null,held=false,W=0,H=0,zoom=1;
 function turn(v){const a=Math.hypot(...v);if(a<1e-7)return;const s=Math.sin(a/2)/a,[x,y,z]=v.map(c=>c*s),w=Math.cos(a/2),[i,j,k,l]=turnq;
  turnq=[w*i+x*l+y*k-z*j,w*j-x*k+y*l+z*i,w*k+x*j-y*i+z*l,w*l-x*i-y*j-z*k];const n=Math.hypot(...turnq);turnq=turnq.map(c=>c/n)}
 function draw(w,h){if(!gl)return;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}zoom=Math.min(w/2.3,h/2.5);gl.viewport(0,0,w,h);
- gl.uniform2f(U.res,w,h);gl.uniform1f(U.zoom,zoom);gl.uniform1f(U.CELL,2/across);
+ gl.uniform2f(U.res,w,h);gl.uniform1f(U.zoom,zoom);
  // turn left and right, then nod, then lean
  const y=sway.y+idle,n=sway.x,z=sway.z+lean,a=Math.cos(y),b=Math.sin(y),c=Math.cos(n),d=Math.sin(n),e=Math.cos(z),f=Math.sin(z),R=[a,d*b,-c*b,0,c,d,b,-d*a,c*a];
  for(let k=0;k<9;k+=3){const p=R[k],q=R[k+1];R[k]=e*p-f*q;R[k+1]=f*p+e*q}
@@ -208,10 +196,6 @@ const listen=()=>{if(settled)return;settled=true;addEventListener('deviceorienta
 const motion=async e=>{if(settled||asking||e?.target.closest?.('#send,#caption'))return;const need=window.DeviceOrientationEvent?.requestPermission;if(!need)return listen();
  asking=true;try{const a=await need.call(DeviceOrientationEvent);if(a==='granted'||e){a==='granted'?listen():settled=true;if($('hint').textContent===TAP)say('')}}catch(x){}asking=false};
 for(const t of['touchend','click'])addEventListener(t,motion,true);motion();
-
-// ---------- squares across: a slider for trying sizes. The choice is remembered on this phone
-{const set=n=>{across=Math.max(4,Math.min(60,Math.round(n)||20));$('slide').value=across;$('count').textContent=across;try{localStorage.setItem('heartsf:across',across)}catch{}};
- let was=20;try{was=+localStorage.getItem('heartsf:across')||20}catch{}set(was);$('slide').oninput=e=>set(+e.target.value)}
 
 // ---------- send: the card of fogday.com/snow, 1080 by 1920, with the picture in its frame
 async function card(){const w=1080,h=1920,side=32,top=330,end=1590,T=8,x=pen(w,h),face=FACE,note=cap.value.trim().toUpperCase();
