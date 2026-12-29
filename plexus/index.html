@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Plexus</title>
+<meta name="description" content="Make a drifting plexus background. Shuffle it, tune it, then save an image, a video or the code for your site.">
+<meta name="theme-color" content="#0d1738">
+<link rel="canonical" href="https://fogday.com/plexus/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://fogday.com/plexus/">
+<meta property="og:title" content="Plexus">
+<meta property="og:description" content="Make a drifting plexus background.">
+<meta property="og:image" content="https://fogday.com/plexus/banner.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500&family=Young+Serif&display=swap">
+<style>
+:root{color-scheme:dark;--panel:#17171ef0;--line:#ffffff24;--ink:#f2f1ee;--dim:#b9b8c2;--on:#f2f1ee;--off:#17171e;
+ --t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:#0d1738;color:var(--ink);font:400 16px/1.3 Rubik,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{position:fixed;inset:0;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+#view{position:fixed;left:0;top:0;width:100%;height:100lvh;display:block;object-fit:cover}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;background:none;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px #17171e}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* everything that floats over the picture */
+#ui{position:fixed;inset:0;pointer-events:none;transition:opacity .25s}
+#ui.away{opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
+#ui>*{pointer-events:auto}
+h1{position:absolute;left:calc(16px + var(--l));top:calc(14px + var(--t));font:400 22px/44px "Young Serif",Georgia,serif;padding:0 16px;background:var(--panel);border-radius:22px}
+#undo{position:absolute;right:calc(16px + var(--r));top:calc(14px + var(--t));width:44px;display:grid;place-items:center;background:var(--panel);border-radius:50%}
+#dock{position:absolute;left:0;right:0;bottom:calc(14px + var(--b));margin:auto;width:min(420px,calc(100% - 32px));background:var(--panel);border:1px solid var(--line);border-radius:24px}
+#bar{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px}
+#bar button{display:grid;justify-items:center;align-content:center;gap:4px;min-height:56px;padding:4px;border-radius:18px;font-size:14px}
+#bar button[aria-expanded=true]{background:var(--on);color:var(--off)}
+.sheet{padding:16px 18px 10px;max-height:min(52vh,440px);overflow-y:auto;overscroll-behavior:contain;border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:72px 1fr;align-items:center;gap:10px;min-height:44px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--ink) var(--p,50%),#ffffff38 var(--p,50%))}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#ffffff38}
+input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-10px;border-radius:50%;background:var(--ink);border:0}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--ink);border:0}
+.sheet h2{font:500 14px/1.3 Rubik,system-ui,sans-serif;color:var(--dim);margin:0 0 8px}
+#looks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:18px}
+#looks button{padding:0 0 4px;font-size:14px;border-radius:12px;display:grid;gap:5px}
+#looks i{display:block;height:44px;border-radius:12px;border:1px solid var(--line)}
+#wells{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding-bottom:6px}
+#wells label{display:grid;gap:5px;font-size:14px;text-align:center}
+#wells input{width:100%;height:44px;padding:0;border:1px solid var(--line);border-radius:12px;background:none;cursor:pointer;overflow:hidden}
+#wells input::-webkit-color-swatch-wrapper{padding:0}#wells input::-webkit-color-swatch{border:0}#wells input::-moz-color-swatch{border:0}
+#sizes{border:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:6px}
+#sizes label{position:relative;display:grid;place-items:center;height:44px;border-radius:14px;cursor:pointer}
+#sizes input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+#sizes label:has(:checked){background:var(--on);color:var(--off)}#sizes label:has(:focus-visible){outline:2px solid #fff;outline-offset:2px}
+#dims{font-size:14px;color:var(--dim);margin-bottom:12px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-bottom:8px}
+.acts button{border:1px solid var(--line);border-radius:22px;padding:0 10px;font-variant-numeric:tabular-nums}
+.acts .main{background:var(--on);color:var(--off);border-color:transparent;font-weight:500}
+#note{position:absolute;left:50%;translate:-50% 0;top:calc(72px + var(--t));width:max-content;max-width:calc(100% - 32px);text-align:center;padding:10px 16px;border-radius:20px;background:var(--panel)}
+#note:empty{display:none}
+@media(min-width:900px){#dock{left:auto;right:24px;bottom:24px;width:380px}.sheet{max-height:calc(100vh - 220px)}}
+@media(max-height:480px){.sheet{max-height:calc(100vh - 100px)}h1,#undo{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" role="img" aria-label="Glowing points joined by thin lines, drifting slowly closer"></canvas>
+<div id="ui">
+ <h1>Plexus</h1>
+ <button id="undo" aria-label="Undo" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+ <p id="note" role="status"></p>
+ <div id="dock">
+  <section class="sheet" id="s-tune" aria-label="Adjust" hidden></section>
+  <section class="sheet" id="s-color" aria-label="Color" hidden><h2>Looks</h2><div id="looks"></div><h2>Your colors</h2><div id="wells"></div></section>
+  <section class="sheet" id="s-save" aria-label="Save" hidden>
+   <fieldset id="sizes" aria-label="Size"></fieldset><p id="dims"></p>
+   <div class="acts"><button class="main" id="png">Save image</button><button class="main" id="vid">Save video</button><button id="link">Copy link</button><button id="code">Copy site code</button></div>
+  </section>
+  <nav id="bar" aria-label="Tools">
+   <button id="mix"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3c5 0 7 10 12 10h3M3 17h3c2 0 3.5-1.6 4.7-3.500M13.3 10.500C14.5 8.6 16 7 18 7h3M18.5 4.5 21 7l-2.5 2.500M18.5 14.5 21 17l-2.5 2.5"/></svg>Shuffle</button>
+   <button data-s="tune" aria-expanded="false" aria-controls="s-tune"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></svg>Adjust</button>
+   <button data-s="color" aria-expanded="false" aria-controls="s-color"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6.5 6.5 6.5 11.200a6.5 6.5 0 0 1-13 0C5.5 9.5 12 3 12 3z"/><path d="M12 17.500a3.3 3.3 0 0 0 3.3-3.3"/></svg>Color</button>
+   <button data-s="save" aria-expanded="false" aria-controls="s-save"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 10.5 12 15l4.5-4.500M4 16v4h16v-4"/></svg>Save</button>
+  </nav>
+ </div>
+</div>
+<script>
+const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),mixf=(a,b,k)=>a+(b-a)*k;
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+
+// ---------- the settings. All of them travel in the address after the #, so a link always opens the same background
+// key, name, lowest, highest, starting value
+const DIALS=[['n','Points',60,700,480],['l','Links',.3,1.6,.86],['d','Specks',0,2000,1100],['v','Speed',0,3,1],['b','Blur',0,2.5,1],['f','Focus',1.2,4.5,2.5],['h','Haze',0,2,1],['g','Glow',0,2,0],['m','Glass',0,1,0]];
+const WELLS=['Sharp','Blurred','Backdrop','Glow'];
+const LOOKS={Original:'fffaf0-3b4aed-0d1738-2456c8',Glass:'fff1de-c08a62-0e0d10-7a4f34',Ember:'fff3e0-e8501e-2b1c1a-3d5bb0',Reef:'f2fffb-0fa3a0-10262e-e0705a',Rose:'fff4f6-e0407a-2d1b2a-d99a4a',
+ Violet:'f8f2ff-8a3ff0-211a33-1f9ec0',Silver:'ffffff-8b909c-202124-6b6f7a',Paper:'1b1f3a-4a63d8-f1eee6-e9a25c'};
+const FIRST=()=>({s:28,...Object.fromEntries(DIALS.map(d=>[d[0],d[4]])),c:LOOKS.Original});
+const write=o=>'s='+o.s+DIALS.map(d=>`&${d[0]}=${+(+o[d[0]]).toFixed(2)}`).join('')+'&c='+o.c;
+function read(h){const q=new URLSearchParams(h.replace(/^#/,'')),o=FIRST();for(const[k,,a,b]of DIALS){const v=parseFloat(q.get(k));if(isFinite(v))o[k]=clamp(v,a,b)}
+ const s=parseInt(q.get('s'));if(s>0&&s<1e9)o.s=s;if(/^[0-9a-f]{6}(-[0-9a-f]{6}){3}$/i.test(q.get('c')||''))o.c=q.get('c').toLowerCase();return o}
+let set=read(location.hash);const bare=/(^#|&)ui=0(&|$)/.test(location.hash);if(bare)$('ui').hidden=true;
+const cols=c=>c.split('-').map(h=>rgb('#'+h));
+// what is on screen eases toward the settings
+let now={...set,C:cols(set.c)};
+const ease=k=>{for(const[d]of DIALS)now[d]=mixf(now[d],set[d],k);const t=cols(set.c);now.C=now.C.map((a,i)=>a.map((v,j)=>mixf(v,t[i][j],k)))};
+
+// ---------- the plexus: points drifting closer, linked to their neighbors, sharp at one distance and blurred elsewhere
+const plexus=(() => {
+const cv = $('view');
+const gl = cv.getContext('webgl2', {alpha:false, antialias:false, powerPreference:'low-power'});
+if (!gl) return null;
+
+const MAXN=700, MAXD=2000;
+const DEPTH = 6.5, RAD = 4.4;
+let sd=1; const rand=()=>{ sd=(sd+0x6D2B79F5)|0; let t=Math.imul(sd^sd>>>15,1|sd); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
+const rnd = (a=1,b=0) => b + rand()*(a-b);
+const ss = (a,b,x) => { x = Math.min(1,Math.max(0,(x-a)/(b-a))); return x*x*(3-2*x); };
+
+const VS_BG = `#version 300 es
+void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2.-1.,0,1); }`;
+const FS_BG = `#version 300 es
+precision highp float; uniform vec2 R; uniform float T, A, H, L; uniform vec3 C2, C3, C4; out vec4 o;
+float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+float fbm(vec2 p){ return n(p)*.55+n(p*2.1+7.)*.3+n(p*4.3+3.)*.15; }
+void main(){
+  vec2 u=gl_FragCoord.xy/R, q=gl_FragCoord.xy/max(R.x,R.y);
+  vec3 c=mix(C3*mix(.70,.94,L),C3*mix(1.28,1.02,L),smoothstep(0.,1.,u.y*.75+.25*fbm(q*2.+T*.01)));
+  c+=C3*.2*(1.-L)*exp(-pow((u.y-.56)*5.,2.));
+  vec2 e=mat2(.8,.6,-.6,.8)*q*3.4; e+=1.1*vec2(fbm(e+T*.02),fbm(e+9.-T*.017)); float f=fbm(e+vec2(T*.02,-T*.012));
+  float m=smoothstep(.30,.82,f)*smoothstep(1.0,.1,length((u-vec2(.74,1.02))*vec2(1.15,1.5)));
+  c=mix(c+C2*m*.88*H,mix(c,C2,min(1.,m*.55*H)),L);
+  float g=length((u-vec2(-.06,.36))*vec2(2.6,1.55));
+  float ga=A*(.62*exp(-g*g*4.2)+.12*exp(-g*g*1.1)); c=mix(c+C4*ga,mix(c,C4,min(1.,ga*1.1)),L);
+  c*=1.-.28*(1.-L*.7)*smoothstep(.45,1.05,length(u-.5)*1.25);
+  o=vec4(c+(h(gl_FragCoord.xy*.013+fract(T))-.5)/160.,1);
+}`;
+const COL = `
+uniform vec3 C1, C2; uniform float L;
+vec3 tint(float k){ vec3 m=mix(C1,C2,.5), c=k<.5?mix(C1,m,k*2.):mix(m,C2,k*2.-1.); return mix(c,1.-c,L); }   // on a light backdrop the points darken it instead
+float hh(vec2 p){ p=fract(p*vec2(.1234,.4562)); p+=dot(p,p+45.32); return fract(p.x*p.y); }`;
+const VS_PT = `#version 300 es
+layout(location=0) in vec4 a; layout(location=1) in vec2 k; uniform vec2 R; out vec2 v; out float I,K,S,G;
+void main(){ vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; float r=a.z*1.5+1.5; v=c*r; S=a.z; I=a.w; K=k.x; G=k.y;
+  gl_Position=vec4((a.xy+v)/R*2.-1.,0,1); }`;
+const FS_PT = `#version 300 es
+precision highp float; in vec2 v; in float I,K,S,G; out vec4 o; ${COL}
+void main(){ float d=length(v)/S, soft=mix(.28,.85,clamp(K*1.3,0.,1.));
+  float e=1.-smoothstep(1.-soft,1.+soft*.55,d);
+  if(G>0.){   // a glass bulb: a bright core, a faint body, a lit rim and a glint
+    float w=.05+.5*min(1.,K), core=1.-smoothstep(.30-w*.3,.36+w*.5,d), halo=exp(-d*d*5.)*.35, in1=1.-smoothstep(1.-w*.6,1.+w*.4,d);
+    float rim=smoothstep(.55,.98,d)*in1*(.42+.4*smoothstep(-.6,.9,(v.y-v.x*.5)/S)), hl=1.-smoothstep(.02,.13+w*.3,length(v/S-vec2(-.42,.58)));
+    e=mix(e,min(1.,core*.95+halo*in1+rim*.75+in1*.06+hl*.55),G); }
+  o=vec4(tint(K*(1.-.35*G))*e*I+(hh(gl_FragCoord.xy)-.5)/200.*e,1); }`;
+const VS_LN = `#version 300 es
+layout(location=0) in vec4 p; layout(location=1) in vec4 q; layout(location=2) in vec2 k; uniform vec2 R;
+flat out vec4 P,Q; flat out vec2 K;
+void main(){ vec2 d=p.zw-p.xy; float L=max(length(d),.001); d/=L; vec2 n=vec2(-d.y,d.x);
+  float r=max(q.x,q.y)*2.2+1.5; float t=float(gl_VertexID&1), s=float(gl_VertexID>>1)*2.-1.;
+  vec2 w=mix(p.xy-d*r*.5,p.zw+d*r*.5,t)+n*s*r; P=p;Q=q;K=k; gl_Position=vec4(w/R*2.-1.,0,1); }`;
+const FS_LN = `#version 300 es
+precision highp float; flat in vec4 P,Q; flat in vec2 K; out vec4 o; ${COL}
+void main(){ vec2 d=P.zw-P.xy, w=gl_FragCoord.xy-P.xy; float t=clamp(dot(w,d)/max(dot(d,d),.001),0.,1.);
+  float r=mix(Q.x,Q.y,t), x=length(w-d*t)/r;
+  float e=exp(-x*x*1.3)*mix(Q.z,Q.w,t);
+  o=vec4(tint(mix(K.x,K.y,t))*e+(hh(gl_FragCoord.xy)-.5)/220.*min(1.,e*8.),1); }`;
+
+function prog(v,f){
+  const p=gl.createProgram();
+  for (const [t,s] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]) {
+    const o=gl.createShader(t); gl.shaderSource(o,s); gl.compileShader(o);
+    if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o));
+    gl.attachShader(p,o);
+  }
+  gl.linkProgram(p);
+  const u={p}; for(const k of ['R','T','A','H','L','C1','C2','C3','C4']) u[k]=gl.getUniformLocation(p,k); return u;
+}
+function inst(sizes){
+  const vao=gl.createVertexArray(), buf=gl.createBuffer(), st=sizes.reduce((a,b)=>a+b)*4;
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  let off=0; sizes.forEach((n,i)=>{ gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i,n,gl.FLOAT,false,st,off); gl.vertexAttribDivisor(i,1); off+=n*4; });
+  return {vao,buf};
+}
+let bg,pt,ln,bufP,bufL,empty;
+function init(){
+  bg=prog(VS_BG,FS_BG); pt=prog(VS_PT,FS_PT); ln=prog(VS_LN,FS_LN);
+  bufP=inst([4,2]); bufL=inst([4,4,2]); empty=gl.createVertexArray();
+}
+init();
+cv.addEventListener('webglcontextlost',e=>e.preventDefault());
+cv.addEventListener('webglcontextrestored',init);
+
+// Points gather in loose clumps, like the original
+let hubs=[], N=[], D=[];
+function hub(h){ const r=RAD*Math.pow(rand(),.75), a=rnd(6.283); h.x=Math.cos(a)*r; h.y=Math.sin(a)*r; h.z=rnd(DEPTH); return h; }
+function place(n,z){
+  if(n.dust || rand()<.42){ const r=RAD*Math.pow(rand(),.7), a=rnd(6.283); n.x=Math.cos(a)*r; n.y=Math.sin(a)*r; n.z=z??rnd(DEPTH); }
+  else { const h=hubs[rand()*hubs.length|0], g=()=>(rand()+rand()+rand()-1.5)*.95;
+    n.x=h.x+g(); n.y=h.y+g(); n.z=z??((h.z+g()+DEPTH)%DEPTH); }
+  return n;
+}
+const make=(dust)=>place({dust,s:dust?rnd(.0095,.003):rnd(.021,.014),a:rnd(6.28),b:rnd(6.28),c:rnd(.5,.18),X:0,Y:0,Z:0});
+// Each pair keeps a fixed yes/no so links fade and never flicker
+const M=MAXN, keep=new Uint8Array(M*M);
+let T=0, last=0, born=0;
+function sow(s){ sd=s|0; T=0; born=0; hubs=Array.from({length:34},()=>hub({})); N=Array.from({length:MAXN},()=>make(false)); D=Array.from({length:MAXD},()=>make(true)); for(let i=0;i<keep.length;i++) keep[i]=rand()<.58?1:0; }
+sow(set.s);
+const LMAX=6000, aP=new Float32Array((MAXN+MAXD)*6), aL=new Float32Array(LMAX*10);
+
+let W=0,H=0,S=0;
+function size(w,h){ if(w!==W||h!==H){ W=cv.width=w; H=cv.height=h; S=Math.max(W,H); } }
+let mx=0,my=0,px=0,py=0;
+addEventListener('pointermove',e=>{ mx=e.clientX/innerWidth-.5; my=e.clientY/innerHeight-.5; },{passive:true});
+
+// draws one picture, w by h, with the settings as they are now, and hands back the canvas
+function paint(t,w,h){
+  const real=Math.min(.05,Math.max(0,t-last)), dt=real*now.v*(calm?.15:1); last=t; T+=dt; born=Math.min(1,born+real*1.4); size(w,h);
+  const nn=Math.round(now.n), nd=Math.round(now.d), fadeN=ss(0,1,born);
+  px+=(mx-px)*.04; py+=(my-py)*.04;
+
+  const yaw=Math.sin(T*.07)*.22+px*.12, pit=Math.sin(T*.053+1)*.12+py*.09, rol=T*.012;
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pit),sp=Math.sin(pit),cr=Math.cos(rol),sr=Math.sin(rol);
+  const F=S*.86, K=.034*now.b*S, zc=now.f, zf=now.f+Math.sin(T*.16)*.3;
+
+  const step=n=>{
+    n.z-=.13*dt; if(n.z<0) place(n,DEPTH+n.z);
+    const w=n.dust?.03:.07;
+    const x0=n.x+Math.sin(T*n.c+n.a)*w, y0=n.y+Math.cos(T*n.c*.9+n.b)*w, z0=n.z+Math.sin(T*n.c*.7+n.b)*w-zc;
+    const x1=x0*cr-y0*sr, y1=x0*sr+y0*cr;
+    const x2=x1*cy-z0*sy, z2=x1*sy+z0*cy;
+    n.X=x2; n.Y=y1*cp-z2*sp; n.Z=y1*sp+z2*cp+zc;
+    n.f=fadeN*ss(.3,.95,n.z)*(1-ss(DEPTH-1.3,DEPTH-.1,n.z))*ss(.25,.6,n.Z);
+    if(n.f<=0||n.Z<.2){ n.f=0; return; }
+    const p=F/n.Z; n.u=W/2+n.X*p; n.v=H/2+n.Y*p;
+    // Focus plane leans: left side stays crisp, upper right melts away
+    const lean=((n.u/W-.4)*.55+(n.v/H-.45)*.6);
+    const c=Math.abs(1/n.Z-1/zf)+Math.max(0,lean)*.42;
+    n.coc=K*Math.max(0,c-.035);
+    n.r=n.s*p*.62*(n.dust?1:1+5*now.m);
+    n.k=Math.min(1,n.coc/(S*.0085));
+  };
+
+  let np=0,nl=0;
+  const push=n=>{
+    if(!n.f) return; const r=Math.max(n.r,S*.0007)+n.coc*.8;
+    if(n.u<-r*2||n.u>W+r*2||n.v<-r*2||n.v>H+r*2) return;
+    const e=Math.pow(Math.max(n.r,S*.0007)/r,n.dust?1.15:.82)*n.f*(n.dust?1.15:1.35);
+    if(e<.008) return;
+    aP.set([n.u,n.v,r,e,n.k,n.dust?0:now.m],np*6); np++;
+  };
+  for(let i=0;i<nd;i++){ step(D[i]); push(D[i]); }
+  for(let i=0;i<nn;i++) step(N[i]);
+  const L2=now.l*now.l, lw=.2/(1+5*now.m);
+  for(let i=0;i<nn;i++){ const a=N[i]; if(!a.f) continue;
+    for(let j=i+1;j<nn;j++){ const b=N[j]; if(!b.f||!keep[i*M+j]) continue;
+      const dx=a.X-b.X,dy=a.Y-b.Y,dz=a.Z-b.Z,d=dx*dx+dy*dy+dz*dz; if(d>L2||nl>=LMAX) continue;
+      const ra=a.r*lw+S*.00035+a.coc*.62, rb=b.r*lw+S*.00035+b.coc*.62, m=Math.max(ra,rb)*2.2;
+      if(Math.max(a.u,b.u)<-m||Math.min(a.u,b.u)>W+m||Math.max(a.v,b.v)<-m||Math.min(a.v,b.v)>H+m) continue;
+      const g=(1-ss(.55,1,Math.sqrt(d)/now.l))*.85, t=S*.0015;
+      const ia=g*a.f*b.f*Math.min(1,Math.pow(t/ra,.62)), ib=g*a.f*b.f*Math.min(1,Math.pow(t/rb,.62));
+      if(ia+ib<.012) continue;
+      aL.set([a.u,a.v,b.u,b.v,ra,rb,ia,ib,Math.min(1,a.k*.8+.3),Math.min(1,b.k*.8+.3)],nl*10); nl++;
+    }
+  }
+  for(let i=0;i<nn;i++) push(N[i]);
+
+  gl.viewport(0,0,W,H);
+  const C=now.C, lum=C[2][0]*.3+C[2][1]*.59+C[2][2]*.11, light=ss(.42,.58,lum);
+  const dress=pr=>{ gl.useProgram(pr.p); gl.uniform2f(pr.R,W,H); gl.uniform1f(pr.L,light); C.forEach((c,i)=>gl.uniform3f(pr['C'+(i+1)],...c)); };
+  gl.disable(gl.BLEND); dress(bg); gl.uniform1f(bg.T,T); gl.uniform1f(bg.A,now.g); gl.uniform1f(bg.H,now.h);
+  gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES,0,3);
+  // Screen blend: overlaps glow without burning out
+  gl.enable(gl.BLEND); if(light>.5) gl.blendFunc(gl.ZERO,gl.ONE_MINUS_SRC_COLOR); else gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_COLOR);
+  const draw=(pr,b,data,len,cnt)=>{ if(!cnt) return; dress(pr); gl.bindVertexArray(b.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,b.buf); gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,len*cnt),gl.DYNAMIC_DRAW);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,cnt); };
+  draw(ln,bufL,aL,10,nl); draw(pt,bufP,aP,6,np);
+  return cv;
+}
+return {paint, sow, ok:()=>!gl.isContextLost()};
+})();
+
+// ---------- the picture on the page
+const cv=$('view');let was=0,out=null,scale=1,slow=0,frames=0;
+if(!plexus){$('note').textContent='This browser cannot draw the background. Try a newer one.';$('dock').hidden=true}
+function go(ms){requestAnimationFrame(go);if(!plexus||document.hidden||!plexus.ok())return;const gap=ms-was;was=ms;
+ ease(1-Math.exp(-Math.min(100,gap)/260));
+ if(out)plexus.paint(ms/1000,...out);
+ else{const d=Math.min(devicePixelRatio||1,2)*scale;plexus.paint(ms/1000,Math.max(1,Math.round(cv.clientWidth*d)),Math.max(1,Math.round(cv.clientHeight*d)));
+  // a slow phone gets a slightly softer picture, not a stutter
+  if(gap<200){slow+=gap;if(++frames===60){if(slow/60>27&&scale>.5)scale*=.8;slow=frames=0}}}}
+requestAnimationFrame(go);
+
+// ---------- controls
+let past=[],told=0,saved=0;
+const note=(t,ms=2600)=>{clearTimeout(told);$('note').textContent=t;if(ms)told=setTimeout(()=>$('note').textContent='',ms)};
+const keep=()=>{const s=write(set);if(past.at(-1)!==s)past.push(s);if(past.length>60)past.shift();$('undo').hidden=false};
+function show(){for(const[k,,a,b]of DIALS){const e=$('d-'+k);e.value=set[k];e.style.setProperty('--p',(set[k]-a)/(b-a)*100+'%')}
+ set.c.split('-').forEach((h,i)=>$('w-'+i).value='#'+h);document.querySelector('meta[name=theme-color]').content='#'+set.c.split('-')[2];
+ clearTimeout(saved);saved=setTimeout(()=>{if(!bare)try{history.replaceState(null,'','#'+write(set))}catch(e){}},400)}
+$('s-tune').innerHTML=DIALS.map(([k,n,a,b])=>`<div class="row"><label for="d-${k}">${n}</label><input type="range" id="d-${k}" min="${a}" max="${b}" step="${(b-a)/200}"></div>`).join('');
+$('wells').innerHTML=WELLS.map((n,i)=>`<label>${`<input type="color" id="w-${i}">`}${n}</label>`).join('');
+$('looks').innerHTML=Object.entries(LOOKS).map(([n,c])=>{const h=c.split('-').map(x=>'#'+x);return`<button data-n="${n}" data-c="${c}"><i style="background:radial-gradient(circle at 30% 40%,${h[0]} 0 3px,transparent 4px),radial-gradient(circle at 62% 66%,${h[0]} 0 2px,transparent 3px),radial-gradient(circle at 85% 10%,${h[1]},transparent 60%),radial-gradient(circle at 0 90%,${h[3]},transparent 45%),${h[2]}"></i>${n}</button>`}).join('');
+for(const[k]of DIALS){const e=$('d-'+k);let held=false;e.oninput=()=>{if(!held){keep();held=true}set[k]=+e.value;show()};e.onchange=()=>held=false}
+WELLS.forEach((_,i)=>{const e=$('w-'+i);let held=false;e.oninput=()=>{if(!held){keep();held=true}const c=set.c.split('-');c[i]=e.value.slice(1);set.c=c.join('-');show()};e.onchange=()=>held=false});
+$('looks').onclick=e=>{const b=e.target.closest('button');if(b){keep();const n=b.dataset.n,f=FIRST();if(n==='Glass')Object.assign(set,{n:210,l:1.5,d:260,h:.35,b:.8,g:.5,m:1});else{if(set.m>.5)Object.assign(set,f,{s:set.s});set.m=0;set.g=n==='Original'?0:.7}set.c=b.dataset.c;show()}};
+$('undo').onclick=()=>{const p=past.pop();if(p){const s=set.s;set=read(p);if(set.s!==s)plexus.sow(set.s);show()}if(!past.length){$('undo').hidden=true;$('mix').focus()}};
+
+// Shuffle: colors that belong together, and a new arrangement of points
+const hsl=(h,s,l)=>{const f=n=>{const k=(n+h/30)%12;return Math.round(255*(l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')};return f(0)+f(8)+f(4)};
+$('mix').onclick=()=>{keep();const R=(a,b)=>a+Math.random()*(b-a),any=a=>a[Math.random()*a.length|0],h=R(0,360),g=(h+any([180,150,210,120,40,-40])+360)%360,light=Math.random()<.18;
+ set={s:1+Math.floor(Math.random()*999998),n:R(260,660),l:R(.62,1.1),d:R(200,1900),v:R(.6,1.6),b:R(.5,1.9),f:R(1.8,3.4),h:R(.3,1.6),g:Math.random()<.4?0:R(.4,1.1),m:Math.random()<.2?R(.6,1):0,
+  c:(light?[hsl(h,.4,.16),hsl(h,R(.55,.8),.52),hsl(g,R(.15,.4),.93),hsl(g,.75,.64)]:[hsl(h,1,.97),hsl(h,R(.65,.95),R(.5,.6)),hsl((h+R(-50,50)+360)%360,R(.06,.4),R(.1,.2)),hsl(g,R(.5,.8),R(.4,.52))]).join('-')};
+ plexus.sow(set.s);show()};
+
+const tabs=[...document.querySelectorAll('#bar [data-s]')];
+const open=n=>{for(const b of tabs){const on=b.dataset.s===n;b.setAttribute('aria-expanded',on);$('s-'+b.dataset.s).hidden=!on}};
+for(const b of tabs)b.onclick=()=>open(b.getAttribute('aria-expanded')==='true'?'':b.dataset.s);
+// tap the picture: the sheet closes first, then all the buttons go. Another tap, or any key, brings them back
+const away=on=>$('ui').classList.toggle('away',on);
+cv.onclick=()=>{if(bare||out)return;if($('ui').classList.contains('away'))away(false);else if(tabs.some(b=>b.getAttribute('aria-expanded')==='true'))open('');else away(true)};
+addEventListener('keydown',e=>{if($('ui').classList.contains('away'))return away(false);if(e.key==='Escape'){const b=tabs.find(b=>b.getAttribute('aria-expanded')==='true');if(b){open('');b.focus()}}});
+addEventListener('hashchange',()=>{const s=set.s;set=read(location.hash);if(set.s!==s)plexus?.sow(set.s);show()});
+
+// ---------- saving
+const SIZES={Phone:[1080,1920],Square:[1080,1080],Wide:[1920,1080],'4K':[3840,2160]};let size=innerWidth<innerHeight?'Phone':'Wide';
+const dims=()=>$('dims').textContent=SIZES[size].join(' x ')+' pixels'+(size==='4K'?'. Video is 1920 x 1080.':'');
+$('sizes').innerHTML=Object.keys(SIZES).map(n=>`<label><input type="radio" name="size" value="${n}"${n===size?' checked':''}>${n}</label>`).join('');
+$('sizes').onchange=e=>{size=e.target.value;dims()};dims();
+const touch=matchMedia('(pointer:coarse)').matches;
+async function give(f){if(touch&&navigator.canShare?.({files:[f]}))try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);note('Saved')}
+$('png').onclick=()=>{if(out)return;plexus.paint(performance.now()/1000,...SIZES[size]).toBlob(b=>b?give(new File([b],`plexus-${set.s}.png`,{type:'image/png'})):note('That size did not work here. Try a smaller one.',4000),'image/png')};
+const LONG=10,kindOf=['video/mp4;codecs=avc1.640028','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
+let rec=null,ready=null,tick=0;if(!kindOf||!cv.captureStream)$('vid').disabled=$('vid').hidden=true;
+const vidName=t=>$('vid').textContent=t;
+$('vid').onclick=async()=>{
+ if(ready){const f=ready;ready=null;vidName('Save video');return give(f)}
+ if(rec){rec.stopped=true;rec.stop();return}
+ out=size==='4K'?SIZES.Wide:SIZES[size];await new Promise(r=>setTimeout(r,120));
+ const bits=[],me=rec=new MediaRecorder(cv.captureStream(30),{mimeType:kindOf,videoBitsPerSecond:14e6});let left=LONG;
+ me.ondataavailable=e=>e.data.size&&bits.push(e.data);
+ const done=()=>{clearInterval(tick);rec=out=null;vidName('Save video')};me.onerror=()=>{done();note('The video did not work here.',4000)};
+ me.onstop=()=>{done();if(me.stopped||!bits.length)return;const t=kindOf.split(';')[0],f=new File(bits,`plexus-${set.s}.${t.slice(6)}`,{type:t});
+  if(touch&&navigator.canShare?.({files:[f]})){ready=f;vidName('Video ready');note('Tap Video ready to save it',5000)}else give(f)};   // a phone wants a fresh tap before it shares
+ me.start(1000);const say=()=>vidName(`Stop (${left})`);say();tick=setInterval(()=>{if(--left>0)say();else if(me.state!=='inactive')me.stop()},1000)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec){rec.stopped=true;rec.stop();note('Keep this page open while the video records',4000)}});
+const copy=async(t,m)=>{try{await navigator.clipboard.writeText(t);note(m)}catch(e){note('Copying is blocked in this browser',4000)}},HOME='https://fogday.com/plexus/#';
+$('link').onclick=()=>copy(HOME+write(set),'Link copied');
+$('code').onclick=()=>copy(`<iframe src="${HOME+write(set)+'&ui=0'}" title="" aria-hidden="true" tabindex="-1" style="position:fixed;inset:0;width:100%;height:100%;border:0;z-index:-1;pointer-events:none"></iframe>`.replace(/&(?=\w+=)/g,'&amp;'),'Code copied. Paste it after the body tag.');
+show();if(!bare&&plexus)note('Tap the picture to hide the buttons',4500);
+</script>
+</body>
+</html>
