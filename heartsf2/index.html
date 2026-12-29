@@ -691,14 +691,15 @@ const NET=()=>{const B=bodyOnce(),MID=.04,DEEP=20/36;let s=28;const rnd=()=>(s=s
  const core=Array.from({length:64},()=>{const d=way(),t=reach(...d)*Math.cbrt(rnd())*.8;return[d[0]*t,MID+d[1]*t,d[2]*t,rnd()]});
  core.forEach((p,i)=>{dots.push(...p,1);for(let j=i+1;j<core.length;j++)if(gap(p,core[j])<.12)join(p,core[j],1);P.map(q=>[gap(p,q),q]).sort((a,b)=>a[0]-b[0]).slice(0,2).forEach(q=>join(p,q[1],1))});
  return{dots,lines,faces}};
+const BEAT=(60/15).toFixed(3);   // seconds from one beat to the next: 15 beats a minute
 const NETV=`#version 300 es
-precision highp float;uniform vec2 res,off;uniform float zoom,clock;uniform mat3 M;
+precision highp float;uniform vec2 res,off;uniform float zoom,clock;uniform mat3 M;const float BEAT=${BEAT};
 vec3 spot(vec4 a){vec3 c=a.xyz-vec3(0,.04,0);return M*(a.xyz+c/max(length(c),.05)*sin(clock*1.1+a.w*40.)*.010);}
 vec2 on(vec3 q){return(q.xy*30./(30.-q.z)+off)*zoom+.5*res;}
 vec4 to(vec2 s){return vec4(s/res*2.-1.,0,1);}
 float near(float z){return smoothstep(-.55,.5,z);}
 // two soft waves of light, close together, then a rest
-float beat(vec4 a){float r=length(a.xyz-vec3(0,.04,0)),t=fract(clock/1.5)*1.5,x=(r-t*1.9)*5.,y=(r-(t-.26)*1.9)*5.;return exp(-x*x)+.65*exp(-y*y)*step(.26,t);}
+float beat(vec4 a){float r=length(a.xyz-vec3(0,.04,0)),t=fract(clock/BEAT)*BEAT,x=(r-t*1.3)*4.,y=(r-(t-.42)*1.3)*4.;return exp(-x*x)+.65*exp(-y*y)*step(.42,t);}
 `,NETF=`#version 300 es
 precision highp float;layout(location=0)out vec4 o;layout(location=1)out vec4 face;
 void put(vec3 c,float a,float solid){o=vec4(min(c,1.4)*a,a*solid);face=vec4(vec3(.5,.5,1)*a,a);}
@@ -720,12 +721,12 @@ void main(){float d=length(v),core=1.-smoothstep(1.-.7/S,1.+.8/S,d),halo=exp(-d*
  put(mix(vec3(1.,.30,.44),vec3(1.,.96,.93),core),clamp(core*mix(.35,1.,Z)+halo*(.06+.30*Z+B*.5),0.,1.),core>.5?1.:.55);}`]};
 // set into the scene as light, not as a surface: what is behind shows through, and it glows a little past its own edge
 const NETSET=`#version 300 es
-precision highp float;uniform sampler2D sc,rear;uniform vec2 res,off,aR;uniform float zoom,mir,clock;out vec4 o;
+precision highp float;uniform sampler2D sc,rear;uniform vec2 res,off,aR;uniform float zoom,mir,clock;out vec4 o;const float BEAT=${BEAT};
 ${SET}
 void main(){vec2 s=gl_FragCoord.xy/res,at=(s-.5)*vec2(mir,1)*(res.x/res.y>aR.x/aR.y?vec2(1,aR.x/aR.y*res.y/res.x):vec2(res.x/res.y*aR.y/aR.x,1))+.5;
  vec3 b=under(textureLod(rear,at,0.).rgb,s);vec4 c=textureLod(sc,s,0.);float l=log2(max(zoom,2.));
- vec3 g=soft(sc,s,max(l-5.2,1.))*.45+soft(sc,s,max(l-3.7,1.))*.40+soft(sc,s,max(l-2.2,1.))*.30;float t=fract(clock/1.5)*1.5;
- g*=vec3(.72,.50,.56)*(.85+.45*(exp(-pow((t-.22)*7.,2.))+.6*exp(-pow((t-.50)*7.,2.))));
+ vec3 g=soft(sc,s,max(l-5.2,1.))*.45+soft(sc,s,max(l-3.7,1.))*.40+soft(sc,s,max(l-2.2,1.))*.30;float t=fract(clock/BEAT)*BEAT;
+ g*=vec3(.72,.50,.56)*(.85+.45*(exp(-pow((t-.34)*5.,2.))+.6*exp(-pow((t-.76)*5.,2.))));
  vec3 x=b*(1.-c.a)+c.rgb;o=vec4(1.-(1.-min(x,1.))*(1.-min(g,1.)),1);}`;
 function netMake(){const g=NET(),r={};for(const n in NETS){const[sizes,vs,fs]=NETS[n],m=make(vs,fs),step=sizes.reduce((a,b)=>a+b);m.vao=gl.createVertexArray();gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(g[n]),gl.STATIC_DRAW);
   let o=0;sizes.forEach((c,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,c,gl.FLOAT,false,step*4,o*4);if(n!=='faces')gl.vertexAttribDivisor(i,1);o+=c});m.n=g[n].length/step;r[n]=m}gl.bindVertexArray(null);r.set=make(LOOKV,NETSET);return r}
