@@ -39,7 +39,7 @@ h1{top:-15px;padding:6px 10px;font-size:15px;line-height:1;font-weight:700;backg
 /* While the camera is off the stars fill the whole page, behind the frame, the labels and the icons */
 #cosmos{position:absolute;left:0;top:0;width:100%;height:100lvh;pointer-events:none}
 .night{background:#06122b}
-#say{position:absolute;left:max(calc(12px + env(safe-area-inset-left,0px)),calc(50% - 450px));right:max(calc(12px + env(safe-area-inset-right,0px)),calc(50% - 450px));bottom:calc(66px + env(safe-area-inset-bottom,0px));height:46px;border:1px solid var(--line);border-radius:23px;background:var(--panel)}
+#say{position:absolute;left:50%;translate:-50% 0;width:208px;max-width:calc(100% - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));bottom:calc(66px + env(safe-area-inset-bottom,0px));height:46px;border:1px solid var(--line);border-radius:23px;background:var(--panel)}
 #say:focus-within{border-color:var(--dim)}
 #caption{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0 58px 0 18px;border:0;border-radius:23px;outline:0;background:none;color:var(--ink);font:inherit;font-size:16px;text-transform:none;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text;cursor:text}
 button{position:absolute;font:inherit;text-transform:inherit;cursor:pointer;touch-action:manipulation}
@@ -49,6 +49,7 @@ button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 #send:disabled{opacity:.5}
 #ask{position:absolute;left:50%;translate:-50% 0;bottom:30px;width:min(330px,calc(100% - 24px));padding:14px 16px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel);text-align:center;display:grid;grid-template-columns:1fr 1fr;gap:10px}#ask[hidden]{display:none}#ask p{grid-column:1/-1;margin:0;font-size:15px;line-height:1.4;text-transform:none;text-wrap:balance}#ask button{position:static;text-transform:none;height:44px;border-radius:22px;font-size:15px;font-weight:600;border:1px solid var(--line);background:none;color:var(--ink)}#ask #yes{background:#4a62d8;border-color:#4a62d8;color:#fff}
 .night #flip .on,body:not(.night) #flip .off{display:none}
+#aa::after{content:'';position:absolute;inset:-5px 0}
 #aa{text-transform:none;right:54px;top:4px;width:44px;height:36px;padding:0;border:1px solid var(--line);border-radius:18px;background:none;color:var(--ink);font-size:15px;font-weight:600}#say:has(#aa:not([hidden])) #caption{padding-right:106px}
 #gen{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:7px;background:none;color-scheme:normal;pointer-events:none;visibility:hidden}#gen.on{visibility:visible}
 #caption::placeholder{color:var(--dim);opacity:1}
@@ -145,12 +146,14 @@ const sizeFor=(t,most,room)=>Math.min(most,Math.floor(most*room/Math.max(1,wide(
 let studio=null,writing=false,wrote=false,tapped=false;   // wrote: the message is the visitor's own. tapped: the field has been tapped, so the arrow is there, words or no words
 const laid=()=>painted||!!words();   // whether the frame from /plexus shows: for a design, or for words
 let painted=false;   // a design from fogday.com/plexus is on the heart, and the message is written on it
-const sized=()=>{};
-const lettersOnly=t=>t.replace(/(?![©®™])[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}]|\ufe0f|\u200d|\u20e3/gu,'');
+// the field is as wide as its words, and never so small that it is hard to tap
+const sized=()=>{$('say').style.width=Math.max(208,Math.ceil(wide(cap.value||cap.placeholder,16)*1.02)+18+($('aa').hidden?62:112))+'px'};
+const lettersOnly=t=>t.replace(/(?![©®™])[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}]|\ufe0f|\u200d|\u20e3|[\u{e0000}-\u{e007f}]/gu,'');
 cap.oninput=e=>{if(!e.isComposing&&lettersOnly(cap.value)!==cap.value){const n=lettersOnly(cap.value.slice(0,cap.selectionStart)).length;cap.value=lettersOnly(cap.value);cap.setSelectionRange(n,n)}wrote=!!cap.value;sized()};   // words only, no emoji
+cap.addEventListener('compositionend',()=>cap.dispatchEvent(new Event('input')));   // a keyboard may commit an emoji as a composed word
 cap.onclick=()=>{if(!wrote&&cap.value===LOVE)cap.setSelectionRange(LOVE.length,LOVE.length);sized()};   // it holds only two hearts, a big and a little one, to write after or erase
 cap.onfocus=()=>{writing=tapped=true;sized()};document.addEventListener('selectionchange',()=>{if(document.activeElement===cap)sized()});for(const t of['keyup','select','pointerup'])cap.addEventListener(t,sized);cap.onblur=()=>{writing=false;cap.value=lettersOnly(cap.value).trim();if(!cap.value.trim()||!wrote&&cap.value.trim()===LOVE){cap.value=LOVE;wrote=false}sized();scrollTo(0,0)};
-for(const t of['input','blur'])cap.addEventListener(t,()=>{$('aa').hidden=!words();lay()});const words=()=>wrote?cap.value.trim():'';
+for(const t of['input','blur'])cap.addEventListener(t,()=>{$('aa').hidden=!words()||!many();sized();lay()});const words=()=>wrote?cap.value.trim():'';
 cap.onkeydown=e=>{if(!e.isComposing&&(e.key==='Enter'||e.key==='Escape')){e.preventDefault();cap.blur()}};
 document.fonts.load('500 20px '+FACE,LOVE).then(sized,()=>{});
 
@@ -217,10 +220,14 @@ vec3 shade(vec2 at){vec3 c=pixels(at);vec2 k=square(at);
  return mix(max(mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.2),0.)*(1.+.13*clamp(k.y-.25*k.x,-1.,1.)),dye.rgb,dye.a);}
 void main(){vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;o=face=vec4(0);
  vec3 ro=vec3(0,0,30.),d=normalize(vec3(u,-30.)); 
- if(abs(u.x)<1.35&&abs(u.y)<1.45){mat3 I=transpose(M);vec3 q=I*ro,v=I*d;float t=28.6,px=1./zoom,bd=1e3,bt=t;bool hit=false;
+ mat3 I=transpose(M);vec3 q=I*ro,v=I*d;v=mix(v,vec3(1e-6),lessThan(abs(v),vec3(1e-6)));float px=1./zoom;
+ // only the part of the ray that is inside a box around the heart is walked
+ vec3 k=vec3(1.,TOP+.0009,DEEP)+6.*px,l0=(-k-q)/v,l1=(k-q)/v,lo=min(l0,l1),hi=max(l0,l1);float t=max(max(lo.x,lo.y),lo.z),end=min(min(hi.x,hi.y),hi.z);
+ if(t<=end){float bd=1e3,bt=t,was=t;bool hit=false;
   for(int i=0;i<96;i++){vec3 p=q+v*t;vec4 h=heart(p);float g=dot(h.xyz,v),b=-h.w/max(length(h.xyz),.05);
-   if(b<bd){bd=b;bt=t;}if(b<.0005){hit=true;break;}
-   if(g>0.)b=min(-h.w/g,b*1.15);t+=min(b*.85,.22);if(t>31.4)break;}
+   if(b<bd){bd=b;bt=t;}
+   if(b<.0005){hit=true;if(b<-.0005){float a=was;for(int j=0;j<8;j++){float m=(a+t)*.5;if(heart(q+v*m).w>0.)t=m;else a=m;}bt=t;}break;}   // a step too far is taken back
+   if(g>0.)b=min(-h.w/g,b*1.15);was=t;t+=clamp(b*.85,px,.22);if(t>end)break;}
   float a=hit?1.:clamp(1.-bd/px,0.,1.);
   if(a>0.){vec3 n=normalize(M*-heart(q+v*bt).xyz);o=vec4(min(shade(u+slide(n)),1.)*a,a);face=vec4(n*.5+.5,1);}}}`;
 const FS=`#version 300 es
@@ -315,10 +322,10 @@ vec3 set(vec3 b,vec3 c,float a,vec2 s,vec2 at){float v=res.x/res.y,big=log2(max(
 `;
 // a heart with no look on
 const PLAIN=`#version 300 es
-precision highp float;uniform sampler2D sc,rear;uniform vec2 res,off,aR;uniform float zoom,mir;out vec4 o;
-${SET}
+precision highp float;uniform sampler2D sc,rear;uniform vec2 res,off,aR;uniform float zoom,mir,hid;out vec4 o;   // hid: a design covers the heart, so only its shadow is laid down, from a smaller picture of it
+${SET.replace('/res;','/res;l-=log2(res.x/float(textureSize(sc,0).x));')}
 void main(){vec2 s=gl_FragCoord.xy/res,at=(s-.5)*vec2(mir,1)*(res.x/res.y>aR.x/aR.y?vec2(1,aR.x/aR.y*res.y/res.x):vec2(res.x/res.y*aR.y/aR.x,1))+.5;
- vec3 b=under(textureLod(rear,at,0.).rgb,s);float a=edge(s);if(a>0.){vec4 c=textureLod(sc,s,0.);if(c.a<.5)c=textureLod(sc,s,1.5);b=set(b,c.rgb/max(c.a,.01),a,s,at);}o=vec4(b,1);}`;
+ vec3 b=under(textureLod(rear,at,0.).rgb,s);float a=hid>.5?0.:edge(s);if(a>0.){vec4 c=textureLod(sc,s,0.);if(c.a<.5)c=textureLod(sc,s,1.5);b=set(b,c.rgb/max(c.a,.01),a,s,at);}o=vec4(b,1);}`;
 // ---------- the magic wand: a new look each time, made by the Surprise recipe of fogday.com/maude and drawn live. Its numbers are given for a photo;
 // a heart on a phone is smaller, so dots, blocks and lines are somewhat larger here
 const LOOK=`#version 300 es
@@ -509,12 +516,15 @@ let fine=2,scale=1;   // samples a pixel and sharpness: both step down by themse
 let turnq=[0,0,0,1],spin=[0,0,0],home=null,held=false,W=0,H=0,zoom=1;
 function turn(v){const a=Math.hypot(...v);if(a<1e-7)return;const s=Math.sin(a/2)/a,[x,y,z]=v.map(c=>c*s),w=Math.cos(a/2),[i,j,k,l]=turnq;
  turnq=[w*i+x*l+y*k-z*j,w*j-x*k+y*l+z*i,w*k+x*j-y*i+z*l,w*l-x*i-y*j-z*k];const n=Math.hypot(...turnq);turnq=turnq.map(c=>c/n)}
-const eight=document.createElement('canvas').getContext('2d',{willReadFrequently:true});eight.canvas.width=eight.canvas.height=8;let air=null,aired=-1e4;
-function light(w,h){const now=performance.now(),n=tex.rear,src=n.src;if(!src||air&&now-aired<250)return air;const W0=src.videoWidth||src.width,H0=src.videoHeight||src.height,v=w/h,b=n.w/n.h;if(!W0)return air;
- const cw=v>b?1:v/b,ch=v>b?b/v:1;let d;try{eight.setTransform(mirror,0,0,1,mirror<0?8:0,0);eight.imageSmoothingQuality='high';eight.drawImage(src,W0*(1-cw)/2,H0*(1-ch)/2,W0*cw,H0*ch,0,0,8,8);d=eight.getImageData(0,0,8,8).data}catch(e){return air}
+const eight=document.createElement('canvas').getContext('2d',{willReadFrequently:true});eight.canvas.width=eight.canvas.height=8;let air=null,goal=null,aired=-1e4,eased=0;
+// the scene's light for the designs, measured four times a second and followed smoothly. soft: how soft edge() makes the outline, in pixels. near: the picture around the heart, 8 by 8, from the bottom up
+function light(w,h){const now=performance.now();if(!goal||now-aired>250){const g=gauge(w,h);if(g){if(!air||now-aired>900||g.worn!==air.worn)air=g;goal=g;aired=now}}
+ if(air&&goal!==air){const k=Math.exp((eased-now)/180),was=air;air={...goal};for(const q of['lamp','tint','ends','near'])air[q]=goal[q].map((c,i)=>c+(was[q][i]-c)*k)}eased=now;return air}
+function gauge(w,h){const n=tex.rear,src=n.src;if(!src)return null;const W0=src.videoWidth||src.width,H0=src.videoHeight||src.height,v=w/h,b=n.w/n.h;if(!W0)return null;
+ const cw=v>b?1:v/b,ch=v>b?b/v:1;let d;try{eight.setTransform(mirror,0,0,1,mirror<0?8:0,0);eight.imageSmoothingQuality='high';eight.drawImage(src,W0*(1-cw)/2,H0*(1-ch)/2,W0*cw,H0*ch,0,0,8,8);d=eight.getImageData(0,0,8,8).data}catch(e){return null}
  const sum=[0,0,0],L=[.2126,.7152,.0722];let gx=0,gy=0,lo=1,hi=0;for(let j=0;j<8;j++)for(let i=0;i<8;i++){const o=(j*8+i)*4;let l=0;for(let c=0;c<3;c++){const q=d[o+c]/255;sum[c]+=q/64;l+=q*L[c]}gx+=((i+.5)/8-.5)*l;gy+=(.5-(j+.5)/8)*l;lo=Math.min(lo,l);hi=Math.max(hi,l)}
- const m=Math.max(sum[0]*L[0]+sum[1]*L[1]+sum[2]*L[2],.02),k=(q,a)=>Math.min(.8,Math.max(a,q/(64*m)*9)),x=k(gx,-.8),y=k(gy,-.3)+.45,l=Math.hypot(x,y,.85),to={lamp:[x/l,y/l,.85/l],tint:sum.map(c=>Math.min(1.5,Math.max(.6,c/m))),about:sum,ends:[lo,Math.max(hi,lo+.05)],worn:starlit?.12:1};
- if(air&&now-aired<900&&air.worn===to.worn)for(const q of['lamp','tint','about','ends'])to[q]=to[q].map((c,i)=>air[q][i]+(c-air[q][i])*.5);aired=now;return air=to}
+ const m=Math.max(sum[0]*L[0]+sum[1]*L[1]+sum[2]*L[2],.02),k=(q,a)=>Math.min(.8,Math.max(a,q/(64*m)*9)),x=k(gx,-.8),y=k(gy,-.3)+.45,l=Math.hypot(x,y,.85),e=Math.min(.8,Math.max(-1,Math.log2(Math.max(v>b?w/n.w:h/n.h,.5)))),f=Math.max(e,0);
+ return{lamp:[x/l,y/l,.85/l],tint:sum.map(c=>Math.min(1.5,Math.max(.6,c/m))),near:Array.from({length:256},(_,i)=>d[i+224-64*(i>>5)]),ends:[lo,Math.max(hi,lo+.05)],worn:starlit?.12:1,soft:Math.sqrt(5*(.25*4**e+.25+.83*f))}}
 function draw(w,h,n4=fine){if(!gl||!plain||gl.isContextLost())return;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}zoom=Math.min(w/2.3,h/2.5);
  // turn left and right, then nod, then lean
  const y=sway.y+idle,n=sway.x,z=sway.z+lean,a=Math.cos(y),b=Math.sin(y),c=Math.cos(n),d=Math.sin(n),e=Math.cos(z),f=Math.sin(z),R=[a,d*b,-c*b,0,c,d,b,-d*a,c*a];
@@ -522,10 +532,11 @@ function draw(w,h,n4=fine){if(!gl||!plain||gl.isContextLost())return;if(cv.width
  const[i,j,k,l]=turnq,Q=[1-2*(j*j+k*k),2*(i*j+l*k),2*(i*k-l*j),2*(i*j-l*k),1-2*(i*i+k*k),2*(j*k+l*i),2*(i*k+l*j),2*(j*k-l*i),1-2*(i*i+j*j)],T=[];
  for(let c=0;c<3;c++)for(let r=0;r<3;r++)T.push(R[r]*Q[c*3]+R[r+3]*Q[c*3+1]+R[r+6]*Q[c*3+2]);
  const at=[.13*Math.tanh(drift.x/.13),.2*Math.tanh(drift.y/.2)+bob],use=({p,u})=>{gl.useProgram(p);gl.uniform2f(u.res,w,h);gl.uniform1f(u.zoom,zoom);gl.uniform2f(u.off,...at);gl.uniform2f(u.aR,tex.rear.w,tex.rear.h);gl.uniform1f(u.mir,mirror);const n=+starlit;for(const k of['night','air'])if(u[k])gl.uniform1f(u[k],n);if(u.clock)gl.uniform1f(u.clock,performance.now()/1000%3600);return u};
- gl.bindFramebuffer(gl.FRAMEBUFFER,space(w,h).f);
- let u=use(hearts[kind]);gl.viewport(0,0,w,h);gl.uniformMatrix3fv(u.M,false,T);if(u.aa)gl.uniform1i(u.aa,n4);if(u.dye)gl.uniform4f(u.dye,...(painted&&studio?studio.cover():[0,0,0,0]));gl.drawArrays(gl.TRIANGLES,0,3);
+ // under a design that hides it, the heart is only there for its shadow: a small picture of it will do
+ const hid=!!(painted&&!skin&&studio?.hides()),less=hid?.25:1,w4=Math.ceil(w*less),h4=Math.ceil(h*less);gl.bindFramebuffer(gl.FRAMEBUFFER,space(w4,h4).f);
+ let u=use(hearts[kind]);if(hid){gl.uniform2f(u.res,w4,h4);gl.uniform1f(u.zoom,zoom*w4/w)}gl.viewport(0,0,w4,h4);gl.uniformMatrix3fv(u.M,false,T);if(u.aa)gl.uniform1i(u.aa,n4);if(u.dye)gl.uniform4f(u.dye,...(painted&&studio?studio.cover():[0,0,0,0]));gl.drawArrays(gl.TRIANGLES,0,3);
  // dots arrive in a sweep, as on /maude
- const t=calm?1:Math.min(1,(performance.now()-since)/1300);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE2);gl.generateMipmap(gl.TEXTURE_2D);u=use(skin?looks:plain);gl.uniform1f(u.worn,skin?starlit?.12:1:0);gl.uniform1f(u.hang,skin?(kind?.5:.45):kind?.32:0);if(skin)gl.uniform1f(u.front,(skin.reveal||0)*t*(2-t)*(1+skin.jit+skin.band));gl.drawArrays(gl.TRIANGLES,0,3);
+ const t=calm?1:Math.min(1,(performance.now()-since)/1300);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE2);gl.generateMipmap(gl.TEXTURE_2D);gl.viewport(0,0,w,h);u=use(skin?looks:plain);if(u.hid)gl.uniform1f(u.hid,+hid);gl.uniform1f(u.worn,skin?starlit?.12:1:0);gl.uniform1f(u.hang,skin?(kind?.5:.45):kind?.32:0);if(skin)gl.uniform1f(u.front,(skin.reveal||0)*t*(2-t)*(1+skin.jit+skin.band));gl.drawArrays(gl.TRIANGLES,0,3);
  if(studio&&laid())studio.frame(performance.now()/1000,w,h,{m:T,x:at[0]*zoom,y:at[1]*zoom,s:zoom,light:light(w,h)})}
 const fit=()=>{const r=Math.min(devicePixelRatio||1,2)*scale;W=Math.max(1,Math.round(cv.clientWidth*r));H=Math.max(1,Math.round(cv.clientHeight*r));sized()};new ResizeObserver(fit).observe(cv);fit();
 
@@ -628,13 +639,14 @@ for(const t of['gesturestart','gesturechange'])addEventListener(t,e=>e.preventDe
 let opening=null;
 const enter=()=>opening??=new Promise((yes,no)=>{const f=document.createElement('iframe');f.id='gen';f.title='';f.tabIndex=-1;f.setAttribute('aria-hidden','true');f.src='../plexus/#s=28&a=1&u=0&v=0.6&bo=0&d=0&h=0&ui=0&host=1';
  let n=0;const look=setInterval(()=>{let g=null;try{g=f.contentWindow.Plexus}catch(e){}if(g?.ok()){clearInterval(look);studio=g;yes(g)}else if(++n>120){clearInterval(look);f.remove();opening=null;no(Error('no studio'))}},100);$('fumes').before(f)});
-// The designs and type styles that were set for this page come up in a shuffled order. With fewer than three, chance fills in
-const bags={},was4={},pull=k=>{if(!bags[k]?.length){const L=Presets.list(k),all=[...L,...Array(Math.max(0,3-L.length)).fill(null)];for(let i=all.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[all[i],all[j]]=[all[j],all[i]]}if(all.at(-1)!==null&&all.at(-1)===was4[k])all.reverse();bags[k]=all}return was4[k]=bags[k].pop()};
+// The designs and type styles that were set for this page come up in a shuffled order. As long as there are none, chance makes them
+const bags={},was4={},pull=k=>{if(!bags[k]?.length){const L=Presets.list(k),all=L.length?[...L]:[null];for(let i=all.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[all[i],all[j]]=[all[j],all[i]]}if(all.at(-1)!==null&&all.at(-1)===was4[k])all.reverse();bags[k]=all}return was4[k]=bags[k].pop()};
 const atWork=async()=>{await Presets.load();const g=studio?.ok()?studio:await enter();if(!g.dressed){g.dressed=true;g.glass();treat(g,0)}return g};
 // the treatments come round in one order for as long as the page is open, so one that was liked can be found again
 let worn4=0,styles=null;
+const many=()=>Presets.treatments().length>1;   // whether there is another banner to change to
 function treat(g,step){if(!styles){styles=[...Presets.treatments()];for(let i=styles.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[styles[i],styles[j]]=[styles[j],styles[i]]}}worn4=(worn4+step)%styles.length;g.letter(styles[worn4])}
-async function restyle(){if(!words())return;try{const g=await atWork();treat(g,1);g.text(words());told4=true;$('told').textContent='Type style '+(worn4+1)+' of '+styles.length;if(!calm)sway.y+=sway.y>0?-.16:.16;news()}catch(e){}}
+async function restyle(){if(!words()||!many())return;try{const g=await atWork();treat(g,1);g.text(words());told4=true;$('told').textContent='Type style '+(worn4+1)+' of '+styles.length;if(!calm)sway.y+=sway.y>0?-.16:.16;news()}catch(e){}}
 let told4=false;
 const onHeart=e=>{const p=e.changedTouches?.[0]||e,b=cv.getBoundingClientRect(),z=Math.min(b.width/2.3,b.height/2.5);return e.target===cv&&Math.abs(p.clientX-b.left-b.width/2)<z*1.05&&Math.abs(p.clientY-b.top-b.height/2)<z*.95};
 let noted=false;
@@ -645,19 +657,20 @@ function bare(){if(!painted)return;painted=false;studio?.glass();lay()}
 const marks=()=>{$('pixel').setAttribute('aria-pressed',kind===1);$('crystal').setAttribute('aria-pressed',kind===0);$('art').setAttribute('aria-pressed',!!(painted||skin))};
 let mixing=false;
 $('aa').onmousedown=e=>e.preventDefault();$('aa').onclick=restyle;   // the keyboard stays, so that a style can be tried while writing
-cap.addEventListener('blur',()=>{if(words()&&!told4){told4=true;say('Tap the text to change its style',4000)}});
-const design=async()=>{try{const g=await atWork();if(kind!==1)choose(1);wear(null);const n=g.design(pull('designs'));painted=true;await lay();$('told').textContent='New art'+(n?': '+n:'');news();if(!calm){sway.y=Math.random()<.5?-.5:.5}}
- catch(e){surprise()}};
+cap.addEventListener('blur',()=>{if(words()&&many()&&!told4){told4=true;say('Tap the text to change its style',4000)}});
+let picks=0;   // a heart chosen while the art is still loading wins over it
+const design=async()=>{const at=picks;try{const g=await atWork();if(at!==picks)return;if(kind!==1)choose(1);wear(null);const n=g.design(pull('designs'));painted=true;await lay();$('told').textContent='New art'+(n?': '+n:'');news();if(!calm){sway.y=Math.random()<.5?-.5:.5}}
+ catch(e){if(at===picks)surprise()}};
 setTimeout(()=>{if(gl&&!navigator.connection?.saveData)atWork().catch(()=>{})},3500);   // so that the first tap does not wait
 function choose(k){bare();kind=k;if(gl&&!gl.isContextLost())ready(k);wear(null);$('told').textContent='';marks()}
-try{const k=JSON.parse(sessionStorage.kept||'null');sessionStorage.removeItem('kept');if(k){cap.value=lettersOnly(String(k[0])).slice(0,28);kind=+!!k[1];wrote=!!cap.value&&cap.value!==LOVE;$('aa').hidden=!wrote;if(wrote)setTimeout(()=>lay(),0);sized()}}catch(e){}
+try{const k=JSON.parse(sessionStorage.kept||'null');sessionStorage.removeItem('kept');if(k){cap.value=lettersOnly(String(k[0])).slice(0,28);kind=+!!k[1];wrote=!!cap.value&&cap.value!==LOVE;$('aa').hidden=!wrote||!many();if(wrote)setTimeout(()=>lay(),0);sized()}}catch(e){}
 choose(kind);
 for(const b of[$('pixel'),$('crystal'),$('art'),$('flip')])b.addEventListener('click',()=>{b.classList.remove('lit');void b.offsetWidth;b.classList.add('lit')});
-$('pixel').onclick=()=>choose(1);$('crystal').onclick=()=>choose(0);   // the plain heart. The crystal is only ever itself
+for(const[i,k]of[['pixel',1],['crystal',0]])$(i).onclick=()=>{picks++;mixing=false;choose(k)};   // the plain heart. The crystal is only ever itself
 $('flip').onclick=()=>state==='on'?flip():start();   // with the camera off, it turns it on
 const surprise=()=>{if(kind!==1)choose(1);bare();if(studio){studio.glass();studio.text(words())}const R=recipe();wear(R);$('told').textContent='New art: '+R.name};
 // Art: each tap lays something else on the pixel heart, by turns from the wand and from plexus, in an order nobody can guess
-let turns=[];$('art').onclick=async()=>{if(!gl||mixing)return;mixing=true;if(!turns.length)turns=Math.random()<.5?[surprise,design]:[design,surprise];await turns.pop()();marks();mixing=false};
+let turns=[];$('art').onclick=async()=>{if(!gl||mixing)return;mixing=true;await Presets.load();if(!turns.length)turns=Math.random()<.5?[surprise,design]:[design,surprise];const only=!Presets.wand;await(only?design:turns.pop())();marks();mixing=false};
 if(gl)setTimeout(()=>{if(gl.isContextLost())return;ready(1-kind);looks??=make(LOOKV,LOOK)},2500);   // so that the first tap does not wait
 
 // ---------- send: the card of fogday.com/snow, 1080 by 1920, with the picture in its frame
