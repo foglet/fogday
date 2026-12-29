@@ -126,7 +126,7 @@ const DIALS=[['n','Points',60,700,480],['i','Dot size',0,3,1],['m','Glass',0,1,0
 const BOARDS=['Full','Socket','Object'],STYLES=['Squiggle','Spiral','Waves','Engrave','Rings','Burst','Needles','Boxes','Halftone'],GOALS=['Heart','Sphere','Cube','Word'],RAMPS=['Atmosphere','Organic','Mineral'],NOISES=['Cloud','Turbulent','Curl','Strata','Terrain','Op art'],WHOLE=['cm','cg','cb','ps','pn','pw','tg','xt','xs','w','k','n','ml','fd','sd','rm','nt','ra','mw'],PLAIN=Object.fromEntries(DIALS.map(d=>[d[0],d[4]]));
 // The objects, as in the Plexus plug-in's Object Panel: name, its settings (the first one at 0 turns it off), what it starts with when turned on, and where it works: 1 the field, 2 a solid shape, 4 a word
 const SHAPES=['Field','Heart','Sphere','Cube','Word'],PANEL={Geometry:null,
- Effectors:[['Morph','xa xt xs',.5,6],['Beat','w k p',5,6],['Spin','u',1,6],['Drift','v',1,7],['Noise','o',.3,7],['Touch','y',.4,1]],
+ Effectors:[['Morph','xa xt xs',.5,7],['Beat','w k p',5,6],['Spin','u',1,6],['Drift','v',1,7],['Noise','o',.3,7],['Touch','y',.4,1]],
  Renderers:[['Points','i m',1,7],['Lines','t l',1,7],['Beams','j',.6,7],['Facets','e',.6,2],['Triangles','q r',.6,7],['Meander','mg ml mf mr',.9,7],['Flow','fl fd ft kp',.8,7],['Stipple','st sd sz kp',.9,7],['Plotter','pl ps pn pw kp',.95,7],['Turing','tu tg tr kp',.95,7],['Circuit','cr cm cg cp cb cc cq cf ct',.9,7],['Specks','d',1100,7]],
  Backdrop:[['Background','bo',1,7],['Ramp','rp rm ri rs ra',.9,7],['Fractal','np nt ns nc',.6,7],['Haze','h',1,7],['Glow','g',.8,7]],
  Camera:[['Lens','b f',1,7],['Modulation','mo mw mp',.8,7]]};
@@ -510,14 +510,15 @@ function paint(t,w,h,free){   // free: the part of the picture that no button co
   const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pit),sp=Math.sin(pit),cr=Math.cos(rol),sr=Math.sin(rol);
   const F=S*.86, K=.034*now.b*S, obj=set.a>0, zc=now.f, zf=now.f+(obj?0:Math.sin(T*.16)*.3);
   // the object stands at one distance. On each beat it swells twice, softly, and rests; pulse sends light out from its middle
-  const Zo=2.9, goal=Math.round(set.xt)+1, morph=obj&&now.xa>.002&&goal!==set.a, alt=morph?shape(goal,set.x):obj?shape(set.a,set.x):null, geo=obj?shape(set.a,set.x):null;
+  const Zo=2.9, goal=Math.round(set.xt)+1, morph=obj&&now.xa>.002&&goal!==set.a, gather=!obj&&now.xa>.002, geo=obj?shape(set.a,set.x):gather?shape(goal,set.x):null, alt=morph?shape(goal,set.x):geo;
   // by itself it goes there and back, and rests a moment at each end
-  const turnpike=Math.abs(((clock*now.xs/60)%1)*2-1), m=morph?now.xa*(now.xs>.5&&!calm?ss(.14,.86,1-turnpike):1):0, goes=morph?(geo.to?.[alt.key]&&nn!==Math.round(set.n)?geo.to[alt.key].p:pairs(geo,alt,nn)):null;
+  const turnpike=Math.abs(((clock*now.xs/60)%1)*2-1), swing=now.xa*(now.xs>.5&&!calm?ss(.14,.86,1-turnpike):1), m=morph?swing:0, into=gather?swing:0,   // into: how far the loose points of a field have gathered into the shape
+    goes=morph?(geo.to?.[alt.key]&&nn!==Math.round(set.n)?geo.to[alt.key].p:pairs(geo,alt,nn)):null;
   const every=60/now.k, q=Math.min(1,every/1.6), bt=clock%every, bump=(c,w)=>Math.exp(-(((bt-c*q)/(w*q))**2));
   if(free) room=room.map((v,i)=>v+(free[i]-v)*(1-Math.exp(-real*7))); const [rx,ry,rw,rh]=free?room:[0,0,1,1], ux=(rx+rw/2)*W, uy=(ry+rh/2)*H;
-  const R=.72*(1+(calm?0:now.w/100*(bump(.36,.17)+.55*bump(.82,.19)))), wide0=obj?geo.half[0]+(alt.half[0]-geo.half[0])*m:1, tall0=obj?geo.half[1]+(alt.half[1]-geo.half[1])*m:1, Fo=(obj?Math.min(.43*W*rw/wide0,.40*H*rh/tall0)*now.z:Math.min(.45*W*rw,.42*H*rh))*Zo/.72;
-  hand.y+=hand.vy; hand.x+=hand.vx; if(!hand.held){ hand.vy*=.92; hand.vx*=.92; hand.x*=.985; if(set.a===4){ hand.y=Math.atan2(Math.sin(hand.y),Math.cos(hand.y))*.97; } }
-  const oy=hand.y+(set.a===4?Math.sin(T*.5)*.5*now.u:T*.28*now.u), ox=hand.x+Math.sin(T*.31)*.12, Cy=Math.cos(oy),Sy=Math.sin(oy),Cx=Math.cos(ox),Sx=Math.sin(ox), slide=1-Math.exp(-real*4);
+  const R=.72*(1+(calm?0:now.w/100*(bump(.36,.17)+.55*bump(.82,.19)))), wide0=geo?geo.half[0]+(alt.half[0]-geo.half[0])*m:1, tall0=geo?geo.half[1]+(alt.half[1]-geo.half[1])*m:1, Fo=(geo?Math.min(.43*W*rw/wide0,.40*H*rh/tall0)*now.z:Math.min(.45*W*rw,.42*H*rh))*Zo/.72;
+  hand.y+=hand.vy; hand.x+=hand.vx; if(!hand.held){ hand.vy*=.92; hand.vx*=.92; hand.x*=.985; if((set.a||goal)===4){ hand.y=Math.atan2(Math.sin(hand.y),Math.cos(hand.y))*.97; } }
+  const oy=hand.y+((set.a||goal)===4?Math.sin(T*.5)*.5*now.u:T*.28*now.u), ox=hand.x+Math.sin(T*.31)*.12, Cy=Math.cos(oy),Sy=Math.sin(oy),Cx=Math.cos(ox),Sx=Math.sin(ox), slide=1-Math.exp(-real*4);
   poke.on+=(poke.want-poke.on)*(1-Math.exp(-real*6));
   const reach=S*.17, stir=(x,y,z)=>now.o*(Math.sin(x*2.3+T*.9)+Math.sin(y*2.9-T*.7+x)+Math.sin(z*2.6+T*.8+y*1.7))/3;
   const stand=(n,i)=>{
@@ -559,14 +560,17 @@ function paint(t,w,h,free){   // free: the part of the picture that no button co
     aP.set([n.u,n.v,r,e,n.k,n.dust?0:now.m],np*6); np++;
   };
   for(let i=0;i<nd;i++){ step(D[i]); push(D[i]); }
-  for(let i=0;i<nn;i++) obj?stand(N[i],i):step(N[i]);
+  for(let i=0;i<nn;i++){ const n=N[i]; if(obj){ stand(n,i); continue; } step(n); if(!gather) continue;
+    // each point leaves its place in the field for its place on the shape, some sooner than others
+    const was=[n.X,n.Y,n.Z,n.u,n.v,n.coc,n.r,n.k,n.f], w=ss(0,1,Math.min(1,Math.max(0,into*1.35-.35*((i*.618034)%1)))); stand(n,i); const lost=!was[8], mixed=['X','Y','Z','u','v','coc','r','k'];
+    mixed.forEach((key,j)=>{ if(!lost) n[key]=was[j]+(n[key]-was[j])*w; }); n.f=was[8]+(n.f-was[8])*w; }
   // on an object a link reaches a little past the nearest points, however many there are
-  const Lmax=obj?Math.sqrt((geo.area+(alt.area-geo.area)*m)/nn)*R*2.2*Math.pow(now.l/.86,.8):now.l, L2=Lmax*Lmax, shown=Math.min(1,now.t/.3), lw=.2/(1+(obj?4:5)*now.m)/Math.max(.3,now.i), thick=now.t, facets=now.q>.01, web=facets?Array.from({length:nn},()=>[]):null, runs=now.j*.6;
+  const near=geo?Math.sqrt((geo.area+(alt.area-geo.area)*m)/nn)*R*2.2*Math.pow(now.l/.86,.8):0, Lmax=obj?near:now.l+(near-now.l)*ss(0,.5,into), L2=Lmax*Lmax, shown=Math.min(1,now.t/.3), lw=.2/(1+(obj?4:5)*now.m)/Math.max(.3,now.i), thick=now.t, facets=now.q>.01, web=facets?Array.from({length:nn},()=>[]):null, runs=now.j*.6;
   let nt=0;
   for(let i=0;i<nn;i++){ const a=N[i]; if(!a.f) continue;
-    for(let j=i+1;j<nn;j++){ const b=N[j]; if(!b.f||!obj&&!keep[i*M+j]) continue;
+    for(let j=i+1;j<nn;j++){ const b=N[j]; if(!b.f||!obj&&into<.02&&!keep[i*M+j]) continue;
       const dx=a.X-b.X,dy=a.Y-b.Y,dz=a.Z-b.Z,d=dx*dx+dy*dy+dz*dz; if(d>L2||nl>=9000) continue;
-      const g=(1-ss(.55,1,Math.sqrt(d)/Lmax))*.85; if(facets&&g>.02) web[i].push(j,g);
+      const g=(1-ss(.55,1,Math.sqrt(d)/Lmax))*.85*(obj?1:(keep[i*M+j]?1:into*into)*(1-.62*Math.sin(Math.PI*Math.min(1,into)))); if(facets&&g>.02) web[i].push(j,g);
       const ra=(a.r*lw+S*.00035)*thick+a.coc*.62, rb=(b.r*lw+S*.00035)*thick+b.coc*.62, m=Math.max(ra,rb)*2.2;
       if(Math.max(a.u,b.u)<-m||Math.min(a.u,b.u)>W+m||Math.max(a.v,b.v)<-m||Math.min(a.v,b.v)>H+m) continue;
       const t=S*.0015*Math.max(1,thick);
@@ -610,7 +614,7 @@ function paint(t,w,h,free){   // free: the part of the picture that no button co
     const lit=Math.max(0,(nx*-.45+ny*.72+nz*.53)/l), e=g*(obj?.9:.42)*((obj?.42:.18)+.6*lit+.55*Math.pow(lit,8)), soft=n=>e*n.f/(1+n.coc/(S*.006)), kk=1-.5*Math.pow(lit,8);
     aT.set([a.u,a.v,soft(a),kk,b.u,b.v,soft(b),kk,c.u,c.v,soft(c),kk],nt*12); nt++; };
   // facets: the shape's own faces. While the number of points is still changing the last skin serves
-  if(obj&&set.a<4&&now.e>.01){ const t=!geo.mesh||nn===Math.round(set.n)?skin(geo,nn):geo.mesh.t; for(const [a,b,c] of t) if(a<nn&&b<nn&&c<nn) face(N[a],N[b],N[c],now.e*(goal===4&&morph?1-m*.85:1)); }
+  if((obj?set.a<4:into>.5&&goal<4)&&now.e>.01){ const t=!geo.mesh||nn===Math.round(set.n)?skin(geo,nn):geo.mesh.t; for(const [a,b,c] of t) if(a<nn&&b<nn&&c<nn) face(N[a],N[b],N[c],now.e*(gather?ss(.75,1,into):goal===4&&morph?1-m*.85:1)); }
   // triangles: found anew in every picture, wherever three points are all linked. Reach is the longest side allowed, and longer ones are fainter
   if(facets){ const mark=new Float32Array(nn), most=now.r, far=g=>{ const d=1-g/.85; return Math.max(0,1-d*.999/Math.max(.05,most*most*1.3)); };
     for(let i=0;i<nn&&nt<TMAX;i++){ const w=web[i]; for(let q=0;q<w.length;q+=2) mark[w[q]]=w[q+1];
@@ -742,14 +746,14 @@ function show(){for(const[k,,a,b]of DIALS){const e=$('d-'+k);e.value=set[k];e.st
 $('groups').innerHTML=Object.keys(PANEL).map(n=>`<button data-g="${n}">${n}</button>`).join('');
 $('picks').innerHTML=Object.entries(PANEL).map(([n,o])=>`<div class="chips" role="group" aria-label="${n}" data-g="${n}">${(o||SHAPES.map(x=>[x])).map(([x],i)=>`<button data-i="${i}">${x}</button>`).join('')}</div>`).join('');
 $('rows').innerHTML=DIALS.map(([k,n,a,b])=>`<div class="row" data-k="${k}"><label for="d-${k}">${n}</label><input type="range" id="d-${k}" min="${a}" max="${b}" step="${WHOLE.includes(k)?1:(b-a)/200}">${UNIT[k]?`<output id="o-${k}" for="d-${k}"></output>`:''}</div>`).join('');
-let group='Geometry';const chosen={Effectors:'Morph',Renderers:'Points',Backdrop:'Background',Camera:'Lens'},works=o=>o[3]&(set.a===4?4:set.a?2:1),current=()=>{const l=PANEL[group];if(!l)return null;const o=l.filter(works);return o.find(x=>x[0]===chosen[group])||o[0]};
+let group='Geometry';const chosen={Effectors:'Morph',Renderers:'Points',Backdrop:'Background',Camera:'Lens'},works=o=>o[3]&((set.a===4?4:set.a?2:1)|(!set.a&&set.xa>0?Math.round(set.xt)===3?4:2:0)),current=()=>{const l=PANEL[group];if(!l)return null;const o=l.filter(works);return o.find(x=>x[0]===chosen[group])||o[0]};
 function panel(){const o=current(),mine=o?o[1]:set.a?['n','z']:['n'];
  for(const b of $('groups').children)b.setAttribute('aria-pressed',b.dataset.g===group);
  for(const row of $('picks').children){const l=PANEL[row.dataset.g];row.hidden=row.dataset.g!==group;[...row.children].forEach((b,i)=>{b.setAttribute('aria-pressed',l?l[i]===o:i===set.a);b.hidden=!!l&&!works(l[i]);b.classList.toggle('lit',!l||set[l[i][1][0]]>0)})}
  for(const e of $('rows').children)e.hidden=!mine.includes(e.dataset.k);
  $('word').hidden=o?o[0]!=='Morph'||Math.round(set.xt)!==3:set.a!==4;const p=$('power');p.hidden=!o;if(o){p.firstChild.textContent=o[0];p.setAttribute('aria-checked',set[o[1][0]]>0)}}
 $('groups').onclick=e=>{const b=e.target.closest('button');if(b){group=b.dataset.g;panel()}};
-$('power').onclick=()=>{const o=current(),k=o[1][0];keep();set[k]=set[k]>0?0:o[2];if(k==='xa'&&Math.round(set.xt)+1===set.a)set.xt=set.a===1?1:0;show()};
+$('power').onclick=()=>{const o=current(),k=o[1][0];keep();set[k]=set[k]>0?0:o[2];if(k==='xa'&&set.xa>0){if(!set.a){set.xa=1;if(Math.round(set.xt)===1)set.xt=0;if(!set.e)set.e=.6}else if(Math.round(set.xt)+1===set.a)set.xt=set.a===1?1:0}show()};
 $('wells').innerHTML=WELLS.map((n,i)=>`<label>${`<input type="color" id="w-${i}">`}${n}</label>`).join('');
 $('looks').innerHTML=Object.entries(LOOKS).map(([n,c])=>{const h=c.split('-').map(x=>'#'+x);return`<button data-n="${n}" data-c="${c}"><i style="background:radial-gradient(circle at 30% 40%,${h[0]} 0 3px,transparent 4px),radial-gradient(circle at 62% 66%,${h[0]} 0 2px,transparent 3px),radial-gradient(circle at 85% 10%,${h[1]},transparent 60%),radial-gradient(circle at 0 90%,${h[3]},transparent 45%),${h[2]}"></i>${n}</button>`}).join('');
 for(const[k]of DIALS){const e=$('d-'+k);let held=false;e.oninput=()=>{if(!held){keep();held=true}set[k]=+e.value;show()};e.onchange=()=>held=false}
@@ -777,7 +781,7 @@ const away=on=>$('ui').classList.toggle('away',on);
 // a drag turns the object or pushes the points aside, and is not a tap
 let grip=null,far=0;const spot=e=>{const p=plexus?.poke;if(p){p.u=e.clientX/cv.clientWidth;p.v=1-e.clientY/cv.clientHeight;p.want=1}};
 cv.onpointerdown=e=>{if(!plexus)return;if(document.activeElement===$('word'))$('word').blur();grip=[e.clientX,e.clientY];far=0;try{cv.setPointerCapture(e.pointerId)}catch(x){}spot(e);plexus.hand.held=true};
-cv.onpointermove=e=>{if(!plexus)return;if(e.pointerType==='mouse'||grip)spot(e);if(!grip)return;const dx=e.clientX-grip[0],dy=e.clientY-grip[1];far+=Math.hypot(dx,dy);grip=[e.clientX,e.clientY];if(set.a){const k=3.4/Math.min(cv.clientWidth,cv.clientHeight),h=plexus.hand;h.y+=dx*k;h.x+=dy*k;h.vy=dx*k*.3;h.vx=dy*k*.3}};
+cv.onpointermove=e=>{if(!plexus)return;if(e.pointerType==='mouse'||grip)spot(e);if(!grip)return;const dx=e.clientX-grip[0],dy=e.clientY-grip[1];far+=Math.hypot(dx,dy);grip=[e.clientX,e.clientY];if(set.a||set.xa>0){const k=3.4/Math.min(cv.clientWidth,cv.clientHeight),h=plexus.hand;h.y+=dx*k;h.x+=dy*k;h.vy=dx*k*.3;h.vx=dy*k*.3}};
 const drop=e=>{grip=null;if(plexus){plexus.hand.held=false;if(e.pointerType!=='mouse')plexus.poke.want=0}};cv.onpointerup=cv.onpointercancel=drop;cv.onpointerleave=()=>{if(plexus&&!grip)plexus.poke.want=0};
 cv.onclick=()=>{if(bare||out||far>8)return;if($('ui').classList.contains('away'))away(false);else if(tabs.some(b=>b.getAttribute('aria-expanded')==='true'))open('');else away(true)};
 addEventListener('keydown',e=>{if($('ui').classList.contains('away'))return away(false);if(e.key==='Escape'){const b=tabs.find(b=>b.getAttribute('aria-expanded')==='true');if(b){open('');b.focus()}}});
