@@ -49,7 +49,12 @@ button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 #say{animation:rise .5s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}
 #say.go{width:min(276px,calc(100% - 32px))}
-#say.go #caption{width:calc(100% - 36px)}
+#say{transition:width .22s ease-out,height .22s ease-out,bottom .22s ease-out}
+/* Once you leave it, the pill draws in to the words, with 5 px around them: just what will be sent. The arrow then waits beside it */
+#say.snug #caption{left:-12px;width:calc(100% + 24px);padding-left:0;padding-right:0}
+#say.snug #send{right:-42px;top:calc(50% - 13px)}
+@media(prefers-reduced-motion:reduce){#say{transition:none}}
+#say.go:not(.snug) #caption{width:calc(100% - 36px)}
 #send{right:3px;top:3px;width:36px;height:26px;padding:0;display:grid;place-items:center;background:#6076ea;border:0;border-radius:13px}
 #send::after{content:'';position:absolute;inset:-12px -8px -6px -4px}
 #send:disabled{opacity:.5}
@@ -141,14 +146,16 @@ function dusk(on){if(document.body.classList.contains('night')===on)return;docum
 const FACE=getComputedStyle(document.documentElement).getPropertyValue('--face').trim(),LOVE=$('caption').value,cap=$('caption'),ruler=pen(1,1),wide=(t,size)=>{ruler.font=`500 ${size}px ${FACE}`;return ruler.measureText(t).width};
 // one line, always: a very wide message is set smaller. Never under 16px while typing, or an iPhone zooms the page in
 const sizeFor=(t,most,room)=>Math.min(most,Math.floor(most*room/Math.max(1,wide(t,most))));
-let wrote=false,tapped=false;   // wrote: the message is the visitor's own. tapped: the field has been tapped, so the arrow is there, words or no words
-function sized(){const on=tapped||wrote&&!!cap.value.trim();$('say').classList.toggle('go',on);$('send').hidden=!on;const typing=document.activeElement===cap,room=cap.offsetWidth-28;let z=sizeFor(cap.value,16,room);if(typing)z=Math.max(16,z);cap.style.fontSize=z+'px';
+let writing=false,wrote=false,tapped=false;   // wrote: the message is the visitor's own. tapped: the field has been tapped, so the arrow is there, words or no words
+function sized(){const on=tapped||wrote&&!!cap.value.trim();const typing=writing,snug=on&&!typing,M=cv.clientWidth||366,box=$('say'),e=box.style;box.classList.toggle('go',on);box.classList.toggle('snug',snug);$('send').hidden=!on;
+ const room=snug?M-110:Math.min(on?276:240,M-32)-(on?36:0)-28;let z=sizeFor(cap.value,16,room);if(typing)z=Math.max(16,z);const tall=snug?Math.round(z*1.2)+10:32;
+ e.width=snug?Math.ceil(wide(cap.value,z))+10+'px':'';e.height=tall+'px';e.bottom=26+(32-tall)/2+'px';cap.style.top=(tall-32)/2-10+'px';cap.style.fontSize=z+'px';
  // the cursor: after the words, or where you are typing. In a message too wide for the pill the phone's own takes over
  const t=cap.value,a=typing?cap.selectionStart:t.length,all=wide(t,z),long=typing&&all>room,b=$('beat'),x=wide(t.slice(0,a),z)-all/2;
- cap.classList.toggle('long',long);b.hidden=!typing||long||a!==cap.selectionEnd;b.style.left=(cap.offsetWidth/2+x+(t&&a===t.length?2:0)).toFixed(1)+'px';}
+ cap.classList.toggle('long',long);b.hidden=!typing||long||a!==cap.selectionEnd;b.style.left=`calc(50% + ${(x+(t&&a===t.length?2:0)-(on?18:0)).toFixed(1)}px)`;}
 cap.oninput=e=>{wrote=!!cap.value;if(!e.isComposing&&cap.value.includes('\ufe0f')){const cut=t=>t.replace(/\u2764\ufe0f/g,'\u2764'),n=cut(cap.value.slice(0,cap.selectionStart)).length;cap.value=cut(cap.value);cap.setSelectionRange(n,n)}sized()}; // a red heart from the keyboard turns into the page's own
 cap.onclick=()=>{if(!wrote&&cap.value===LOVE)cap.setSelectionRange(LOVE.length,LOVE.length);sized()};   // it holds only two hearts, a big and a little one, to write after or erase
-cap.onfocus=()=>{tapped=true;sized()};document.addEventListener('selectionchange',()=>{if(document.activeElement===cap)sized()});for(const t of['keyup','select','pointerup'])cap.addEventListener(t,sized);cap.onblur=()=>{if(!cap.value.trim()||!wrote&&cap.value.trim()===LOVE){cap.value=LOVE;wrote=false}sized();scrollTo(0,0)};
+cap.onfocus=()=>{writing=tapped=true;sized()};document.addEventListener('selectionchange',()=>{if(document.activeElement===cap)sized()});for(const t of['keyup','select','pointerup'])cap.addEventListener(t,sized);cap.onblur=()=>{writing=false;cap.value=cap.value.trim();if(!cap.value.trim()||!wrote&&cap.value.trim()===LOVE){cap.value=LOVE;wrote=false}sized();scrollTo(0,0)};
 cap.onkeydown=e=>{if(!e.isComposing&&(e.key==='Enter'||e.key==='Escape')){e.preventDefault();cap.blur()}};
 document.fonts.load('500 20px '+FACE,LOVE).then(sized,()=>{});
 
@@ -647,9 +654,9 @@ async function card(){const w=1080,h=1920,side=32,top=330,end=1590,T=3,x=pen(w,h
  x.textAlign='center';x.textBaseline='alphabetic';x.font=`700 39px ${face}`;const n=2*Math.round(x.measureText('\u2764 SF').width/2+26);
  tag(n,top);x.fillStyle='#eaeaea';x.fillText('\u2764 SF',w/2,top+14);
  x.font=`600 32px ${face}`;const m=2*Math.round(x.measureText('@HEARTSF.CO').width/2+26);tag(m,end);x.fillStyle='#b9c0d3';x.fillText('@HEARTSF.CO',w/2,end+11.5);
- // the message in its pill, as on the page; only the arrow and the cursor stay behind. A wide message gets a wider pill
- if(note){const z=sizeFor(note,45,860),f=`500 ${z}px ${face}`;x.font=f;const l=2*Math.round(Math.max(670,x.measureText(note).width+80)/2),b=[(w-l)/2,end-162,l,90];
-  x.beginPath();x.roundRect?x.roundRect(...b,45):x.rect(...b);x.fillStyle='#0b121580';x.fill();
+ // the message in its pill, as on the page; only the arrow and the cursor stay behind. It is as wide as the words, with the page's 5 px around them
+ if(note){const z=sizeFor(note,45,860),f=`500 ${z}px ${face}`;x.font=f;const l=2*Math.round(x.measureText(note).width/2+14),t=2*Math.round(z*.6+14),b=[(w-l)/2,end-117-t/2,l,t];
+  x.beginPath();x.roundRect?x.roundRect(...b,t/2):x.rect(...b);x.fillStyle='#0b121580';x.fill();
   x.fillStyle='#eaeaea';x.shadowColor='#000a';x.shadowBlur=8;x.shadowOffsetY=3;x.fillText(note,w/2,end-117+z*.355)}
  return new Promise((k,no)=>x.canvas.toBlob(b=>b?k(b):no(Error('no picture')),'image/jpeg',.92))}
 $('send').onmousedown=e=>e.preventDefault();   // the keyboard stays until the tap has counted
