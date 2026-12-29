@@ -7,17 +7,17 @@
 const FACES=[['Rubik','500','Rubik'],['Anton','400','Anton'],['Playfair','800','Playfair Display'],['Space Mono','700','Space Mono'],['Pacifico','400','Pacifico'],['Pixel','400','Press Start 2P'],['Blackletter','400','UnifrakturMaguntia'],['Brush','400','Ma Shan Zheng'],
  ['Bungee','400','Bungee'],['Lobster','400','Lobster'],['Abril','400','Abril Fatface'],['Shrikhand','400','Shrikhand'],['Righteous','400','Righteous'],['Caveat','700','Caveat'],['Slab','400','Alfa Slab One'],['Orbitron','900','Orbitron'],['Neon','400','Monoton'],['Song','900','Noto Serif TC'],['Kai','700','LXGW WenKai TC']];
 const LATIN=17;   // the first ones; the rest are for Chinese
-const CASES=['As typed','Capitals','Small'],FITS=['Even','Fill','Heart','Outline'],BANNERS=['Sash','Ribbon','Swallowtail','Scroll','Vintage','Old scroll','Pennant','Hand drawn','Brush','Sketch','Badge','Plaque','Ticket','Arrow'],FILLS=['Solid','Fade','Stripes','Candy','Rainbow','Hollow'],MOVES=['Still','Wave','Bounce','Swell','Write','Shake','Faces'];
+const CASES=['As typed','Capitals','Small'],FITS=['Line','Outline'],BANNERS=['Sash','Ribbon','Swallowtail','Scroll','Vintage','Old scroll','Pennant','Hand drawn','Brush','Sketch','Badge','Plaque','Ticket','Arrow'],FILLS=['Solid','Fade','Stripes','Candy','Rainbow','Hollow'],MOVES=['Still','Wave','Bounce','Swell','Write','Shake','Faces'];
 // key, name, least, most, start, group
-const DIALS=[['f','Typeface',0,FACES.length-1,0,'Letters'],['b','Weight',0,1,0,'Letters'],['p','Spacing',-.15,.6,0,'Letters'],['h','Stretch',.5,2,1,'Letters'],['s','Slant',-.6,.6,0,'Letters'],['k','Capitals',0,2,0,'Letters'],['m','Mix',0,1,0,'Letters'],
- ['i','Fit',0,3,0,'Layout'],['u','Wrap',0,1,.6,'Layout'],['z','Size',.4,1.6,1,'Layout'],['n','Lines',0,5,0,'Layout'],['l','Leading',.7,1.6,1,'Layout'],['a','Arc',-1,1,0,'Layout'],['r','Tilt',-30,30,0,'Layout'],['v','Ripple',0,1,0,'Layout'],['j','Jumble',0,1,0,'Layout'],['y','Up, down',-.4,.4,0,'Layout'],
+const DIALS=[['f','Typeface',0,FACES.length-1,0,'Letters'],['b','Weight',0,1,0,'Letters'],['p','Spacing',-.15,.6,0,'Letters'],['h','Stretch',.5,2,1,'Letters'],['s','Slant',-.6,.6,0,'Letters'],['k','Case',0,2,0,'Letters'],['m','Mix',0,1,0,'Letters'],
+ ['i','Fit',0,1,0,'Layout'],['u','Wrap',0,1,.6,'Layout'],['z','Size',.4,1.6,1,'Layout'],['a','Arc',-1,1,0,'Layout'],['r','Tilt',-30,30,0,'Layout'],['v','Ripple',0,1,0,'Layout'],['j','Jumble',0,1,0,'Layout'],['y','Up, down',-.4,.4,0,'Layout'],
  ['on','Banner',0,1,0,'Banner'],['bs','Style',0,13,0,'Banner'],
  ['g','Fill',0,5,0,'Paint'],['o','Outline',0,1,0,'Paint'],['d','Depth',0,1,0,'Paint'],['e','Angle',0,360,300,'Paint'],['q','Shadow',0,1,.6,'Paint'],
  ['w','Motion',0,6,0,'Motion'],['x','Amount',0,1,.5,'Motion'],['t','Speed',.2,3,1,'Motion']];
-// how the lines stand: 0 to 3 a fit, from 4 a banner, which is switched on by itself and then takes the place of the fit
-const modeOf=o=>o.on>.5?4+Math.round(o.bs):Math.round(o.i);
+// words are always one line. 0: across the heart, 3: along its edge, from 4 a banner, which is switched on by itself and then takes the place of the others
+const modeOf=o=>o.on>.5?4+Math.round(o.bs):o.i>.5?3:0;
 const WHOLE=['f','k','i','n','on','bs','r','g','e','w'];
-const first=o=>({...Object.fromEntries(DIALS.map(d=>[d[0],d[4]])),c:'match',...o});
+const first=o=>({n:1,l:1,...Object.fromEntries(DIALS.map(d=>[d[0],d[4]])),c:'match',...o});
 const write=o=>DIALS.filter(d=>Math.abs(+(+o[d[0]]).toFixed(2)-d[4])>.004).map(d=>d[0]+'='+ +(+o[d[0]]).toFixed(2)).concat(o.c!=='match'?['c='+o.c]:[]).join('&');
 function read(s){const q=new URLSearchParams(String(s||'').replace(/^#/,'')),o=first();for(const[k,,a,b]of DIALS){const v=parseFloat(q.get(k));if(isFinite(v))o[k]=Math.min(b,Math.max(a,WHOLE.includes(k)?Math.round(v):v))}if(/^[0-9a-f]{6}(-[0-9a-f]{6}){3}$/i.test(q.get('c')||''))o.c=q.get('c').toLowerCase();return o}
 
@@ -228,10 +228,11 @@ function draw(o,text,{colors,unit=560,t=0,strip=false,whole=false,to}={}){text=p
 }
 // a style at random, one that can still be read
 function random(o={}){const R=(a,b)=>a+Math.random()*(b-a),any=a=>a[Math.random()*a.length|0],odds=p=>Math.random()<p;
- return first({f:Math.random()*LATIN|0,k:odds(.25)?1:0,p:odds(.25)?R(.02,.14):0,s:odds(.2)?any([-.25,.25]):0,h:odds(.25)?R(.8,1.45):1,m:odds(.08)?R(.4,1):0,i:any([0,1,2,2,3]),on:odds(.45)?1:0,bs:Math.random()*14|0,a:odds(.3)?any([R(.35,.8),R(-.7,-.3)]):0,r:odds(.25)?any([-8,8,-12]):0,v:odds(.15)?R(.4,.9):0,j:odds(.12)?R(.2,.5):0,
+ return first({f:Math.random()*LATIN|0,k:odds(.25)?1:0,p:odds(.25)?R(.02,.14):0,s:odds(.2)?any([-.25,.25]):0,h:odds(.25)?R(.8,1.45):1,m:odds(.08)?R(.4,1):0,i:odds(.2)?1:0,on:odds(.6)?1:0,bs:Math.random()*14|0,a:odds(.3)?any([R(.35,.8),R(-.7,-.3)]):0,r:odds(.25)?any([-8,8,-12]):0,v:odds(.15)?R(.4,.9):0,j:odds(.12)?R(.2,.5):0,
   g:any([0,0,0,1,2,3,4,5]),o:odds(.45)?R(.25,.7):0,d:odds(.45)?R(.25,.8):0,e:any([225,270,300,315]),w:odds(.3)?1+Math.random()*6|0:0,x:R(.3,.6),t:R(.7,1.3),...o})}
 // the four colors of the letters that go with a design: letters, second, outline, depth. c is sharp-blurred-backdrop-glow
-function palette(c){let[a,b,d,e]=c.split('-').map(h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255));if(e&&Math.hypot(...a.map((v,i)=>v-b[i]))<.2)b=e;const mix=(x,y,k)=>x.map((v,i)=>v+(y[i]-v)*k),hex=v=>'#'+v.map(n=>Math.round(255*Math.min(1,Math.max(0,n))).toString(16).padStart(2,'0')).join(''),pale=d[0]*.3+d[1]*.59+d[2]*.11>.5;
+function palette(c){let[a,b,d,e]=c.split('-').map(h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255));if(e&&(Math.hypot(...a.map((v,i)=>v-b[i]))<.2||Math.max(...b)-Math.min(...b)<.1))b=e;   // black, white and grey make a dull banner
+ const mix=(x,y,k)=>x.map((v,i)=>v+(y[i]-v)*k),hex=v=>'#'+v.map(n=>Math.round(255*Math.min(1,Math.max(0,n))).toString(16).padStart(2,'0')).join(''),pale=d[0]*.3+d[1]*.59+d[2]*.11>.5;
  return(pale?[a,mix(b,a,.35),mix(d,[1,1,1],.6),b.map(v=>v*.5)]:[a,mix(b,a,.45),d.map(v=>v*.45),d.map(v=>v*.22)]).map(hex)}
 window.Type={palette,FACES,LATIN,CASES,FITS,BANNERS,FILLS,MOVES,DIALS,WHOLE,first,read,write,css,load,draw,random,half};
 })();
