@@ -175,9 +175,9 @@ function onBand(C,kind,rainbow){const A=C.map(rgbOf),by=[...A].sort((a,b)=>lumOf
 let kept={},hungAs='';
 // words only: an emoji is left out
 const plain=t=>String(t).replace(/(?![©®™])[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}]|\ufe0f|\u200d|\u20e3/gu,'').trim()||'SF';
-function draw(o,text,{colors,unit=560,t=0,strip=false,whole=false,to}={}){text=plain(text);
+function draw(o,text,{colors,unit=560,t=0,strip=false,whole=false,stage,to}={}){text=plain(text);
  const id=[write(o),text,strip,got.size].join('|'),P=kept.id===id?kept.P:(kept={id,P:place(o,text,strip)}).P,move=Math.round(o.w),k=t*o.t,amt=o.x,live=move>0;
- let C=o.c==='match'?colors:o.c.split('-').map(h=>'#'+h),B=C;if(P.band&&!strip)[B,C]=onBand(C,modeOf(o),Math.round(o.g)===4);const pad=strip?.3:0,w=strip?P.wide+pad*2:2,h=strip?1+pad*2:1.6;if(strip)unit=Math.min(unit*.3,1900/w);
+ let C=o.c==='match'?colors:o.c.split('-').map(h=>'#'+h),B=C;if(P.band&&!strip)[B,C]=onBand(C,modeOf(o),Math.round(o.g)===4);const pad=strip?.3:0,w=strip?P.wide+pad*2:stage?stage[0]:2,h=strip?1+pad*2:stage?stage[1]:1.6;if(strip)unit=Math.min(unit*.3,1900/w);
  const W=Math.max(2,Math.round(w*unit)),H=Math.max(2,Math.round(h*unit)),x=to?.getContext('2d')||out;for(const c of[x,lay]){if(c.canvas.width!==W||c.canvas.height!==H){c.canvas.width=W;c.canvas.height=H}else{c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H)}}
  const mode=strip?0:modeOf(o),face=Math.round(o.f),tilt=strip?0:o.r*Math.PI/180,rows=new Map(),wave=z=>move===1?amt*z*(P.band?13:16):0,B0=P.band?bend(o,mode,wave(P.units[0].z),k*3.2):0,
   // the line that a letter runs along
