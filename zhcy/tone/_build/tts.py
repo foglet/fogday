@@ -275,11 +275,15 @@ async def main(deck, folder, labels, only=()):
         # The 格式 Frames deck's example sentences (frames_ex.json; the deck was 句式 Patterns until 2026-12-18), keyed like "sentences" and played from
         # assets/echo/px. The card's per-character hints (frames.json "ph": 不 bu 5, 一 yi 5, 还 huan 2) are laid
         # over the card's span inside the sentence, so 还不还 stays huán and 不 stays light there too (2026-12-12).
-        ph = {x["w"]: x.get("ph") for d in ("gaming", "films", "frames") for x in json.loads((ROOT / f"zhcy/tone/_build/{d}.json").read_text(encoding="utf-8"))}
+        # notw (2026-12-29): a card whose reading differs in Taiwan (筑 zhú) skips the Taiwan voices, its sentences too.
+        cards = [x for d in ("fifty", "lotus", "colloquial") for x in json.loads((ROOT / f"zhcy/tone/_build/{d}.json").read_text(encoding="utf-8"))]
+        notw = {x["w"] for x in cards if x.get("notw")}
+        ph = {x["w"]: x["ph"] for x in cards if isinstance(x.get("ph"), list)}
+        ph |= {x["w"]: x.get("ph") for d in ("gaming", "films", "frames") for x in json.loads((ROOT / f"zhcy/tone/_build/{d}.json").read_text(encoding="utf-8"))}
         words, seen = [], set()
         # 口语 example sentences (colloquial_ex.json, 2026-12-13) go the same way, into px.
         exl = json.loads((ROOT / "zhcy/tone/_build/frames_ex.json").read_text(encoding="utf-8"))
-        for cx in (ROOT / "zhcy/tone/_build/colloquial_ex.json", ROOT / "zhcy/tone/_build/glossary_ex.json", ROOT / "zhcy/tone/_build/fifty_ex.json", ROOT / "zhcy/tone/_build/double_ex.json", ROOT / "zhcy/tone/_build/cities_ex.json", ROOT / "zhcy/tone/_build/tea_ex.json", ROOT / "zhcy/tone/_build/gaming_ex.json", ROOT / "zhcy/tone/_build/films_ex.json", ROOT / "zhcy/tone/_build/snacks_ex.json", ROOT / "zhcy/_build/chengyu_ex.json"):   # 口语, 词汇, 成语, the chengyu page (2026-12-19)
+        for cx in (ROOT / "zhcy/tone/_build/colloquial_ex.json", ROOT / "zhcy/tone/_build/glossary_ex.json", ROOT / "zhcy/tone/_build/fifty_ex.json", ROOT / "zhcy/tone/_build/double_ex.json", ROOT / "zhcy/tone/_build/cities_ex.json", ROOT / "zhcy/tone/_build/tea_ex.json", ROOT / "zhcy/tone/_build/gaming_ex.json", ROOT / "zhcy/tone/_build/films_ex.json", ROOT / "zhcy/tone/_build/snacks_ex.json", ROOT / "zhcy/tone/_build/lotus_ex.json", ROOT / "zhcy/_build/chengyu_ex.json"):   # 口语, 词汇, 成语, the chengyu page (2026-12-19)
             if cx.exists():
                 exl += json.loads(cx.read_text(encoding="utf-8"))
         for x in exl:
@@ -289,6 +293,7 @@ async def main(deck, folder, labels, only=()):
                     continue
                 seen.add(k)
                 e = {"w": k, "p": "ex", "say": zh}
+                if x["w"] in notw: e["notw"] = 1
                 i = k.find(x["w"])
                 if ph.get(x["w"]) and i >= 0:
                     e["ph"] = [None] * i + ph[x["w"]] + [None] * (len(k) - i - len(x["w"]))
@@ -322,6 +327,7 @@ async def main(deck, folder, labels, only=()):
     else:
         todo = [(w, l) for w in words for l in labels
                 if not any(n.startswith(w["w"]) and n[len(w["w"])] in ".,_- " and n[:-4].endswith((f"_{l}", f".{l}", f"_{l.removesuffix('-TW')}", f".{l.removesuffix('-TW')}")) for n in have)]
+    todo = [(w, l) for w, l in todo if not (w.get("notw") and l.endswith("-TW"))]
     if not auto and os.environ.get("TTS_FILL") and len(existing) + len(todo) > CAP:
         # Fill this folder to its cap and leave the rest for the next folder (the workflow runs zh19, then zh26).
         print(f"{folder}: room for {max(0, CAP - len(existing))} of {len(todo)} clips; the rest go to the next folder")
