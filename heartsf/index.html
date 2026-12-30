@@ -40,6 +40,10 @@ h1{top:-15px;padding:6px 10px;font-size:15px;line-height:1;font-weight:700;backg
 /* While the camera is off the stars fill the whole page, behind the frame, the labels and the icons */
 #mark{position:absolute;inset:0;width:100%;height:100%;border-radius:7px;pointer-events:none}
 #cosmos{position:absolute;left:0;top:0;width:100%;height:100lvh;pointer-events:none}
+/* With the camera on, its picture fills the whole page instead, in fog. This canvas is the part around the frame; the part inside is drawn with the heart */
+#around{position:absolute;left:0;top:0;width:100%;height:100lvh;pointer-events:none}
+.night #around{visibility:hidden}
+body:not(.night) :is(#tools,#flip,#send) svg{filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 4px #000b)}
 .night{background:#06122b}
 /* The words under the heart are the text field itself: tap them to change them. Its letters show only while it is written in; otherwise #words, which the sent photo matches, stands in the same place */
 #caption{position:absolute;left:0;top:0;margin:0;padding:14px 0;border:0;border-radius:8px;outline:0;background:none;color:transparent;caret-color:var(--go);resize:none;overflow:hidden;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;font:400 16px/1.125 Silkscreen,var(--face);text-transform:none;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text;cursor:text}
@@ -71,7 +75,7 @@ button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 #flip:disabled{opacity:.5}
 #told{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
-</style></head><body class="night"><canvas id="cosmos" aria-hidden="true"></canvas>
+</style></head><body class="night"><canvas id="cosmos" aria-hidden="true"></canvas><canvas id="around" aria-hidden="true"></canvas>
 <video id="vr" muted playsinline autoplay aria-hidden="true" tabindex="-1"></video>
 <main><canvas id="view" role="img" aria-label="A floating heart over the scene from your camera."></canvas><textarea id="caption" rows="1" maxlength="28" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Your text, under the heart" placeholder="Add text">Show more love</textarea><p id="words" aria-hidden="true"></p><svg id="pencil" viewBox="0 0 256 256" aria-hidden="true"><path d="M227.31 73.37 182.63 28.68a16 16 0 0 0-22.63 0L36.69 152A15.86 15.86 0 0 0 32 163.31V208a16 16 0 0 0 16 16h44.69a15.86 15.86 0 0 0 11.31-4.69L227.31 96a16 16 0 0 0 0-22.63ZM92.69 208H48v-44.69l88-88L180.69 120ZM192 108.68 147.31 64l24-24L216 84.68Z"/></svg><canvas id="mark" aria-hidden="true"></canvas><canvas id="fumes" aria-hidden="true"></canvas>
 <h1 aria-label="heart SF">&#10084; SF</h1><p id="hint" role="status"></p><a id="site" href="https://www.instagram.com/heartsf.co/" target="_blank" rel="noopener" aria-label="@heartsf.co on Instagram">@heartsf.co</a><div id="ask" role="group" aria-label="Camera" hidden><p>It’s more fun with your camera.</p><button id="yes">Use camera</button><button id="no">Not now</button></div></main>
@@ -338,12 +342,32 @@ vec3 set(vec3 b,vec3 c,float a,vec2 s,vec2 at){float v=res.x/res.y,big=log2(max(
  c=min(c,1.);c*=1.-.0824*smoothstep(.6,1.,min(c.r,min(c.g,c.b)));   // white is #eaeaea here too; colors stay as they are
  return mix(b,c,a);}
 `;
+// ---------- fog, over the camera's picture and behind the heart, which stays clear. After the ways of Prosya Fog (aescripts.com/fog): banks of uneven thickness that drift, things in them
+// lose their sharpness and then their color, and the fog has the scene's own light, brighter on the side the light comes from. A camera gives no depth, so the bottom of the picture counts as near.
+// P is a place on the page, in heights of the page from its lower left, so the fog runs on from inside the frame to around it. t, at: the picture and the place in it
+const FOG=`uniform sampler2D murk;uniform float thick,when;uniform vec3 haze;uniform vec2 glow,pan;
+vec3 blur4(sampler2D t,vec2 s,float l){vec2 e=.5*exp2(l)/vec2(textureSize(t,0));return(textureLod(t,s+e,l).rgb+textureLod(t,s-e,l).rgb+textureLod(t,s+vec2(e.x,-e.y),l).rgb+textureLod(t,s+vec2(-e.x,e.y),l).rgb)*.25;}
+vec3 fog(sampler2D t,vec2 at,vec2 P){if(thick<=0.)return textureLod(t,at,0.).rgb;
+ vec2 q=P+pan*.5,w=textureLod(murk,q*.4+when*vec2(.003,.001),0.).rg-.5;
+ float a=textureLod(murk,q*vec2(.42,.8)+w*.30+when*vec2(.009,.0015),0.).r,c=textureLod(murk,(P+pan)*vec2(.75,1.5)-w*.35+when*vec2(.019,-.002)+.37,0.).g;
+ float n=smoothstep(.22,.82,a*.62+c*.38),f=1.-exp(-thick*mix(.45,1.,smoothstep(0.,.55,P.y))*(.22+2.*n*n));
+ vec3 b=blur4(t,at,.5+4.*f);b=mix(b,vec3(dot(b,vec3(.2126,.7152,.0722))),.55*f);
+ vec3 h=haze*(1.+.30*dot(P-vec2(.25,.5),glow)+.22*(n-.5));
+ return mix(b,h,f)+(fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5)/200.;}
+`,MIST=FOG+`uniform vec4 page;vec3 mist(vec2 at,vec2 s){return fog(rear,at,page.xy+s*page.zw);}
+`,AROUND=`#version 300 es
+precision highp float;uniform sampler2D raw;uniform vec4 fit;uniform vec2 size;out vec4 o;
+${FOG}void main(){vec2 s=gl_FragCoord.xy/size;o=vec4(fog(raw,(s-.5)*fit.xy+.5,s*vec2(size.x/size.y,1)),1);}`,
+// the piece of the camera's picture that lies inside the frame, in the camera's own pixels
+CROP=`#version 300 es
+precision highp float;uniform sampler2D raw;uniform vec4 cut;uniform vec2 size;out vec4 o;
+void main(){o=vec4(texture(raw,cut.xy+gl_FragCoord.xy/size*cut.zw).rgb,1);}`;
 // a heart with no look on
 const PLAIN=`#version 300 es
 precision highp float;uniform sampler2D sc,rear;uniform vec2 res,off,aR;uniform float zoom,mir,hid,jewel;uniform sampler2D gems;out vec4 o;   // hid: a design covers the heart, so only its shadow is laid down, from a smaller picture of it
 ${SET.replace('/res;','/res;l-=log2(res.x/float(textureSize(sc,0).x));')}
-void main(){vec2 s=gl_FragCoord.xy/res,at=(s-.5)*vec2(mir,1)*(res.x/res.y>aR.x/aR.y?vec2(1,aR.x/aR.y*res.y/res.x):vec2(res.x/res.y*aR.y/aR.x,1))+.5;
- vec3 b=under(textureLod(rear,at,0.).rgb,s);float a=hid>.5?0.:edge(s);if(a>0.){vec4 c=textureLod(sc,s,0.);if(c.a<.5)c=textureLod(sc,s,1.5);vec3 k=c.rgb/max(c.a,.01);
+${MIST}void main(){vec2 s=gl_FragCoord.xy/res,at=(s-.5)*vec2(mir,1)*(res.x/res.y>aR.x/aR.y?vec2(1,aR.x/aR.y*res.y/res.x):vec2(res.x/res.y*aR.y/aR.x,1))+.5;
+ vec3 b=under(mist(at,s),s);float a=hid>.5?0.:edge(s);if(a>0.){vec4 c=textureLod(sc,s,0.);if(c.a<.5)c=textureLod(sc,s,1.5);vec3 k=c.rgb/max(c.a,.01);
   // the crystal in the colors of a design: every facet shows its own piece of it, a little shifted as glass does, bright where the stone is bright and clear where it flashes
   if(jewel>0.){vec4 f=textureLod(form,s,0.);vec2 e=f.a>.5?(f.xy*2.-1.)*.16*zoom/res:vec2(0);vec4 g=texture(gems,s+e),h=texture(gems,s);if(g.a<.6)g=h;
    float L=dot(k,vec3(.2126,.7152,.0722));vec3 q=g.rgb/max(g.a,.01);k=mix(k,min(q*(.38+1.55*L),1.)+smoothstep(.62,1.,L)*.6+k*.10,min(g.a*1.1,1.));}
@@ -363,7 +387,7 @@ flat in vec2 range;out vec4 o;
 const float TOP=.8675,TAU=6.28318;const vec3 LW=vec3(.2126,.7152,.0722);
 uniform float mir;vec2 cover(vec2 uv,float a,float b){return(uv-.5)*vec2(mir,1)*(a>b?vec2(1,b/a):vec2(a/b,1))+.5;}
 ${SET}
-float h1(vec2 g,float s){vec3 q=fract(vec3(g.xyx+s*7.31+seed)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+${MIST}float h1(vec2 g,float s){vec3 q=fract(vec3(g.xyx+s*7.31+seed)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 float px;   // one screen pixel
 // A pattern is not laid on flat: where the heart curves away, near its outline, it goes round the edge, as printed paper round a ball. slid: how far the pattern has slid here (bend: the same, while one is being drawn),
@@ -465,7 +489,7 @@ vec3 lights(vec3 c,vec2 p){
  if(flare>0.){vec2 f=vec2(.5,.45);float d=length(p-f);c=scr(c,flare*(vec3(1,.9,.75)*exp(-d*d*180.)+vec3(1,.6,.32)*.35*max(0.,1.-d*1.3)+vec3(.55,.78,1)*(.25*ed(abs(d-.5)-.01)+.6*ed(abs(p.y-f.y)-.007)*max(0.,1.-abs(p.x-f.x)))));
   for(int i=0;i<5;i++){float k=i==0?.35:i==1?.7:i==2?1.2:i==3?1.6:2.,r=i==0?.09:i==1?.15:i==2?.05:i==3?.24:.1;c=scr(c,hue(.45+float(i)*.23)*.16*flare*ed(length(p-f*(1.-k))-r));}}
  if(streak>0.){float s=0.;for(int i=-5;i<6;i++){float v=clamp((lum(src(p+vec2(float(i)*.11,0),.045))-.6)/.4,0.,1.);s+=v*v*(1.-abs(float(i))/6.);}c=scr(c,vec3(.55,.8,1)*min(1.,streak*1.4)*s*.24);}return c;}
-void main(){vec2 s=gl_FragCoord.xy/res;px=1./zoom;vec2 at=cover(s,res.x/res.y,aR.x/aR.y);vec3 b=under(textureLod(rear,at,0.).rgb,s);
+void main(){vec2 s=gl_FragCoord.xy/res;px=1./zoom;vec2 at=cover(s,res.x/res.y,aR.x/aR.y);vec3 b=under(mist(at,s),s);
  vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off,p=u;float a=edge(s);
  if(a>0.){wrap(s);float c=shift*.05;   // color fringes, and bands of the heart pushed sideways
   if(glitch>0.){float n=3.+floor(glitch*14.+.5);for(float i=0.;i<n;i++){float y=h1(vec2(i,30),15.)*1.8-.9,h=h1(vec2(i,31),15.);if(p.y<y&&p.y>y-max(.008,h*h*.2)){p.x-=(h1(vec2(i,32),15.)-.5)*glitch*.6;if(h1(vec2(i,33),15.)<.5)c+=glitch*.034;break;}}}
@@ -512,14 +536,14 @@ function recipe(){const dot=odds(.5),R={dot_:+dot,seed:Math.random()*400|0,cols:
  R.shift=v?num(.25,.6):odds(.15)?num(.1,.4):0;R.glitch=v?num(.2,.5):odds(.12)?num(.1,.4):0;R.leak=f?num(.3,.7):odds(.2)?num(.1,.5):0;R.flare=odds(.15)?num(.2,.7):0;R.streak=odds(.15)?num(.2,.7):0;
  R.grade=f?one([3,5]):odds(.45)?1+(Math.random()*6|0):0;R.gamt=num(.5,1);R.name=name;return R}
 
-let mirror=1,starlit=true,last=-1,tex={},kind=+(location.hash!=='#crystal'),skin=null,since=0,room=null,jewels=null;
+let mirror=1,starlit=true,raw=null,cropped='',ring=null,last=-1,tex={},kind=+(location.hash!=='#crystal'),skin=null,since=0,room=null,jewels=null;
 const HERE=`#version 300 es
 void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}`;
 // a program and its settings. Units: 0 the camera, 1 the pixel heart's body, 2 the bare heart, 3 the way its surface faces
-function make(vs,fs){const sh=(t,s)=>{const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);return h},p=gl.createProgram(),a=sh(gl.VERTEX_SHADER,vs),b=sh(gl.FRAGMENT_SHADER,fs),u={};
- gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error(gl.getShaderInfoLog(a),gl.getShaderInfoLog(b),gl.getProgramInfoLog(p));
- gl.useProgram(p);for(let i=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i--;){const n=gl.getActiveUniform(p,i).name.replace('[0]','');u[n]=gl.getUniformLocation(p,n)}
- for(const[n,i]of[['rear',0],['body',1],['sc',2],['form',3],['gems',4]])if(u[n])gl.uniform1i(u[n],i);return{p,u}}
+function make(vs,fs,g=gl){const sh=(t,s)=>{const h=g.createShader(t);g.shaderSource(h,s);g.compileShader(h);return h},p=g.createProgram(),a=sh(g.VERTEX_SHADER,vs),b=sh(g.FRAGMENT_SHADER,fs),u={};
+ g.attachShader(p,a);g.attachShader(p,b);g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))console.error(g.getShaderInfoLog(a),g.getShaderInfoLog(b),g.getProgramInfoLog(p));
+ g.useProgram(p);for(let i=g.getProgramParameter(p,g.ACTIVE_UNIFORMS);i--;){const n=g.getActiveUniform(p,i).name.replace('[0]','');u[n]=g.getUniformLocation(p,n)}
+ for(const[n,i]of[['rear',0],['body',1],['sc',2],['form',3],['gems',4],['murk',5],['raw',6]])if(u[n])g.uniform1i(u[n],i);return{p,u}}
 const hearts=[null,null];let looks=null,plain=null;
 const ready=k=>{if(hearts[k])return;hearts[k]=make(HERE,k?FSP:FS.replaceAll('NF',FACES.length));if(!k){const u=hearts[0].u;gl.uniform4fv(u.F,FACES.flat());gl.uniform1fv(u.side,SIDE);gl.uniform1fv(u.dip,DIP);return}
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,GW,GH,0,gl.RGBA,gl.FLOAT,body());for(const n of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,n,gl.NEAREST);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)};
@@ -528,15 +552,40 @@ function space(w,h){if(room?.w===w&&room.h===h)return room;if(room){gl.deleteTex
  for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
  gl.bindFramebuffer(gl.FRAMEBUFFER,room.f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,room.t,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,room.n,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);return room}
 // Everything the graphics chip holds. A phone may take the chip away, for instance while another app is open; then all of it is made again
-function boot(){hearts[0]=hearts[1]=looks=plain=room=jewels=null;gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);tex.rear={t:gl.createTexture(),i:0,w:1,h:1};gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex.rear.t);
+function boot(){hearts[0]=hearts[1]=looks=plain=room=jewels=raw=null;cropped='';gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);murk(gl);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);tex.rear={t:gl.createTexture(),i:0,w:1,h:1};gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex.rear.t);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);for(const n of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,n,gl.MIRRORED_REPEAT);
  load('rear',heavens(performance.now()/1000),1,1);tex.rear.w=cv.clientWidth||1;tex.rear.h=cv.clientHeight||1;last=-1;ready(kind);plain=make(LOOKV,PLAIN);if(skin)wear(skin)}
+// what the fog is made of: two soft clouds that repeat without a seam, one in red and one in green
+let clouds=null;
+const murk=g=>{clouds??=(()=>{const n=256,d=new Uint8Array(n*n*4),ease=v=>v*v*(3-2*v);for(let c=0;c<2;c++){const v=new Float32Array(n*n);for(let k=4,a=1;k<=64;k*=2,a*=.5){const q=Float32Array.from({length:k*k},Math.random);
+   for(let y=0;y<n;y++)for(let x=0;x<n;x++){const X=x*k/n,Y=y*k/n,i=X|0,j=Y|0,I=(i+1)%k,J=(j+1)%k,u=ease(X-i),t=ease(Y-j);v[y*n+x]+=a*((q[j*k+i]*(1-u)+q[j*k+I]*u)*(1-t)+(q[J*k+i]*(1-u)+q[J*k+I]*u)*t)}}
+   let lo=9,hi=0;for(const e of v){lo=Math.min(lo,e);hi=Math.max(hi,e)}v.forEach((e,i)=>d[i*4+c]=255*(e-lo)/(hi-lo))}return d})();
+ g.activeTexture(g.TEXTURE5);g.bindTexture(g.TEXTURE_2D,g.createTexture());g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,256,256,0,g.RGBA,g.UNSIGNED_BYTE,clouds);for(const n of[g.TEXTURE_MIN_FILTER,g.TEXTURE_MAG_FILTER])g.texParameteri(g.TEXTURE_2D,n,g.LINEAR)};
+const film4=(g,mips)=>{const t=g.createTexture();g.activeTexture(g.TEXTURE6);g.bindTexture(g.TEXTURE_2D,t);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,mips?g.LINEAR_MIPMAP_LINEAR:g.LINEAR);for(const n of[g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,n,mips?g.MIRRORED_REPEAT:g.CLAMP_TO_EDGE);return t};
+// how much of the camera's picture the page shows, across and down
+const shown=f=>{const a=f[4]/f[5],b=raw.w/raw.h;return a>b?[1,b/a]:[a/b,1]};
+// cuts out what is inside the frame, for the heart to stand in and reflect
+function crop(){if(!raw||gl.isContextLost())return;const f=frame(),k=raw.n+'|'+mirror+'|'+f;if(k===cropped)return;cropped=k;const[sx,sy]=shown(f),W=f[2]/f[4]*sx,H=f[3]/f[5]*sy,X=.5+mirror*((f[0]+f[2]/2)/f[4]-.5)*sx-W/2,Y=.5-((f[1]+f[3]/2)/f[5]-.5)*sy-H/2,
+  z=Math.min(1,2048/Math.max(W*raw.w,H*raw.h)),w=Math.max(1,Math.round(W*raw.w*z)),h=Math.max(1,Math.round(H*raw.h*z)),t=tex.rear;raw.p??=make(HERE,CROP);raw.f??=gl.createFramebuffer();
+ gl.activeTexture(gl.TEXTURE0);if(t.src!==cam||t.w!==w||t.h!==h)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);Object.assign(t,{w,h,src:cam,cut:[X,1-Y-H,W,H]});
+ gl.bindFramebuffer(gl.FRAMEBUFFER,raw.f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t.t,0);gl.viewport(0,0,w,h);gl.useProgram(raw.p.p);gl.uniform4f(raw.p.u.cut,X,Y,W,H);gl.uniform2f(raw.p.u.size,w,h);gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.generateMipmap(gl.TEXTURE_2D)}
+// how the fog is now, the same inside the frame and around it. Turn the phone and it slides by, the near wisps more than the far ones
+const weather=(g,u)=>{g.uniform1f(u.thick,starlit||!air?0:.85);g.uniform1f(u.when,calm?0:performance.now()/1000%3e4);if(starlit||!air)return;g.uniform3fv(u.haze,air.haze);g.uniform2f(u.glow,air.lamp[0],air.lamp[1]);g.uniform2f(u.pan,-sway.y*.5,sway.x*.5)};
+// the picture around the frame, on a canvas of its own: only the four strips that show
+function surround(){if(starlit||!raw||!air)return;const c=$('around');
+ if(!ring){const g=c.getContext('webgl2',{antialias:false,alpha:false,depth:false});if(!g){ring={};return}const set=()=>{g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);const m=make(HERE,AROUND,g);murk(g);film4(g,true);ring={g,...m,n:-1}};c.addEventListener('webglcontextlost',e=>e.preventDefault());c.addEventListener('webglcontextrestored',set);set()}
+ const{g,u}=ring;if(!g||g.isContextLost())return;const f=frame(),k=Math.min(devicePixelRatio||1,2)*scale,w=Math.round(f[4]*k),h=Math.round(f[5]*k);if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+ if(ring.n!==raw.n&&cam.readyState>1){ring.n=raw.n;g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,cam);g.generateMipmap(g.TEXTURE_2D)}
+ const[sx,sy]=shown(f);g.viewport(0,0,w,h);g.uniform2f(u.size,w,h);g.uniform4f(u.fit,sx*mirror,sy,0,0);weather(g,u);g.enable(g.SCISSOR_TEST);
+ const[x,y,W,H]=f.map(v=>v*k),e=9*k,T=Math.ceil(y+e),B=Math.floor(y+H-e),L=Math.ceil(x+e),R=Math.floor(x+W-e);   // e: under the frame's round corners too
+ for(const[a,b,p,q]of[[0,0,w,T],[0,B,w,h],[0,T,L,B],[R,T,w,B]])if(p>a&&q>b){g.scissor(a,h-q,p-a,q-b);g.drawArrays(g.TRIANGLES,0,3)}}
 // put a look on. Settings a recipe does not name are 0
 const VEC=['pal','bg','ink','paper','ssh','shi','duoA','duoB','pr','wc'];
 function wear(R){if(!gl)return;skin=R;since=performance.now();if(!R||gl.isContextLost())return;looks??=make(LOOKV,LOOK);gl.useProgram(looks.p);
- for(const n in looks.u){if(['sc','rear','form','worn','hang','res','off','aR','zoom','mir','front'].includes(n))continue;VEC.includes(n)?R[n]&&gl.uniform3fv(looks.u[n],R[n]):gl.uniform1f(looks.u[n],R[n]||0)}}
+ for(const n in looks.u){if(['sc','rear','form','worn','hang','res','off','aR','zoom','mir','front','murk','thick','when','haze','glow','pan','page'].includes(n))continue;VEC.includes(n)?R[n]&&gl.uniform3fv(looks.u[n],R[n]):gl.uniform1f(looks.u[n],R[n]||0)}}
 if(!gl)$('hint').textContent='This browser cannot draw the heart';
-const load=(n,src,w,h)=>{const t=tex[n];if(!t)return;gl.activeTexture(gl.TEXTURE0+t.i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);gl.generateMipmap(gl.TEXTURE_2D);t.w=w;t.h=h;t.src=src};
+const load=(n,src,w,h)=>{const t=tex[n];if(!t)return;gl.activeTexture(gl.TEXTURE0+t.i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);gl.generateMipmap(gl.TEXTURE_2D);t.w=w;t.h=h;t.src=src;t.cut=null};
 if(gl){boot();cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',boot)}
 // sway: how far the phone's own movement has turned the heart; drift: how far it has slid it; bob, lean: hovering
 const sway={x:0,y:0,z:0},drift={x:0,y:0};let bob=0,lean=0,idle=0;
@@ -549,19 +598,19 @@ function turn(v){const a=Math.hypot(...v);if(a<1e-7)return;const s=Math.sin(a/2)
 const eight=document.createElement('canvas').getContext('2d',{willReadFrequently:true});eight.canvas.width=eight.canvas.height=8;let air=null,goal=null,aired=-1e4,eased=0;
 // the scene's light for the designs, measured four times a second and followed smoothly. soft: how soft edge() makes the outline, in pixels. near: the picture around the heart, 8 by 8, from the bottom up
 function light(w,h){const now=performance.now();if(!goal||now-aired>250){const g=gauge(w,h);if(g){if(!air||now-aired>900||g.worn!==air.worn)air=g;goal=g;aired=now}}
- if(air&&goal!==air){const k=Math.exp((eased-now)/180),was=air;air={...goal};for(const q of['lamp','tint','ends','near'])air[q]=goal[q].map((c,i)=>c+(was[q][i]-c)*k)}eased=now;return air}
+ if(air&&goal!==air){const k=Math.exp((eased-now)/180),was=air;air={...goal};for(const q of['lamp','tint','ends','near','haze'])air[q]=goal[q].map((c,i)=>c+(was[q][i]-c)*k)}eased=now;return air}
 function gauge(w,h){const n=tex.rear,src=n.src;if(!src)return null;const W0=src.videoWidth||src.width,H0=src.videoHeight||src.height,v=w/h,b=n.w/n.h;if(!W0)return null;
- const cw=v>b?1:v/b,ch=v>b?b/v:1;let d;try{eight.setTransform(mirror,0,0,1,mirror<0?8:0,0);eight.imageSmoothingQuality='high';eight.drawImage(src,W0*(1-cw)/2,H0*(1-ch)/2,W0*cw,H0*ch,0,0,8,8);d=eight.getImageData(0,0,8,8).data}catch(e){return null}
+ const cw=v>b?1:v/b,ch=v>b?b/v:1;let d;try{eight.setTransform(mirror,0,0,1,mirror<0?8:0,0);eight.imageSmoothingQuality='high';const[X,Y,A,B]=n.cut||[(1-cw)/2,(1-ch)/2,cw,ch];eight.drawImage(src,W0*X,H0*Y,W0*A,H0*B,0,0,8,8);d=eight.getImageData(0,0,8,8).data}catch(e){return null}
  const sum=[0,0,0],L=[.2126,.7152,.0722];let gx=0,gy=0,lo=1,hi=0;for(let j=0;j<8;j++)for(let i=0;i<8;i++){const o=(j*8+i)*4;let l=0;for(let c=0;c<3;c++){const q=d[o+c]/255;sum[c]+=q/64;l+=q*L[c]}gx+=((i+.5)/8-.5)*l;gy+=(.5-(j+.5)/8)*l;lo=Math.min(lo,l);hi=Math.max(hi,l)}
  const m=Math.max(sum[0]*L[0]+sum[1]*L[1]+sum[2]*L[2],.02),k=(q,a)=>Math.min(.8,Math.max(a,q/(64*m)*9)),x=k(gx,-.8),y=k(gy,-.3)+.45,l=Math.hypot(x,y,.85),e=Math.min(.8,Math.max(-1,Math.log2(Math.max(v>b?w/n.w:h/n.h,.5)))),f=Math.max(e,0);
- return{lamp:[x/l,y/l,.85/l],tint:sum.map(c=>Math.min(1.5,Math.max(.6,c/m))),near:Array.from({length:256},(_,i)=>d[i+224-64*(i>>5)]),ends:[lo,Math.max(hi,lo+.05)],worn:starlit?.12:1,soft:Math.sqrt(5*(.25*4**e+.25+.83*f))}}
+ return{lamp:[x/l,y/l,.85/l],tint:sum.map(c=>Math.min(1.5,Math.max(.6,c/m))),haze:sum.map((c,i)=>Math.min(.88,(.10+.80*Math.min(1,m)**.6)*(.62+.38*Math.min(1.5,Math.max(.6,c/m)))*[.98,1,1.03][i])),near:Array.from({length:256},(_,i)=>d[i+224-64*(i>>5)]),ends:[lo,Math.max(hi,lo+.05)],worn:starlit?.12:1,soft:Math.sqrt(5*(.25*4**e+.25+.83*f))}}
 function draw(w,h,n4=fine){if(!gl||!plain||gl.isContextLost())return;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}const G4=geom(w,h);zoom=G4.z;
  // turn left and right, then nod, then lean
  const y=sway.y+idle,n=sway.x,z=sway.z+lean,a=Math.cos(y),b=Math.sin(y),c=Math.cos(n),d=Math.sin(n),e=Math.cos(z),f=Math.sin(z),R=[a,d*b,-c*b,0,c,d,b,-d*a,c*a];
  for(let k=0;k<9;k+=3){const p=R[k],q=R[k+1];R[k]=e*p-f*q;R[k+1]=f*p+e*q}
  const[i,j,k,l]=turnq,Q=[1-2*(j*j+k*k),2*(i*j+l*k),2*(i*k-l*j),2*(i*j-l*k),1-2*(i*i+k*k),2*(j*k+l*i),2*(i*k+l*j),2*(j*k-l*i),1-2*(i*i+j*j)],T=[];
  for(let c=0;c<3;c++)for(let r=0;r<3;r++)T.push(R[r]*Q[c*3]+R[r+3]*Q[c*3+1]+R[r+6]*Q[c*3+2]);
- const at=[.13*Math.tanh(drift.x/.13),.2*Math.tanh(drift.y/.2)+bob+G4.up/zoom],use=({p,u})=>{gl.useProgram(p);gl.uniform2f(u.res,w,h);gl.uniform1f(u.zoom,zoom);gl.uniform2f(u.off,...at);gl.uniform2f(u.aR,tex.rear.w,tex.rear.h);gl.uniform1f(u.mir,mirror);const n=+starlit;for(const k of['night','air'])if(u[k])gl.uniform1f(u[k],n);if(u.clock)gl.uniform1f(u.clock,performance.now()/1000%3600);return u};
+ const at=[.13*Math.tanh(drift.x/.13),.2*Math.tanh(drift.y/.2)+bob+G4.up/zoom],use=({p,u})=>{gl.useProgram(p);gl.uniform2f(u.res,w,h);gl.uniform1f(u.zoom,zoom);gl.uniform2f(u.off,...at);gl.uniform2f(u.aR,tex.rear.w,tex.rear.h);gl.uniform1f(u.mir,mirror);const n=+starlit;for(const k of['night','air'])if(u[k])gl.uniform1f(u[k],n);if(u.clock)gl.uniform1f(u.clock,performance.now()/1000%3600);if(u.page){const f=frame();gl.uniform4f(u.page,f[0]/f[5],1-(f[1]+f[3])/f[5],f[2]/f[5],f[3]/f[5]);weather(gl,u)}return u};
  // under a design that hides it, the heart is only there for its shadow: a small picture of it will do
  const gem=!!(painted&&!skin&&kind===0&&studio),pose=()=>studio.frame(performance.now()/1000,w,h,{m:T,x:at[0]*zoom,y:at[1]*zoom,s:zoom,light:light(w,h)});if(gem){pose();gl.activeTexture(gl.TEXTURE4);if(!jewels){jewels=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,jewels);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)}gl.bindTexture(gl.TEXTURE_2D,jewels);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,studio.canvas);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)}
  const hid=!!(laid()&&!skin&&studio?.hides()),less=hid?.25:1,w4=Math.ceil(w*less),h4=Math.ceil(h*less);gl.bindFramebuffer(gl.FRAMEBUFFER,space(w4,h4).f);
@@ -627,7 +676,9 @@ document.addEventListener('visibilitychange',async()=>{if(document.hidden||state
 // newest picture onto the graphics chip. The first moments of a camera are dark, so they are let go by
 let starry=0;
 const stars=()=>{const t=performance.now();if(t-starry<30)return;starry=t;mirror=1;starlit=true;dusk(true);const w=cv.clientWidth,h=cv.clientHeight;if(w&&h){const c=heavens(t/1000);load('rear',c,c.width,c.height)}};
-const feed=()=>{if(state!=='on')return stars();if(!alive()||cam.readyState<2||!cam.videoWidth||cam.currentTime===last||performance.now()-fresh<450)return;last=cam.currentTime;starlit=false;dusk(false);mirror=facing==='user'?-1:1;load('rear',cam,cam.videoWidth,cam.videoHeight)};
+const feed=()=>{if(state!=='on')return stars();if(alive()&&cam.readyState>1&&cam.videoWidth&&cam.currentTime!==last&&performance.now()-fresh>=450){last=cam.currentTime;starlit=false;dusk(false);mirror=facing==='user'?-1:1;
+  raw??={t:film4(gl),n:0};raw.n++;raw.w=cam.videoWidth;raw.h=cam.videoHeight;gl.activeTexture(gl.TEXTURE6);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,cam)}
+ if(!starlit){crop();light(W,H)}};
 
 // ---------- a dirty lens. No page can see dirt, but grease shows: even where a scene has strong light and dark, no edge is crisp and the blacks turn milky,
 // and that stays so while the scene changes. A blank wall, the dark, a moving phone or a camera still finding its focus say nothing either way
@@ -769,7 +820,7 @@ function smoulder(dt){const l=Math.hypot(...spin);heat=Math.max(0,Math.min(1,hea
  for(const p of puffs){p.t+=dt;if(p.up){p.u*=Math.exp(-.9*dt);p.v+=.16*dt}p.x+=(p.u+Math.sin(p.w+p.t*2.2)*.09)*dt;p.y+=p.v*dt}puffs=puffs.filter(p=>p.t<p.life)}
 const smoke=(x,w,h)=>{const{z,up}=geom(w,h);for(const p of puffs){const k=p.t/p.life,r=(p.r+k*.34)*z;x.globalAlpha=p.a*Math.min(1,k*7)*(1-k)**1.3;x.save();x.translate(w/2+p.x*z,h/2-up-p.y*z);x.rotate(p.w+p.q*p.t*.6);x.drawImage(PUFF[p.c],-r,-r*.86,r*2,r*1.72);x.restore()}x.globalAlpha=1};
 function vent(){const t=performance.now()/1000,out=starlit&&sky.near(t);if(!puffs.length&&!sooty&&!out)return;const k=Math.min(2,devicePixelRatio||1),c=fumes.canvas,f=frame(),w=Math.round(f[4]*k),h=Math.round(f[5]*k);if(c.width!==w||c.height!==h){c.width=w;c.height=h}else fumes.clearRect(0,0,w,h);if(out)sky.fly(fumes,w,h,t,true,k);
- fumes.save();if(!starlit){fumes.beginPath();fumes.rect(f[0]*k,f[1]*k,f[2]*k,f[3]*k);fumes.clip()}fumes.translate(f[0]*k,f[1]*k);smoke(fumes,f[2]*k,f[3]*k);fumes.restore();sooty=out||puffs.length>0}
+ fumes.save();fumes.translate(f[0]*k,f[1]*k);smoke(fumes,f[2]*k,f[3]*k);fumes.restore();sooty=out||puffs.length>0}
 
 // The next frame is asked for first and a frame that goes wrong is let go by, so nothing can stop the heart
 function go(now){if(!window.still)requestAnimationFrame(go);try{step(now)}catch(e){console.error(e);home=null;spin=[0,0,0];turnq=[0,0,0,1]}}
@@ -787,7 +838,7 @@ function step(now){if(![...turnq,...spin,sway.x,sway.y,sway.z,drift.x,drift.y,pu
  
  {const k=Math.exp(-.8*dt),q=Math.exp(-1.3*dt);sway.x*=k;sway.y*=k;sway.z*=k;drift.x=(drift.x+push.x*dt)*q;drift.y=(drift.y+push.y*dt)*q;push.x*=Math.exp(-5*dt);push.y*=Math.exp(-5*dt);
   bob=calm?0:Math.sin(now/1300)*.032+Math.sin(now/2100)*.012;lean=calm?0:Math.sin(now/1900)*.022;idle=calm?0:Math.sin(now/2600)*.07}
- if(!document.hidden){feed();{const to=block();tall=calm||Math.abs(to-tall)<.3?to:tall+(to-tall)*(1-Math.exp(-dt*10))}draw(W,H);brand();spell()}smoulder(dt);vent()}
+ if(!document.hidden){feed();{const to=block();tall=calm||Math.abs(to-tall)<.3?to:tall+(to-tall)*(1-Math.exp(-dt*10))}draw(W,H);surround();brand();spell()}smoulder(dt);vent()}
 requestAnimationFrame(go);
 // The page opens on the stars. The phone's own camera question waits for a tap, unless the camera was allowed before
 (async()=>{let ok=false;try{ok=(await navigator.permissions.query({name:'camera'})).state==='granted'}catch(e){}if(tried||state==='on')return;if(ok)return start();let no=false;try{no=!!sessionStorage.nocam}catch(e){}if(!no&&navigator.mediaDevices?.getUserMedia)$('ask').hidden=false})();
