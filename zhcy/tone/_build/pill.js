@@ -25,6 +25,7 @@
       if(b.id === 'bfc') return pick6(VIEW === 'home' ? GRID : CARD);
       return pick6(NAMES[b.id] || [b.getAttribute('aria-label')]);
     }
+    if(b.id === 'ftw') return deckName('tw');
     if(b.dataset.d) return b.closest('.dps') ? b.getAttribute('aria-label') : deckLabel(b.dataset.d);
     if(b.dataset.f) return FONT_NAMES[b.dataset.f];
     if(b.closest('#rlist')){
@@ -137,7 +138,7 @@
      swapped at the halfway point, unseen, and fades in from the other side. Changes to the same page (a font, a reading, a
      tone pair, a language) only dip. A fast sweep swaps nothing until the finger slows. */
   const whole = k => /^(deck|view)/.test(k), page = {r: 1, o: 1, x: 0, y: 0, low: 0, since: 0, load: ''};
-  function follow(b){ const k = askOf(b); if(k === want) return; want = k; page.since = performance.now(); page.low = whole(k) || whole(shown) ? 0 : .3; }
+  function follow(b){ if(owner === FQ){ quick(b); return; } const k = askOf(b); if(k === want) return; want = k; page.since = performance.now(); page.low = whole(k) || whole(shown) ? 0 : .3; }
   function pageStep(now, dt){
     const held = id !== null && slid;
     if(want !== shown && held){
@@ -171,6 +172,7 @@
     prefetchAll();
   }
   function take(b){   // the lift
+    if(owner === FQ){ keep(b); return; }
     const k = shown || want, press = () => b.id === 'lang' ? sameWords(() => b.click()) : b.click();
     if(b.id === 'yoyo'){ takeDeck(k.startsWith('deck:') ? k.slice(5) : nextDeck()); b.classList.add('hot'); setTimeout(() => b.classList.remove('hot'), 250); return; }
     if(b.closest('.sl-tray')){ takeDeck(b.dataset.d); return; }
@@ -178,7 +180,23 @@
     else { back(); press(); }
   }
 
+  /* Search's quick buttons, laid out as the tray, slide the same way (2026-12-30): the list below (characters, pinyin, meaning)
+     is the one under the finger at once; lift picks it, let go outside and the list is as it was. With a mouse, resting on an
+     icon shows its list and leaving puts the old one back. quick(b): b's list; quick(null): back. */
+  const FQ = $('#fqk'); let was = null, qAt = null;
+  function quick(b){
+    if(b === qAt) return; qAt = b;
+    if(!b){ const S = was; was = null; if(!S) return; FDK = S.d; FTW = S.tw; paintFilters(); if(S.fav) $('#ffav').click(); else runFind(); scrollTo(0, S.y); }
+    else { was ||= {d: FDK, tw: FTW, fav: FAV, y: scrollY}; if(FAV) favOff(); FTW = b.id === 'ftw'; FDK = b.dataset.d || null; paintFilters(); window.QPV = true; try{ runFind(); } finally { window.QPV = false; } }   // the first screens only while sliding
+    if(!calm()) $('#fList').animate([{opacity: .25}, {opacity: 1}], {duration: 180, easing: 'ease-out'});
+  }
+  const keep = b => { quick(b); was = qAt = null; runFind(); };   // picked
+  FQ.addEventListener('pointerover', e => { if(e.pointerType !== 'mouse' || id !== null || e.buttons || VIEW !== 'find') return; const b = e.target.closest('button'); if(b) quick(b); });
+  FQ.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse' && id === null) quick(null); });
+  FQ.addEventListener('click', () => { if(qAt) quick(null); }, true);   // a click is still the button's own: on, or off again
+
   const MENU = new Map([
+    [FQ, {el: FQ, is: () => false, set: () => {}}],
     [$('#yoyo'), {el: tray, arm: 130, is: () => trayOn, set: trayPanel}],
     [$('#dlist'), {el: $('#dpanel'), is: () => dpOpen, set: deckPanel}],
     [$('#rd'), {el: $('#rpanel'), is: () => rpOpen, set: readPanel}],
@@ -275,9 +293,9 @@
   addEventListener('pointermove', bandMove, {passive: true});
   addEventListener('pointerdown', e => {
     if(!e.isPrimary || e.button || id !== null) return; off = 0; bandDown(e);
-    const b = e.target.closest?.('#row10>button, #dlist button, .sl-tray button, #rlist button, #tgrid button, #fgrid button'); if(!b || b.disabled) return;
+    const b = e.target.closest?.('#row10>button, #dlist button, .sl-tray button, #rlist button, #tgrid button, #fgrid button, #fqk button'); if(!b || b.disabled) return;
     id = e.pointerId; t0 = e.timeStamp; sx = px = dx0 = e.clientX; sy = py = dy0 = e.clientY; slid = rested = false; talk = false; edgeT = 0; eat = -1e9; armT = 0; trail = []; soft = strip.scrollLeft;
-    fromMenu = inMenu = b.parentElement !== row; owner = openOwner(); at = b; cap = ''; clearTimeout(offT);
+    fromMenu = inMenu = b.parentElement !== row; owner = FQ.contains(b) ? FQ : openOwner(); at = b; cap = ''; clearTimeout(offT);
     if(!fromMenu && owner !== b) owner = null;
     const r = b.getBoundingClientRect(); p.x = r.left + r.width / 2; p.y = r.top + r.height / 2; p.w = fromMenu ? r.width : 48; p.h = fromMenu ? r.height : 32; p.vx = p.vy = p.vw = p.vh = 0; p.sx = p.x; p.sy = p.y; p.rest = null;   // it pops up under the finger
     p.on = true; H.classList.add('sliding'); go(); if(!fromMenu) hover();
@@ -307,6 +325,7 @@
     const hasty = menu && armT && performance.now() < armT + 120;                 // lifted before the item could be read: the menu just stays open
     if(slid && !flick && ok && b && !opened && !hasty) take(b);                          // the button's own handler does the work
     else if(slid && !fromMenu && !hasty && (menu && !b || !ok)) closeMenu();                           // let go away from the menu: nothing picked
+    if(was && own === FQ && !(slid && ok && b)) quick(null);
     if(shot || want){ back(); page.r = 0; }                                                      // not taken: the page as it was
     settle(flick ? (dx < 0 ? max : 0) : undefined);
     slid = inMenu = fromMenu = false; owner = null; go();
@@ -330,7 +349,7 @@
   for(const t of ['touchend', 'touchcancel']) addEventListener(t, e => { if(!e.touches.length && id !== null){ const mine = id; setTimeout(() => { if(id === mine) done(false); }, 60); } });
   addEventListener('blur', () => done(false)); document.addEventListener('visibilitychange', () => done(false));
   /* The browser's own click after a slide belongs to the icon it began on: drop it. */
-  addEventListener('click', e => { if(e.isTrusted && e.detail && performance.now() - eat < 400 && e.target.closest?.('.actions')){ e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  addEventListener('click', e => { if(e.isTrusted && e.detail && performance.now() - eat < 400 && e.target.closest?.('.actions,#fqk')){ e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   strip.addEventListener('contextmenu', e => e.preventDefault());
 
   /* The deck list fits the screen whole, so a slide never has to scroll it: rows of 32 to 52px. Too little room
