@@ -30,6 +30,10 @@ h1{top:-15px;padding:6px 10px;font-size:15px;line-height:1;font-weight:700;backg
 #site{bottom:-13px;padding:6px 10px;font-size:12px;line-height:1;font-weight:600;color:var(--dim);background:var(--panel);border:1px solid var(--line);border-radius:8px;text-decoration:none}
 #site::after{content:'';position:absolute;inset:-12px -12px -14px}   /* a finger-sized tap area */
 #site:focus-visible{outline:2px solid var(--go)}
+/* Over the camera the two labels are as see-through as the small handle beside the heart: obsidian, 60% transparent. The frame's line stops at them, so that it does not run through */
+body:not(.night) :is(h1,#site){background:#0b121566;color:var(--ink);text-shadow:0 0 2px #000a,0 1px 5px #0009}
+body:not(.night) main{border-color:transparent}
+body:not(.night) main::before{content:'';position:absolute;inset:-1px;border:1px solid var(--line);border-radius:8px;pointer-events:none;--k:linear-gradient(#000,#000);-webkit-mask:var(--k) top/var(--top,0) 3px no-repeat,var(--k) bottom/var(--foot,0) 3px no-repeat,var(--k);-webkit-mask-composite:xor;mask:var(--k) top/var(--top,0) 3px no-repeat,var(--k) bottom/var(--foot,0) 3px no-repeat,var(--k);mask-composite:exclude}
 #hint{position:absolute;left:50%;top:34px;translate:-50% 0;margin:0;padding:8px 12px;width:max-content;max-width:calc(100% - 20px);text-align:center;text-wrap:balance;font-size:14px;text-transform:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;pointer-events:none;transition:opacity .4s}
 [hidden]{display:none!important}
 #hint:empty{opacity:0;transition:none}
@@ -658,6 +662,7 @@ function sign(x,w,h){if(!placed||placed.w!==w||placed.h!==h)return;const{T,at,zo
  const facing4=Math.min(1,(T[8]-.7)/.15);if(facing4>0)for(const s of spots){const o=see(s.o),l=see(s.l),r=see(s.r),t=see(s.t),W=2*s.W*zoom,H=s.H*zoom;x.globalAlpha=(starlit?.2:.4)*facing4;x.setTransform((r[0]-l[0])/W,(r[1]-l[1])/W,(o[0]-t[0])/H,(o[1]-t[1])/H,o[0],o[1]);x.fillText(s.c,0,0)}
  x.restore()}
 function brand(){const c=mark.canvas;if(c.width!==W||c.height!==H){c.width=W;c.height=H}else mark.clearRect(0,0,W,H);sign(mark,W,H)}
+new ResizeObserver(()=>{for(const[e,n]of[[document.querySelector('h1'),'--top'],[$('site'),'--foot']])document.querySelector('main').style.setProperty(n,e.offsetWidth+'px')}).observe(document.querySelector('h1'));document.fonts.ready.then(()=>document.querySelector('main').style.setProperty('--foot',$('site').offsetWidth+'px'));
 const fit=()=>{const r=Math.min(devicePixelRatio||1,2)*scale;W=Math.max(1,Math.round(cv.clientWidth*r));H=Math.max(1,Math.round(cv.clientHeight*r))};new ResizeObserver(fit).observe(cv);fit();
 
 // ---------- the camera: the back one, or the front one after a tap on the flip button. Always one or the other, never both. It is the scene, and what the crystal bends
@@ -810,9 +815,10 @@ async function card(){const f=[cv.clientWidth,cv.clientHeight],k=Math.min(1080/M
 function layout(x,w,h,k){x.drawImage(cv,0,0,w,h);if(studio&&laid())x.drawImage(studio.canvas,0,0,w,h);shade4=null;sign(x,w,h);x.textAlign='center';x.textBaseline='alphabetic';
  const{L,x:X,y:Y,size}=line4;x.font=FONT(size);x.fillStyle='#eaeaea';L.forEach((t,i)=>{const m=x.measureText('x'),b=Y+size*1.125*(i+.5)+(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;x.shadowColor='#000a';x.shadowBlur=10*k;x.shadowOffsetY=k;x.fillText(t,X,b);x.shadowColor='#0007';x.shadowBlur=2*k;x.shadowOffsetY=0;x.fillText(t,X,b);x.shadowColor='transparent';x.shadowBlur=0});
  if(starlit){const f=frame();x.save();x.translate(-f[0]*k,-f[1]*k);sky.fly(x,f[4]*k,f[5]*k,performance.now()/1000,true,k);x.restore()}smoke(x,w,h);
- // the two labels, whole and inside the picture
- const tag=(txt,font,ink,H,y)=>{x.font=font;const n=x.measureText(txt).width+20*k,a=[(w-n)/2,y,n,H];x.beginPath();x.roundRect?x.roundRect(...a,8*k):x.rect(...a);x.fillStyle='#111a2e';x.fill();x.strokeStyle='#46557acc';x.lineWidth=k;x.stroke();x.fillStyle=ink;const m=x.measureText('H');x.fillText(txt,w/2,y+H/2+m.actualBoundingBoxAscent/2)};
- tag('\u2764 SF',`700 ${15*k}px ${FACE}`,'#eaeaea',29*k,10*k);tag('@HEARTSF.CO',`600 ${12*k}px ${FACE}`,'#b9c0d3',25*k,h-35*k)}
+ // the frame, a little inside the picture's edge, and the two labels on its line, as on the page
+ const m=17*k,signs=[['\u2764 SF',`700 ${15*k}px ${FACE}`,'#eaeaea',29*k,m],['@HEARTSF.CO',`600 ${12*k}px ${FACE}`,starlit?'#b9c0d3':'#eaeaea',25*k,h-m]].map(([t,font,ink,H,y])=>{x.font=font;const n=x.measureText(t).width+20*k;return{t,font,ink,box:[(w-n)/2,y-H/2,n,H],y}}),round=(a,q)=>x.roundRect?x.roundRect(...a,q):x.rect(...a);
+ x.save();x.beginPath();x.rect(0,0,w,h);for(const q of signs)x.rect(...q.box);x.clip('evenodd');x.beginPath();round([m,m,w-2*m,h-2*m],8*k);x.lineWidth=1.5*k;x.strokeStyle='#0006';x.stroke();x.strokeStyle=starlit?'#46557a':'#eaeaeacc';x.lineWidth=k;x.stroke();x.restore();
+ for(const{t,font,ink,box,y}of signs){x.beginPath();round(box,8*k);x.fillStyle=starlit?'#111a2e':'#0b121566';x.fill();x.strokeStyle=starlit?'#46557acc':'#eaeaea66';x.lineWidth=k;x.stroke();x.font=font;x.fillStyle=ink;const e=x.measureText('H');if(!starlit){x.shadowColor='#000a';x.shadowBlur=5*k}x.fillText(t,w/2,y+e.actualBoundingBoxAscent/2);x.shadowColor='transparent';x.shadowBlur=0}}
 // the ring of the send button wears any three colors: new ones each time the page loads. They lie at least 50 degrees apart on the color wheel, neighbors no more than 100, or the blend
 // between them turns gray, and each is made lighter until it shows on the night sky
 const hue3=()=>{let h;const far=(a,b)=>{const d=Math.abs(a-b);return Math.min(d,360-d)};do h=[0,1,2].map(()=>Math.random()*360);while(far(h[0],h[2])<50||[0,1].some(i=>far(h[i],h[i+1])<50||far(h[i],h[i+1])>100));
