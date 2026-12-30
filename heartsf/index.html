@@ -562,15 +562,16 @@ function draw(w,h,n4=fine){if(!gl||!plain||gl.isContextLost())return;if(cv.width
  placed={T,at,zoom,w,h};line4=stand(w,h)}
 // ---------- the handle, small, just outside the lower left side of the heart. It floats, leans and is sent with it, and fades out while the heart is turned away
 const NAME='@HEARTSF.CO',mark=$('mark').getContext('2d'),probe=document.createElement('canvas').getContext('2d',{willReadFrequently:true});probe.canvas.width=probe.canvas.height=6;
-const SIGN={size:.07,inset:-.11,mid:.86,gap:.05};   // in half widths of the heart: how large, how far in from the edge (below 0: outside it), how far from the tip its middle is. gap: extra space between letters, in letter sizes
+const SIGN={size:.07,clear:2,gap:.05};   // size: in half widths of the heart. clear: px of the page between the letters and the heart. gap: extra space between letters, in letter sizes
 let placed=null,spots=null,spotted='',shade4=null,probed=-1e4;
-// the side as a line that runs from the tip up and to the left: a place on it, and the way it goes there, evened out over a stretch so that the letters stand in a calm row
+// a place on the lower left side, d along it from the tip
 const along=d=>{for(let i=0,l=0;;i+=2){const x=EDGE[i],y=EDGE[i+1],u=EDGE[i+2]-x,v=EDGE[i+3]-y,n=Math.hypot(u,v);if(l+n>=d)return[-x-u*(d-l)/n,y+v*(d-l)/n+TOP];l+=n}};
-const flat4=(x,y)=>[x,y,0];
-function sign(x,w,h){if(!placed||placed.w!==w||placed.h!==h)return;const{T,at,zoom}=placed,em=SIGN.size*zoom,font=`700 ${em}px ${FACE}`,key=FACE+document.fonts.check('700 16px '+FACE,'A');x.font=font;
- if(!spots||spotted!==key){spotted=key;const wide=[...NAME].map(c=>(x.measureText(c).width/em+SIGN.gap)*SIGN.size),all=wide.reduce((a,b)=>a+b,0);let d=SIGN.mid+all/2;
-  spots=[...NAME].map((c,i)=>{d-=wide[i]/2;const a=along(d+.12),b=along(d-.12),l=Math.hypot(b[0]-a[0],b[1]-a[1]),r=[(b[0]-a[0])/l,(b[1]-a[1])/l],e=along(d),B=[e[0]-r[1]*SIGN.inset,e[1]+r[0]*SIGN.inset],H=SIGN.size*.72,W=wide[i]/2;d-=wide[i]/2;
-   const q=(s,t)=>flat4(B[0]+r[0]*s-r[1]*t,B[1]+r[1]*s+r[0]*t);return{c,W,H,o:q(0,0),l:q(-W,H/2),r:q(W,H/2),t:q(0,H)}})}
+// the straightest stretch of that side that is l long: where it starts, seen from the tip, the way it goes down to the right, and how far the heart bulges out over the line
+const straight=l=>{let best=null;for(let d=.1;d+l<1.9;d+=.01){const a=along(d+l),b=along(d),n=Math.hypot(b[0]-a[0],b[1]-a[1]),r=[(b[0]-a[0])/n,(b[1]-a[1])/n];let lo=0,hi=0;for(let i=1;i<40;i++){const p=along(d+l*i/40),q=(p[0]-a[0])*r[1]-(p[1]-a[1])*r[0];lo=Math.min(lo,q);hi=Math.max(hi,q)}
+ if(!best||hi-lo<best.off)best={off:hi-lo,d,a,r,n,hi}}return best};
+function sign(x,w,h){if(!placed||placed.w!==w||placed.h!==h)return;const{T,at,zoom}=placed,em=SIGN.size*zoom,font=`700 ${em}px ${FACE}`,clear=SIGN.clear*w/(cv.clientWidth||w)/zoom,key=clear.toFixed(4)+document.fonts.check('700 16px '+FACE,'A');x.font=font;
+ if(!spots||spotted!==key){spotted=key;const wide=[...NAME].map(c=>(x.measureText(c).width/em+SIGN.gap)*SIGN.size),all=wide.reduce((a,b)=>a+b,0),top=Math.max(...[...NAME].map(c=>x.measureText(c).actualBoundingBoxAscent))/em*SIGN.size,{a,r,n,hi}=straight(all),out=hi+clear+top;let d=(n-all)/2;
+  spots=[...NAME].map((c,i)=>{const W=wide[i]/2,H=SIGN.size*.72,m=d+W;d+=wide[i];const q=(s,t)=>[a[0]+r[0]*(m+s)+r[1]*(out-t),a[1]+r[1]*(m+s)-r[0]*(out-t),0];return{c,W,H,o:q(0,0),l:q(-W,H/2),r:q(W,H/2),t:q(0,H)}})}
  const see=p=>{const[X,Y,Z]=[0,1,2].map(i=>T[i]*p[0]+T[i+3]*p[1]+T[i+6]*p[2]),k=30/(30-Z);return[w/2+(X*k+at[0])*zoom,h/2-(Y*k+at[1])*zoom]};
  // obsidian, #0B1215, 80% see-through. On the dark sky, where it would not show, #eaeaea as faint instead: what is under them is looked at twice a second
  const now=performance.now();if(now-probed>500||!shade4){probed=now;const z=em*.35;try{for(let i=0;i<6;i++){const[X,Y]=see(spots[i*2].o);for(const c of studio&&laid()?[cv,studio.canvas]:[cv])probe.drawImage(c,(X-z)*c.width/w,(Y-z)*c.height/h,z*2*c.width/w,z*2*c.height/h,i,0,1,6)}
