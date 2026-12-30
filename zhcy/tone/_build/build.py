@@ -478,6 +478,7 @@ def colloq_scan(name="colloquial", up="q", label="口语"):
                 deck.append(w); lines.append(k)
                 continue
             py, mean, fix = colloq_line(k, rest)
+            mean = mean.replace("\\n", "\n")   # a typed \\n in the list is a line break on the card
             w = dict(old[k]) if k in old else colloq_entry(k, py)
             if k in old and py:
                 fresh = colloq_entry(k, py)
@@ -490,7 +491,7 @@ def colloq_scan(name="colloquial", up="q", label="口语"):
             deck.append(w)
             lines.append(k)
             if fix:   # tone marks were missing (or numbered): the file gets the marked pinyin
-                src[at] = f"{k} | {' '.join(w['s'])}" + (f" | {mean}" if mean else "") + "".join(f" #{t}" for t in tags)
+                src[at] = f"{k} | {' '.join(w['s'])}" + (f" | {mean}" if mean else "").replace("\n", "\\n") + "".join(f" #{t}" for t in tags)
                 fixed += 1
         if fixed:
             txt.write_text("\n".join(src) + "\n", encoding="utf-8")
