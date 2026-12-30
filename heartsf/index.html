@@ -49,7 +49,7 @@ h1{top:-15px;padding:6px 10px;font-size:15px;line-height:1;font-weight:700;backg
 #pencil{position:absolute;left:0;top:0;width:14px;height:14px;fill:var(--ink);opacity:.7;filter:drop-shadow(0 0 2px #0009);pointer-events:none}   /* only on the page: the sent photo has none */
 button{position:absolute;font:inherit;text-transform:inherit;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
-#send{left:50%;translate:-50% 0;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:64px;height:44px;padding:0;display:grid;place-items:center;background:radial-gradient(ellipse closest-side,#fa8bff 28%,#2bd2ff 72%,#2bff88);border:0;border-radius:22px}
+#send{left:50%;translate:-50% 0;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:64px;height:44px;padding:0;display:grid;place-items:center;background:radial-gradient(ellipse closest-side,var(--in,#fa8bff) 28%,var(--mid,#2bd2ff) 72%,var(--out,#2bff88));border:0;border-radius:22px}
 #send:disabled{opacity:.5}
 #ask{position:absolute;left:50%;translate:-50% 0;bottom:30px;width:min(330px,calc(100% - 24px));padding:14px 16px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel);text-align:center;display:grid;grid-template-columns:1fr 1fr;gap:10px}#ask[hidden]{display:none}#ask p{grid-column:1/-1;margin:0;font-size:15px;line-height:1.4;text-transform:none;text-wrap:balance}#ask button{position:static;text-transform:none;height:44px;border-radius:22px;font-size:15px;font-weight:600;border:1px solid var(--line);background:none;color:var(--ink)}#ask #yes{background:#4a62d8;border-color:#4a62d8;color:#fff}
 .night #flip .on,body:not(.night) #flip .off{display:none}
@@ -726,12 +726,18 @@ function layout(x,w,h,k){x.drawImage(cv,0,0,w,h);if(studio&&laid())x.drawImage(s
  // the two labels, whole and inside the picture
  const tag=(txt,font,ink,H,y)=>{x.font=font;const n=x.measureText(txt).width+20*k,a=[(w-n)/2,y,n,H];x.beginPath();x.roundRect?x.roundRect(...a,8*k):x.rect(...a);x.fillStyle='#111a2e';x.fill();x.strokeStyle='#46557acc';x.lineWidth=k;x.stroke();x.fillStyle=ink;const m=x.measureText('H');x.fillText(txt,w/2,y+H/2+m.actualBoundingBoxAscent/2)};
  tag('\u2764 SF',`700 ${15*k}px ${FACE}`,'#eaeaea',29*k,10*k);tag('@HEARTSF.CO',`600 ${12*k}px ${FACE}`,'#b9c0d3',25*k,h-35*k)}
+// the send button wears any three colors, from the middle out: new ones on every visit and after every photo. They lie at least 50 degrees apart on the color wheel,
+// and each is made lighter until the dark arrow is easy to see on it
+const hue3=()=>{let h;do h=[0,1,2].map(()=>Math.random()*360);while([[0,1],[1,2],[0,2]].some(([a,b])=>{const d=Math.abs(h[a]-h[b]);return Math.min(d,360-d)<50}));
+ return h.map(q=>{const S=.85+Math.random()*.15;let L=.5+Math.random()*.14;for(;;L+=.02){const a=S*Math.min(L,1-L),c=[0,8,4].map(n=>{const k=(n+q/30)%12;return L-a*Math.max(-1,Math.min(k-3,9-k,1))}),y=c.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  if(.2126*y[0]+.7152*y[1]+.0722*y[2]>=.3)return'#'+c.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('')}})};
+const paint3=()=>{const c=hue3();['--in','--mid','--out'].forEach((n,i)=>$('send').style.setProperty(n,c[i]))};paint3();
 $('send').onmousedown=e=>e.preventDefault();   // the keyboard stays until the tap has counted
 $('send').onclick=async()=>{if(!gl)return;if(gl.isContextLost())return say('One moment, then try again',3000);const b=$('send');cap.blur();b.disabled=true;
  try{const f=new File([await card()],'heartsf.jpg',{type:'image/jpeg'});
   if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f]});
   else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}}
- catch(e){if(e.name!=='AbortError')say('That did not send. Try again',3000)}b.disabled=false};
+ catch(e){if(e.name!=='AbortError')say('That did not send. Try again',3000)}b.disabled=false;paint3()};
 
 
 
