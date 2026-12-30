@@ -31,7 +31,7 @@ def main():
     lib = set()
     for r in json.loads((HERE.parent.parent / "_build" / "data" / "chengyu.json").read_text(encoding="utf-8")):
         lib |= {c for c in s2t.convert(r["e"]) if "\u3400" <= c <= "\u9fff"}
-    cut(chars, OUT)
+    cut(chars, OUT, strict=False)   # 蟪 (2026-12-30) is not in the font: Kaiti stands in, and the build goes on
     cut(lib - chars, OUT.with_name("bpmf-zihi-kai-lib.woff2"), strict=False)
 
 
@@ -42,7 +42,7 @@ def cut(chars, out, strict=True):
     if lack and strict:
         raise SystemExit("Zihi Kai lacks: " + "".join(lack))
     if lack:
-        print("Library characters Zihi Kai lacks (shown in Kaiti):", "".join(lack)); chars = chars - set(lack)
+        print("Characters Zihi Kai lacks (shown in Kaiti):", "".join(lack)); chars = chars - set(lack)
     g = ft["GSUB"].table
     plain = {}
     for fr in g.FeatureList.FeatureRecord:
