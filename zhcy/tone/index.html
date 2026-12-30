@@ -1105,6 +1105,10 @@ html,body{overscroll-behavior-x:none}   /* a swipe right at the row's start is o
 .tp-word.tp-long.tp-wrap{flex-wrap:wrap;row-gap:.45em;font-size:clamp(2rem,calc((100vw - 3rem) / (var(--nr) * 1.15)),5.5rem)}
 .tp-word.tp-wrap>.tp-br{flex-basis:100%;height:0}
 .tp-def{white-space:pre-line}
+/* Long descriptions read flush left, ragged right; short ones stay centred (isLong, 2026-12-30). On a wide screen the
+   block keeps a readable width, in the middle of the page. */
+.tp-def.long{width:100%;max-width:36rem;margin-left:auto;margin-right:auto;box-sizing:border-box;text-align:left;hyphens:manual}
+.tp-st>div.long{text-align:left}
 body[data-deck="twister"] .tp-word.tp-wrap .tp-py{font-size:min(1.125rem,.55em)}   /* 绕口令: the pinyin scales with the characters, so a long line fits one row */
 /* 绕口令 card: the whole twister, a row per line (centred, pinyin under each character, like every other card), set small enough that its translation sits close below. */
 body[data-deck="twister"] .tp-word.tp-long.tp-wrap{font-size:clamp(1.1rem,calc((100vw - 3rem) / (var(--nr) * 1.65)),3rem);row-gap:.6em}
@@ -2549,7 +2553,7 @@ function render(dir){
       lab.append(marks[j].cloneNode(true)); lw.append(lab); cols[n === 2 ? k : k + (n - 1 >> 1)].append(lw); k += n; }); }
   else if(four){ const marks = [...$('#tn').children]; [0, 2].forEach((k, j) => { const lw = sp('tp-plw'), lab = sp('tp-pl'); lab.setAttribute('aria-hidden', 'true');
     lab.append(marks[j].cloneNode(true)); lw.append(lab); cols[k].append(lw); }); }
-  const d = $('#def'); d.replaceChildren(...linked(w)); d.lang = !isZh() && w[LANG] ? LANG : 'en';
+  const d = $('#def'); d.replaceChildren(...linked(w)); d.lang = !isZh() && w[LANG] ? LANG : 'en'; d.classList.toggle('long', isLong(d.textContent));
   if(w.cl && w.cl.length){   // measure words (量词) under the meaning: CL 段 (duàn)
     const c = document.createElement('span'); c.className = 'tp-cl';
     const lab = document.createElement('span'); lab.className = 'tp-cl-l'; lab.textContent = isZh() ? (LANG === 'zht' ? '量詞' : '量词') : 'CL'; c.append(lab);
@@ -2636,14 +2640,19 @@ function stRow(w){
     if(S){ const g = document.createElement('span'); g.className = 'st-tag ' + S[0]; g.textContent = S[1 + LANGS.indexOf(LANG)]; out.push(g); }
     if(y.m) out.push(part(z(y.m))); if(y.e) out.push(part(p(y.e, 'en')));
     if(y.o){ const s = document.createElement('small'); s.textContent = ST_O[LANG]; out.push(part(s, z(y.o))); }
-    r.replaceChildren(...out); return;
+    r.replaceChildren(...out); flush(r); return;
   }
   const n = p((t ? '計 ' : '计 ') + i.n + ' · ' + i.c[0] + ' ' + (t ? i.c[2] : i.c[1]), LT()), en = [p(i.x, 'en')], cn = [z(i.zx)];
   if(i.zh) cn.push(z(i.zh)); if(i.en) en.push(p(i.en, 'en'));
   const out = [part(n, ...(zh ? [] : [p(i.c[3], 'en')])), ...(zh ? [part(...cn), part(...en)] : [part(...en), part(...cn)])];
   if(i.o){ const s = document.createElement('small'); s.textContent = ST_O[LANG]; out.push(part(s, z(i.o))); }
   r.replaceChildren(...out);
+  flush(r);
 }
+/* Long: a paragraph of about four lines or more on a phone (150 letters), or about seven lines in all; a Chinese character
+   counts as two letters. */
+function isLong(t){ const n = x => [...x].reduce((a, c) => a + (/[\u3000-\u9fff\uff00-\uffef]/.test(c) ? 2 : 1), 0); return n(t) > 280 || t.split('\n').some(x => n(x) > 150); }
+const flush = r => [...r.children].forEach(x => { if(x.tagName === 'DIV') x.classList.toggle('long', [...x.querySelectorAll('p')].some(q => isLong(q.textContent))); });
 function patRow(w){
   const r = $('#pat'), p = w.pat; r.hidden = !p;
   if(!p){ r.replaceChildren(); return; }
@@ -5291,4 +5300,4 @@ if(ASKED === '#lib') openLib(); else if(/^#w=/.test(ASKED) && !DEEP){ let k = ''
 </script>
 </body>
 </html>
-<!-- built 20e2b65441c1e105a1bf11390d5c66a05688855f7c85c6e053eb41f933b276e2 -->
+<!-- built 30d1d8325e6d5fcfd2e66484e3bd353610732fc06dc14ec982880b7f6cafe677 -->
