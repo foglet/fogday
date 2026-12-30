@@ -61,6 +61,7 @@ h1{position:absolute;left:calc(16px + var(--l));top:calc(12px + var(--t));font-s
 #word,#word2{width:100%;height:44px;font-size:16px;margin:2px 0 6px}
 .row,#wells label{display:grid;grid-template-columns:94px 1fr 78px;align-items:center;min-height:36px}
 .row label{white-space:nowrap;letter-spacing:-.01em}#word:focus-visible,#word2:focus-visible,select:focus-visible{outline-offset:-2px;box-shadow:none}
+.row .units{grid-column:1/-1;margin:-2px 0 6px;font:400 12px/1.4 var(--mono);color:var(--dim)}
 .row output,#wells output{text-align:right;font:400 12.5px/1 var(--mono);color:var(--hot);white-space:nowrap}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;margin:0;background:none;cursor:pointer;touch-action:pan-y}
 input[type=range]::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,var(--hot) var(--p,50%),var(--dim) var(--p,50%))}
@@ -127,8 +128,10 @@ html,body{background:radial-gradient(120% 70% at 70% 0,#1c3a94,#0d1738 60%,#0810
 const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)').matches,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 // a group's grid holds its main choice; its sliders hold the rest
 const GROUPS={Letters:['f',Type.FACES.map(f=>f[0])],Layout:['i',Type.FITS],Banner:['bs',Type.BANNERS],Paint:['g',Type.FILLS],Motion:['w',Type.MOVES],Preview:[null,['Heart','Flat','Next heart']]},DIALS=Type.DIALS,PICK=['f','i','g','w','bs','on'],START=Type.first();
-const pct=v=>Math.round(v*100)+'%',deg=v=>Math.round(v)+'\u00b0',UNIT={f:v=>Type.FACES[v][0],i:v=>Type.FITS[v],bs:v=>Type.BANNERS[v],g:v=>Type.FILLS[v],w:v=>Type.MOVES[v],k:v=>Type.CASES[v],n:v=>v?v:'Auto',r:deg,e:deg,b:pct,m:pct,v:pct,j:pct,o:pct,d:pct,q:pct,x:pct};
+const pct=v=>Math.round(v*100)+'%',deg=v=>Math.round(v)+'\u00b0',UNIT={z:v=>v.toFixed(2)+' em',f:v=>Type.FACES[v][0],i:v=>Type.FITS[v],bs:v=>Type.BANNERS[v],g:v=>Type.FILLS[v],w:v=>Type.MOVES[v],k:v=>Type.CASES[v],n:v=>v?v:'Auto',r:deg,e:deg,b:pct,m:pct,v:pct,j:pct,o:pct,d:pct,q:pct,x:pct};
 const say=(k,v)=>UNIT[k]?UNIT[k](v):v.toFixed(2);
+// the Size slider: 1 em is the base size of 16px, so the same size reads in em, px, pt and %
+const sizeUnits=z=>{const px=Math.round(16*z*10)/10,pt=Math.round(px*.75*10)/10;return `${px}px \u00b7 ${pt}pt \u00b7 ${Math.round(z*100)}%`};
 const PALETTES={Match:'match',White:'ffffff-dfe6ff-12162a-05070f',Ink:'14171f-4a5166-ffffff-9aa3b8',Red:'ff2e4c-ff9aa6-ffffff-5c0a18',Gold:'ffe9a8-e0a020-3a2205-1c1002',Pink:'ffd9ea-ff5fa2-5a0c36-2c0419',Sky:'e9f8ff-4bb8f5-0c2f55-04142a',Lime:'f3ffd6-9adf2a-1f3a06-0c1a02',Sunset:'ffe2b8-ff6a3d-5b1238-280518',Violet:'f1e6ff-9a5cff-2a0f5c-12052c',Mint:'e6fff6-26c9a0-063b33-021a16',Bridge:'fff4ec-e2532c-3c120a-1c0703'},WELLS=['Letters','Second','Outline','Depth'];
 const plain=t=>t.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 {const q=new URLSearchParams(location.hash.slice(1));var text=(q.get('txt')||'Hello SF').slice(0,12),set=location.hash.length>2?Type.read(location.hash):Type.first({f:9,on:1,bs:1})}
@@ -158,13 +161,14 @@ let tuned=false,past=[],told=0,saved=0,up='',group='Letters',seeking=false,shown
 const note=(t,ms=2600)=>{clearTimeout(told);$('note').textContent=t;told=setTimeout(()=>$('note').textContent='',ms)},keep=()=>{const s=hash();if(past.at(-1)!==s)past.push(s);if(past.length>60)past.shift();$('undo').hidden=false};
 $('groups').innerHTML=Object.keys(GROUPS).map(n=>`<button data-g="${n}">${n}</button>`).join('');
 $('picks').innerHTML=Object.entries(GROUPS).map(([g,[k,l]])=>`<div class="chips" role="group" aria-label="${g}" data-g="${g}"${k==='f'?' id="faces"':''}>${l.map((n,i)=>`<button data-i="${i}"${k==='f'?` style="font:${Type.css(i,15).replaceAll('"',"'")}"`:''}>${n}</button>`).join('')}</div>`).join('');
-$('rows').innerHTML=DIALS.filter(d=>!PICK.includes(d[0])).map(([k,n,a,b,,g])=>`<div class="row" data-k="${k}" data-g="${g}"><label for="d-${k}">${n}</label><input type="range" id="d-${k}" min="${a}" max="${b}" step="${Type.WHOLE.includes(k)?1:(b-a)/200}"><output id="o-${k}" for="d-${k}"></output></div>`).join('');
+$('rows').innerHTML=DIALS.filter(d=>!PICK.includes(d[0])).map(([k,n,a,b,,g])=>`<div class="row" data-k="${k}" data-g="${g}"><label for="d-${k}">${n}</label><input type="range" id="d-${k}" min="${a}" max="${b}" step="${Type.WHOLE.includes(k)?1:(b-a)/200}"><output id="o-${k}" for="d-${k}"></output>${k==='z'?'<p class="units" id="u-z"></p>':''}</div>`).join('');
 $('looks').innerHTML=Object.entries(PALETTES).map(([n,c])=>`<button data-c="${c}">${c==='match'?'':`<i style="background:conic-gradient(${c.split('-').slice(0,3).map((h,i)=>`#${h} ${i*33.4}% ${(i+1)*33.4}%`).join(',')})"></i>`}${n}</button>`).join('');
 $('wells').innerHTML='<p class="say" id="match">The letters take their colors from the heart.</p>'+WELLS.map((n,i)=>`<label><span>${n}</span><input type="color" id="w-${i}"><output id="h-${i}" for="w-${i}"></output></label>`).join('');
 const needs={e:()=>set.d>.004,x:()=>set.w>0&&set.w!==4,t:()=>set.w>0};
 function show(){for(const[k,,a,b]of DIALS){const e=$('d-'+k);if(!e)continue;e.value=set[k];e.style.setProperty('--p',(set[k]-a)/(b-a)*100+'%');$('o-'+k).textContent=say(k,set[k]);e.setAttribute('aria-valuetext',say(k,set[k]))}
  if(document.activeElement!==$('sample'))$('sample').value=text;
  const c=(set.c==='match'?Type.palette(studio?.colors()||'fffaf0-3b4aed-0d1738-2456c8'):set.c.split('-').map(h=>'#'+h));c.forEach((h,i)=>{$('w-'+i).value=h;$('h-'+i).textContent=h.slice(1)});$('match').hidden=set.c!=='match';for(const b of $('looks').children)b.setAttribute('aria-pressed',b.dataset.c===set.c);
+ if($('u-z'))$('u-z').textContent=sizeUnits(set.z);
  panel();put();if(typeof ready4!=='undefined')mark();clearTimeout(saved);saved=setTimeout(()=>{try{history.replaceState(null,'','#'+hash())}catch(e){}},400)}
 function panel(){for(const r of $('picks').children){const[k]=GROUPS[r.dataset.g];r.hidden=r.dataset.g!==group;[...r.children].forEach((b,i)=>{b.classList.add('lit');b.setAttribute('aria-pressed',k?set[k]===i&&(k!=='bs'||set.on>0)&&(k!=='i'||!set.on):i===2?false:flat===(i===1))})}
  for(const r of $('rows').children)r.hidden=r.dataset.g!==group||!!needs[r.dataset.k]&&!needs[r.dataset.k]();{const n=[...$('rows').children].filter(e=>!e.hidden).length;$('rows').hidden=!tuned;$('tune').hidden=!n;$('tune').setAttribute('aria-expanded',tuned);$('tune').firstChild.textContent='Fine-tune, '+n+(n===1?' control':' controls')}
