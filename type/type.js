@@ -45,7 +45,7 @@ const rim=s=>{const{p,at,all}=RIM;s=((s%all)+all)%all;let i=1;while(i<at.length-
 // Type never stands on a straight line: every line runs along a curve of the heart, y=c*x*x and what waves on it. First its height, then its lean at x. Ripple bends the line itself, and so does the motion Wave
 const curve=(c,v,go=0,k=0,w=0)=>[x=>c*x*x+v*Math.sin(x*5.2)+w*Math.sin(x*3.1)+go*Math.sin(x*4.5-k),x=>Math.atan(2*c*x+v*5.2*Math.cos(x*5.2)+w*3.1*Math.cos(x*3.1)+go*4.5*Math.cos(x*4.5-k))];
 // a line of words hangs lower in the middle: gently high on the heart, more toward the tip, where the sides slope. sink is how fast that grows downward. Arc bends it further, or over, and is never flat on the way
-const never0=c=>Math.abs(c)<.06?c<0?-.06:.06:c,sag=(o,y)=>never0(.10+.20*Math.min(1,Math.max(0,.45-y))-(o.a>0?.65:.475)*o.a),sink=y=>y<.45&&y>-.55?-.20:0;
+const never0=c=>Math.abs(c)<.06?c<0?-.06:.06:c,own=o=>Math.min(1,o.u/.6),sag=(o,y)=>{const c=(.10+.20*Math.min(1,Math.max(0,.45-y)))*own(o)-(o.a>0?.65:.475)*o.a;return own(o)<1?c:never0(c)},sink=(o,y)=>y<.45&&y>-.55?-.20*own(o):0;   // Wrap brings the curve of the heart. At 0 a line is straight
 // a banner hangs as a band round something round does; an old scroll waves as well
 const bend=(o,kind,go=0,k=0)=>curve(never0(.13-.42*o.a),o.v*.06,go,k,kind===9?.042:0);
 // from a distance along the line to its x. Measured y above it, where the middle of the letters is, so that they stand evenly there
@@ -181,7 +181,7 @@ function draw(o,text,{colors,unit=560,t=0,strip=false,whole=false,stage,to}={}){
  const W=Math.max(2,Math.round(w*unit)),H=Math.max(2,Math.round(h*unit)),x=to?.getContext('2d')||out;for(const c of[x,lay]){if(c.canvas.width!==W||c.canvas.height!==H){c.canvas.width=W;c.canvas.height=H}else{c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H)}}
  const mode=strip?0:modeOf(o),face=Math.round(o.f),tilt=strip?0:o.r*Math.PI/180,rows=new Map(),wave=z=>move===1?amt*z*(P.band?13:16):0,B0=P.band?bend(o,mode,wave(P.units[0].z),k*3.2):0,
   // the line that a letter runs along
-  rowOf=u=>{let r=rows.get(u.y);if(!r){const y=u.y+P.mid,c=B0||curve(sag(o,y),o.v*.10,wave(u.z),k*3.2);rows.set(u.y,r={c,go:track(c,P.band?u.y+P.band.cap/2:P.up*u.z*.4),fan:B0?0:sink(y)})}return r},q=[...P.units].map(u=>{const calm=P.band?.45:1,r1=hash(u.i,1)*2-1,r2=hash(u.i,2)*2-1,r3=hash(u.i,3);// S along its line, N square to it; X and Y come last
+  rowOf=u=>{let r=rows.get(u.y);if(!r){const y=u.y+P.mid,c=B0||curve(sag(o,y),o.v*.10,wave(u.z),k*3.2);rows.set(u.y,r={c,go:track(c,P.band?u.y+P.band.cap/2:P.up*u.z*.4),fan:B0?0:sink(o,y)})}return r},q=[...P.units].map(u=>{const calm=P.band?.45:1,r1=hash(u.i,1)*2-1,r2=hash(u.i,2)*2-1,r3=hash(u.i,3);// S along its line, N square to it; X and Y come last
   let S=P.path?u.s:u.x,N=0,X=0,Y=0,turn=0,dir=0,grow=1,a=1,f=face,z=u.z,thin=1;
   if(P.path&&o.v>.004){N+=o.v*.10*Math.sin(S*5.2);turn+=Math.atan(o.v*.52*Math.cos(S*5.2))}
   if(o.j>.004){S+=r1*o.j*z*18*calm;N+=r2*o.j*z*24*calm;turn+=(hash(u.i,4)*2-1)*o.j*.5*calm}
