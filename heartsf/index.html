@@ -50,7 +50,11 @@ h1{top:-15px;padding:6px 10px;font-size:15px;line-height:1;font-weight:700;backg
 button{position:absolute;font:inherit;text-transform:inherit;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 #send{left:50%;translate:-50% 0;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:48px;height:44px;padding:0;display:grid;place-items:center;background:none;border:0;color:var(--ink)}
+#send svg{animation:beat 4s ease-in-out infinite}   /* 15 beats a minute */
+@keyframes beat{50%{transform:scale(1.12)}}
+@media(prefers-reduced-motion:reduce){#send svg{animation:none}}
 #send:disabled{opacity:.5}
+#send:disabled svg{animation-play-state:paused}
 #ask{position:absolute;left:50%;translate:-50% 0;bottom:30px;width:min(330px,calc(100% - 24px));padding:14px 16px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel);text-align:center;display:grid;grid-template-columns:1fr 1fr;gap:10px}#ask[hidden]{display:none}#ask p{grid-column:1/-1;margin:0;font-size:15px;line-height:1.4;text-transform:none;text-wrap:balance}#ask button{position:static;text-transform:none;height:44px;border-radius:22px;font-size:15px;font-weight:600;border:1px solid var(--line);background:none;color:var(--ink)}#ask #yes{background:#4a62d8;border-color:#4a62d8;color:var(--ink)}
 .night #flip .on,body:not(.night) #flip .off{display:none}
 #words{position:absolute;left:0;top:0;margin:0;white-space:pre;text-align:center;font:400 16px/1.125 Silkscreen,var(--face);text-transform:none;color:var(--ink);text-shadow:0 0 2px #0007,0 1px 10px #000a;pointer-events:none}
@@ -482,23 +486,29 @@ const PALETTES={confetti:['#5ccfa6','#f27b5b','#f2b431','#e2559b','#7a5af0','#4d
  // film: saturation, contrast, warmth, shadow tint, highlight tint, lifted blacks, grain, glow
  STOCKS=[[.92,.95,.03,[.01,0,.02],[.03,.015,-.01],.03,10,0,0],[.95,.97,.045,[0,.01,.03],[.04,.02,-.015],.035,16,0,0],[1.02,1.02,.05,[0,.01,.04],[.05,.02,-.02],.04,24,0,0],[1.3,1.12,.02,[0,0,.03],[.03,0,-.02],0,6,0,0],[1.12,1.05,.08,[.02,0,-.01],[.06,.04,-.04],.03,18,0,0],[1.08,1,.09,[.03,0,-.01],[.06,.035,-.05],.05,22,0,0],[1.18,1.08,.06,[0,0,.02],[.05,.03,-.03],.03,22,0,0],[.95,.96,-.06,[0,.02,.05],[.03,.01,-.01],.05,20,.5,0],[.9,.94,-.02,[0,.03,.04],[.01,.03,.01],.05,16,0,0],[1.12,1.06,-.01,[0,.03,.03],[.02,.03,-.01],.03,22,0,0],[1.05,1.03,0,[0,.03,.02],[.02,.03,-.02],.04,20,0,0],[1.2,1.08,.03,[.03,0,0],[.05,0,-.02],.03,20,0,0],[1.3,1.15,.04,[0,0,.04],[.04,.02,-.04],.02,16,0,0],[1.1,1.08,0,[0,0,0],[0,0,0],.03,22,0,2],[1,1.02,-.08,[0,.03,.07],[.05,.02,0],.04,22,1,0],[1.05,1,0,[0,.02,.05],[.03,.02,0],.03,8,.6,0],[1.15,1.15,-.03,[0,0,.04],[0,.01,.02],0,8,0,0],[1.18,1.2,.05,[.03,0,-.02],[.04,.02,-.03],0,10,0,0],[1.45,1.22,0,[0,0,.05],[.02,.02,-.02],0,6,0,0],[1.15,1.12,-.01,[0,.01,.03],[.01,.01,0],0,6,0,0],[1.05,1.02,.02,[.01,0,.02],[.03,.015,0],.02,6,0,0],[1,1.2,0,[0,0,0],[0,0,0],.03,30,0,1],[1,1.08,0,[0,0,0],[0,0,0],0,8,0,1],[1,1.1,0,[0,0,0],[0,0,0],.04,28,0,1],[1,1.15,0,[0,0,0],[0,0,0],.06,48,0,1],[1,1.25,0,[0,0,0],[0,0,0],0,5,0,1],[1,1.12,0,[0,0,0],[0,0,0],.02,14,0,1],[1,1.1,0,[0,0,0],[0,0,0],0,8,0,1],[.85,.9,.05,[0,.03,.06],[.05,.03,-.02],.09,10,0,0],[1.05,1.05,-.02,[0,.02,.04],[.02,.02,0],.05,8,0,0]];
 const FILMS=['cross processing','infrared','sepia','expired film','diffusion haze','forced perspective','split focus','lens smudge','double exposure','pre-exposed','film soup'];
-let worn='';   // the kind of look before this one: the next is another
+// Chance without favorites: things are dealt from a shuffled deck, so each comes up once before any comes back, and never twice in a row. The deck is kept in this browser and goes on at the next visit
+const deal=(name,n)=>{let D={};try{D=JSON.parse(localStorage['heartsf-deck']||'{}')||{}}catch(e){}D={...deal.D,...D};let[last=-1,...left]=Array.isArray(D[name])?D[name]:[];left=left.filter(i=>Number.isInteger(i)&&i>=0&&i<n);
+ if(!left.length){left=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i--){const j=Math.random()*(i+1)|0;[left[i],left[j]]=[left[j],left[i]]}if(n>1&&left.at(-1)===last)left.unshift(left.pop())}
+ const i=left.pop();D[name]=[i,...left];deal.D=D;try{localStorage['heartsf-deck']=JSON.stringify(D)}catch(e){}return i};
+const pick=(name,a)=>a[deal(name,a.length)];
+// how often each kind of look is in the deck. '' is the bare dots or halftone
+const KINDS=['','','warhol','mine','guil','seurat','px','duo','duo','vhs','film','film','print'];
 function recipe(){const dot=odds(.5),R={dot_:+dot,seed:Math.random()*400|0,cols:0};let name;
- if(dot){const k=one(Object.keys(PALETTES)),p=PALETTES[k].map(rgb);Object.assign(R,{cols:num(24,72)|0,dm:num(.7,1),sq:+odds(.5),dir:Math.random()*6|0,reveal:num(.55,1),band:num(.08,.5),wash:num(0,.8),jit:num(0,.5),sat:num(.9,1.5),con:num(.95,1.5),clear_:+odds(.5),np:p.length,pal:p.flat(),bg:rgb(one(['#ffffff','#fbfbf8','#f6f1e7','#1d2622','#111111','#1f3b3a']))});name='dot matrix, '+k}
- else{const m=Math.random()*4|0,r=odds(.12);Object.assign(R,{cols:num(26,72)|0,mode:m,ang:num(0,90),shp:Math.random()*3|0,gain:num(.8,1.4),hcon:num(.95,1.7),light:num(-.2,.15),inv:+(m<3&&odds(.1)),riley:+r,ink:rgb(one(['#1d2622','#b8352b','#1f5c4a','#35399d','#e2559b','#111111','#7a5af0'])),paper:rgb(one(['#ffffff','#f6f1e7','#fbfbf8','#ffe600','#f7a1c4']))});name=r?'Riley lines':'halftone, '+['RGB','one ink','image color','CMYK'][m]}
- let s;do s=one(['','','','warhol','warhol','mine','guil','seurat','px','duo','duo','duo','vhs','film','film','film','print']);while(s&&s===worn);worn=s;
+ if(dot){const k=pick('dots',Object.keys(PALETTES)),p=PALETTES[k].map(rgb);Object.assign(R,{cols:num(24,72)|0,dm:num(.7,1),sq:+odds(.5),dir:Math.random()*6|0,reveal:num(.55,1),band:num(.08,.5),wash:num(0,.8),jit:num(0,.5),sat:num(.9,1.5),con:num(.95,1.5),clear_:+odds(.5),np:p.length,pal:p.flat(),bg:rgb(one(['#ffffff','#fbfbf8','#f6f1e7','#1d2622','#111111','#1f3b3a']))});name='dot matrix, '+k}
+ else{const m=deal('tone',4),r=odds(.12);Object.assign(R,{cols:num(26,72)|0,mode:m,ang:num(0,90),shp:Math.random()*3|0,gain:num(.8,1.4),hcon:num(.95,1.7),light:num(-.2,.15),inv:+(m<3&&odds(.1)),riley:+r,ink:rgb(one(['#1d2622','#b8352b','#1f5c4a','#35399d','#e2559b','#111111','#7a5af0'])),paper:rgb(one(['#ffffff','#f6f1e7','#fbfbf8','#ffe600','#f7a1c4']))});name=r?'Riley lines':'halftone, '+['RGB','one ink','image color','CMYK'][m]}
+ const s=pick('kind',KINDS);
  const f=s==='film',v=s==='vhs';
- if(s==='warhol'){R.warh=one([2,3]);R.wmix=Math.random()*9|0;R.wc=WARHOL.flat().map(rgb).flat();name='Warhol'}
+ if(s==='warhol'){R.warh=one([2,3]);R.wmix=deal('warhol',9);R.wc=WARHOL.flat().map(rgb).flat();name='Warhol'}
  if(s==='mine'){R.mine=num(.045,.10);R.mpal=+odds(.67);name='blocks'}
- if(s==='guil'){R.guil=1.735/num(36,62);R.gpat=Math.random()*7|0;R.gink=Math.random()*3|0;name='engraving'}
+ if(s==='guil'){R.guil=1.735/num(36,62);R.gpat=deal('guil',7);R.gink=Math.random()*3|0;name='engraving'}
  if(s==='seurat'){R.seu=num(.011,.026);R.smix=num(.2,.8);name='pointillism'}
  if(s==='px'){R.px_=num(.012,.034);name='pixel art'}
- if(s==='print'){const l=num(.2,.8);Object.assign(R,{prn:num(.012,.03),pr:one(PRINTS).map(rgb).flat(),plight:num(-.05,.05),plines:l,pstip:num(0,.8),pacc:.5-num(.2,.7)*.42,phat:num(0,.6)});name='screen print'}
+ if(s==='print'){const l=num(.2,.8);Object.assign(R,{prn:num(.012,.03),pr:pick('print',PRINTS).map(rgb).flat(),plight:num(-.05,.05),plines:l,pstip:num(0,.8),pacc:.5-num(.2,.7)*.42,phat:num(0,.6)});name='screen print'}
  if(odds(.35)){const[a,b,w,x,y,l,g,h,m]=one(STOCKS);Object.assign(R,{stock:1,ssat:a,scon:b,warm:w,ssh:x,shi:y,lift:l,grain:g/100*.3,hal:h,mono:+(m===1),purple:+(m===2)})}
- if(f||odds(.2)){const n=Math.random()*11|0;R.film=n+1;R.famt=f?num(.75,1):num(.5,1);if(f)name=FILMS[n]}
+ if(f||odds(.2)){const n=deal('film',11);R.film=n+1;R.famt=f?num(.75,1):num(.5,1);if(f)name=FILMS[n]}
  // duotone, film and video looks sit right on the heart more often than on dots
  if((f||v||s==='duo')&&odds(.65)){R.clean=1;if(!f)name=v?'video glitch':'plain'}else if(f)name+=', dots'
- if(s==='duo'){const d=one(DUOS);R.duo=num(.7,1);R.duoA=rgb(d[0]);R.duoB=rgb(d[1]);name=R.clean?'duotone':name+', duotone'}
+ if(s==='duo'){const d=pick('duo',DUOS);R.duo=num(.7,1);R.duoA=rgb(d[0]);R.duoB=rgb(d[1]);name=R.clean?'duotone':name+', duotone'}
  R.shift=v?num(.25,.6):odds(.15)?num(.1,.4):0;R.glitch=v?num(.2,.5):odds(.12)?num(.1,.4):0;R.leak=f?num(.3,.7):odds(.2)?num(.1,.5):0;R.flare=odds(.15)?num(.2,.7):0;R.streak=odds(.15)?num(.2,.7):0;
  R.grade=f?one([3,5]):odds(.45)?1+(Math.random()*6|0):0;R.gamt=num(.5,1);R.name=name;return R}
 
@@ -680,7 +690,7 @@ for(const t of['gesturestart','gesturechange'])addEventListener(t,e=>e.preventDe
 // ---------- designs. The page at /plexus makes them: it runs in a see-through frame over the scene, and this page tells it when to draw and how the heart is turned.
 // First the shape, then a design on it, then the message on the design. Every tap brings another design; the message stays
 let opening=null;
-const enter=()=>opening??=new Promise((yes,no)=>{const f=document.createElement('iframe');f.id='gen';f.title='';f.tabIndex=-1;f.setAttribute('aria-hidden','true');f.src='../plexus/?v=10#s=28&a=1&u=0&v=0.6&bo=0&d=0&h=0&ui=0&host=1';
+const enter=()=>opening??=new Promise((yes,no)=>{const f=document.createElement('iframe');f.id='gen';f.title='';f.tabIndex=-1;f.setAttribute('aria-hidden','true');f.src='../plexus/?v=11#s=28&a=1&u=0&v=0.6&bo=0&d=0&h=0&ui=0&host=1';
  let n=0;const look=setInterval(()=>{let g=null;try{g=f.contentWindow.Plexus}catch(e){}if(g?.ok()){clearInterval(look);studio=g;yes(g)}else if(++n>120){clearInterval(look);f.remove();opening=null;no(Error('no studio'))}},100);$('caption').before(f)});
 // The designs and type styles that were set for this page come up in a shuffled order. As long as there are none, chance makes them
 const bags={},was4={},pull=k=>{if(!bags[k]?.length){const L=Presets.list(k),all=L.length?[...L]:[null];for(let i=all.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[all[i],all[j]]=[all[j],all[i]]}if(all.at(-1)!==null&&all.at(-1)===was4[k])all.reverse();bags[k]=all}return was4[k]=bags[k].pop()};
