@@ -356,6 +356,16 @@ const AROUND=`#version 300 es
 precision highp float;uniform sampler2D raw;uniform vec2 fit;uniform vec2 size;out vec4 o;
 void main(){o=vec4(texture(raw,(gl_FragCoord.xy/size-.5)*fit+.5).rgb,1);}`,
 // the piece of the camera's picture that lies inside the frame, in the camera's own pixels
+// one skin gives way to the next as on an octopus: small cells of pigment open, each a little sooner or later than its neighbors, in a wave that runs over the body from one place. Just ahead of the wave the old skin shivers.
+// was: the picture as it was, wasA: where its heart was, t: 0 to 1, org: where it starts, move: how far the heart has floated since
+MELT=`#version 300 es
+precision highp float;uniform sampler2D was,wasA,sc;uniform vec2 size,move,org;uniform float t,zoom,seed;uniform vec3 flash;out vec4 o;
+float h1(vec2 g,float s){vec3 q=fract(vec3(g.xyx+s*7.31+seed)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+void main(){vec2 s=gl_FragCoord.xy/size,q=s+move,p=(gl_FragCoord.xy-.5*size)/zoom;float a=min(textureLod(sc,s,0.).a,textureLod(wasA,q,0.).a);if(a<.004){o=vec4(0);return;}
+ vec2 g=p/.052;float open=0.,shiver=0.,front=t*1.62-.12;
+ for(int j=-1;j<2;j++)for(int i=-1;i<2;i++){vec2 c=floor(g)+vec2(i,j),k=c+.5+(vec2(h1(c,1.),h1(c,2.))-.5)*.7;float h=h1(c,3.),d=length(k*.052-org)*.44+.10*sin(k.x*.31+seed)*sin(k.y*.27-seed)+(h-.5)*.24,f=clamp((front-d)/.26,0.,1.),l=length(g-k);
+  open=max(open,smoothstep(.12,-.12,l-f*1.5+.12));float e=(d-front)/.09;shiver=max(shiver,exp(-e*e)*step(.45,h)*smoothstep(.5,.2,l));}
+ vec3 c=mix(textureLod(was,q,0.).rgb,flash,.55*shiver);a*=1.-open;o=vec4(c*a,a);}`,
 OVER=`#version 300 es
 precision highp float;uniform sampler2D gems;uniform vec2 size;uniform float much;out vec4 o;void main(){o=texture(gems,gl_FragCoord.xy/size)*much;}`,
 CROP=`#version 300 es
@@ -575,7 +585,7 @@ void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}`;
 function make(vs,fs,g=gl){const sh=(t,s)=>{const h=g.createShader(t);g.shaderSource(h,s);g.compileShader(h);return h},p=g.createProgram(),a=sh(g.VERTEX_SHADER,vs),b=sh(g.FRAGMENT_SHADER,fs),u={};
  g.attachShader(p,a);g.attachShader(p,b);g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))console.error(g.getShaderInfoLog(a),g.getShaderInfoLog(b),g.getProgramInfoLog(p));
  g.useProgram(p);for(let i=g.getProgramParameter(p,g.ACTIVE_UNIFORMS);i--;){const n=g.getActiveUniform(p,i).name.replace('[0]','');u[n]=g.getUniformLocation(p,n)}
- for(const[n,i]of[['rear',0],['body',1],['sc',2],['form',3],['gems',4],['raw',6]])if(u[n])g.uniform1i(u[n],i);return{p,u}}
+ for(const[n,i]of[['rear',0],['body',1],['sc',2],['form',3],['gems',4],['raw',6],['was',7],['wasA',8]])if(u[n])g.uniform1i(u[n],i);return{p,u}}
 const hearts=[null,null];let looks=null,plain=null;
 const ready=k=>{if(hearts[k])return;hearts[k]=make(HERE,k?FSP:FS.replaceAll('NF',FACES.length));if(!k){const u=hearts[0].u;gl.uniform4fv(u.F,FACES.flat());gl.uniform1fv(u.side,SIDE);gl.uniform1fv(u.dip,DIP);return}
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,GW,GH,0,gl.RGBA,gl.FLOAT,body());for(const n of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,n,gl.NEAREST);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)};
@@ -628,6 +638,13 @@ function gauge(w,h){const n=tex.rear,src=n.src;if(!src)return null;const W0=src.
  const sum=[0,0,0],L=[.2126,.7152,.0722];let gx=0,gy=0,lo=1,hi=0;for(let j=0;j<8;j++)for(let i=0;i<8;i++){const o=(j*8+i)*4;let l=0;for(let c=0;c<3;c++){const q=d[o+c]/255;sum[c]+=q/64;l+=q*L[c]}gx+=((i+.5)/8-.5)*l;gy+=(.5-(j+.5)/8)*l;lo=Math.min(lo,l);hi=Math.max(hi,l)}
  const m=Math.max(sum[0]*L[0]+sum[1]*L[1]+sum[2]*L[2],.02),k=(q,a)=>Math.min(.8,Math.max(a,q/(64*m)*9)),x=k(gx,-.8),y=k(gy,-.3)+.45,l=Math.hypot(x,y,.85),e=Math.min(.8,Math.max(-1,Math.log2(Math.max(v>b?w/n.w:h/n.h,.5)))),f=Math.max(e,0);
  return{lamp:[x/l,y/l,.85/l],tint:sum.map(c=>Math.min(1.5,Math.max(.6,c/m))),near:Array.from({length:256},(_,i)=>d[i+224-64*(i>>5)]),ends:[lo,Math.max(hi,lo+.05)],worn:starlit?.12:1,soft:Math.sqrt(5*(.25*4**e+.25+.83*f))}}
+const cloth=()=>{gl.activeTexture(gl.TEXTURE4);if(!jewels){jewels=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,jewels);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)}gl.bindTexture(gl.TEXTURE_2D,jewels);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,studio.canvas);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)};
+// ---------- the change of skin. snap() keeps the picture as it is; whatever changes right after it comes in cell by cell. While that lasts a design from /plexus is drawn here and not in its own frame
+let morph=null,keeping=false;
+const morphing=()=>!!morph&&performance.now()-morph.t0<morph.life;
+function snap(life=1300,org){if(calm||!gl||!plain||gl.isContextLost()||document.hidden||!placed)return;keeping=true;draw(W,H);keeping=false;const G=[gl.LINEAR,gl.CLAMP_TO_EDGE],tx=(u,o)=>{gl.activeTexture(gl.TEXTURE0+u);if(!o){o=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,o);for(const n of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,n,G[0]);for(const n of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,n,G[1])}return o};
+ room.was=tx(7,room.was);gl.copyTexImage2D(gl.TEXTURE_2D,0,gl.RGB,0,0,W,H,0);room.wasA=tx(8,room.wasA);gl.bindFramebuffer(gl.READ_FRAMEBUFFER,room.f);gl.readBuffer(gl.COLOR_ATTACHMENT0);gl.copyTexImage2D(gl.TEXTURE_2D,0,gl.RGBA,0,0,room.w,room.h,0);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ const q=Math.random()*6.28;morph={t0:performance.now(),life,at:placed.at,zoom:placed.zoom,W,H,seed:Math.random()*90,org:org||[Math.cos(q)*.6,Math.sin(q)*.55],flash:tone(Math.random(),.9,.6)}}
 function draw(w,h,n4=fine){if(!gl||!plain||gl.isContextLost())return;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}const G4=geom(w,h);zoom=G4.z;
  // turn left and right, then nod, then lean
  const y=sway.y+idle,n=sway.x,z=sway.z+lean,a=Math.cos(y),b=Math.sin(y),c=Math.cos(n),d=Math.sin(n),e=Math.cos(z),f=Math.sin(z),R=[a,d*b,-c*b,0,c,d,b,-d*a,c*a];
@@ -636,14 +653,16 @@ function draw(w,h,n4=fine){if(!gl||!plain||gl.isContextLost())return;if(cv.width
  for(let c=0;c<3;c++)for(let r=0;r<3;r++)T.push(R[r]*Q[c*3]+R[r+3]*Q[c*3+1]+R[r+6]*Q[c*3+2]);
  const at=[.13*Math.tanh(drift.x/.13),.2*Math.tanh(drift.y/.2)+bob+G4.up/zoom],use=({p,u})=>{gl.useProgram(p);gl.uniform2f(u.res,w,h);gl.uniform1f(u.zoom,zoom);gl.uniform2f(u.off,...at);gl.uniform2f(u.aR,tex.rear.w,tex.rear.h);gl.uniform1f(u.mir,mirror);const n=+starlit;for(const k of['night','air'])if(u[k])gl.uniform1f(u[k],n);if(u.clock)gl.uniform1f(u.clock,performance.now()/1000%3600);return u};
  // under a design that hides it, the heart is only there for its shadow: a small picture of it will do
- const both=!!(painted&&skin&&studio),gem=!!(painted&&!skin&&kind===0&&studio),pose=()=>studio.frame(performance.now()/1000,w,h,{m:T,x:at[0]*zoom,y:at[1]*zoom,s:zoom,light:light(w,h)});if(gem||both){pose();gl.activeTexture(gl.TEXTURE4);if(!jewels){jewels=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,jewels);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)}gl.bindTexture(gl.TEXTURE_2D,jewels);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,studio.canvas);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)}
+ const both=!!(painted&&skin&&studio),gem=!!(painted&&!skin&&kind===0&&studio),pose=()=>studio.frame(performance.now()/1000,w,h,{m:T,x:at[0]*zoom,y:at[1]*zoom,s:zoom,light:light(w,h)});if(gem||both){pose();cloth()}
  const hid=!!(laid()&&!skin&&studio?.hides()),less=hid?.25:1,w4=Math.ceil(w*less),h4=Math.ceil(h*less);gl.bindFramebuffer(gl.FRAMEBUFFER,space(w4,h4).f);
  let u=use(hearts[kind]);if(hid){gl.uniform2f(u.res,w4,h4);gl.uniform1f(u.zoom,zoom*w4/w)}gl.viewport(0,0,w4,h4);gl.uniformMatrix3fv(u.M,false,T);if(u.aa)gl.uniform1i(u.aa,n4);if(u.dye)gl.uniform4f(u.dye,...(painted&&studio?studio.cover():[0,0,0,0]));gl.drawArrays(gl.TRIANGLES,0,3);
  // a pattern from /plexus takes the bare heart's place, so that a look from /maude is made of it. Some of the crystal still shows through
  if(both){room.lay??=make(HERE,OVER);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.DST_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.useProgram(room.lay.p);gl.uniform2f(room.lay.u.size,w,h);gl.uniform1f(room.lay.u.much,kind?1:.72);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])}
  // dots arrive in a sweep, as on /maude
  const t=calm?1:Math.min(1,(performance.now()-since)/1300);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE2);gl.generateMipmap(gl.TEXTURE_2D);gl.viewport(0,0,w,h);u=use(skin?looks:plain);if(u.hid)gl.uniform1f(u.hid,+hid);if(u.jewel)gl.uniform1f(u.jewel,+gem);gl.uniform1f(u.worn,skin?starlit?.12:1:0);gl.uniform1f(u.hang,skin?(kind?.5:.45):kind?.32:0);if(skin)gl.uniform1f(u.front,(skin.reveal||0)*t*(2-t)*(1+skin.jit+skin.band));gl.drawArrays(gl.TRIANGLES,0,3);
- if(studio&&laid())pose();
+ const live=w===W&&h===H&&morphing();if(studio&&laid()){pose();if(live||keeping){cloth();room.lay??=make(HERE,OVER);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(room.lay.p);gl.uniform2f(room.lay.u.size,w,h);gl.uniform1f(room.lay.u.much,1);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND)}}
+ if(live&&morph.W===W&&morph.H===H){room.melt??=make(HERE,MELT);const{p,u}=room.melt,m=morph,x=(performance.now()-m.t0)/m.life;gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(p);gl.uniform2f(u.size,w,h);gl.uniform2f(u.move,(m.at[0]*m.zoom-at[0]*zoom)/w,(m.at[1]*m.zoom-at[1]*zoom)/h);gl.uniform2f(u.org,m.org[0]+at[0],m.org[1]+at[1]);gl.uniform1f(u.t,x);gl.uniform1f(u.zoom,zoom);gl.uniform1f(u.seed,m.seed);gl.uniform3f(u.flash,...m.flash);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND)}
+ if(!keeping&&w===W&&h===H&&studio)$('gen').style.opacity=live?0:1;
  placed={T,at,zoom,w,h};line4=stand(w,h)}
 // ---------- the handle, small, just outside the lower left side of the heart. It floats, leans and is sent with it, and fades out while the heart is turned away
 const NAME='@HEARTSF.CO',mark=$('mark').getContext('2d'),probe=document.createElement('canvas').getContext('2d',{willReadFrequently:true});probe.canvas.width=probe.canvas.height=6;
@@ -773,7 +792,7 @@ for(const t of['gesturestart','gesturechange'])addEventListener(t,e=>e.preventDe
 // ---------- designs. The page at /plexus makes them: it runs in a see-through frame over the scene, and this page tells it when to draw and how the heart is turned.
 // First the shape, then a design on it, then the message on the design. Every tap brings another design; the message stays
 let opening=null;
-const enter=()=>opening??=new Promise((yes,no)=>{const f=document.createElement('iframe');f.id='gen';f.title='';f.tabIndex=-1;f.setAttribute('aria-hidden','true');f.src='../plexus/?v=14#s=28&a=1&u=0&v=0.6&bo=0&d=0&h=0&ui=0&host=1';
+const enter=()=>opening??=new Promise((yes,no)=>{const f=document.createElement('iframe');f.id='gen';f.title='';f.tabIndex=-1;f.setAttribute('aria-hidden','true');f.src='../plexus/?v=15#s=28&a=1&u=0&v=0.6&bo=0&d=0&h=0&ui=0&host=1';
  let n=0;const look=setInterval(()=>{let g=null;try{g=f.contentWindow.Plexus}catch(e){}if(g?.ok()){clearInterval(look);studio=g;yes(g)}else if(++n>120){clearInterval(look);f.remove();opening=null;no(Error('no studio'))}},100);$('caption').before(f)});
 // The designs and type styles that were set for this page come up in a shuffled order. As long as there are none, chance makes them
 const bags={},was4={},pull=k=>{if(!bags[k]?.length){const L=Presets.list(k),all=L.length?[...L]:[null];for(let i=all.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[all[i],all[j]]=[all[j],all[i]]}if(all.at(-1)!==null&&all.at(-1)===was4[k])all.reverse();bags[k]=all}return was4[k]=bags[k].pop()};
@@ -794,7 +813,7 @@ let mixing=false;
 
 
 let picks=0;   // art that is taken off while it is still loading stays off
-const design=async net=>{const at=picks;try{const g=await atWork();if(at!==picks)return;wear(null);const n=g.design(net==='net'?'web':pull('designs'));painted=true;await lay();$('told').textContent='New art'+(n?': '+n:'');news();if(!calm){sway.y=Math.random()<.5?-.5:.5}}
+const design=async net=>{const at=picks;try{const g=await atWork();if(at!==picks)return;snap();wear(null);const n=g.design(net==='net'?'web':pull('designs'));painted=true;await lay();$('told').textContent='New art'+(n?': '+n:'');news();if(!calm){sway.y=Math.random()<.5?-.5:.5}}
  catch(e){if(at===picks)surprise()}};
 setTimeout(()=>{if(gl&&!navigator.connection?.saveData)atWork().catch(()=>{})},3500);   // so that the first tap does not wait
 function choose(k){kind=k;if(gl&&!gl.isContextLost())ready(k);$('told').textContent='';if(painted)lay();marks()}
@@ -802,15 +821,32 @@ try{const k=JSON.parse(sessionStorage.kept||'null');sessionStorage.removeItem('k
 choose(kind);
 for(const b of[$('kind'),$('art'),$('flip')])b.addEventListener('click',()=>{b.classList.remove('lit');void b.offsetWidth;b.classList.add('lit')});
 // each tap brings the other original heart, without art. The wand then works on that one
-$('kind').onclick=()=>{picks++;bare();wear(null);choose(1-kind);$('told').textContent=kind?'Original pixel heart':'Original crystal heart'};
+$('kind').onclick=()=>{picks++;snap(900);bare();wear(null);choose(1-kind);$('told').textContent=kind?'Original pixel heart':'Original crystal heart'};
 $('flip').onclick=()=>state==='on'?flip():start();   // with the camera off, it turns it on
-const surprise=()=>{bare();studio?.glass();const R=unseen();wear(R);$('told').textContent='New art: '+R.name};
+const surprise=()=>{snap();bare();studio?.glass();const R=unseen();wear(R);$('told').textContent='New art: '+R.name};
 // Art: each tap lays something else on the chosen heart, by turns from the wand and from plexus, in an order nobody can guess
 // The heart icon brings the originals, so every tap here brings something new
 // Out of six, in shuffled order: two networks and two patterns from /plexus, one pattern from /plexus seen through a look from /maude, and one look from /maude
 let turns=[];
-const blended=async()=>{const at=picks;try{const g=await atWork();if(at!==picks)return;const n=g.design(pull('designs')),R=unseen();painted=true;wear(R);await lay();$('told').textContent='New art: '+(n?n+', ':'')+R.name;news()}catch(e){if(at===picks)surprise()}};
+const blended=async()=>{const at=picks;try{const g=await atWork();if(at!==picks)return;snap();const n=g.design(pull('designs')),R=unseen();painted=true;wear(R);await lay();$('told').textContent='New art: '+(n?n+', ':'')+R.name;news()}catch(e){if(at===picks)surprise()}};
 $('art').onclick=async()=>{if(!gl||mixing)return;mixing=true;await Presets.load();if(!turns.length){turns=[surprise,blended,design,design,()=>design('net'),()=>design('net')];for(let i=5;i>0;i--){const j=Math.random()*(i+1)|0;[turns[i],turns[j]]=[turns[j],turns[i]]}}const only=!Presets.wand;await(only?design:turns.pop())();marks();mixing=false};
+// ---------- like an octopus. Spun, the heart takes on another skin with every full turn, for as long as it goes round by itself
+let wound=0,shed=-1e4,skins=[];
+async function molt(){if(mixing||!gl||busy)return;mixing=true;shed=performance.now();try{if(!skins.length)skins=[surprise,design,blended,design].sort(()=>Math.random()-.5);await Presets.load();await(Presets.wand?skins.pop():design)();marks();$('told').textContent=''}finally{mixing=false}}
+const winding=dt=>{const l=Math.hypot(...spin);if(held||home||l<1.5){wound=0;return}wound+=l*dt;if(wound>6.283&&performance.now()-shed>1200){wound=0;molt()}};
+// And over the camera it blends in: when the scene has clearly become another one, the pattern stays and all of its colors turn into those of the scene, only stronger. The view has to have settled first, so a moving hand does nothing.
+// The originals need none of this, for they are made of the camera's picture anyway
+const hsl4=([r,g,b])=>{const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m,l=(M+m)/2;return[d?((M===r?(g-b)/d+6:M===g?(b-r)/d+2:(r-g)/d+4)%6)/6:0,d?d/(1-Math.abs(2*l-1)||1):0,l]};
+function scenery(n){const C=Array.from({length:64},(_,i)=>hsl4([n[i*4]/255,n[i*4+1]/255,n[i*4+2]/255])).map(c=>[...c,c[1]*(1-Math.abs(2*c[2]-1))]).sort((a,b)=>b[3]-a[3]),far=(a,b)=>{const d=Math.abs(a-b);return Math.min(d,1-d)},one4=C[0],two=C.slice(0,40).reduce((b,c)=>c[3]*(.12+far(c[0],one4[0]))>b[3]*(.12+far(b[0],one4[0]))?c:b,C[1]),l=C.reduce((s,c)=>s+c[2],0)/64;
+ const s1=Math.min(1,.45+one4[1]*.8),s2=Math.min(1,.45+two[1]*.8),h2=far(one4[0],two[0])<.06?(one4[0]+.08+Math.random()*.42)%1:two[0];return{hues:[[one4[0],s1],[h2,s2]],dark:l<.5}}
+const hex4=c=>c.map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('');
+function blendIn(n){const{hues:[a,b],dark}=scenery(n);if(!painted&&!skin)return;snap(1700);
+ if(painted&&studio)studio.dye([dark?tone(b[0],b[1],.93):tone(b[0],b[1],.14),tone(a[0],a[1],.56),dark?tone(a[0],a[1]*.8,.16):tone(b[0],b[1]*.6,.90),tone(b[0],b[1],.54)].map(hex4).join('-'));
+ if(skin){const R={...skin};for(const k of VEC)if(Array.isArray(R[k])&&!['ssh','shi'].includes(k)){const v=[...R[k]];for(let i=0;i<v.length;i+=3){const l=hsl4(v.slice(i,i+3))[2],[h,s]=(i/3)%2?b:a;v.splice(i,3,...tone(h+(i/3>>1)*.03,l>.94||l<.05?s*.4:s,l))}R[k]=v}wear(R);since=-1e9}
+ shed=performance.now()}
+{let ref=null,last4=null,calm4=0,was4=null;const look=()=>{const n=gauge(W,H)?.near;if(!n)return null;const q=new Array(12).fill(0);for(let i=0;i<64;i++)for(let k=0;k<3;k++)q[((i>>3)>3?6:0)+((i&7)>3?3:0)+k]+=n[i*4+k]/255/16;return{n,q}},gap=(a,b)=>a.reduce((s,v,i)=>s+Math.abs(v-b[i]),0)/12;
+ setInterval(()=>{if(state!=='on'||starlit||document.hidden||calm||mixing||morphing()||held||$('send').disabled||document.activeElement===cap)return;const o=look();if(!o)return;const skin4=(painted?'p':'')+(skin?.id||'');if(!ref||skin4!==was4){ref=o.q;was4=skin4}
+  calm4=last4&&gap(last4,o.q)<.03?calm4+1:0;last4=o.q;if(calm4>1&&gap(ref,o.q)>.13&&performance.now()-shed>3000){ref=o.q;blendIn(o.n)}},300)}
 // Left alone for ten seconds, the heart changes by itself, and again every ten seconds until the screen is touched. Moving the phone is not touching it.
 // It waits while words are written, a photo is sent, the heart is held or still spinning, or the page is out of sight, and stays off for those who ask their device for less motion
 {const REST=10000;let quiet=performance.now();const stir=()=>{quiet=performance.now()};for(const t of['pointerdown','pointermove','pointerup','wheel','keydown','input'])addEventListener(t,stir,{capture:true,passive:true});
@@ -879,7 +915,7 @@ function step(now){if(![...turnq,...spin,sway.x,sway.y,sway.z,drift.x,drift.y,pu
  
  {const k=Math.exp(-.8*dt),q=Math.exp(-1.3*dt);sway.x*=k;sway.y*=k;sway.z*=k;drift.x=(drift.x+push.x*dt)*q;drift.y=(drift.y+push.y*dt)*q;push.x*=Math.exp(-5*dt);push.y*=Math.exp(-5*dt);
   bob=calm?0:Math.sin(now/1300)*.032+Math.sin(now/2100)*.012;lean=calm?0:Math.sin(now/1900)*.022;idle=calm?0:Math.sin(now/2600)*.07}
- if(!document.hidden){feed();{const to=block();tall=calm||Math.abs(to-tall)<.3?to:tall+(to-tall)*(1-Math.exp(-dt*10))}draw(W,H);surround();brand();spell()}smoulder(dt);vent()}
+ if(!document.hidden){feed();{const to=block();tall=calm||Math.abs(to-tall)<.3?to:tall+(to-tall)*(1-Math.exp(-dt*10))}winding(dt);draw(W,H);surround();brand();spell()}smoulder(dt);vent()}
 requestAnimationFrame(go);
 // The page opens on the stars. The phone's own camera question waits for a tap, unless the camera was allowed before
 (async()=>{let ok=false;try{ok=(await navigator.permissions.query({name:'camera'})).state==='granted'}catch(e){}if(tried||state==='on')return;if(ok)return start();let no=false;try{no=!!sessionStorage.nocam}catch(e){}if(!no&&navigator.mediaDevices?.getUserMedia)$('ask').hidden=false})();
