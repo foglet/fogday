@@ -49,7 +49,11 @@ h1{top:-15px;padding:6px 10px;font-size:15px;line-height:1;font-weight:700;backg
 #pencil{position:absolute;left:0;top:0;width:14px;height:14px;fill:var(--ink);opacity:.7;filter:drop-shadow(0 0 2px #0009);pointer-events:none}   /* only on the page: the sent photo has none */
 button{position:absolute;font:inherit;text-transform:inherit;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
-#send{left:50%;translate:-50% 0;bottom:calc(11px + env(safe-area-inset-bottom,0px));width:50px;height:50px;padding:0;display:grid;place-items:center;background:radial-gradient(closest-side,#fa8bff,#2bd2ff,#2bff88);border:0;border-radius:50%}
+#send{left:50%;translate:-50% 0;bottom:calc(11px + env(safe-area-inset-bottom,0px));width:50px;height:50px;padding:0;display:grid;place-items:center;background:radial-gradient(circle 52px at 22% 14%,#fa8bff,#2bd2ff,#2bff88) 0 0/112% 112%;border:0;border-radius:50%;box-shadow:inset 0 1.5px 1px #ffffff80,inset 0 -3px 6px #0b121526,0 5px 20px -1px var(--glow,#2bd2ff99);transition:background-position .45s,box-shadow .45s,scale .2s}
+/* a finger or mouse on it: the colors slide across and the glow opens up */
+#send:active{background-position:100% 100%;scale:.94;box-shadow:inset 0 1.5px 1px #ffffff80,inset 0 -3px 6px #0b121526,0 2px 28px 4px var(--glow,#2bd2ff99)}
+@media(hover:hover){#send:hover{background-position:100% 100%;box-shadow:inset 0 1.5px 1px #ffffff80,inset 0 -3px 6px #0b121526,0 5px 28px 3px var(--glow,#2bd2ff99)}}
+@media(prefers-reduced-motion:reduce){#send{transition:none}#send:active{scale:1}}
 #send:disabled{opacity:.5}
 #ask{position:absolute;left:50%;translate:-50% 0;bottom:30px;width:min(330px,calc(100% - 24px));padding:14px 16px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel);text-align:center;display:grid;grid-template-columns:1fr 1fr;gap:10px}#ask[hidden]{display:none}#ask p{grid-column:1/-1;margin:0;font-size:15px;line-height:1.4;text-transform:none;text-wrap:balance}#ask button{position:static;text-transform:none;height:44px;border-radius:22px;font-size:15px;font-weight:600;border:1px solid var(--line);background:none;color:var(--ink)}#ask #yes{background:#4a62d8;border-color:#4a62d8;color:#fff}
 .night #flip .on,body:not(.night) #flip .off{display:none}
@@ -726,16 +730,16 @@ function layout(x,w,h,k){x.drawImage(cv,0,0,w,h);if(studio&&laid())x.drawImage(s
  // the two labels, whole and inside the picture
  const tag=(txt,font,ink,H,y)=>{x.font=font;const n=x.measureText(txt).width+20*k,a=[(w-n)/2,y,n,H];x.beginPath();x.roundRect?x.roundRect(...a,8*k):x.rect(...a);x.fillStyle='#111a2e';x.fill();x.strokeStyle='#46557acc';x.lineWidth=k;x.stroke();x.fillStyle=ink;const m=x.measureText('H');x.fillText(txt,w/2,y+H/2+m.actualBoundingBoxAscent/2)};
  tag('\u2764 SF',`700 ${15*k}px ${FACE}`,'#eaeaea',29*k,10*k);tag('@HEARTSF.CO',`600 ${12*k}px ${FACE}`,'#b9c0d3',25*k,h-35*k)}
-// the send button wears any three colors, from the middle out: new ones each time the page loads. They lie at least 50 degrees apart on the color wheel,
+// the send button wears any three colors: new ones each time the page loads. They lie at least 50 degrees apart on the color wheel,
 // and each is made lighter until the dark arrow is easy to see on it
 const hue3=()=>{let h;do h=[0,1,2].map(()=>Math.random()*360);while([[0,1],[1,2],[0,2]].some(([a,b])=>{const d=Math.abs(h[a]-h[b]);const e=Math.min(d,360-d);return e<50||b-a===1&&e>100}));   // neighbors no more than 100 apart, or the blend between them turns gray
  return h.map(q=>{const S=.85+Math.random()*.15;let L=.5+Math.random()*.14;for(;;L+=.02){const a=S*Math.min(L,1-L),c=[0,8,4].map(n=>{const k=(n+q/30)%12;return L-a*Math.max(-1,Math.min(k-3,9-k,1))}),y=c.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
   if(.2126*y[0]+.7152*y[1]+.0722*y[2]>=.3)return'#'+c.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('')}})};
-// The three melt into each other: every ring is a mix of all of them, in even steps to the eye (OKLab), so no ring has an edge
+// The three melt into each other: every ring is a mix of all of them, in even steps to the eye (OKLab), so no color has an edge. The light comes from the upper left, and the middle color glows around the button
 const lab=c=>{const[r,g,b]=[1,3,5].map(k=>parseInt(c.slice(k,k+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4),l=Math.cbrt(.4122215*r+.5363325*g+.0514460*b),m=Math.cbrt(.2119035*r+.6806995*g+.1073970*b),s=Math.cbrt(.0883025*r+.2817188*g+.6299787*b);return[.2104543*l+.7936178*m-.0040721*s,1.9779985*l-2.4285922*m+.4505937*s,.0259040*l+.7827718*m-.8086758*s]},
  unlab=([L,a,b])=>{const l=(L+.3963378*a+.2158038*b)**3,m=(L-.1055613*a-.0638542*b)**3,s=(L-.0894842*a-1.2914855*b)**3;return'#'+[4.0767417*l-3.3077116*m+.2309699*s,-1.2684380*l+2.6097574*m-.3413194*s,-.0041961*l-.7034186*m+1.7076147*s].map(v=>{v=Math.max(0,Math.min(1,v));return Math.round(255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055)).toString(16).padStart(2,'0')}).join('')};
 const melt=c=>{const q=c.map(lab);return Array.from({length:17},(_,i)=>{const w=[0,.5,1].map(p=>Math.exp(-(((i/16-p)/.4)**2))),n=w[0]+w[1]+w[2];return unlab([0,1,2].map(k=>(w[0]*q[0][k]+w[1]*q[1][k]+w[2]*q[2][k])/n))})};
-const paint3=()=>{$('send').style.backgroundImage=`radial-gradient(closest-side,${melt(hue3())})`};paint3();
+const paint3=()=>{const c=melt(hue3()),e=$('send').style;e.backgroundImage=`radial-gradient(circle 52px at 22% 14%,${c})`;e.setProperty('--glow',c[8]+'99')};paint3();
 $('send').onmousedown=e=>e.preventDefault();   // the keyboard stays until the tap has counted
 $('send').onclick=async()=>{if(!gl)return;if(gl.isContextLost())return say('One moment, then try again',3000);const b=$('send');cap.blur();b.disabled=true;
  try{const f=new File([await card()],'heartsf.jpg',{type:'image/jpeg'});
