@@ -5,8 +5,9 @@
 'use strict';
 // name, weight, family. New faces go at the end: links keep the number
 const FACES=[['Rubik','500','Rubik'],['Anton','400','Anton'],['Playfair','800','Playfair Display'],['Space Mono','700','Space Mono'],['Pacifico','400','Pacifico'],['Pixel','400','Press Start 2P'],['Blackletter','400','UnifrakturMaguntia'],['Brush','400','Ma Shan Zheng'],
- ['Bungee','400','Bungee'],['Lobster','400','Lobster'],['Abril','400','Abril Fatface'],['Shrikhand','400','Shrikhand'],['Righteous','400','Righteous'],['Caveat','700','Caveat'],['Slab','400','Alfa Slab One'],['Orbitron','900','Orbitron'],['Neon','400','Monoton'],['Song','900','Noto Serif TC'],['Kai','700','LXGW WenKai TC']];
-const LATIN=17;   // the first ones; the rest are for Chinese
+ ['Bungee','400','Bungee'],['Lobster','400','Lobster'],['Abril','400','Abril Fatface'],['Shrikhand','400','Shrikhand'],['Righteous','400','Righteous'],['Caveat','700','Caveat'],['Slab','400','Alfa Slab One'],['Orbitron','900','Orbitron'],['Neon','400','Monoton'],['Song','900','Noto Serif TC'],['Kai','700','LXGW WenKai TC'],['Silkscreen','400','Silkscreen']];
+const LATIN=17;   // the first ones; the two after them are for Chinese
+const SILK=FACES.length-1;   // the message font of /heartsf, and the only one in /type. It comes from our own server and never mixes with other faces
 const CASES=['As typed','Capitals','Small'],FITS=['Line','Outline'],BANNERS=['Sash','Ribbon','Swallowtail','Scroll','Vintage','Old scroll','Pennant','Hand drawn','Brush','Sketch','Badge','Plaque','Ticket','Arrow'],FILLS=['Solid','Fade','Stripes','Candy','Rainbow','Hollow'],MOVES=['Still','Wave','Bounce','Swell','Write','Shake','Faces'];
 // key, name, least, most, start, group
 const DIALS=[['f','Typeface',0,FACES.length-1,0,'Letters'],['b','Weight',0,1,0,'Letters'],['p','Spacing',-.15,.6,0,'Letters'],['h','Stretch',.5,2,1,'Letters'],['s','Slant',-.6,.6,0,'Letters'],['k','Case',0,2,0,'Letters'],['m','Mix',0,1,0,'Letters'],
@@ -22,11 +23,12 @@ const write=o=>DIALS.filter(d=>Math.abs(+(+o[d[0]]).toFixed(2)-d[4])>.004).map(d
 function read(s){const q=new URLSearchParams(String(s||'').replace(/^#/,'')),o=first();for(const[k,,a,b]of DIALS){const v=parseFloat(q.get(k));if(isFinite(v))o[k]=Math.min(b,Math.max(a,WHOLE.includes(k)?Math.round(v):v))}if(/^[0-9a-f]{6}(-[0-9a-f]{6}){3}$/i.test(q.get('c')||''))o.c=q.get('c').toLowerCase();return o}
 
 const css=(i,z)=>{const f=FACES[Math.round(i)]||FACES[0];return `${f[1]} ${z}px "${f[2]}", system-ui, sans-serif`};
-{const l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?'+FACES.map(f=>'family='+f[2].replace(/ /g,'+')+(f[1]==='400'?'':':wght@'+f[1])).join('&')+'&display=swap';document.head.append(l);var sheet=new Promise(k=>{l.onload=l.onerror=()=>k()})}
+{const l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?'+FACES.slice(0,SILK).map(f=>'family='+f[2].replace(/ /g,'+')+(f[1]==='400'?'':':wght@'+f[1])).join('&')+'&display=swap';document.head.append(l);var sheet=new Promise(k=>{l.onload=l.onerror=()=>k()})}
+document.fonts.add(new FontFace('Silkscreen',`url(${new URL('../heartsf/fonts/silkscreen.woff2',document.currentScript.src).href}) format("woff2")`,{unicodeRange:'U+0000-00FF,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026'}));
 // a face arrives when it is first asked for. Says yes when something new came
 const got=new Set();
-const load=(o,text)=>{const need=[Math.round(o.f)];if(o.m>.004||Math.round(o.w)===6)for(let i=0;i<LATIN;i++)need.push(i);
- return sheet.then(()=>Promise.all(need.map(i=>{const id=i+'|'+text;if(got.has(id))return false;return document.fonts.load(css(i,100),text||'A').then(f=>{got.add(id);return f.length>0},()=>false)}))).then(a=>a.some(Boolean))};
+const load=(o,text)=>{const need=[Math.round(o.f)];if(need[0]!==SILK&&(o.m>.004||Math.round(o.w)===6))for(let i=0;i<LATIN;i++)need.push(i);
+ return(need[0]===SILK?Promise.resolve():sheet).then(()=>Promise.all(need.map(i=>{const id=i+'|'+text;if(got.has(id))return false;return document.fonts.load(css(i,100),text||'A').then(f=>{got.add(id);return f.length>0},()=>false)}))).then(a=>a.some(Boolean))};
 
 const pen=()=>document.createElement('canvas').getContext('2d',{willReadFrequently:false}),ruler=pen(),lay=pen(),out=pen(),hung=pen();
 const hash=(i,k)=>{let t=Math.imul(i+1,0x9E3779B9)^Math.imul(k+7,0x85EBCA6B);t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};
@@ -185,13 +187,13 @@ function draw(o,text,{colors,unit=560,t=0,strip=false,whole=false,stage,to}={}){
   let S=P.path?u.s:u.x,N=0,X=0,Y=0,turn=0,dir=0,grow=1,a=1,f=face,z=u.z,thin=1;
   if(P.path&&o.v>.004){N+=o.v*.10*Math.sin(S*5.2);turn+=Math.atan(o.v*.52*Math.cos(S*5.2))}
   if(o.j>.004){S+=r1*o.j*z*18*calm;N+=r2*o.j*z*24*calm;turn+=(hash(u.i,4)*2-1)*o.j*.5*calm}
-  if(o.m>.004&&r3<o.m&&!u.emoji)f=hash(u.i,5)*LATIN|0;
+  if(face!==SILK&&o.m>.004&&r3<o.m&&!u.emoji)f=hash(u.i,5)*LATIN|0;
   if(move===1&&(P.path||strip)){const h=wave(z)*(strip?.8:1);N+=h*Math.sin(S*4.5-k*3.2);turn+=Math.atan(h*4.5*Math.cos(S*4.5-k*3.2))}
   else if(move===2)N+=amt*(P.band?P.band.pad*.8:z*(P.many>1?30:60))*Math.max(0,Math.sin(k*3.4-u.i*.55))**1.5;
   else if(move===3){grow=1+amt*.42*calm*Math.sin(k*2.6-u.i*.4);if(P.band)N-=(grow-1)*P.band.cap/2}
   else if(move===4){const all=P.units.at(-1).i+1,each=.11,cycle=all*each+3.2,n=whole?9:(k%cycle)-u.i*each;a=Math.min(1,Math.max(0,n/.18));grow=1+(1-a)*(.3+amt)}
   else if(move===5){const b=Math.floor(k*9);turn+=(hash(u.i,b)*2-1)*amt*.22;S+=(hash(u.i,b+50)*2-1)*amt*z*7;N+=(hash(u.i,b+90)*2-1)*amt*z*7}
-  else if(move===6&&!u.emoji){const n=k*(.4+amt*2)+hash(u.i,8);f=hash(u.i,Math.floor(n)+11)*LATIN|0;const s=n%1;grow=s<.12?.75+s/.12*.25:1}
+  else if(move===6&&!u.emoji){const n=k*(.4+amt*2)+hash(u.i,8);if(face!==SILK)f=hash(u.i,Math.floor(n)+11)*LATIN|0;const s=n%1;grow=s<.12?.75+s/.12*.25:1}
   if(P.path){const A=rim(S-.03),B=rim(S+.03),M=rim(S),d=Math.atan2(B[1]-A[1],B[0]-A[0]),lift=N-P.cap*.45;X=M[0]-Math.sin(d)*lift;Y=M[1]+Math.cos(d)*lift;dir=d}
   else if(strip){X=S;Y=u.y+N}
   else{const R=rowOf(u);if(o.u>.004){thin=1+(Math.max(.3,Math.cos(Math.min(1.35,Math.abs(S)/ROUND)))-1)*o.u;S=wrap(S,o.u)}   // wrapped: closer together and narrower toward the sides
@@ -234,5 +236,5 @@ function random(o={}){const R=(a,b)=>a+Math.random()*(b-a),any=a=>a[Math.random(
 function palette(c){let[a,b,d,e]=c.split('-').map(h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255));if(e&&(Math.hypot(...a.map((v,i)=>v-b[i]))<.2||Math.max(...b)-Math.min(...b)<.1))b=e;   // black, white and grey make a dull banner
  const mix=(x,y,k)=>x.map((v,i)=>v+(y[i]-v)*k),hex=v=>'#'+v.map(n=>Math.round(255*Math.min(1,Math.max(0,n))).toString(16).padStart(2,'0')).join(''),pale=d[0]*.3+d[1]*.59+d[2]*.11>.5;
  return(pale?[a,mix(b,a,.35),mix(d,[1,1,1],.6),b.map(v=>v*.5)]:[a,mix(b,a,.45),d.map(v=>v*.45),d.map(v=>v*.22)]).map(hex)}
-window.Type={palette,FACES,LATIN,CASES,FITS,BANNERS,FILLS,MOVES,DIALS,WHOLE,first,read,write,css,load,draw,random,half};
+window.Type={palette,FACES,LATIN,SILK,CASES,FITS,BANNERS,FILLS,MOVES,DIALS,WHOLE,first,read,write,css,load,draw,random,half};
 })();
