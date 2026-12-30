@@ -8,11 +8,12 @@
 Rule (2026-12-13): Azure clips may be replaced by new timed ones; old ones are removed only after the new one exists.
 Never touches Ondoku clips or own uploads (these folders hold only Azure sentence clips).
 """
-import json, shutil, sys, unicodedata
+import json, os, shutil, sys, unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-ECHO, TMP, FOLDERS = ROOT / "assets/echo", Path("/tmp/retime"), ("ox", "px")
+ECHO, TMP, FOLDERS = ROOT / "assets/echo", Path("/tmp/retime"), tuple(os.environ.get("RETIME_DIRS", "ox,px").split(","))
+WORD = os.environ.get("RETIME_WORD", "")   # only clips whose text contains this (lotus.yml's retime box)
 nfc = lambda s: unicodedata.normalize("NFC", s)
 key = lambda n: (n.split(".")[0], n[:-4].rsplit("_", 1)[-1])   # (sentence characters, voice)
 
@@ -30,7 +31,7 @@ def stash():
         t, out = timed(d), TMP / d
         out.mkdir(parents=True, exist_ok=True)
         for p in sorted((ECHO / d).glob("*.mp3")):
-            if nfc(p.name) not in t:
+            if nfc(p.name) not in t and WORD in key(nfc(p.name))[0]:
                 shutil.move(str(p), out / p.name); n += 1
     print(f"stashed {n} untimed clips")
 

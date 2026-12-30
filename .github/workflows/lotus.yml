@@ -9,6 +9,10 @@ on:
     branches: [main]
     paths: ["zhcy/tone/_build/lotus.json"]
   workflow_dispatch:
+    inputs:
+      retime:
+        description: "A lotus word whose untimed clips (card and sentence) should be recorded again with timings"
+        default: ""
 
 permissions:
   contents: write
@@ -41,7 +45,16 @@ jobs:
           AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
           AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
           TTS_MINUTES: "90"
+          RETIME_WORD: ${{ inputs.retime }}
+          RETIME_DIRS: "zh8,px3"
         run: |
+          if [ -n "$RETIME_WORD" ]; then
+            python3 zhcy/tone/_build/retime.py stash
+            python3 zhcy/tone/_build/tts.py lotus zh8 "Xiaoxiao,Xiaoyi,Xiaozhen,Xiaomeng,Xiaohan,Xiaoqiu,Xiaorui,Xiaoyou,Xiaochen,Yunxi,Yunjian,Yunyang,Yunze,Yunfeng,Yunhao,Yunye,HsiaoChen-TW,HsiaoYu-TW,YunJhe-TW" "$RETIME_WORD" || true
+            TTS_FILL=1 python3 zhcy/tone/_build/tts.py psentences px3 "Xiaoxiao,Xiaorui,Xiaochen,Yunxi,Yunze,HsiaoChen-TW" || true
+            python3 zhcy/tone/_build/retime.py settle
+            exit 0
+          fi
           # Only words with no recording in zh8 yet (a new lotus.json entry); the older words keep their own voices.
           new=$(cd zhcy/tone/_build && python3 -c "import json,unicodedata as u,build as b; h={b.PAT.match(u.normalize('NFC',f.name)).group('word').strip() for f in (b.AUDIO/b.LOTUS_DIR).glob('*.mp3') if b.PAT.match(u.normalize('NFC',f.name))}; print(','.join(w['w'] for w in json.load(open('lotus.json')) if w['w'] not in h))")
           echo "new: $new"
@@ -55,7 +68,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add assets/echo/zh8
+          git add -A assets/echo/zh8 assets/echo/px3
           git diff --cached --quiet || git commit -m "lotus: Azure voices"
           git reset -q --hard HEAD
           for i in 1 2 3 4 5; do
