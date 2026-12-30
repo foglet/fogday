@@ -224,7 +224,7 @@ function draw(o,text,{colors,unit=560,t=0,strip=false,whole=false,stage,to}={}){
  x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.drawImage(lay.canvas,0,0);
  for(const u of q)if(u.emoji){set(x,u);x.fillStyle='#fff';x.fillText(u.ch,0,0)}
  x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;
- return{canvas:x.canvas,live,wide:W/H,tall:H,unit,run:P.wide};
+ return{canvas:x.canvas,glyphs:q,up:P.up,live,wide:W/H,tall:H,unit,run:P.wide};
 }
 // a style at random, one that can still be read
 function random(o={}){const R=(a,b)=>a+Math.random()*(b-a),any=a=>a[Math.random()*a.length|0],odds=p=>Math.random()<p;
