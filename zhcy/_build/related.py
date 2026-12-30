@@ -37,7 +37,7 @@ def _decks():
     """(term, cf list or None) for every Tone Pairs card, in deck file order."""
     out = []
     for p in sorted(TONE.glob("*.json")):
-        if p.name in ("related_auto.json", "font_gaps.json", "yoyo.json"):
+        if p.name in ("related_auto.json", "font_gaps.json", "yoyo.json") or p.name.endswith("_ex.json"):   # _ex.json: sentences, not cards (a lotus word not yet recorded stopped every build, 2026-12-30)
             continue
         try:
             d = json.loads(p.read_text(encoding="utf-8"))
