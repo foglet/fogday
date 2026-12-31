@@ -106,7 +106,8 @@ main.own :is(#caption,#words){font-family:var(--face);font-weight:700}
 @keyframes lit{from{color:var(--go)}to{color:var(--ink)}}
 #flip:disabled{opacity:.5}
 /* a small circle at the upper right of the heart in front: a plus adds the second heart, a minus takes this one away. Put there by badge() */
-#two{left:0;top:0;width:44px;height:44px;padding:0;display:grid;place-items:center;background:none;border:0;color:var(--ink)}
+#two{left:0;top:0;width:44px;height:44px;padding:0;display:grid;place-items:center;background:none;border:0;color:var(--ink);opacity:0;pointer-events:none;transition:opacity .2s}
+#two.sel,#two:focus-visible{opacity:1;pointer-events:auto}   /* only on a heart that is selected */
 #two[data-n='2'] .add{display:none}
 #told{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
@@ -201,7 +202,7 @@ let mine=false;const offer=()=>{if(!mine&&cap.value===HELLO)setTimeout(()=>{if(c
 const root=document.documentElement.style,vv=window.visualViewport;
 const yield4=()=>{const on=document.activeElement===cap&&vv&&vv.scale<1.01,over=on?Math.max(0,Math.round(vv.offsetTop)):0,keys=on?Math.max(0,Math.round(document.body.clientHeight-$('bar').offsetHeight-vv.offsetTop-vv.height)):0;root.setProperty('--over',over+'px');root.setProperty('--keys',(keys>80?keys:0)+'px');keys>80?root.setProperty('--drop','var(--above)'):root.removeProperty('--drop');fit()};
 vv?.addEventListener('resize',yield4);vv?.addEventListener('scroll',yield4);
-cap.onfocus=()=>{offer();yield4()};cap.onblur=()=>{cap.value=lettersOnly(cap.value).trim();yield4();scrollTo(0,0)};
+cap.onfocus=()=>{select(false);offer();yield4()};cap.onblur=()=>{cap.value=lettersOnly(cap.value).trim();yield4();scrollTo(0,0)};
 const words=()=>lettersOnly(cap.value).trim();
 // ---------- the words stand under the heart, always in the same size: a pixel font is only sharp in steps of 8 px. A long text goes on to the next line, and the heart makes room for it.
 // tall: the height of the words, in px of the page, on its way there. geom: how large the heart is in a frame of w by h, and how far it moves up
@@ -858,8 +859,8 @@ cv.onpointermove=e=>{if(!pts.has(e.pointerId))return;const ox=cx,oy=cy,oa=ang,og
   put5(size4*n,X+(at4[0]-X)*n+dx/w,Y+(at4[1]-Y)*n+dy/w)}   // what is between the fingers stays between them
  if(pts.size>1){let t=oa-ang;t-=6.28318*Math.round(t/6.28318);v[2]=t}
  turn(v);trail.push([e.timeStamp,v]);if(trail.length>24)trail.shift()};
-cv.onpointerup=cv.onpointercancel=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=false;clearTimeout(press);if(up5){up5=false;return}
- if(moved<6){if(e.type==='pointerup'&&e.timeStamp-tapped<350){homing();tapped=-1e4}else tapped=e.timeStamp;return}
+cv.onpointerup=cv.onpointercancel=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=false;clearTimeout(press);if(up5){up5=false;select(true);return}
+ if(moved<6){if(e.type==='pointerup')select(away4(e.clientX,e.clientY)<1.05);if(e.type==='pointerup'&&e.timeStamp-tapped<350){homing();tapped=-1e4}else tapped=e.timeStamp;return}
  setTimeout(tip,900);const a=trail.filter(t=>e.timeStamp-t[0]<90);if(!a.length)return;const T=Math.max((e.timeStamp-a[0][0])/1000,.03);spin=[0,1,2].map(i=>a.reduce((s,t)=>s+t[1][i],0)/T);
  const l=Math.hypot(...spin);spin=spin.map(c=>c*Math.min(30/(l||1),1+Math.min(1,Math.max(0,l-9)/12)))};
 
@@ -882,14 +883,16 @@ cv.onpointerup=cv.onpointercancel=e=>{if(!pts.delete(e.pointerId))return;if(pts.
   if(e.target===cv)return;if(pts.size||mine(e,only))cv.onpointerdown(e);else word=e},true)}
 cv.addEventListener('wheel',e=>{e.preventDefault();if(!pts.size)pick4(e.clientX,e.clientY);back4=false;own=true;put5(size4*Math.exp(-Math.max(-60,Math.min(60,e.deltaY))*(e.ctrlKey?.01:.002)),...at4)},{passive:false});
 // How to move and resize it, said in the frame: after the first spin, or a while after the page has opened, once a visit. Whoever has done it once is not told again, on the same device
-const knows=()=>{if(told4<9)store('heartsf-moves',told4=9)};
-let told4=+kept('heartsf-moves',0)||0,said4=false;
-const tip=()=>{if(said4||told4>=9||pts.size||!$('ask').hidden||$('hint').textContent||document.activeElement===cap||$('send').disabled)return;said4=true;say('Hold to move. Pinch to resize.',5000)};
+const knows=()=>{if(told4<9)store('heartsf-tips',told4=9)};
+let told4=+kept('heartsf-tips',0)||0,said4=false;
+const tip=()=>{if(said4||told4>=9||pts.size||!$('ask').hidden||$('hint').textContent||document.activeElement===cap||$('send').disabled)return;said4=true;say('Tap to add a heart. Hold to move. Pinch to resize.',6000)};
 {let n=0;const T=setInterval(()=>{if(said4||told4>=9)return clearInterval(T);if($('ask').hidden&&!document.hidden&&++n>7)tip()},1000)}
 // the button with a plus adds the second heart; with a minus it takes away the one in front. It hangs on the upper right edge of that heart and goes where it goes, but not out of the frame
-let hung='';const badge=()=>{if(!placed)return;const{at,zoom,w,h}=placed,k=(cv.clientWidth||1)/w,W=w*k,H=h*k,lim=(v,a,b)=>Math.max(a,Math.min(b,v)),t=`translate(${(lim(W/2+(at[0]+.87)*zoom*k,20,W-20)-22).toFixed(1)}px,${(lim(H/2-(at[1]+.74)*zoom*k,34,H-20)-22).toFixed(1)}px)`;if(t!==hung)$('two').style.transform=hung=t};
+// It shows only while that heart is selected: tap a heart to select it. A tap beside it, writing, sending, or six seconds without a touch end that
+let until6=0;const select=on=>{until6=on?performance.now()+6000:0};
+let hung='';const badge=()=>{if(!placed)return;if(held&&until6)select(true);$('two').classList.toggle('sel',performance.now()<until6);const{at,zoom,w,h}=placed,k=(cv.clientWidth||1)/w,W=w*k,H=h*k,lim=(v,a,b)=>Math.max(a,Math.min(b,v)),t=`translate(${(lim(W/2+(at[0]+.87)*zoom*k,20,W-20)-22).toFixed(1)}px,${(lim(H/2-(at[1]+.74)*zoom*k,34,H-20)-22).toFixed(1)}px)`;if(t!==hung)$('two').style.transform=hung=t};
 const twin=()=>{const b=$('two');b.dataset.n=other?2:1;b.setAttribute('aria-label',other?'Remove a heart':'Add a second heart');show4()};
-const twos=(again=0)=>{if(!gl||pts.size&&!again||mixing)return;puffs=[];heat=0;settle4=true;
+const twos=(again=0)=>{if(!gl||pts.size&&!again||mixing)return;if(!again)select(true);puffs=[];heat=0;settle4=true;
  if(other){swap();spare=other.bench;other=null;spare.g?.glass();if(!own){aim4=[1,0,0];back4=true}front4()}
  else{if(own)who=at4[0]>0?1:0;else{who=0;aim4=PAIR[0];back4=true}
   const w=1-who,P=PAIR[w],b=spare||{};spare=null;other={turnq:[0,0,0,1],spin:[0,0,0],home:null,held:false,size4:.35,at4:[P[1],P[2]],back4:true,lift4:0,up5:false,who:w,own:false,aim4:P,bob:0,lean:0,idle:0,kind,skin:null,since:0,painted:false,studio:b.g||null,bench:b,no4:''};swap();
@@ -1038,7 +1041,7 @@ const lab=c=>{const[r,g,b]=[1,3,5].map(k=>parseInt(c.slice(k,k+2),16)/255).map(v
 const melt=c=>{const q=c.map(lab);return Array.from({length:17},(_,i)=>{const w=[0,.5,1].map(p=>Math.exp(-(((i/16-p)/.4)**2))),n=w[0]+w[1]+w[2];return unlab([0,1,2].map(k=>(w[0]*q[0][k]+w[1]*q[1][k]+w[2]*q[2][k])/n))})};
 $('three').innerHTML=melt(hue3()).map((c,i)=>`<stop offset="${i/16}" stop-color="${c}"/>`).join('');
 $('send').onmousedown=e=>e.preventDefault();   // the keyboard stays until the tap has counted
-$('send').onclick=async()=>{if(!gl)return;if(gl.isContextLost())return say('One moment, then try again',3000);const b=$('send');cap.blur();b.disabled=true;
+$('send').onclick=async()=>{if(!gl)return;if(gl.isContextLost())return say('One moment, then try again',3000);const b=$('send');cap.blur();select(false);b.disabled=true;
  try{const f=new File([await card()],'heartsf.jpg',{type:'image/jpeg'});
   if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f]});
   else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}}
