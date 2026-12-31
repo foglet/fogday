@@ -112,6 +112,11 @@ main.mute :is(#caption,#words,#pencil,#grab){display:none}
 /* As little padding as Apple's guidelines allow: every icon has the least size for a finger, 44 by 44 px, side by side; the pill is 52 by 44, with 4 px of bar around it */
 #nav{position:absolute;left:50%;translate:-50% 0;bottom:calc(var(--bar) + 10px + env(safe-area-inset-bottom,0px));width:236px;height:52px;padding:4px 8px;display:flex}
 #nav button{position:relative;flex:1 1 0;min-width:0;height:44px;padding:0;display:grid;place-items:center;background:none;border:0;border-radius:22px;color:var(--ink);touch-action:none}#tools{display:contents}
+/* A tap beside the heart puts the bar away, as scrolling does on /zhcy/tone; the next tap, anywhere, brings it back */
+#nav{transition:transform .28s cubic-bezier(.2,.7,.2,1),visibility 0s}
+body.bare #nav{transform:translateY(calc(100% + var(--bar) + 40px + env(safe-area-inset-bottom,0px)));visibility:hidden;transition:transform .28s cubic-bezier(.4,0,1,1),visibility 0s .28s}
+body.bare #pencil{visibility:hidden}
+@media(prefers-reduced-motion:reduce){#nav,body.bare #nav{transition:none}}
 #nav::before{content:'';position:absolute;inset:0;border-radius:26px;border:1px solid #eaeaeacc;background:#eaeaea1f;box-shadow:inset 0 0 0 .5px #0006}
 .night #nav::before{border-color:var(--line);background:var(--panel);box-shadow:none}
 #nav svg{pointer-events:none;scale:calc(1 + .1*var(--f,0)*var(--lift,0));rotate:calc(var(--f,0)*var(--tilt,0deg))}
@@ -889,7 +894,7 @@ cv.onpointermove=e=>{if(!pts.has(e.pointerId))return;const ox=cx,oy=cy,oa=ang,og
  if(pts.size>1){let t=oa-ang;t-=6.28318*Math.round(t/6.28318);v[2]=t}
  turn(v);trail.push([e.timeStamp,v]);if(trail.length>24)trail.shift()};
 cv.onpointerup=cv.onpointercancel=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=false;clearTimeout(press);if(up5){up5=false;select(true);return}
- if(moved<6){if(e.type==='pointerup')select(away4(e.clientX,e.clientY)<1.05);if(e.type==='pointerup'&&e.timeStamp-tapped<350){homing();tapped=-1e4}else tapped=e.timeStamp;return}
+ if(moved<6){if(e.type==='pointerup'){const on=away4(e.clientX,e.clientY)<1.05,plus=performance.now()<until6;if(bare6())bars(true);else{if(!on&&!plus&&$('ask').hidden)bars(false);select(on)}}if(e.type==='pointerup'&&e.timeStamp-tapped<350){homing();tapped=-1e4}else tapped=e.timeStamp;return}
  setTimeout(tip,900);const a=trail.filter(t=>e.timeStamp-t[0]<90);if(!a.length)return;const T=Math.max((e.timeStamp-a[0][0])/1000,.03);spin=[0,1,2].map(i=>a.reduce((s,t)=>s+t[1][i],0)/T);
  const l=Math.hypot(...spin);spin=spin.map(c=>c*Math.min(30/(l||1),1+Math.min(1,Math.max(0,l-9)/12)))};
 
@@ -914,10 +919,13 @@ cv.addEventListener('wheel',e=>{e.preventDefault();if(!pts.size)pick4(e.clientX,
 // How to move and resize it, said in the frame: after the first spin, or a while after the page has opened, once a visit. Whoever has done it once is not told again, on the same device
 const knows=()=>{if(told4<9)store('heartsf-tips',told4=9)};
 let told4=+kept('heartsf-tips',0)||0,said4=false;
-const tip=()=>{if(said4||told4>=9||pts.size||!$('ask').hidden||$('hint').textContent||document.activeElement===cap||$('send').disabled)return;said4=true;say('Tap to add a heart. Hold to move. Pinch to resize.',6000)};
+const tip=()=>{if(said4||bare6()||told4>=9||pts.size||!$('ask').hidden||$('hint').textContent||document.activeElement===cap||$('send').disabled)return;said4=true;say('Tap to add a heart. Hold to move. Pinch to resize.',6000)};
 {let n=0;const T=setInterval(()=>{if(said4||told4>=9)return clearInterval(T);if($('ask').hidden&&!document.hidden&&++n>7)tip()},1000)}
 // the button with a plus adds the second heart; with a minus it takes away the one in front. It hangs on the upper right edge of that heart and goes where it goes, but not out of the frame
 // It shows only while that heart is selected: tap a heart to select it. A tap beside it, writing, sending, or six seconds without a touch end that
+// the bar of icons, there or away. The first two times a line says how to get it back
+let told5=+kept('heartsf-bare',0)||0;const bare6=()=>document.body.classList.contains('bare'),bars=on=>{if(on!==bare6())return;document.body.classList.toggle('bare',!on);if(on){if($('hint').textContent===BACK)say('')}else if(told5<2){store('heartsf-bare',++told5);say(BACK,2500)}},BACK='Tap to bring the menu back.';
+addEventListener('keydown',e=>{if(e.target!==cap)bars(true)});
 let until6=0;const select=on=>{until6=on?performance.now()+6000:0};
 let hung='';const badge=()=>{if(!placed)return;if(held&&until6)select(true);$('two').classList.toggle('sel',performance.now()<until6);const{at,zoom,w,h}=placed,k=(pane.clientWidth||1)/w,W=w*k,H=h*k,lim=(v,a,b)=>Math.max(a,Math.min(b,v)),t=`translate(${(lim(W/2+(at[0]+.87)*zoom*k,20,W-20)-22).toFixed(1)}px,${(lim(H/2-(at[1]+.74)*zoom*k,34,H-20)-22).toFixed(1)}px)`;if(t!==hung)$('two').style.transform=hung=t};
 const twin=()=>{const b=$('two');b.dataset.n=other?2:1;b.setAttribute('aria-label',other?'Remove a heart':'Add a second heart');show4()};
