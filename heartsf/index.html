@@ -710,6 +710,7 @@ function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return
 // ---------- the handle, small, just outside the lower left side of the heart. It floats, leans and is sent with it, and fades out while the heart is turned away
 const NAME='@HEARTSF.CO',mark=$('mark').getContext('2d'),probe=document.createElement('canvas').getContext('2d',{willReadFrequently:true});probe.canvas.width=probe.canvas.height=6;
 const SIGN={size:9,clear:2,gap:.05};   // size: px of the page. A smaller heart has a smaller handle, down to four fifths and no further, so that it can always be read. clear: px of the page between the letters and the heart. gap: extra space between letters, in letter sizes
+let side4={m:0,v:1};   // m: 0 left, 1 right, 2 the corner. v: it fades out before it changes places, and in again
 let placed=null,spots=null,spotted='',shade4=null,probed=-1e4;
 // a place on the lower left side, d along it from the tip
 const along=d=>{for(let i=0,l=0;;i+=2){const x=EDGE[i],y=EDGE[i+1],u=EDGE[i+2]-x,v=EDGE[i+3]-y,n=Math.hypot(u,v);if(l+n>=d)return[-x-u*(d-l)/n,y+v*(d-l)/n+TOP];l+=n}};
@@ -720,15 +721,23 @@ const straight=l=>{let best=null;for(let d=.1;d+l<1.9;d+=.01){const a=along(d+l)
 const reach=(a,b)=>{const e=$('ig').style,k=(cv.clientWidth||1)/W;e.visibility=a?'':'hidden';if(!a)return;const[u,v]=[(b[0]-a[0])*k,(b[1]-a[1])*k];e.width=Math.hypot(u,v)+'px';e.transform=`translate(${a[0]*k}px,${a[1]*k}px) rotate(${Math.atan2(v,u)}rad) translateY(-11px)`};
 function sign(x,w,h){if(!placed||placed.w!==w||placed.h!==h)return;const{T,at,zoom}=placed,em=SIGN.size*Math.max(.8,Math.min(1,size4))*w/(cv.clientWidth||w),size=em/zoom,font=`700 ${em}px ${FACE}`,clear=SIGN.clear*w/(cv.clientWidth||w)/zoom,key=clear.toFixed(4)+size.toFixed(4)+document.fonts.check('700 16px '+FACE,'A');x.font=font;
  if(!spots||spotted!==key){spotted=key;const wide=[...NAME].map(c=>(x.measureText(c).width/em+SIGN.gap)*size),all=wide.reduce((a,b)=>a+b,0),top=Math.max(...[...NAME].map(c=>x.measureText(c).actualBoundingBoxAscent))/em*size,{a,r,n,hi}=straight(all),out=hi+clear+top;let d=(n-all)/2;
-  spots=[...NAME].map((c,i)=>{const W=wide[i]/2,H=size*.72,m=d+W;d+=wide[i];const q=(s,t)=>[a[0]+r[0]*(m+s)+r[1]*(out-t),a[1]+r[1]*(m+s)-r[0]*(out-t),0];return{c,W,H,o:q(0,0),l:q(-W,H/2),r:q(W,H/2),t:q(0,H)}})}
+  // on the right side it is the mirror image of the place, read upward from the tip
+  const e=[-(a[0]+r[0]*n),a[1]+r[1]*n],d0=d;spots=[0,1].map(right=>{d=d0;return[...NAME].map((c,i)=>{const W=wide[i]/2,H=size*.72,m=d+W;d+=wide[i];const q=right?(s,t)=>[e[0]+r[0]*(m+s)-r[1]*(out-t),e[1]-r[1]*(m+s)-r[0]*(out-t),0]:(s,t)=>[a[0]+r[0]*(m+s)+r[1]*(out-t),a[1]+r[1]*(m+s)-r[0]*(out-t),0];return{c,W,H,o:q(0,0),l:q(-W,H/2),r:q(W,H/2),t:q(0,H)}})})}
  const see=p=>{const[X,Y,Z]=[0,1,2].map(i=>T[i]*p[0]+T[i+3]*p[1]+T[i+6]*p[2]),k=30/(30-Z);return[w/2+(X*k+at[0])*zoom,h/2-(Y*k+at[1])*zoom]};
- // obsidian, #0B1215, 80% see-through, or 60% over the camera. On the dark sky, where it would not show, #eaeaea as faint instead: what is under them is looked at twice a second
- const now=performance.now();if(now-probed>500||!shade4){probed=now;const z=em*.35;try{for(let i=0;i<6;i++){const[X,Y]=see(spots[i*2].o);for(const c of studio&&laid()&&!other?[cv,studio.canvas]:[cv])probe.drawImage(c,(X-z)*c.width/w,(Y-z)*c.height/h,z*2*c.width/w,z*2*c.height/h,i,0,1,6)}
+ // Where it fits into the frame, looked at with the heart at rest so that it does not go to and fro: on the lower left side, else on the lower right, else upright in the lower left corner of the frame, as the number stands in the right one.
+ // A picture sent while the heart is turned away has it in the corner too
+ const css=w/(cv.clientWidth||w),g=now4(w,h),fits=m=>{const e=(m===side4.m?17:21)*css;return[spots[m][0],spots[m].at(-1)].every(q=>[q.o,q.t].every(([X,Y])=>{const u=w/2+g.x+X*g.z,v=h/2-g.up-Y*g.z;return u>e&&u<w-e&&v>e&&v<h-e}))},
+  facing4=Math.max(0,Math.min(1,(T[8]-.7)/.15)),page=x===mark,best=fits(0)?0:fits(1)?1:2,m=page?side4.m:facing4<.6?2:best,L=spots[m===1?1:0];
+ if(page){if(best!==side4.m){side4.v-=.1;if(side4.v<=0||calm){side4.m=best;side4.v=0}}else side4.v=Math.min(1,side4.v+.1)}
+ const line=page?0:17.5*css,cx=line+5*css+em*.72,cy=h-line-5*css,long=m===2?[...NAME].reduce((n,c)=>n+x.measureText(c).width+SIGN.gap*em,0):0;
+ // obsidian, #0B1215, 60% see-through. On the dark sky, where it would not show, #eaeaea as faint instead: what is under them is looked at twice a second
+ const now=performance.now();if(now-probed>500||!shade4){probed=now;const z=em*.35;try{for(let i=0;i<6;i++){const[X,Y]=m===2?[cx-em*.35,cy-long*(i+.5)/6]:see(L[i*2].o);for(const c of studio&&laid()&&!other?[cv,studio.canvas]:[cv])probe.drawImage(c,(X-z)*c.width/w,(Y-z)*c.height/h,z*2*c.width/w,z*2*c.height/h,i,0,1,6)}
    const D=probe.getImageData(0,0,6,6).data;let l=0;for(let i=0;i<144;i+=4)l+=(.3*D[i]+.59*D[i+1]+.11*D[i+2])/9180;const was=shade4?.to;shade4={to:l>(was===1?.38:.46)?1:0,v:shade4?shade4.v:l>.42?1:0}}catch(e){shade4??={to:0,v:0}}}
  shade4.v+=(shade4.to-shade4.v)*.15;const ink=[11,18,21].map(c=>Math.round(234+(c-234)*shade4.v));
  x.save();x.textAlign='center';x.textBaseline='alphabetic';x.fillStyle=`rgb(${ink})`;
- const facing4=Math.min(1,(T[8]-.7)/.15);if(facing4>0)for(const s of spots){const o=see(s.o),l=see(s.l),r=see(s.r),t=see(s.t),W=2*s.W*zoom,H=s.H*zoom;x.globalAlpha=(starlit?.2:.4)*facing4;x.setTransform((r[0]-l[0])/W,(r[1]-l[1])/W,(o[0]-t[0])/H,(o[1]-t[1])/H,o[0],o[1]);x.fillText(s.c,0,0)}
- x.restore();if(x===mark)reach(facing4>.3?see(spots[0].l):null,see(spots.at(-1).r))}
+ const much=.4*(page?side4.v:1);if(m===2){x.globalAlpha=much;x.textAlign='left';x.translate(cx,cy);x.rotate(-Math.PI/2);let n=0;for(const c of NAME){x.fillText(c,n,0);n+=x.measureText(c).width+SIGN.gap*em}}
+ else if(facing4>0)for(const s of L){const o=see(s.o),l=see(s.l),r=see(s.r),t=see(s.t),W=2*s.W*zoom,H=s.H*zoom;x.globalAlpha=much*facing4;x.setTransform((r[0]-l[0])/W,(r[1]-l[1])/W,(o[0]-t[0])/H,(o[1]-t[1])/H,o[0],o[1]);x.fillText(s.c,0,0)}
+ x.restore();if(page)m===2?reach([cx,cy],[cx,cy-long]):reach(facing4>.3?see(L[0].l):null,see(L.at(-1).r))}
 // ---------- the number of the heart, as every code on fogday.com/qr has one: a new one with every heart, and no new heart gets one that was there before on the same device.
 // At the lower right, inside the frame, written upward from the corner, 5 px of the page from both lines. Size, letters and color are the handle's
 // The number says which heart it is: pixel or crystal, bare or with which sort of art. It is also in the page's address: fogday.com/heartsf/#7KP4XR brings that heart back
@@ -742,7 +751,7 @@ function number(x,w,h,line=0){if(!placed||placed.w!==w||placed.h!==h)return;cons
  const c=[...'v.'+no4],wide=c.map(d=>x.measureText(d).width+SIGN.gap*em),long=wide.reduce((a,b)=>a+b,0),now=performance.now();
  if(now-probed5>500||!shade5){probed5=now;try{for(const c of studio&&laid()&&!other?[cv,studio.canvas]:[cv])probe.drawImage(c,(X-em)*c.width/w,(Y-long)*c.height/h,em*c.width/w,long*c.height/h,0,0,6,6);
    const D=probe.getImageData(0,0,6,6).data;let l=0;for(let i=0;i<144;i+=4)l+=(.3*D[i]+.59*D[i+1]+.11*D[i+2])/9180;const to=l>(shade5?.to===1?.38:.46)?1:0;shade5={to,v:shade5?shade5.v:to}}catch(e){shade5??={to:0,v:0}}}
- shade5.v+=(shade5.to-shade5.v)*.15;x.fillStyle=`rgb(${[11,18,21].map(c=>Math.round(234+(c-234)*shade5.v))})`;x.globalAlpha=starlit?.2:.4;
+ shade5.v+=(shade5.to-shade5.v)*.15;x.fillStyle=`rgb(${[11,18,21].map(c=>Math.round(234+(c-234)*shade5.v))})`;x.globalAlpha=.4;
  x.translate(X,Y);x.rotate(-Math.PI/2);let at=x.measureText(c[0]).actualBoundingBoxLeft;c.forEach((d,i)=>{x.fillText(d,at,0);at+=wide[i]});x.restore()}
 // where a phone's bars do not let the picture through, they take its color: that of its upper edge, looked at once a second
 let hued=-1e4,hue0='';function tintBars(){const now=performance.now();if(now-hued<1000)return;hued=now;let c='#06122b';if(!starlit){const n=gauge(W,H)?.near;if(!n)return;const q=[0,0,0];for(let i=0;i<8;i++)for(let k=0;k<3;k++)q[k]+=n[224+i*4+k]/8;c='#'+q.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('')}
