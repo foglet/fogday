@@ -710,8 +710,8 @@ function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return
 // ---------- the handle, small, just outside the lower left side of the heart. It floats, leans and is sent with it, and fades out while the heart is turned away
 const NAME='@HEARTSF.CO',mark=$('mark').getContext('2d'),probe=document.createElement('canvas').getContext('2d',{willReadFrequently:true});probe.canvas.width=probe.canvas.height=6;
 const SIGN={size:9,clear:2,gap:.05};   // size: px of the page. A smaller heart has a smaller handle, down to four fifths and no further, so that it can always be read. clear: px of the page between the letters and the heart. gap: extra space between letters, in letter sizes
-let side4={m:0,v:1};   // m: 0 left, 1 right, 2 the corner. v: it fades out before it changes places, and in again
-let placed=null,spots=null,spotted='',shade4=null,probed=-1e4;
+let side4={m:0,v:1};   // m: 0 left, 1 right, 2 the side of the frame. v: it fades out before it changes places, and in again
+let placed=null,spots=null,spotted='',shade4=[],probed=[-1e4,-1e4];
 // a place on the lower left side, d along it from the tip
 const along=d=>{for(let i=0,l=0;;i+=2){const x=EDGE[i],y=EDGE[i+1],u=EDGE[i+2]-x,v=EDGE[i+3]-y,n=Math.hypot(u,v);if(l+n>=d)return[-x-u*(d-l)/n,y+v*(d-l)/n+TOP];l+=n}};
 // the straightest stretch of that side that is l long: where it starts, seen from the tip, the way it goes down to the right, and how far the heart bulges out over the line
@@ -719,27 +719,29 @@ const straight=l=>{let best=null;for(let d=.1;d+l<1.9;d+=.01){const a=along(d+l)
  if(!best||hi-lo<best.off)best={off:hi-lo,d,a,r,n,hi}}return best};
 // the link over it: as long as the letters and a finger wide, mostly on the side away from the heart, so that it takes little from turning the heart
 const reach=(a,b)=>{const e=$('ig').style,k=(cv.clientWidth||1)/W;e.visibility=a?'':'hidden';if(!a)return;const[u,v]=[(b[0]-a[0])*k,(b[1]-a[1])*k];e.width=Math.hypot(u,v)+'px';e.transform=`translate(${a[0]*k}px,${a[1]*k}px) rotate(${Math.atan2(v,u)}rad) translateY(-11px)`};
-function sign(x,w,h){if(!placed||placed.w!==w||placed.h!==h)return;const LINE=[...NAME+(no4?' \u2022 v.'+no4:'')],own4=NAME.length-1,{T,at,zoom}=placed,em=SIGN.size*Math.max(.8,Math.min(1,size4))*w/(cv.clientWidth||w),size=em/zoom,font=`700 ${em}px ${FACE}`,clear=SIGN.clear*w/(cv.clientWidth||w)/zoom,key=no4+clear.toFixed(4)+size.toFixed(4)+document.fonts.check('700 16px '+FACE,'A');x.font=font;
+function sign(x,w,h){if(!placed||placed.w!==w||placed.h!==h)return;const LINE=[...NAME],{T,at,zoom}=placed,em=SIGN.size*Math.max(.8,Math.min(1,size4))*w/(cv.clientWidth||w),size=em/zoom,font=`700 ${em}px ${FACE}`,clear=SIGN.clear*w/(cv.clientWidth||w)/zoom,key=clear.toFixed(4)+size.toFixed(4)+document.fonts.check('700 16px '+FACE,'A');x.font=font;
  if(!spots||spotted!==key){spotted=key;const wide=LINE.map(c=>(x.measureText(c).width/em+SIGN.gap)*size),all=wide.reduce((a,b)=>a+b,0),top=Math.max(...LINE.map(c=>x.measureText(c).actualBoundingBoxAscent))/em*size,{a,r,n,hi}=straight(Math.min(all,1.25)),out=hi+clear+top;let d=(n-all)/2;
   // on the right side it is the mirror image of the place, read upward from the tip
   const e=[-(a[0]+r[0]*n),a[1]+r[1]*n],d0=d;spots=[0,1].map(right=>{d=d0;return LINE.map((c,i)=>{const W=wide[i]/2,H=size*.72,m=d+W;d+=wide[i];const q=right?(s,t)=>[e[0]+r[0]*(m+s)-r[1]*(out-t),e[1]-r[1]*(m+s)-r[0]*(out-t),0]:(s,t)=>[a[0]+r[0]*(m+s)+r[1]*(out-t),a[1]+r[1]*(m+s)-r[0]*(out-t),0];return{c,W,H,o:q(0,0),l:q(-W,H/2),r:q(W,H/2),t:q(0,H)}})})}
  const see=p=>{const[X,Y,Z]=[0,1,2].map(i=>T[i]*p[0]+T[i+3]*p[1]+T[i+6]*p[2]),k=30/(30-Z);return[w/2+(X*k+at[0])*zoom,h/2-(Y*k+at[1])*zoom]};
- // Where it fits into the frame, looked at with the heart at rest so that it does not go to and fro: on the lower left side, else on the lower right, else upright in the lower left corner of the frame.
- // A picture sent while the heart is turned away has it in the corner too
+ // On the heart there is only the handle: on the lower left side, else on the lower right. Where it fits neither, looked at with the heart at rest so that it does not go to and fro, and in a picture sent while the heart is turned away,
+ // it stands on the side of the frame, before the number, as @HEARTSF.CO™ • v.7KP4XR. The number is always there, at the lower right, written upward from the corner, 5 px of the page from both lines
  const css=w/(cv.clientWidth||w),g=now4(w,h),fits=m=>{const e=(m===side4.m?17:21)*css;return[spots[m][0],spots[m].at(-1)].every(q=>[q.o,q.t].every(([X,Y])=>{const u=w/2+g.x+X*g.z,v=h/2-g.up-Y*g.z;return u>e&&u<w-e&&v>e&&v<h-e}))},
   facing4=Math.max(0,Math.min(1,(T[8]-.7)/.15)),page=x===mark,best=fits(0)?0:fits(1)?1:2,m=page?side4.m:facing4<.6?2:best,L=spots[m===1?1:0];
  if(page){if(best!==side4.m){side4.v-=.1;if(side4.v<=0||calm){side4.m=best;side4.v=0}}else side4.v=Math.min(1,side4.v+.1)}
- const line=page?0:17.5*css,cx=line+5*css+em*.72,cy=h-line-5*css,long=m===2?LINE.reduce((n,c)=>n+x.measureText(c).width+SIGN.gap*em,0):0;
- // obsidian, #0B1215, 60% see-through. On the dark sky, where it would not show, #eaeaea as faint instead: what is under them is looked at twice a second
- const now=performance.now();if(now-probed>500||!shade4){probed=now;const z=em*.35;try{for(let i=0;i<6;i++){const[X,Y]=m===2?[cx-em*.35,cy-long*(i+.5)/6]:see(L[Math.round(i*(L.length-1)/5)].o);for(const c of studio&&laid()&&!other?[cv,studio.canvas]:[cv])probe.drawImage(c,(X-z)*c.width/w,(Y-z)*c.height/h,z*2*c.width/w,z*2*c.height/h,i,0,1,6)}
-   const D=probe.getImageData(0,0,6,6).data;let l=0;for(let i=0;i<144;i+=4)l+=(.3*D[i]+.59*D[i+1]+.11*D[i+2])/9180;const was=shade4?.to;shade4={to:l>(was===1?.38:.46)?1:0,v:shade4?shade4.v:l>.42?1:0}}catch(e){shade4??={to:0,v:0}}}
- shade4.v+=(shade4.to-shade4.v)*.15;const ink=[11,18,21].map(c=>Math.round(234+(c-234)*shade4.v));
- x.save();x.textAlign='center';x.textBaseline='alphabetic';x.fillStyle=`rgb(${ink})`;
- const much=.4*(page?side4.v:1);if(m===2){x.globalAlpha=much;x.textAlign='left';x.translate(cx,cy);x.rotate(-Math.PI/2);let n=0;for(const c of LINE){x.fillText(c,n,0);n+=x.measureText(c).width+SIGN.gap*em}}
- else if(facing4>0)for(const s of L){const o=see(s.o),l=see(s.l),r=see(s.r),t=see(s.t),W=2*s.W*zoom,H=s.H*zoom;x.globalAlpha=much*facing4;x.setTransform((r[0]-l[0])/W,(r[1]-l[1])/W,(o[0]-t[0])/H,(o[1]-t[1])/H,o[0],o[1]);x.fillText(s.c,0,0)}
- x.restore();if(page)m===2?reach([cx,cy],[cx,cy-long*NAME.length/LINE.length]):reach(facing4>.3?see(L[0].l):null,see(L[own4].r))}
+ // on the frame it is always at full size
+ const es=SIGN.size*css,font5=`700 ${es}px ${FACE}`;x.font=font5;
+ const TM='\u2122\ufe0e',side=[...(m===2?[...NAME,TM,...' \u2022 ']:[]),...(no4?'v.'+no4:'')],line=page?0:17.5*css,cx=w-line-5*css,cy=h-line-5*css,wide4=c=>x.measureText(c).width+SIGN.gap*es,long=side.reduce((n,c)=>n+wide4(c),0);
+ // obsidian, #0B1215, 60% see-through. On the dark sky, where it would not show, #eaeaea as faint instead: what is under the letters is looked at twice a second, for the heart's line and the frame's each by itself
+ const tone=(i,at)=>{const now=performance.now();if(now-probed[i]>500||!shade4[i]){probed[i]=now;const z=em*.35;try{for(let k=0;k<6;k++){const[X,Y]=at(k);for(const c of studio&&laid()&&!other?[cv,studio.canvas]:[cv])probe.drawImage(c,(X-z)*c.width/w,(Y-z)*c.height/h,z*2*c.width/w,z*2*c.height/h,k,0,1,6)}
+    const D=probe.getImageData(0,0,6,6).data;let l=0;for(let k=0;k<144;k+=4)l+=(.3*D[k]+.59*D[k+1]+.11*D[k+2])/9180;const was=shade4[i]?.to;shade4[i]={to:l>(was===1?.38:.46)?1:0,v:shade4[i]?shade4[i].v:l>.42?1:0}}catch(e){shade4[i]??={to:0,v:0}}}
+  const o=shade4[i];o.v+=(o.to-o.v)*.15;x.fillStyle=`rgb(${[11,18,21].map(c=>Math.round(234+(c-234)*o.v))})`};
+ x.save();x.textBaseline='alphabetic';x.textAlign='center';
+ if(m<2&&facing4>0){x.font=font;tone(0,k=>see(L[k*2].o));for(const s of L){const o=see(s.o),l=see(s.l),r=see(s.r),t=see(s.t),W=2*s.W*zoom,H=s.H*zoom;x.globalAlpha=.4*(page?side4.v:1)*facing4;x.setTransform((r[0]-l[0])/W,(r[1]-l[1])/W,(o[0]-t[0])/H,(o[1]-t[1])/H,o[0],o[1]);x.fillText(s.c,0,0)}x.setTransform(1,0,0,1,0,0)}
+ x.font=font5;if(side.length){tone(1,k=>[cx-es*.35,cy-long*(k+.5)/6]);x.globalAlpha=.4*(page&&(m===2||best===2)?side4.v:1);x.textAlign='left';x.translate(cx,cy);x.rotate(-Math.PI/2);let n=0;for(const c of side){x.fillText(c,n,0);n+=wide4(c)}}
+ const own5=LINE.reduce((n,c)=>n+wide4(c),0);x.restore();if(page)m===2?reach([cx,cy],[cx,cy-own5]):reach(facing4>.3?see(L[0].l):null,see(L.at(-1).r))}
 // ---------- the number of the heart, as every code on fogday.com/qr has one: a new one with every heart, and no new heart gets one that was there before on the same device.
-// It is written after the handle, on the same line: @HEARTSF.CO • v.7KP4XR
+// It is written on the side of the frame, by sign()
 // The number says which heart it is: pixel or crystal, bare or with which sort of art. It is also in the page's address: fogday.com/heartsf/#7KP4XR brings that heart back
 const SORTS=['bare','look','blend','design','design','net','net'],plan=n=>{let h=n|0;h=Math.imul(h^h>>>16,0x85EBCA6B);h=Math.imul(h^h>>>13,0xC2B2AE35);h=(h^h>>>16)>>>0;return{kind:h&1,sort:SORTS[(h>>>1)%7]}};
 // It is written with six letters and digits: 481 million hearts. Left out are I, L, O, 0 and 1, which look alike, and A, E and U, so that no words come out. Small letters work too
@@ -956,7 +958,7 @@ async function lay(){try{await atWork();show4()}catch(e){}}
 // a design lies over the page by itself while there is one heart; with two it is drawn into the picture
 const show4=()=>{for(const b of[bench,other?.bench,spare])b?.f?.classList.toggle('on',b===bench&&!other&&laid())};
 // another heart has come to the front: its icon and its number
-const front4=()=>{marks();shade4=null;try{history.replaceState({auto:!settle4},'','#'+no4)}catch(e){}cv.setAttribute('aria-label','A floating heart over the scene from your camera. Number '+no4)};
+const front4=()=>{marks();shade4=[];try{history.replaceState({auto:!settle4},'','#'+no4)}catch(e){}cv.setAttribute('aria-label','A floating heart over the scene from your camera. Number '+no4)};
 const news=()=>{if(Presets.waiting&&!noted){noted=true;say('Your presets, not published yet',3500)}};
 function bare(){if(!painted)return;painted=false;studio?.glass();lay()}
 const marks=()=>{$('kind').dataset.kind=kind?'pixel':'crystal';$('kind').setAttribute('aria-label',kind?'Pixel heart. Switch to the crystal heart':'Crystal heart. Switch to the pixel heart');$('art').setAttribute('aria-pressed',!!(painted||skin))};
@@ -1017,7 +1019,7 @@ async function card(){const w=1080,h=1440,k=w/cv.clientWidth,x=pen(w,1920);x.fil
 // what is above and below the frame: the rest of the page's picture, camera or stars, and where that ends its mirror image, as around the frame on the page
 function beyond(x,w,h,k){const f=frame(),cam4=!starlit&&raw,s=cam4?cam:$('cosmos'),[sx,sy]=cam4?shown(f):[1,1],P=f[4]/sx*k,Q=f[5]/sy*k,X=(f[4]/2-f[0])*k,Y=(f[5]/2-f[1])*k;
  x.save();for(const r of[-1,0,1]){x.save();x.translate(X,Y+r*Q);x.scale(cam4?mirror:1,r?-1:1);x.drawImage(s,-P/2,-Q/2,P,Q);x.restore()}x.restore()}
-function layout(x,w,h,k){x.drawImage(cv,0,0,w,h);if(studio&&laid()&&!other)x.drawImage(studio.canvas,0,0,w,h);shade4=null;{const p=pen(w,h);sign(p,w,h);x.drawImage(p.canvas,0,0)}x.textAlign='center';x.textBaseline='alphabetic';
+function layout(x,w,h,k){x.drawImage(cv,0,0,w,h);if(studio&&laid()&&!other)x.drawImage(studio.canvas,0,0,w,h);shade4=[];{const p=pen(w,h);sign(p,w,h);x.drawImage(p.canvas,0,0)}x.textAlign='center';x.textBaseline='alphabetic';
  const{L,x:X,y:Y,size}=line4;x.font=FONT(size);x.fillStyle='#eaeaea';L.forEach((t,i)=>{const m=x.measureText('x'),b=Y+size*1.125*(i+.5)+(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;x.shadowColor='#0004';x.shadowBlur=4*k;x.shadowOffsetY=0;x.fillText(t,X,b);x.shadowColor='#0008';x.shadowBlur=2*k;x.shadowOffsetY=0;x.fillText(t,X,b);x.shadowColor='transparent';x.shadowBlur=0});
  if(starlit){const f=frame();x.save();x.translate(-f[0]*k,-f[1]*k);sky.fly(x,f[4]*k,f[5]*k,performance.now()/1000,true,k);x.restore()}smoke(x,w,h);
  // the frame, a little inside the picture's edge, the label on its line and the city and the GPS position inside it. The position is sent without its seconds, so that it tells the neighborhood and not the house
