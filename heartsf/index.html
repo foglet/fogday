@@ -94,7 +94,7 @@ button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 /* words with letters that Silkscreen does not have are all in Heart Pixel, and those of scripts that no pixel font joins well in the device's own font */
 main.world :is(#caption,#words){font-family:"Heart Pixel",var(--face)}
 main.own :is(#caption,#words){font-family:var(--face);font-weight:700}
-#gen{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:7px;background:none;color-scheme:normal;pointer-events:none;visibility:hidden}#gen.on{visibility:visible}
+.gen{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:7px;background:none;color-scheme:normal;pointer-events:none;visibility:hidden}.gen.on{visibility:visible}
 #tools{position:absolute;left:max(calc(12px + env(safe-area-inset-left,0px)),calc(50% - max(var(--wide)/2,160px)));bottom:calc(var(--bar) + 14px + env(safe-area-inset-bottom,0px));display:flex;gap:6px;margin-left:-2px}   /* the drawings of the outer icons stand 8 px inside the frame's side lines */
 #flip{position:absolute;right:max(calc(12px + env(safe-area-inset-right,0px)),calc(50% - max(var(--wide)/2,160px)));bottom:calc(var(--bar) + 14px + env(safe-area-inset-bottom,0px));margin-right:-4.3px}
 #tools button,#flip,#two{width:48px;height:44px;padding:0;display:grid;place-items:center;background:none;border:0;color:var(--ink)}
@@ -215,14 +215,15 @@ const block=()=>Math.max(1,lines().length)*big()*1.125;
 const geom=(w,h)=>{const k=w/(cv.clientWidth||w),on=Math.min(1,tall/18),z=Math.min(w/2.3,(h-(tall+on*52+low)*k)/(2.5-.36*on));return{z,up:(tall+on*22+low)*k*.5+on*Math.max(0,.04*z)}};
 // The visitor may make the heart larger or smaller (size4) and put it elsewhere (at4: right and down, in widths of the frame), and the words too
 let lift4=0,up5=false,press=0;   // up5: held down for a moment, so the heart is off its place and one finger moves it. lift4: how far it has come up, 0 to 1
-// One heart or two, never more. What is here is the heart in front, the one that was touched last; the one behind it waits in other, and swap() exchanges them. Both wear the same art and have one number.
+// One heart or two, never more. What is here is the heart in front, the one that was touched last; the one behind it waits in other, and swap() exchanges them. Each has its own kind, art and number; the buttons on the left are for the one in front.
+// bench: the page at /plexus that makes this heart's designs, one for each. spare: that of a heart that was taken away, for the next one
 // who: 0 or 1, for the place each takes in a pair. own: the visitor has put it where it is. aim4: size and place it is on its way to while back4 is on
-let other=null,who=0,own=false,aim4=[1,0,0];const PAIR=[[.58,-.19,-.09],[.58,.19,.11]];
-const swap=()=>{const o=other;other={turnq,spin,home,held,size4,at4,back4,lift4,up5,who,own,aim4,bob,lean,idle};({turnq,spin,home,held,size4,at4,back4,lift4,up5,who,own,aim4,bob,lean,idle}=o)};
+let other=null,bench={},spare=null,who=0,own=false,aim4=[1,0,0];const PAIR=[[.58,-.19,-.09],[.58,.19,.11]];
+const swap=()=>{const o=other;other={turnq,spin,home,held,size4,at4,back4,lift4,up5,who,own,aim4,bob,lean,idle,kind,skin,since,painted,studio,bench,no4};({turnq,spin,home,held,size4,at4,back4,lift4,up5,who,own,aim4,bob,lean,idle,kind,skin,since,painted,studio,bench,no4}=o)};
 const homing=()=>{aim4=other?PAIR[who]:[1,0,0];back4=true;own=false};
 // which of the two is under a finger: the one in front, unless only the other one is
 const away4=(x,y)=>{const r=cv.getBoundingClientRect(),w=cv.clientWidth,h=cv.clientHeight,g=now4(w,h);return Math.hypot(x-r.left-w/2-g.x,y-r.top-h/2+g.up)/g.z};
-const pick4=(x,y)=>{if(!other||away4(x,y)<1)return;const a=away4(x,y);swap();if(away4(x,y)<Math.min(1.3,a)){other.held=other.up5=false;puffs=[];heat=0}else swap()};
+const pick4=(x,y)=>{if(!other||mixing||away4(x,y)<1)return;const a=away4(x,y);swap();if(away4(x,y)<Math.min(1.3,a)){other.held=other.up5=false;puffs=[];heat=0;front4()}else swap()};
 let size4=1,at4=[0,0],back4=false,text4=[0,0];   // text4: how far the words have been moved, in widths of the frame
 const now4=(w,h)=>{const g=geom(w,h);return{z:g.z*size4*(1+.07*lift4),x:at4[0]*w,up:g.up-at4[1]*w,was:g}};
 const put5=(s,x,y)=>{size4=Math.max(.35,Math.min(1.5,s));const w=cv.clientWidth||1,h=cv.clientHeight||1,up=geom(w,h).up/w,H=h/w/2;at4=[Math.max(-.42,Math.min(.42,x)),Math.max(up-H+.1,Math.min(up+H-.1,y))]};
@@ -655,7 +656,8 @@ function surround(){if(starlit||!raw)return;const c=$('around');
  for(const[a,b,p,q]of[[0,0,w,T],[0,B,w,h],[0,T,L,B],[R,T,w,B]])if(p>a&&q>b){g.scissor(a,h-q,p-a,q-b);g.drawArrays(g.TRIANGLES,0,3)}}
 // put a look on. Settings a recipe does not name are 0
 const VEC=['tink','tpap','pal','bg','ink','paper','ssh','shi','duoA','duoB','pr','wc'];
-function wear(R){if(!gl)return;skin=R;since=performance.now();if(!R||gl.isContextLost())return;looks??=make(LOOKV,LOOK);gl.useProgram(looks.p);
+function wear(R){if(!gl)return;skin=R;since=performance.now();if(R&&!gl.isContextLost())dress(R)}
+function dress(R){looks??=make(LOOKV,LOOK);looks.on=R;gl.useProgram(looks.p);
  for(const n in looks.u){if(['sc','rear','form','worn','hang','res','off','put','aR','zoom','mir','front'].includes(n))continue;VEC.includes(n)?R[n]&&gl.uniform3fv(looks.u[n],R[n]):gl.uniform1f(looks.u[n],R[n]||0)}}
 if(!gl)$('hint').textContent='This browser cannot draw the heart';
 const load=(n,src,w,h)=>{const t=tex[n];if(!t)return;gl.activeTexture(gl.TEXTURE0+t.i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);gl.generateMipmap(gl.TEXTURE_2D);t.w=w;t.h=h;t.src=src;t.cut=null};
@@ -686,7 +688,7 @@ function draw(w,h,n4=fine){if(!other||!gl||!plain||gl.isContextLost())return dra
 // a design that otherwise lies over the page on a canvas of its own is put into the picture
 function gems4(){gl.activeTexture(gl.TEXTURE4);if(!jewels){jewels=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,jewels);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)}gl.bindTexture(gl.TEXTURE_2D,jewels);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,studio.canvas);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)}
 function over4(w,h){if(!studio||!laid())return;gems4();room.lay??=make(HERE,OVER);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(room.lay.p);gl.uniform2f(room.lay.u.size,w,h);gl.uniform1f(room.lay.u.much,1);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND)}
-function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}const G4=now4(w,h);zoom=G4.z;
+function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return;if(skin&&looks?.on!==skin)dress(skin);if(!hearts[kind])ready(kind);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}const G4=now4(w,h);zoom=G4.z;
  // turn left and right, then nod, then lean
  const y=sway.y+idle,n=sway.x,z=sway.z+lean,a=Math.cos(y),b=Math.sin(y),c=Math.cos(n),d=Math.sin(n),e=Math.cos(z),f=Math.sin(z),R=[a,d*b,-c*b,0,c,d,b,-d*a,c*a];
  for(let k=0;k<9;k+=3){const p=R[k],q=R[k+1];R[k]=e*p-f*q;R[k+1]=f*p+e*q}
@@ -872,11 +874,15 @@ let told4=+kept('heartsf-moves',0)||0,said4=false;
 const tip=()=>{if(said4||told4>=9||pts.size||!$('ask').hidden||$('hint').textContent||document.activeElement===cap||$('send').disabled)return;said4=true;say('Hold to move. Pinch to resize.',5000)};
 {let n=0;const T=setInterval(()=>{if(said4||told4>=9)return clearInterval(T);if($('ask').hidden&&!document.hidden&&++n>7)tip()},1000)}
 // the button with a plus adds the second heart; with a minus it takes away the one in front
-const twin=()=>{const b=$('two');b.dataset.n=other?2:1;b.setAttribute('aria-label',other?'Remove a heart':'Add a second heart');$('gen')?.classList.toggle('on',laid()&&!other)};
-$('two').onclick=()=>{if(!gl||pts.size)return;puffs=[];heat=0;
- if(other){swap();other=null;if(!own){aim4=[1,0,0];back4=true}}
+const twin=()=>{const b=$('two');b.dataset.n=other?2:1;b.setAttribute('aria-label',other?'Remove a heart':'Add a second heart');show4()};
+$('two').onclick=()=>{if(!gl||pts.size||mixing)return;puffs=[];heat=0;settle4=true;
+ if(other){swap();spare=other.bench;other=null;spare.g?.glass();if(!own){aim4=[1,0,0];back4=true}front4()}
  else{if(own)who=at4[0]>0?1:0;else{who=0;aim4=PAIR[0];back4=true}
-  const w=1-who,P=PAIR[w];other={turnq:[0,0,0,1],spin:[0,0,0],home:null,held:false,size4:.35,at4:[P[1],P[2]],back4:true,lift4:0,up5:false,who:w,own:false,aim4:P,bob:0,lean:0,idle:0};swap();said4=false;setTimeout(tip,900)}
+  const w=1-who,P=PAIR[w],b=spare||{};spare=null;other={turnq:[0,0,0,1],spin:[0,0,0],home:null,held:false,size4:.35,at4:[P[1],P[2]],back4:true,lift4:0,up5:false,who:w,own:false,aim4:P,bob:0,lean:0,idle:0,kind,skin:null,since:0,painted:false,studio:b.g||null,bench:b,no4:''};swap();
+  // it comes with art of its own
+  renumber(fresh4(kind,'bare'));mixing=true;Presets.load().then(()=>make4(Presets.wand?'look':'design')).catch(()=>{}).finally(()=>{mixing=false;marks()});
+  if(!navigator.connection?.saveData)setTimeout(()=>{if(bench===b||other?.bench===b)enter(b).catch(()=>{})},1500);
+  said4=false;setTimeout(tip,900)}
  twin();$('told').textContent=other?'Two hearts':'One heart'};
 // ---------- the phone moves the heart. It hangs in the air by itself: turn the phone and it slides and turns the other way, then drifts back.
 // Turns come from the orientation, compared from one reading to the next (its three angles jump about when a phone is held upright, their
@@ -912,9 +918,8 @@ for(const t of['gesturestart','gesturechange'])addEventListener(t,e=>e.preventDe
 // The wand puts a new look on, a different one every time, on the heart that is showing
 // ---------- designs. The page at /plexus makes them: it runs in a see-through frame over the scene, and this page tells it when to draw and how the heart is turned.
 // First the shape, then a design on it, then the message on the design. Every tap brings another design; the message stays
-let opening=null;
-const enter=()=>opening??=new Promise((yes,no)=>{const f=document.createElement('iframe');f.id='gen';f.title='';f.tabIndex=-1;f.setAttribute('aria-hidden','true');f.src='../plexus/?v=15#s=28&a=1&u=0&v=0.6&bo=0&d=0&h=0&ui=0&host=1';
- let n=0;const look=setInterval(()=>{let g=null;try{g=f.contentWindow.Plexus}catch(e){}if(g?.ok()){clearInterval(look);studio=g;yes(g)}else if(++n>120){clearInterval(look);f.remove();opening=null;no(Error('no studio'))}},100);$('caption').before(f)});
+const enter=(b=bench)=>b.wait??=new Promise((yes,no)=>{const f=document.createElement('iframe');f.className='gen';f.title='';f.tabIndex=-1;f.setAttribute('aria-hidden','true');f.src='../plexus/?v=15#s=28&a=1&u=0&v=0.6&bo=0&d=0&h=0&ui=0&host=1';
+ let n=0;const look=setInterval(()=>{let g=null;try{g=f.contentWindow.Plexus}catch(e){}if(g?.ok()){clearInterval(look);b.g=g;b.f=f;if(bench===b)studio=g;else if(other?.bench===b)other.studio=g;yes(g)}else if(++n>120){clearInterval(look);f.remove();b.wait=null;no(Error('no studio'))}},100);$('caption').before(f)});
 const atWork=async()=>{await Presets.load();const g=studio?.ok()?studio:await enter();if(!g.dressed){g.dressed=true;g.glass()}return g};
 // the words on the page, where draw() put them
 const pad4=CSS.supports('-webkit-touch-callout','none')?3:0;   // an iPhone keeps 3 px free on both sides of a text area
@@ -924,7 +929,11 @@ function spell(){const e=$('words'),{L,x,y,size}=line4,k=(cv.clientWidth||1)/(cv
  const c=cap.style;c.left=X-wide/2+'px';c.top=Y-14+'px';c.width=wide+'px';c.height=tall4+28+'px';$('pencil').style.transform=`translate(${X+last/2+8}px,${Y+tall4-z}px)`}
 let noted=false;
 // lay: the design shows, or does not
-async function lay(){try{await atWork();$('gen').classList.toggle('on',laid()&&!other)}catch(e){}}
+async function lay(){try{await atWork();show4()}catch(e){}}
+// a design lies over the page by itself while there is one heart; with two it is drawn into the picture
+const show4=()=>{for(const b of[bench,other?.bench,spare])b?.f?.classList.toggle('on',b===bench&&!other&&laid())};
+// another heart has come to the front: its icon and its number
+const front4=()=>{marks();shade4=shade5=null;try{history.replaceState({auto:!settle4},'','#'+no4)}catch(e){}cv.setAttribute('aria-label','A floating heart over the scene from your camera. Number '+no4)};
 const news=()=>{if(Presets.waiting&&!noted){noted=true;say('Your presets, not published yet',3500)}};
 function bare(){if(!painted)return;painted=false;studio?.glass();lay()}
 const marks=()=>{$('kind').dataset.kind=kind?'pixel':'crystal';$('kind').setAttribute('aria-label',kind?'Pixel heart. Switch to the crystal heart':'Crystal heart. Switch to the pixel heart');$('art').setAttribute('aria-pressed',!!(painted||skin))};
@@ -1019,7 +1028,7 @@ function vent(){const t=performance.now()/1000,out=starlit&&sky.near(t);if(!puff
 
 // The next frame is asked for first and a frame that goes wrong is let go by, so nothing can stop the heart
 function go(now){if(!window.still)requestAnimationFrame(go);try{step(now)}catch(e){console.error(e);home=null;spin=[0,0,0];turnq=[0,0,0,1]}}
-function step(now){if(![...turnq,...spin,sway.x,sway.y,sway.z,drift.x,drift.y,push.x,push.y].every(Number.isFinite)){turnq=[0,0,0,1];spin=[0,0,0];home=null;other=null;twin();for(const o of[sway,drift,push])for(const k in o)o[k]=0}
+function step(now){if(![...turnq,...spin,sway.x,sway.y,sway.z,drift.x,drift.y,push.x,push.y].every(Number.isFinite)){turnq=[0,0,0,1];spin=[0,0,0];home=null;if(other){spare=other.bench;other=null;twin()}for(const o of[sway,drift,push])for(const k in o)o[k]=0}
  const lag=now-was;if(state==='on'&&!document.hidden&&lag<400){slow+=lag;if(++count===45){if(slow/count>38){if(fine>1)fine=1;else if(scale>.55){scale*=.8;fit()}}slow=count=0}}
  const dt=Math.min(.05,(now-was)/1000);was=now;
  for(let i=other?2:1;i--;){if(!held){
