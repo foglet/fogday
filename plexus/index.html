@@ -588,8 +588,8 @@ let G=null, made={};
 // new points for the heart, spread anew over the same smooth body, so that no two networks are linked alike. Its height comes from Curve; the outline gets points of its own
 function rearrange(){ const C=curve(), d=C.data(), at=(x,y)=>{ const i=Math.abs(x)/1.12*(C.W-1), j=(y+.9925)/1.96*(C.H-1); return i>=C.W-1||j<0||j>=C.H-1?-1:d[(Math.round(j)*C.W+Math.round(i))*4]; }, R=Math.random, c=[], put=(x,y,z)=>c.push([x,y,z]);
   const turn=R()*6.28; for(let k=0;k<240;k++){ const q=turn+k*6.28318/240; let l=0; while(l<1.4&&at(Math.cos(q)*l,Math.sin(q)*l)>0) l+=.004; put(Math.cos(q)*(l-.004),Math.sin(q)*(l-.004),0); }
-  for(let k=0;k<9000&&c.length<2400;k++){ const x=R()*2-1, y=R()*1.75-.88, u=at(x,y); if(u>.004) put(x,y,(R()<.5?-1:1)*20/36*Math.sqrt(u)); }
-  const k=R()*c.length|0; [c[0],c[k]]=[c[k],c[0]]; G=made['1']={key:'1',p:spread(c,MAXN),area:5.4,half:[1,.88]}; }
+  for(let k=0;k<9000&&c.length<2400;k++){ const x=R()*2-1, y=R()*1.75-.88, z=R()<.5?-1:1, u=at(x,y); if(u>.004) put(x,y,z*20/36*Math.sqrt(u)); }
+  const k=R()*240|0; [c[0],c[k]]=[c[k],c[0]]; G=made['1']={key:'1',p:spread(c,MAXN),area:5.4,half:[1,.88]}; }
 function shape(a,x,ff=set.xf){
   const key=a+(a===4?Math.round(ff)+'|'+x:''); if(G?.key===key) return G; if(made[key]) return G=made[key];
   const R=Math.random, many=2600; let p, area, half=[1,1];
@@ -1030,7 +1030,7 @@ function svg(){
       for(let i=0;i<many;i++){ const u=(fr(.5+i*.7548777)-.5)*S/W+.5, v=(fr(.5+i*.5698403)-.5)*S/H+.5; if(u<0||u>1||v<0||v>1) continue; const c=see(u,v); let b=lum(c); if(dark) b=1-b; b=one(Math.pow(b*1.25,1.15)); const w=Math.min(1,Math.max(0,(b-(i+.5)/many+.01)/.11)), rad=S*.0023*now.sz*w*w*(3-2*w)*(.65+.6*b); if(rad<.25) continue; const top=Math.max(...c,.12); out.push(`<circle cx="${n1(u*W)}" cy="${n1(H-v*H)}" r="${n2(rad)}" fill="${hex(dark?c.map(q=>q*.45):c.map(q=>q/top*(.6+.4*b)))}"/>`); } out.push('</g>'); } }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" ${box}><title>Plexus</title><defs>${defs.join('')}</defs>${out.join('')}</svg>`;
 }
-return {paint, sow, svg, rearrange, glass:v=>{ clear=v; }, entire:v=>{ whole=v; typeAt=-9; }, letter:o=>{ lettering=o; typeKey=''; }, forget:()=>{ made={}; G=null; typeKey=''; vine=null; board=null; }, hand, poke, full:()=>!!shot.full, ok:()=>!gl.isContextLost()};
+return {paint, sow, svg, rearrange, glass:v=>{ clear=v; }, entire:v=>{ whole=v; typeAt=-9; }, letter:o=>{ lettering=o; typeKey=''; }, forget:()=>{ made={}; G=null; typeKey=''; vine=null; board=null; }, still:()=>{ flow=0; }, hand, poke, full:()=>!!shot.full, ok:()=>!gl.isContextLost()};
 })();
 
 // ---------- the picture on the page
@@ -1131,7 +1131,15 @@ $('mix').onclick=()=>{keep();const R=(a,b)=>a+Math.random()*(b-a),any=a=>a[Math.
  plexus.sow(set.s);show()};
 
 // Chance without favorites: things are dealt from a shuffled deck, so each comes up once before any comes back, and never twice in a row. The deck is kept in this browser and goes on at the next visit
-const deal=(name,n)=>{let D={};try{D=JSON.parse(localStorage['plexus-deck']||'{}')||{}}catch(e){}D={...deal.D,...D};let[last=-1,...left]=Array.isArray(D[name])?D[name]:[];left=left.filter(i=>Number.isInteger(i)&&i>=0&&i<n);
+// A heart on fogday.com/heartsf has a number, and the number decides everything here: while it is drawn, chance is a fixed row of numbers that starts from it, and nothing that was shown before counts.
+// So the order and the number of the draws below, and the lists they draw from, are part of what a number means: a change there changes what old numbers bring back.
+// again: for a new number the host wants something not seen lately. If this one is not, it is given back at once and the host tries the next number
+let fixed=null;const AGAIN={},row=n=>{let a=Math.imul(n,0x9E3779B1)|0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+let lately=null;const recent=()=>{if(!lately){try{lately=JSON.parse(localStorage['plexus-lately']||'{}')}catch(e){}if(!lately||typeof lately!=='object')lately={}}return lately};
+function numbered(n,again,f){const chance=Math.random;fixed={again,had:{}};Math.random=row(n);try{const o=f(),L=recent();for(const k in fixed.had)L[k]=[...(Array.isArray(L[k])?L[k]:[]),fixed.had[k][0]].slice(-fixed.had[k][1]);try{localStorage['plexus-lately']=JSON.stringify(L)}catch(e){}return o}
+ catch(e){if(e===AGAIN)return null;throw e}finally{Math.random=chance;fixed=null}}
+const deal=(name,n)=>{if(fixed){const i=Math.random()*n|0;if((name==='art'||name==='hue')&&!fixed.had[name]){if(fixed.again&&recent()[name]?.includes?.(i))throw AGAIN;fixed.had[name]=[i,Math.floor(n*.6)]}return i}
+ let D={};try{D=JSON.parse(localStorage['plexus-deck']||'{}')||{}}catch(e){}D={...deal.D,...D};let[last=-1,...left]=Array.isArray(D[name])?D[name]:[];left=left.filter(i=>Number.isInteger(i)&&i>=0&&i<n);
  if(!left.length){left=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i--){const j=Math.random()*(i+1)|0;[left[i],left[j]]=[left[j],left[i]]}if(n>1&&left.at(-1)===last)left.unshift(left.pop())}
  const i=left.pop();D[name]=[i,...left];deal.D=D;try{localStorage['plexus-deck']=JSON.stringify(D)}catch(e){}return i};
 let wore=-1;
@@ -1143,8 +1151,8 @@ const SECOND=PATTERNS.map((_,i)=>i).filter(i=>i<8||i>12),blend=()=>{const R=(a,b
 // No pattern twice: which patterns, how they are mixed and how they are folded is remembered in this browser, and what has been shown does not come again. There are more than 10,000 of these, and each gets new colors, turns and sizes
 const SEEN='plexus-seen';let seen=null;
 const fresh=k=>{if(!seen){try{seen=new Set(JSON.parse(localStorage[SEEN]||'[]'))}catch(e){seen=new Set()}}const alone=k>7&&k<13;let o,id,n=0;
- do{o=blend();if(alone&&k!==9)o.pf=0;if(o.pk===k)o.pm=0;o.dv=Math.random()*100|0;if(k===12)o.pv=o.dv*9+1;id=[alone&&k!==9&&!o.pm?o.dv+1:0,k,o.pm?o.pk+1:0,o.pm,o.pf].reduce((s,v)=>s*32+v,0)}while(seen.has(id)&&++n<400);
- seen.add(id);try{localStorage[SEEN]=JSON.stringify([...seen].slice(-20000))}catch(e){}return o};
+ do{o=blend();if(alone&&k!==9)o.pf=0;if(o.pk===k)o.pm=0;o.dv=Math.random()*100|0;if(k===12)o.pv=o.dv*9+1;id=[alone&&k!==9&&!o.pm?o.dv+1:0,k,o.pm?o.pk+1:0,o.pm,o.pf].reduce((s,v)=>s*32+v,0)}while(!fixed&&seen.has(id)&&++n<400);
+ if(fixed?.again&&seen.has(id))throw AGAIN;seen.add(id);try{localStorage[SEEN]=JSON.stringify([...seen].slice(-20000))}catch(e){}return o};
 // the pattern drawn over again: with a pen, in dots or as grown stripes
 const REDRAWN=[R=>({pl:1,ps:deal('pen',9),pn:Math.round(R(60,120)),pw:Math.round(R(80,300)),kp:R(.1,.3)}),R=>({st:1,sd:R(9000,14000),sz:R(.8,1.5),kp:R(.05,.25)}),R=>({tu:1,tg:Math.round(R(380,640)),tr:R(.75,1),kp:R(.1,.3)}),R=>({pl:1,ps:deal('pen',9),pn:Math.round(R(80,140)),pw:Math.round(R(100,360)),kp:R(0,.2)})];
 function design(){const R=(a,b)=>a+Math.random()*(b-a),any=a=>a[Math.random()*a.length|0],H=[350,345,355,335,12,28,45,95,150,175,200,222,262,300],h=(H[deal('hue',H.length)]+R(-8,8)+360)%360,g=(h+any([0,0,24,-30,165,190,140])+360)%360,pale=Math.random()<.38,net=Math.random();const k=wore=deal('art',PATTERNS.length),mixed=fresh(k),redraw=k<8&&Math.random()<.45||k>12&&Math.random()<.16?deal('redraw',REDRAWN.length):-1;
@@ -1158,19 +1166,20 @@ function design(){const R=(a,b)=>a+Math.random()*(b-a),any=a=>a[Math.random()*a.
  show();return PATTERNS[k]}
 // The plexus itself: points, linked to their neighbors. Nothing here is a recipe: the points are spread anew each time, and dots, links, faces, light and what lies under them are drawn by lot, each apart from the others.
 // What was drawn is remembered with the patterns, so no network comes back either
-function web(){const R=(a,b)=>a+Math.random()*(b-a),lot=(...a)=>a[Math.random()*a.length|0];let o,id,n=0,name;if(!seen)fresh(0);
+function web(){const R=(a,b)=>a+Math.random()*(b-a),lot=(...a)=>a[Math.random()*a.length|0];let o,id,n=0,name;if(!seen){try{seen=new Set(JSON.parse(localStorage[SEEN]||'[]'))}catch(e){seen=new Set()}}
  do{const dots=lot('fine','plain','plain','large','glass','none'),links=lot('fine','plain','plain','thick','none'),faces=lot(0,0,1,2,3),beams=Math.random()<.28,under=Math.random()<.35,many=dots==='large'||dots==='glass'||links==='thick'?R(70,240):R(140,links==='fine'?620:460);
   if(links==='none'&&(!faces||dots==='fine')||dots==='none'&&links==='none'){n++;continue}
   o={n:Math.round(faces?Math.max(many,190):many),l:R(.72,links==='fine'?1.35:1.08),i:{fine:R(.45,.75),plain:R(.6,1.2),large:R(1.5,2.7),glass:R(1.3,2.4),none:0}[dots],m:dots==='glass'?R(.7,1):0,t:{fine:R(.6,.95),plain:R(.7,1.4),thick:R(1.7,2.9),none:0}[links],j:beams?R(.6,1):0,e:faces===1||faces===3?R(.5,1):0,q:faces>1?R(.5,1):0,r:R(.4,.95),gw:Math.random()<.35?R(.3,.8):0,under};
   const h=R(0,360),g=h+lot(20,-30,60,90,120,150,165,180,200,250),deep=Math.random()<.7;o.h1=(h%360+360)%360;o.g1=(g%360+360)%360;o.deep=deep;
   name=(beams?'Beams':faces===2?'Triangles':faces?'Facets':dots==='large'||dots==='glass'?'Constellation':links==='thick'?'Net':links==='fine'?'Web':'Network');
-  id=['n',dots,links,faces,+beams,+under,Math.round(o.n/30),Math.round(o.h1/20),Math.round(o.g1/20),+deep].join('.')}while(!id||seen.has(id)&&++n<400);
- const below=design(),{h1,g1,deep,under,...rest}=o;seen.add(id);try{localStorage[SEEN]=JSON.stringify([...seen].slice(-20000))}catch(e){}plexus.rearrange();
+  id=['n',dots,links,faces,+beams,+under,Math.round(o.n/30),Math.round(o.h1/20),Math.round(o.g1/20),+deep].join('.')}while(!id||!fixed&&seen.has(id)&&++n<400);
+ if(fixed?.again&&seen.has(id))throw AGAIN;const below=design(),{h1,g1,deep,under,...rest}=o;seen.add(id);try{localStorage[SEEN]=JSON.stringify([...seen].slice(-20000))}catch(e){}plexus.rearrange();
  const sp=under&&!(wore>7&&wore<13)?R(.45,.85):0;Object.assign(set,{pl:0,st:0,tu:0,se:0,b:0,...rest,sp,c:[hsl(g1,R(.7,1),.95),hsl(g1,R(.85,1),R(.62,.72)),hsl(h1,R(.65,.95),deep?R(.14,.26):R(.32,.42)),hsl(g1,R(.8,1),R(.5,.6))].join('-')});
  show();return name+(sp?', '+below:'')}
 if(hosted&&plexus){let then=0,style=null;cv.style.cssText='position:fixed;inset:0;width:100%;height:100%;object-fit:fill';window.Plexus={canvas:cv,ok:plexus.ok,colors:()=>set.c,
   // a preset made on this page, or none for one at random. The scene, the place and the words are the host's
-  design(p){plexus.glass(false);if(p==='web')return web();if(p==null)return design();const o=read(p);set={...o,a:1,s:28,x:set.x,x2:'',tx:set.tx,ty:0,th:1,bo:0,d:0,h:0,g:0,b:0,z:1,u:0,n:o.n};wore=-1;show();return''},
+  // number: the heart's, which then decides it all. again: null comes back if it was seen lately
+  design(p,number,again){if(number){plexus.forget();plexus.still()}plexus.glass(false);if(p==null||p==='web'){const f=p==='web'?web:design;return number?numbered(number,again,f):f()}const o=read(p);set={...o,a:1,s:28,x:set.x,x2:'',tx:set.tx,ty:0,th:1,bo:0,d:0,h:0,g:0,b:0,z:1,u:0,n:o.n};wore=-1;show();return''},
   // the main color of a design that hides the heart below it, or nothing
   cover:()=>{const c=cols(set.c),k=now.se<.02?1:0;return[...c[2].map((v,i)=>v*.87+c[1][i]*.13),k]},
   // whether nothing of the heart below it can be seen
