@@ -75,7 +75,7 @@ body:not(.night) main::before{content:'';position:absolute;inset:-1px;border:1px
 body:not(.night) :is(#tools,#flip,#send) svg{filter:drop-shadow(0 0 1px #000a) drop-shadow(0 0 3px #0004)}
 .night{background:#06122b}
 /* The words under the heart are the text field itself: tap them to change them. Its letters show only while it is written in; otherwise #words, which the sent photo matches, stands in the same place */
-#caption{position:absolute;left:0;top:0;margin:0;padding:14px 0;border:0;border-radius:8px;outline:0;background:none;color:transparent;caret-color:var(--go);resize:none;overflow:hidden;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;font:400 16px/1.125 Silkscreen,var(--face);text-transform:none;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text;cursor:text}
+#caption{position:absolute;left:0;top:0;margin:0;padding:14px 0;border:0;border-radius:8px;outline:0;background:none;color:transparent;caret-color:var(--go);resize:none;overflow:hidden;touch-action:none;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;font:400 16px/1.125 Silkscreen,var(--face);text-transform:none;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text;cursor:text}
 #caption:focus{color:var(--ink);text-shadow:0 0 2px #0008,0 0 4px #0004}
 #caption:focus~#words,#caption:focus~#pencil{visibility:hidden}
 #caption::placeholder{color:var(--ink);opacity:.6;text-shadow:0 0 2px #0008,0 0 4px #0004}
@@ -211,12 +211,15 @@ function lines(){const t=words(),z=big(),most=room4(),key=t+'|'+z+'|'+most+'|'+d
  for(const word of t.split(/\s+/).filter(Boolean)){let w=word;if(L.length&&fits(L.at(-1)+' '+w)){L[L.length-1]+=' '+w;continue}while(w&&!fits(w)){let n=[...w];while(n.length>1&&!fits(n.join('')))n.pop();L.push(n.join(''));w=w.slice(L.at(-1).length)}if(w)L.push(w)}split=[key,L];return L}
 const block=()=>Math.max(1,lines().length)*big()*1.125;
 const geom=(w,h)=>{const k=w/(cv.clientWidth||w),on=Math.min(1,tall/18),z=Math.min(w/2.3,(h-(tall+on*52+low)*k)/(2.5-.36*on));return{z,up:(tall+on*22+low)*k*.5+on*Math.max(0,.04*z)}};
-// The visitor may make the heart larger or smaller (size4) and put it elsewhere (at4: right and down, in widths of the frame). The words stay where they are
-let size4=1,at4=[0,0],back4=false;
+// The visitor may make the heart larger or smaller (size4) and put it elsewhere (at4: right and down, in widths of the frame), and the words too
+let size4=1,at4=[0,0],back4=false,text4=[0,0];   // text4: how far the words have been moved, in widths of the frame
 const now4=(w,h)=>{const g=geom(w,h);return{z:g.z*size4,x:at4[0]*w,up:g.up-at4[1]*w,was:g}};
 const put5=(s,x,y)=>{size4=Math.max(.35,Math.min(1.5,s));const w=cv.clientWidth||1,h=cv.clientHeight||1,up=geom(w,h).up/w,H=h/w/2;at4=[Math.max(-.42,Math.min(.42,x)),Math.max(up-H+.1,Math.min(up+H-.1,y))]};
 // where the words are: under the tip, in whole pixels, and clear of the frame at the bottom. They stand still while the heart floats
-function stand(w,h){const k=w/(cv.clientWidth||w),size=big()*k,L=lines(),H=Math.max(1,L.length)*big()*1.125*k,{z,up}=geom(w,h),top=Math.min(h-(40+low)*k-H,h/2-up+z*.99+20*k);return{L,size,x:w/2,y:Math.round(top/k)*k}}
+function stand(w,h){const k=w/(cv.clientWidth||w),size=big()*k,L=lines(),H=Math.max(1,L.length)*big()*1.125*k,{z,up}=geom(w,h),top=Math.min(h-(40+low)*k-H,h/2-up+z*.99+20*k);
+ const[X,Y]=document.activeElement===cap?[0,0]:text4,W=w/k,side=Math.max(0,W/2-22-widest()/2);   // moved, but inside the frame, clear of the label, the number and the place. While they are written they are at home
+ return{L,size,x:(W/2+Math.round(Math.max(-side,Math.min(side,X*W))))*k,y:Math.round(Math.max(26,Math.min((h-H)/k-40-low,top/k+Y*W)))*k}}
+const widest=()=>{ruler.font=FONT(big());return Math.max(...(lines().length?lines():[cap.placeholder]).map(t=>ruler.measureText(t).width))};
 cap.onkeydown=e=>{if(!e.isComposing&&(e.key==='Enter'||e.key==='Escape')){e.preventDefault();cap.blur()}};
 document.fonts.load(FONT(16),words()||'A').catch(()=>{});
 
@@ -825,7 +828,15 @@ cv.onpointerup=cv.onpointercancel=e=>{if(!pts.delete(e.pointerId))return;if(pts.
 // Fingers beside the frame count for the heart too, and so does a second one that comes down on the words
 {const mine=(e,also='')=>!e.target.closest?.('button,#ask'+also),only=',#caption,#ig';
  document.addEventListener('touchstart',e=>{const many=e.touches.length>1,x=e.changedTouches[0].clientX,side=x<44||x>innerWidth-44;if(!e.cancelable||!mine(e,many?'':only)||!many&&!side)return;e.preventDefault();if(e.target!==cap)cap.blur()},{passive:false,capture:true});
- document.addEventListener('touchmove',e=>{if(e.cancelable&&pts.size)e.preventDefault()},{passive:false,capture:true});
+ document.addEventListener('touchmove',e=>{if(e.cancelable&&(pts.size||drag5?.on))e.preventDefault()},{passive:false,capture:true});
+ // The words: a tap writes, a drag moves them. They click into place in the middle and where they were at first
+ let drag5=null;const drop=e=>{if(drag5?.id!==e.pointerId)return;done5=drag5.on?e.timeStamp:-1e4;drag5=null};let done5=-1e4;
+ cap.addEventListener('pointerdown',e=>{if(drag5||document.activeElement===cap||e.button)return;const w=cv.clientWidth,h=cv.clientHeight,l=stand(w,h),t=text4;text4=[0,0];const o=stand(w,h);text4=t;drag5={id:e.pointerId,x:e.clientX,y:e.clientY,from:[l.x-o.x,l.y-o.y],on:false};try{cap.setPointerCapture(e.pointerId)}catch{}});
+ cap.addEventListener('pointermove',e=>{const d=drag5;if(d?.id!==e.pointerId)return;const X=e.clientX-d.x,Y=e.clientY-d.y;if(!d.on){if(Math.hypot(X,Y)<6)return;if(pts.size){drag5=null;return}d.on=true;word=null}
+  let x=d.from[0]+X,y=d.from[1]+Y;if(Math.abs(x)<7){x=0;if(Math.abs(y)<7)y=0}text4=[x/cv.clientWidth,y/cv.clientWidth]});
+ for(const t of['pointerup','pointercancel'])cap.addEventListener(t,drop);
+ cap.addEventListener('mousedown',e=>{if(document.activeElement!==cap)e.preventDefault()});
+ cap.addEventListener('click',e=>{if(e.timeStamp-done5<400){e.preventDefault();if(document.activeElement===cap)cap.blur()}else cap.focus()});
  let word=null;   // a finger on the words or the link: it counts once another one joins it
  for(const t of['pointerup','pointercancel'])document.addEventListener(t,e=>{if(word?.pointerId===e.pointerId)word=null},true);
  document.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||!mine(e))return;if(word&&document.activeElement!==cap){const f=word;word=null;cv.onpointerdown(f)}
@@ -872,7 +883,7 @@ const atWork=async()=>{await Presets.load();const g=studio?.ok()?studio:await en
 // the words on the page, where draw() put them
 const pad4=CSS.supports('-webkit-touch-callout','none')?3:0;   // an iPhone keeps 3 px free on both sides of a text area
 let stood='';
-function spell(){const e=$('words'),{L,x,y,size}=line4,k=(cv.clientWidth||1)/(cv.width||1),t=L.join('\n'),z=big(),X=x*k,Y=Math.round(y*k),wide=room4()+pad4*2,tall4=Math.max(1,L.length)*z*1.125,last=L.length?(ruler.font=FONT(z),ruler.measureText(L.at(-1)).width):(ruler.font=FONT(z),ruler.measureText(cap.placeholder).width),now=[t,X,Y,wide,last].join('|');
+function spell(){const e=$('words'),{L,x,y,size}=line4,k=(cv.clientWidth||1)/(cv.width||1),t=L.join('\n'),z=big(),X=x*k,Y=Math.round(y*k),wide=document.activeElement===cap?room4()+pad4*2:Math.min(room4(),Math.max(120,widest()+32))+pad4*2,tall4=Math.max(1,L.length)*z*1.125,last=L.length?(ruler.font=FONT(z),ruler.measureText(L.at(-1)).width):(ruler.font=FONT(z),ruler.measureText(cap.placeholder).width),now=[t,X,Y,wide,last].join('|');
  if(now===stood)return;stood=now;e.textContent=t;for(const f of['world','own'])e.parentNode.classList.toggle(f,face4(t)===f);e.style.fontSize=z+'px';e.style.transform=`translate(${X}px,${Y}px) translateX(-50%)`;
  const c=cap.style;c.left=X-wide/2+'px';c.top=Y-14+'px';c.width=wide+'px';c.height=tall4+28+'px';$('pencil').style.transform=`translate(${X+last/2+8}px,${Y+tall4-z}px)`}
 let noted=false;
