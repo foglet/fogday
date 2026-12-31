@@ -117,6 +117,7 @@ video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-event
 <button id="two" data-n="1" aria-label="Add a second heart"><svg viewBox="-12 -12 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M0 8.7C0.8 7.7 1.6 6.7 2.6 5.9C3.5 5 4.5 4.2 5.4 3.4C6.4 2.6 7.3 1.7 8.1 0.8C8.9 -0.1 9.5 -1.2 9.8 -2.3C10.1 -3.5 10 -4.9 9.4 -6C8.8 -7.1 7.8 -8 6.6 -8.4C5.4 -8.8 4.1 -8.7 2.9 -8.2C1.7 -7.8 0.7 -6.9 0 -5.9C-0.7 -6.9 -1.7 -7.8 -2.9 -8.2C-4.1 -8.7 -5.4 -8.8 -6.6 -8.4C-7.8 -8 -8.8 -7.1 -9.4 -6C-10 -4.9 -10.1 -3.5 -9.8 -2.3C-9.5 -1.2 -8.9 -0.1 -8.1 0.8C-7.3 1.7 -6.4 2.6 -5.4 3.4C-4.5 4.2 -3.5 5 -2.6 5.9C-1.6 6.7 -0.8 7.7 0 8.7z"/><path d="M-3.4 -1.2H3.4"/><path class="add" d="M0 -4.6V2.2"/></svg></button><button id="flip" aria-label="Turn on the camera"><svg class="off" viewBox="0 0 24 24" width="29" height="29" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.500 7.500h3l1.600-2.500h5.800l1.600 2.500h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><circle cx="12" cy="13.200" r="3.700"/></svg><svg class="on" viewBox="0 0 24 24" width="31" height="31" aria-hidden="true" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4.31 9.79A8 8 0 0 1 18.3 7.07M19.69 14.21A8 8 0 0 1 5.7 16.93" fill="none" stroke-width="1.05"/><path d="M20.83 10.31L20.43 5.41L16.18 8.74zM3.17 13.69L3.57 18.59L7.82 15.26z" fill="currentColor" stroke-width=".5"/></svg></button><p id="told" role="status"></p>
 <script src="hello.js?v=1"></script><script src="curve.js?v=10"></script><script src="presets.js?v=10"></script>
 <script>
+if(/^\?[0-9a-z]{8}$/.test(location.search))try{history.replaceState(history.state,'',location.pathname+location.hash)}catch(e){}   // see 'zoomed' below
 const $=i=>document.getElementById(i),cv=$('view'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const pen=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')};
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
@@ -920,7 +921,11 @@ document.addEventListener('dblclick',e=>{if(e.target!==cap)e.preventDefault()},t
  const unzoom=()=>{if(busy6||down||!zoomed()){if(!zoomed())tries=0;return}if(tries>5)return;const wide=tries++%2;busy6=1;m.content=wide?c.replace('width=device-width','width='+(document.documentElement.clientWidth+1)):c.replace('initial-scale=1','initial-scale=1,minimum-scale=1');scrollTo(0,0);
   setTimeout(()=>{m.content=c;setTimeout(()=>{busy6=0;unzoom()},120)},300)};
  for(const t of['touchstart','touchend','touchcancel'])addEventListener(t,e=>{down=e.touches.length;if(!down){tries=0;setTimeout(unzoom,350)}},{passive:true,capture:true});
- try{history.scrollRestoration='manual'}catch(e){}for(const t of['load','pageshow'])addEventListener(t,()=>{unzoom();setTimeout(unzoom,400)});visualViewport?.addEventListener('resize',unzoom)}
+ try{history.scrollRestoration='manual'}catch(e){}for(const t of['load','pageshow'])addEventListener(t,()=>{unzoom();setTimeout(unzoom,400)});
+ // Many refresh a page that is zoomed, and Safari then brings the zoom back. A page that opens zoomed opens once more under an address Safari has not seen, for which it remembers none. The heart's number goes along
+ let hands=false;addEventListener('pointerdown',()=>{hands=true},{once:true,capture:true});
+ addEventListener('pageshow',()=>{for(const ms of[250,900])setTimeout(()=>{if(hands||!zoomed())return;try{if(Date.now()-(+sessionStorage.anew||0)<8000)return;sessionStorage.anew=Date.now()}catch(e){return}location.replace(location.pathname+'?'+Date.now().toString(36)+location.hash)},ms)});
+ visualViewport?.addEventListener('resize',unzoom)}
 
 // ---------- the buttons on the left. The heart changes between crystal and pixel, and its picture shows which one is on; it also takes a Surprise look off.
 // The wand puts a new look on, a different one every time, on the heart that is showing
