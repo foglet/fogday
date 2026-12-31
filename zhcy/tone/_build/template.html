@@ -1763,12 +1763,21 @@ function loadCy(){
 /* tags: "tw" = a term common in Taiwan (a #tw on its list line). Search 台, 臺, tw or #tw lists them. */
 const isTW = w => !!(w && w.tags && w.tags.includes('tw'));
 let FTW = false;   // 台 TW on: only terms common in Taiwan
-const QUICK = ['s36', 'fifty', 'tclai', 'boba', 'colloq', 'glossary'];   // (2026-12-21) 36 and Chengyu added first   // quick-search chips under the search field, one per deck, in this order
+const QUICK = ['s36', 'fifty', 'tclai', 'boba', 'colloq', 'glossary', 'new'];   // new (meteor): always last   // (2026-12-21) 36 and Chengyu added first   // quick-search chips under the search field, one per deck, in this order
 /* 口语 and 词汇 chips (2026-12-14): the whole deck, newest first (AGE: every card's rank, newest 0, from added.json). */
 const AGE = new Map(/*AGE*/[].map((k, i) => [k, i])), BYAGE = new Set(['colloq', 'glossary']);
 const byAge = L => L.slice().sort((a, b) => (AGE.has(a.w.w) ? AGE.get(a.w.w) : 1e9) - (AGE.has(b.w.w) ? AGE.get(b.w.w) : 1e9));
 let FAV = false;   // the star in the field is on: the faves, newest first
 let FDK = null;   // the deck whose chip is on: that deck only, as a list in deck order
+/* New is preloaded (2026-12-30): Search opens on the newest cards, the meteor lit. It is only a starting list: typing,
+   another mode or the faves search everything as before, and an emptied field shows New again. Tapping any icon ends it
+   (a tapped meteor is a filter like the rest); opening Search with nothing chosen starts it again. */
+let PRE = false;
+function preNew(){
+  if(!PRE || window.QPV || FTW || FDK && FDK !== 'new') return;
+  const d = FMODE === 'py' && !FAV && !$('#fq').value.trim() ? 'new' : null;
+  if(d !== FDK){ FDK = d; paintFilters(); }
+}
 const inDeck = x => x.k === 'w' && DECKS[FDK].some(w => w.w === x.w.w);
 /* Hashtags: search by section. Each deck answers to its slug (#boba), its Chinese name (#口语) and the tags in
    DECK_TAGS (#food); a card's own tags (#tw, from its list line) work too. #food 糖 searches inside; #food #drinks
@@ -1977,7 +1986,7 @@ function searchLangs(q, hits){
 }
 /* runFind: the search for the current mode. 拼 (pinyin) is renderFind as it always was; the other modes are runMode
    (below), which also draws its card lists with renderFind(query, cards). */
-function runFind(){ if(FAV) return showFaves(); if(FMODE === 'py') renderFind(); else runMode(); }
+function runFind(){ preNew(); if(FAV) return showFaves(); if(FMODE === 'py') renderFind(); else runMode(); }
 function renderFind(qa, list){
   const q = typeof qa === 'string' ? qa : $('#fq').value, all = list || find(q), ul = $('#fList'), MAX = 80, out = [];
   const SL = searchLangs(q, all.slice(0, 240)), cjk = q.replace(/[^㐀-鿿]/g, '');
@@ -1988,7 +1997,7 @@ function renderFind(qa, list){
     const boba = !FAV && k === 'w' && hits.length && (FDK === 'boba' || FTAG && hits.every(x => BOBA_CAT.has(x.w.w)));
     const age = k === 'w' && BYAGE.has(FDK) && !q.trim();   // 口语 / 词汇 chip, nothing typed: one list, newest first
     const gloss = !FAV && !boba && !age && k === 'w' && hits.length && (FDK === 'glossary' || FTAG && hits.every(x => GLOSS_CAT.has(x.w.w)));
-    const res = window.QPV ? hits.slice(0, 40) : FAV || boba || gloss || age || FTAG && k === 'w' || FDK === 'fifty' || FDK === 'tclai' ? hits : hits.slice(0, MAX);   // Chengyu chip: both lists in full   // the whole boba / 词汇 deck, every section; a #tag lists every card it covers (#tea: boba teas + the Tea deck)
+    const res = window.QPV ? hits.slice(0, 40) : FAV || boba || gloss || age || FTAG && k === 'w' || FDK === 'fifty' || FDK === 'tclai' || FDK === 'new' ? hits : hits.slice(0, MAX);   // Chengyu chip: both lists in full   // the whole boba / 词汇 deck, every section; a #tag lists every card it covers (#tea: boba teas + the Tea deck)
     if(!res.length) return;
     const head = (t, ic) => { const h = document.createElement('li'); h.className = 'fh'; h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '3'); h.textContent = t;
       if(ic){ h.insertAdjacentHTML('afterbegin', ic.startsWith('<svg') ? ic : '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="' + ic + '"/></svg>'); } out.push(h); };
@@ -2058,10 +2067,10 @@ function paintQuick(){
 }
 $('#fqk').addEventListener('click', ev => {
   const b = ev.target.closest('button[data-d]'); if(!b) return;
-  FDK = FDK === b.dataset.d ? null : b.dataset.d; if(FDK){ FTW = false; favOff(); } paintFilters(); runFind();
+  PRE = false; FDK = FDK === b.dataset.d ? null : b.dataset.d; if(FDK){ FTW = false; favOff(); } paintFilters(); runFind();
 });
 $('#ftw').addEventListener('click', () => {
-  FTW = !FTW; if(FTW) FDK = null; paintFilters(); runFind();
+  PRE = false; FTW = !FTW; if(FTW) FDK = null; paintFilters(); runFind();
 });
 $('#fq').addEventListener('keydown', e => { if(e.key === 'Enter'){ const b = $('#fList .row'); if(b){ e.preventDefault(); b.click(); } } });
 $('#fList').addEventListener('click', ev => {
@@ -2947,7 +2956,7 @@ function view(v){
   $('#bEar').toggleAttribute('aria-current', v === 'ear'); if(v === 'ear') $('#bEar').setAttribute('aria-current', 'page');
   el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
   $('#trow').hidden = v === 'info' || v === 'find'; if(v === 'info' || v === 'find' || v === 'ear') fontPanel(false);
-  if(v === 'find'){ runFind(); loadCy(); if(matchMedia('(hover: hover)').matches) $('#fq').focus({preventScroll: true}); }
+  if(v === 'find'){ if(!FDK && !FTW && !FAV) PRE = true; runFind(); loadCy(); if(matchMedia('(hover: hover)').matches) $('#fq').focus({preventScroll: true}); }
   $('#vrt').disabled = v !== 'home';   // 直 belongs to the single card (dimmed elsewhere, so page 2 keeps its slots)
   /* Centre button: 單 on the grid (and info) opens the single word card; there, and in Ear Training, it is the game controller, back to the grid. */
   const f = $('#bfc');

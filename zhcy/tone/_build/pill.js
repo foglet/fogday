@@ -190,7 +190,7 @@
     else { was ||= {d: FDK, tw: FTW, fav: FAV, y: scrollY}; if(FAV) favOff(); FTW = b.id === 'ftw'; FDK = b.dataset.d || null; paintFilters(); window.QPV = true; try{ runFind(); } finally { window.QPV = false; } }   // the first screens only while sliding
     if(!calm()) $('#fList').animate([{opacity: .25}, {opacity: 1}], {duration: 180, easing: 'ease-out'});
   }
-  const keep = b => { quick(b); was = qAt = null; runFind(); };   // picked
+  const keep = b => { quick(b); was = qAt = null; PRE = false; runFind(); };   // picked
   FQ.addEventListener('pointerover', e => { if(e.pointerType !== 'mouse' || id !== null || e.buttons || VIEW !== 'find') return; const b = e.target.closest('button'); if(b) quick(b); });
   FQ.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse' && id === null) quick(null); });
   FQ.addEventListener('click', () => { if(qAt) quick(null); }, true);   // a click is still the button's own: on, or off again
