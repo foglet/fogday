@@ -80,7 +80,7 @@ body:not(.night) :is(#tools,#flip,#two,#send) svg{filter:drop-shadow(0 0 1px #00
 #caption:focus~#words,#caption:focus~#pencil{visibility:hidden}
 #caption::placeholder{color:var(--ink);opacity:.6;text-shadow:0 0 2px #0008,0 0 4px #0004}
 #pencil{position:absolute;left:0;top:0;width:14px;height:14px;fill:var(--ink);opacity:.7;filter:drop-shadow(0 0 2px #0009);pointer-events:none}   /* only on the page: the sent photo has none */
-button{position:absolute;font:inherit;text-transform:inherit;cursor:pointer;touch-action:manipulation}
+button{position:absolute;font:inherit;text-transform:inherit;cursor:pointer;touch-action:pan-x pan-y}
 button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 #send{left:50%;translate:-50% 0;bottom:calc(var(--bar) + 14px + env(safe-area-inset-bottom,0px));width:48px;height:44px;padding:0;display:grid;place-items:center;background:none;border:0;color:var(--ink)}
 #send .ring{transform-box:view-box;transform-origin:50% 50%;animation:beat 4s ease-in-out infinite}   /* outer ring beats outward, 15 times a minute; the disc and the rocket cut out of it stand still */
@@ -853,8 +853,8 @@ cv.onpointerup=cv.onpointercancel=e=>{if(!pts.delete(e.pointerId))return;if(pts.
 // A finger that comes down at the side of an iPhone's screen would start its swipe back to the page before, and a wide pinch easily does. The page takes those touches for itself, except on the buttons, the words and the link.
 // Fingers beside the frame count for the heart too, and so does a second one that comes down on the words
 {const mine=(e,also='')=>!e.target.closest?.('button,#ask'+also),only=',#caption,#ig';
- document.addEventListener('touchstart',e=>{const many=e.touches.length>1,x=e.changedTouches[0].clientX,side=x<44||x>innerWidth-44;if(!e.cancelable||!mine(e,many?'':only)||!many&&!side)return;e.preventDefault();if(e.target!==cap)cap.blur()},{passive:false,capture:true});
- document.addEventListener('touchmove',e=>{if(e.cancelable&&(pts.size||drag5?.on))e.preventDefault()},{passive:false,capture:true});
+ document.addEventListener('touchstart',e=>{const many=e.touches.length>1,x=e.changedTouches[0].clientX,side=x<44||x>innerWidth-44;if(!e.cancelable||!many&&(!side||!mine(e,only)))return;e.preventDefault();if(e.target!==cap)cap.blur()},{passive:false,capture:true});
+ document.addEventListener('touchmove',e=>{if(e.cancelable&&(e.touches.length>1||pts.size||drag5?.on))e.preventDefault()},{passive:false,capture:true});
  // The words: a tap writes, a drag moves them. They click into place in the middle and where they were at first
  let drag5=null;const drop=e=>{if(drag5?.id!==e.pointerId)return;done5=drag5.on?e.timeStamp:-1e4;drag5=null};let done5=-1e4;
  cap.addEventListener('pointerdown',e=>{if(drag5||document.activeElement===cap||e.button)return;const w=cv.clientWidth,h=cv.clientHeight,l=stand(w,h),t=text4;text4=[0,0];const o=stand(w,h);text4=t;drag5={id:e.pointerId,x:e.clientX,y:e.clientY,from:[l.x-o.x,l.y-o.y],on:false};try{cap.setPointerCapture(e.pointerId)}catch{}});
@@ -909,9 +909,17 @@ const motion=async e=>{if(settled||asking||e?.target.closest?.('button,#caption,
  asking=true;try{const a=await need.call(DeviceOrientationEvent);if(a==='granted'||e){a==='granted'?listen():settled=true;}}catch(x){}asking=false};
 for(const t of['touchend','click'])addEventListener(t,motion,true);motion();
 
-// The page is always at its own size. Safari keeps a zoom through a refresh, so one that is left over is undone
-for(const t of['gesturestart','gesturechange'])addEventListener(t,e=>e.preventDefault(),{passive:false});
-{const m=document.querySelector('meta[name=viewport]'),c=m.content,unzoom=()=>{if((visualViewport?.scale||1)<1.01||document.activeElement===cap)return;m.content=c.replace('initial-scale=1','initial-scale=1,minimum-scale=1');scrollTo(0,0);setTimeout(()=>m.content=c,300)};
+// The page is always at its own size. Safari zooms in on a pinch or a quick double tap whatever the page asks for, so both are taken from it. A button still counts every quick tap
+for(const t of['gesturestart','gesturechange','gestureend'])document.addEventListener(t,e=>e.preventDefault(),{passive:false,capture:true});
+document.addEventListener('dblclick',e=>{if(e.target!==cap)e.preventDefault()},true);
+{let last=-1e4,x=0,y=0;document.addEventListener('touchend',e=>{const p=e.changedTouches[0],quick=e.timeStamp-last<450&&Math.hypot(p.clientX-x,p.clientY-y)<60;last=e.timeStamp;x=p.clientX;y=p.clientY;
+ if(!quick||e.touches.length||!e.cancelable||e.target===cap||e.target.closest?.('#ig'))return;e.preventDefault();const b=e.target.closest?.('button');if(b&&!b.disabled&&b.contains(document.elementFromPoint(x,y)))b.click()},{passive:false})}
+// Safari keeps a zoom through a refresh too. One that got through is undone once the fingers are off, and again until it is gone: first by asking for the page's own size, then by a page a hair wider for a moment, which makes Safari lay it out anew
+{const m=document.querySelector('meta[name=viewport]'),c=m.content;let down=0,busy6=0,tries=0;
+ const zoomed=()=>(visualViewport?.scale||1)>1.01&&document.activeElement!==cap;
+ const unzoom=()=>{if(busy6||down||!zoomed()){if(!zoomed())tries=0;return}if(tries>5)return;const wide=tries++%2;busy6=1;m.content=wide?c.replace('width=device-width','width='+(document.documentElement.clientWidth+1)):c.replace('initial-scale=1','initial-scale=1,minimum-scale=1');scrollTo(0,0);
+  setTimeout(()=>{m.content=c;setTimeout(()=>{busy6=0;unzoom()},120)},300)};
+ for(const t of['touchstart','touchend','touchcancel'])addEventListener(t,e=>{down=e.touches.length;if(!down){tries=0;setTimeout(unzoom,350)}},{passive:true,capture:true});
  try{history.scrollRestoration='manual'}catch(e){}for(const t of['load','pageshow'])addEventListener(t,()=>{unzoom();setTimeout(unzoom,400)});visualViewport?.addEventListener('resize',unzoom)}
 
 // ---------- the buttons on the left. The heart changes between crystal and pixel, and its picture shows which one is on; it also takes a Surprise look off.
