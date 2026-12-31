@@ -32,13 +32,15 @@ main{position:absolute;inset:calc(30px + env(safe-area-inset-top,0px) + var(--ov
 #view{position:absolute;inset:0;width:100%;height:100%;display:block;border-radius:7px;touch-action:none;cursor:grab}
 h1{position:absolute;left:50%;translate:-50% 0;margin:0;white-space:nowrap}
 h1{top:-15px;padding:6px 10px;font-size:15px;line-height:1;font-weight:700;background:var(--panel);border:1px solid var(--line);border-radius:8px}
-/* Where the phone is: the city, bold, and the GPS position below it, in one box on the frame's lower line */
-#place{position:absolute;left:50%;translate:-50% 0;bottom:-13px;padding:4px 10px;text-align:center;white-space:nowrap;font-size:12px;line-height:16px;font-weight:400;font-variant-numeric:tabular-nums;text-transform:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;pointer-events:none}
+/* Where the phone is: the city, bold, and the GPS position below it. Plain letters at the bottom, inside the frame, without a box */
+#place{position:absolute;left:50%;translate:-50% 0;bottom:9px;text-align:center;white-space:nowrap;font-size:12px;line-height:16px;font-weight:400;font-variant-numeric:tabular-nums;text-transform:none;pointer-events:none;transition:color .4s}
+body:not(.night) #place{text-shadow:0 0 2px #000c,0 0 5px #000a,0 1px 8px #0008}
+body:not(.night) #place.dark{color:#0b1215;text-shadow:none}
 #place p{margin:0}#city{font-weight:700}
 /* Over the camera the label has no fill, only a light outline, like the frame's line; its letters have a dark shadow to show on bright scenes. The frame's line is off-white with a faint dark edge, so it shows on any scene. The line stops at it, so that it does not run through */
-body:not(.night) :is(h1,#place){background:none;border-color:#eaeaeacc;color:var(--ink);box-shadow:inset 0 0 0 .5px #0006;text-shadow:0 0 2px #000c,0 0 5px #000a,0 1px 8px #0008}
+body:not(.night) h1{background:none;border-color:#eaeaeacc;color:var(--ink);box-shadow:inset 0 0 0 .5px #0006;text-shadow:0 0 2px #000c,0 0 5px #000a,0 1px 8px #0008}
 body:not(.night) main{border-color:transparent}
-body:not(.night) main::before{content:'';position:absolute;inset:-1px;border:1px solid #eaeaeacc;box-shadow:inset 0 0 0 .5px #0006;border-radius:8px;pointer-events:none;--k:linear-gradient(#000,#000);-webkit-mask:var(--k) top/var(--top,0) 3px no-repeat,var(--k) bottom/var(--foot,0) 3px no-repeat,var(--k);-webkit-mask-composite:xor;mask:var(--k) top/var(--top,0) 3px no-repeat,var(--k) bottom/var(--foot,0) 3px no-repeat,var(--k);mask-composite:exclude}
+body:not(.night) main::before{content:'';position:absolute;inset:-1px;border:1px solid #eaeaeacc;box-shadow:inset 0 0 0 .5px #0006;border-radius:8px;pointer-events:none;--k:linear-gradient(#000,#000);-webkit-mask:var(--k) top/var(--top,0) 3px no-repeat,var(--k);-webkit-mask-composite:xor;mask:var(--k) top/var(--top,0) 3px no-repeat,var(--k);mask-composite:exclude}
 #hint{position:absolute;left:50%;top:34px;translate:-50% 0;margin:0;padding:8px 12px;width:max-content;max-width:calc(100% - 20px);text-align:center;text-wrap:balance;font-size:14px;text-transform:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;pointer-events:none;transition:opacity .4s}
 [hidden]{display:none!important}
 #hint:empty{opacity:0;transition:none}
@@ -691,12 +693,15 @@ function number(x,w,h,line=0){if(!placed||placed.w!==w||placed.h!==h)return;cons
 // where a phone's bars do not let the picture through, they take its color: that of its upper edge, looked at once a second
 let hued=-1e4,hue0='';function tintBars(){const now=performance.now();if(now-hued<1000)return;hued=now;let c='#06122b';if(!starlit){const n=gauge(W,H)?.near;if(!n)return;const q=[0,0,0];for(let i=0;i<8;i++)for(let k=0;k<3;k++)q[k]+=n[224+i*4+k]/8;c='#'+q.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('')}
  if(c===hue0)return;hue0=c;document.documentElement.style.background=document.body.style.background=c;document.querySelector('meta[name=theme-color]').content=c}
-function brand(){tintBars();const c=mark.canvas;if(c.width!==W||c.height!==H){c.width=W;c.height=H}else mark.clearRect(0,0,W,H);sign(mark,W,H);number(mark,W,H)}
-for(const[e,n]of[[document.querySelector('h1'),'--top'],[$('place'),'--foot']])new ResizeObserver(()=>document.querySelector('main').style.setProperty(n,e.offsetWidth+'px')).observe(e);
+// the city and the GPS position are off-white with a shadow, and obsidian without one where the scene behind them is bright: looked at twice a second, or for the sent card, whose picture is h high, at once
+let bright4=false,looked4=-1e4;
+function behind(w,h,up,now=false){const t=performance.now();if(!now&&t-looked4<500)return bright4;looked4=t;const k=w/(cv.clientWidth||w);try{probe.drawImage(cv,w/2-60*k,h-(up+34)*k,120*k,34*k,0,0,6,6);const D=probe.getImageData(0,0,6,6).data;let l=0;for(let i=0;i<144;i+=4)l+=(.3*D[i]+.59*D[i+1]+.11*D[i+2])/9180;bright4=!starlit&&l>(bright4?.6:.68)}catch(e){}return bright4}
+function brand(){tintBars();if(spot.gps)$('place').classList.toggle('dark',behind(W,H,9));const c=mark.canvas;if(c.width!==W||c.height!==H){c.width=W;c.height=H}else mark.clearRect(0,0,W,H);sign(mark,W,H);number(mark,W,H)}
+{const e=document.querySelector('h1');new ResizeObserver(()=>document.querySelector('main').style.setProperty('--top',e.offsetWidth+'px')).observe(e)}
 const fit=()=>{const r=Math.min(devicePixelRatio||1,2)*scale;W=Math.max(1,Math.round(cv.clientWidth*r));H=Math.max(1,Math.round(cv.clientHeight*r))};new ResizeObserver(fit).observe(cv);fit();
 
 // ---------- where the phone is: N 51°29′06″ W 000°08′02″, as the first GPS receivers wrote it, and above it London, UK or San Francisco, CA. Followed while the page is open.
-// The phone asks first, after the camera question. Without a yes, or without a position, the box is not there. Mapbox gives the city, and is sent the position to about 100 m only
+// The phone asks first, after the camera question. Without a yes, or without a position, nothing is there. Mapbox gives the city, and is sent the position to about 100 m only
 const spot={city:'',gps:''},PLACES='pk.eyJ1IjoiZm9nZmlzaCIsImEiOiJjaWw2ZHJlcngwMmFhdGxsemZvajd0OHNoIn0.cZDgXl4g7YZhwNF0ITahmw';
 const dms=(v,pos,neg,d)=>{const t=Math.round(Math.abs(v)*3600),p=(n,l=2)=>String(n).padStart(l,'0');return(v<0&&t?neg:pos)+' '+p(t/3600|0,d)+'°'+p((t/60|0)%60)+'′'+p(t%60)+'″'};
 const land=(code,name)=>{if(code==='GB')return'UK';try{return new Intl.DisplayNames(['en'],{type:'region',style:'short'}).of(code)||name}catch(e){return name}};
@@ -870,14 +875,14 @@ if(gl)setTimeout(()=>{if(gl.isContextLost())return;ready(1-kind);looks??=make(LO
 
 // ---------- send: what is in the frame, edge to edge, as it is on the page. Its short side is 1080, unless the long one would pass 1920
 const lettered=note=>Promise.all([document.fonts.load(`700 39px ${FACE}`,'\u2764 SF'),document.fonts.load(`600 32px ${FACE}`,'\u2764A'),document.fonts.load(FONT(16),note||'A'),document.fonts.load(`700 32px ${FACE}`,'A')]).catch(()=>{});
-async function card(){const f=[cv.clientWidth,cv.clientHeight],k=Math.min(1080/Math.min(...f),1920/Math.max(...f)),[w,h]=f.map(v=>Math.round(v*k)),x=pen(w,h);await lettered(words());tall=block();const was=low;low=0;feed();draw(w,h,4);layout(x,w,h,k);low=was;draw(W,H);spell();return new Promise((k,no)=>x.canvas.toBlob(b=>b?k(b):no(Error('no picture')),'image/jpeg',.92))}
+async function card(){const f=[cv.clientWidth,cv.clientHeight],k=Math.min(1080/Math.min(...f),1920/Math.max(...f)),[w,h]=f.map(v=>Math.round(v*k)),x=pen(w,h);await lettered(words());tall=block();const was=low;low=spot.city?14:0;feed();draw(w,h,4);layout(x,w,h,k);low=was;draw(W,H);spell();return new Promise((k,no)=>x.canvas.toBlob(b=>b?k(b):no(Error('no picture')),'image/jpeg',.92))}
 function layout(x,w,h,k){x.drawImage(cv,0,0,w,h);if(studio&&laid())x.drawImage(studio.canvas,0,0,w,h);shade4=shade5=null;sign(x,w,h);number(x,w,h,17.5*k);x.textAlign='center';x.textBaseline='alphabetic';
  const{L,x:X,y:Y,size}=line4;x.font=FONT(size);x.fillStyle='#eaeaea';L.forEach((t,i)=>{const m=x.measureText('x'),b=Y+size*1.125*(i+.5)+(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;x.shadowColor='#000a';x.shadowBlur=10*k;x.shadowOffsetY=k;x.fillText(t,X,b);x.shadowColor='#0007';x.shadowBlur=2*k;x.shadowOffsetY=0;x.fillText(t,X,b);x.shadowColor='transparent';x.shadowBlur=0});
  if(starlit){const f=frame();x.save();x.translate(-f[0]*k,-f[1]*k);sky.fly(x,f[4]*k,f[5]*k,performance.now()/1000,true,k);x.restore()}smoke(x,w,h);
- // the frame, a little inside the picture's edge, and the labels on its line. The city is sent, the exact position is not: it is only on the page
- const m=17*k,signs=[['\u2764 SF',`700 ${15*k}px ${FACE}`,'#eaeaea',29*k,m],[spot.city,`700 ${12*k}px ${FACE}`,'#eaeaea',25*k,h-m]].filter(q=>q[0]).map(([t,font,ink,H,y])=>{x.font=font;const n=x.measureText(t).width+20*k;return{t,font,ink,box:[(w-n)/2,y-H/2,n,H],y}}),round=(a,q)=>x.roundRect?x.roundRect(...a,q):x.rect(...a);
- x.save();x.beginPath();x.rect(0,0,w,h);for(const q of signs)x.rect(...q.box);x.clip('evenodd');x.beginPath();round([m,m,w-2*m,h-2*m],8*k);x.lineWidth=1.5*k;x.strokeStyle='#0006';x.stroke();x.strokeStyle=starlit?'#46557a':'#eaeaeacc';x.lineWidth=k;x.stroke();x.restore();
- for(const{t,font,ink,box,y}of signs){x.beginPath();round(box,8*k);if(starlit){x.fillStyle='#111a2e';x.fill()}else{x.lineWidth=1.5*k;x.strokeStyle='#0006';x.stroke()}x.strokeStyle=starlit?'#46557acc':'#eaeaeacc';x.lineWidth=k;x.stroke();x.font=font;x.fillStyle=ink;const e=x.measureText('H');if(!starlit)for(const[c,b]of[['#0008',8],['#000a',5],['#000c',2]]){x.shadowColor=c;x.shadowBlur=b*k;x.fillText(t,w/2,y+e.actualBoundingBoxAscent/2)}x.fillText(t,w/2,y+e.actualBoundingBoxAscent/2);x.shadowColor='transparent';x.shadowBlur=0}}
+ // the frame, a little inside the picture's edge, the label on its line and the city inside it. The city is sent, the exact position is not: it is only on the page
+ const m=17*k,signs=[['\u2764 SF',`700 ${15*k}px ${FACE}`,'#eaeaea',29*k,m],[spot.city,`700 ${12*k}px ${FACE}`,behind(w,h,26,true)?'#0b1215':'#eaeaea',16*k,h-m-17*k,true]].filter(q=>q[0]).map(([t,font,ink,H,y,bare])=>{x.font=font;const n=x.measureText(t).width+20*k;return{t,font,ink,box:[(w-n)/2,y-H/2,n,H],y,bare}}),round=(a,q)=>x.roundRect?x.roundRect(...a,q):x.rect(...a);
+ x.save();x.beginPath();x.rect(0,0,w,h);for(const q of signs)if(!q.bare)x.rect(...q.box);x.clip('evenodd');x.beginPath();round([m,m,w-2*m,h-2*m],8*k);x.lineWidth=1.5*k;x.strokeStyle='#0006';x.stroke();x.strokeStyle=starlit?'#46557a':'#eaeaeacc';x.lineWidth=k;x.stroke();x.restore();
+ for(const{t,font,ink,box,y,bare}of signs){if(!bare){x.beginPath();round(box,8*k);if(starlit){x.fillStyle='#111a2e';x.fill()}else{x.lineWidth=1.5*k;x.strokeStyle='#0006';x.stroke()}x.strokeStyle=starlit?'#46557acc':'#eaeaeacc';x.lineWidth=k;x.stroke()}x.font=font;x.fillStyle=ink;const e=x.measureText('H');if(!starlit&&ink==='#eaeaea')for(const[c,b]of[['#0008',8],['#000a',5],['#000c',2]]){x.shadowColor=c;x.shadowBlur=b*k;x.fillText(t,w/2,y+e.actualBoundingBoxAscent/2)}x.fillText(t,w/2,y+e.actualBoundingBoxAscent/2);x.shadowColor='transparent';x.shadowBlur=0}}
 // the ring of the send button wears any three colors: new ones each time the page loads. They lie at least 50 degrees apart on the color wheel, neighbors no more than 100, or the blend
 // between them turns gray, and each is made lighter until it shows on the night sky
 const hue3=()=>{let h;const far=(a,b)=>{const d=Math.abs(a-b);return Math.min(d,360-d)};do h=[0,1,2].map(()=>Math.random()*360);while(far(h[0],h[2])<50||[0,1].some(i=>far(h[i],h[i+1])<50||far(h[i],h[i+1])>100));
@@ -929,7 +934,7 @@ function step(now){if(![...turnq,...spin,sway.x,sway.y,sway.z,drift.x,drift.y,pu
  
  {const k=Math.exp(-.8*dt),q=Math.exp(-1.3*dt);sway.x*=k;sway.y*=k;sway.z*=k;drift.x=(drift.x+push.x*dt)*q;drift.y=(drift.y+push.y*dt)*q;push.x*=Math.exp(-5*dt);push.y*=Math.exp(-5*dt);
   bob=calm?0:Math.sin(now/1300)*.032+Math.sin(now/2100)*.012;lean=calm?0:Math.sin(now/1900)*.022;idle=calm?0:Math.sin(now/2600)*.07}
- if(!document.hidden){feed();{const at=spot.city?17:0;low=calm||Math.abs(at-low)<.3?at:low+(at-low)*(1-Math.exp(-dt*10))}{const to=block();tall=calm||Math.abs(to-tall)<.3?to:tall+(to-tall)*(1-Math.exp(-dt*10))}draw(W,H);surround();brand();spell()}smoulder(dt);vent()}
+ if(!document.hidden){feed();{const at=spot.gps?14:0;low=calm||Math.abs(at-low)<.3?at:low+(at-low)*(1-Math.exp(-dt*10))}{const to=block();tall=calm||Math.abs(to-tall)<.3?to:tall+(to-tall)*(1-Math.exp(-dt*10))}draw(W,H);surround();brand();spell()}smoulder(dt);vent()}
 requestAnimationFrame(go);
 // The page opens on the stars. The phone's own camera question waits for a tap, unless the camera was allowed before
 (async()=>{let ok=false;try{ok=(await navigator.permissions.query({name:'camera'})).state==='granted'}catch(e){}if(tried||state==='on')return;if(ok)return start();let no=false;try{no=!!sessionStorage.nocam}catch(e){}if(!no&&navigator.mediaDevices?.getUserMedia)$('ask').hidden=false;else locate()})();
