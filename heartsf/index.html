@@ -460,15 +460,15 @@ void main(){o=face=vec4(0);vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;if(abs(u.x)>
  vec4 sum=vec4(0);vec3 f=vec3(0);for(int i=0;i<aa;i++){vec2 j=i==0?vec2(.125,.375):i==1?vec2(-.125,-.375):i==2?vec2(-.375,.125):vec2(.375,-.125);vec4 c=glass(u+(aa==1?vec2(0):j)*px,px);sum+=c;f+=way*c.a;}
  o=sum/float(aa);if(sum.a>0.&&dot(f,f)>.01)face=vec4(normalize(f)*.5+.5,1);}`;
 // ---------- setting the heart into the scene, so that it does not look pasted on. It hangs in the air, so nothing touches it and its shadow falls below.
-// SCENE reads the light from the camera picture: tint, the color of the light; ends, its darkest and brightest parts; lamp, the side it comes from
-const SCENE=`uniform sampler2D rear;uniform vec2 aR;uniform float mir;flat out vec3 tint,lamp;flat out vec2 ends;
+// SCENE reads the light from the camera picture: tint, the color of the light; ends, its darkest and brightest parts; lamp, the side it comes from; hard4, how hard it is: 0 for even, soft light, as under clouds or against a plain wall, 1 for strong light and dark with a side to it
+const SCENE=`uniform sampler2D rear;uniform vec2 aR;uniform float mir;flat out vec3 tint,lamp;flat out vec2 ends;flat out float hard4;
 void scene(float v){float b=aR.x/aR.y,l=log2(max((v>b?aR.x:aR.y*v)/8.,1.));vec3 sum=vec3(0);vec2 g=vec2(0);float lo=1.,hi=0.;
  for(int j=0;j<8;j++)for(int i=0;i<8;i++){vec2 k=(vec2(i,j)+.5)/8.-.5;vec3 c=textureLod(rear,k*vec2(mir,1)*(v>b?vec2(1,b/v):vec2(v/b,1))+.5,l).rgb;float L=dot(c,vec3(.2126,.7152,.0722));sum+=c;g+=k*L;lo=min(lo,L);hi=max(hi,L);}
- sum/=64.;float m=max(dot(sum,vec3(.2126,.7152,.0722)),.02);tint=clamp(sum/m,.6,1.5);ends=vec2(lo,max(hi,lo+.05));
+ sum/=64.;float m=max(dot(sum,vec3(.2126,.7152,.0722)),.02);tint=clamp(sum/m,.6,1.5);ends=vec2(lo,max(hi,lo+.05));hard4=smoothstep(.25,.70,hi-lo)*mix(.5,1.,smoothstep(.015,.07,length(g)/(64.*m)));
  lamp=normalize(vec3(clamp(g/(64.*m)*9.,vec2(-.8,-.3),vec2(.8))+vec2(0,.45),.85));}   // mostly from above, as light usually is
 `,
 // SET lays the heart's color c over the picture. worn: how far c is brought to the scene's light and range (a look brings its own colors; a plain heart has the camera's)
-SET=`uniform sampler2D form;uniform float worn,hang,air;flat in vec3 tint,lamp;flat in vec2 ends;
+SET=`uniform sampler2D form;uniform float worn,hang,air;flat in vec3 tint,lamp;flat in vec2 ends;flat in float hard4;
 vec3 soft(sampler2D t,vec2 s,float l){vec2 e=.5*exp2(l)/vec2(textureSize(t,0));return(textureLod(t,s+e,l).rgb+textureLod(t,s-e,l).rgb+textureLod(t,s+vec2(e.x,-e.y),l).rgb+textureLod(t,s+vec2(-e.x,e.y),l).rgb)*.25;}
 float cut(vec2 s,float l){vec2 e=.5*exp2(l)/res;return(textureLod(sc,s+e,l).a+textureLod(sc,s-e,l).a+textureLod(sc,s+vec2(e.x,-e.y),l).a+textureLod(sc,s+vec2(-e.x,e.y),l).a)*.25;}
 // how sharp the picture is: one of its own pixels, in pixels of the screen
@@ -476,9 +476,10 @@ float grainy(){float v=res.x/res.y,b=aR.x/aR.y;return v>b?res.x/aR.x:res.y/aR.y;
 float edge(vec2 s){return cut(s,clamp(log2(max(grainy(),.5)),-1.,.8));}   // the outline, no sharper than the picture
 // the shadow: the heart's outline as it is turned now, pressed flat a little below it, and pushed away from the light
 uniform vec2 put;   // how far the visitor has moved the heart, and its shadow with it
-vec3 under(vec3 b,vec2 s){vec2 q=(gl_FragCoord.xy-.5*res)/zoom-put;float d=(q.y+1.12)/.12;if(air>0.||abs(d)>2.4)return b;
- float x=q.x+lamp.x*.22,n=0.;for(int i=0;i<5;i++)n+=cut(vec2(x+put.x,-.7+.3*float(i)+off.y)*zoom/res+.5,log2(max(.2*zoom,1.)));
- n=min(n/3.6,1.);return b*(1.-.42*pow(n,1.4)*exp(-d*d/(.12+n*n))*mix(vec3(1),2.-tint,.35));}
+uniform float high4;   // how high it is on the screen: 0 at the bottom of the frame, 1 at the top. The higher, the smaller, softer and fainter the shadow, until there is none. In soft light there is none at all
+vec3 under(vec3 b,vec2 s){vec2 q=(gl_FragCoord.xy-.5*res)/zoom-put;float size4=mix(1.05,.40,high4),dark=.56*hard4*pow(1.-high4,1.3);q.x+=lamp.x*.22;q.x/=size4;float d=(q.y+1.12)/(.12*size4);if(air>0.||dark<.01||abs(d)>2.4)return b;
+ float x=q.x,n=0.;for(int i=0;i<5;i++)n+=cut(vec2(x+put.x,-.7+.3*float(i)+off.y)*zoom/res+.5,log2(max(mix(.2,.34,high4)*zoom,1.)));
+ n=min(n/3.6,1.);return b*(1.-dark*pow(n,1.4)*exp(-d*d/(.12+n*n))*mix(vec3(1),2.-tint,.35));}
 vec3 set(vec3 b,vec3 c,float a,vec2 s,vec2 at){float v=res.x/res.y,big=log2(max(aR.x,aR.y));
  if(worn>0.){float l=dot(c,vec3(.2126,.7152,.0722));c=mix(c,ends.x*.8+c*(min(ends.y*1.08,1.)-ends.x*.8),.6*worn);c*=mix(vec3(1),tint,.45*worn);}
  vec4 f=textureLod(form,s,0.);if(f.a>.5){float k=dot(normalize(f.xyz*2.-1.),lamp)/lamp.z;c*=1.+hang*(clamp(k,-.4,1.7)-1.);}
@@ -749,7 +750,7 @@ function surround(){if(starlit||!raw)return;const c=$('around');
 const VEC=['tink','tpap','pal','bg','ink','paper','ssh','shi','duoA','duoB','pr','wc'];
 function wear(R){if(!gl)return;skin=R;since=performance.now();if(R&&!gl.isContextLost())dress(R)}
 function dress(R){looks??=make(LOOKV,LOOK);looks.on=R;gl.useProgram(looks.p);
- for(const n in looks.u){if(['sc','rear','form','worn','hang','res','off','put','aR','zoom','mir','front'].includes(n))continue;VEC.includes(n)?R[n]&&gl.uniform3fv(looks.u[n],R[n]):gl.uniform1f(looks.u[n],R[n]||0)}}
+ for(const n in looks.u){if(['sc','rear','form','worn','hang','res','off','put','high4','aR','zoom','mir','front'].includes(n))continue;VEC.includes(n)?R[n]&&gl.uniform3fv(looks.u[n],R[n]):gl.uniform1f(looks.u[n],R[n]||0)}}
 if(!gl)$('hint').textContent='This browser cannot draw the heart';
 const load=(n,src,w,h)=>{const t=tex[n];if(!t)return;gl.activeTexture(gl.TEXTURE0+t.i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);gl.generateMipmap(gl.TEXTURE_2D);t.w=w;t.h=h;t.src=src;t.cut=null};
 if(gl){boot();cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',boot)}
@@ -798,7 +799,7 @@ function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return
  for(let k=0;k<9;k+=3){const p=R[k],q=R[k+1];R[k]=e*p-f*q;R[k+1]=f*p+e*q}
  const[i,j,k,l]=turnq,Q=[1-2*(j*j+k*k),2*(i*j+l*k),2*(i*k-l*j),2*(i*j-l*k),1-2*(i*i+k*k),2*(j*k+l*i),2*(i*k+l*j),2*(j*k-l*i),1-2*(i*i+j*j)],T=[];
  for(let c=0;c<3;c++)for(let r=0;r<3;r++)T.push(R[r]*Q[c*3]+R[r+3]*Q[c*3+1]+R[r+6]*Q[c*3+2]);
- const at=[.13*Math.tanh(drift.x/.13)+G4.x/zoom,.2*Math.tanh(drift.y/.2)+bob+G4.up/zoom],none=(q=>{at[0]=q[0]*iw/zoom;at[1]=-q[1]*iw/zoom})(hold5(at[0]*zoom/iw,-at[1]*zoom/iw,zoom/iw)),use=({p,u})=>{gl.useProgram(p);gl.uniform2f(u.res,w,h);gl.uniform1f(u.zoom,zoom);gl.uniform2f(u.off,...at);gl.uniform2f(u.aR,(scene||tex.rear).w,(scene||tex.rear).h);gl.uniform1f(u.mir,scene?1:mirror);if(u.put)gl.uniform2f(u.put,G4.x/zoom,(G4.up-G4.was.up*size4)/zoom);const n=+starlit;for(const k of['night','air'])if(u[k])gl.uniform1f(u[k],n);if(u.clock)gl.uniform1f(u.clock,performance.now()/1000%3600);return u};
+ const at=[.13*Math.tanh(drift.x/.13)+G4.x/zoom,.2*Math.tanh(drift.y/.2)+bob+G4.up/zoom],none=(q=>{at[0]=q[0]*iw/zoom;at[1]=-q[1]*iw/zoom})(hold5(at[0]*zoom/iw,-at[1]*zoom/iw,zoom/iw)),use=({p,u})=>{gl.useProgram(p);gl.uniform2f(u.res,w,h);gl.uniform1f(u.zoom,zoom);gl.uniform2f(u.off,...at);gl.uniform2f(u.aR,(scene||tex.rear).w,(scene||tex.rear).h);gl.uniform1f(u.mir,scene?1:mirror);if(u.high4)gl.uniform1f(u.high4,Math.max(0,Math.min(1,.35+(G4.up-G4.was.up)/ih/.5)));if(u.put)gl.uniform2f(u.put,G4.x/zoom,(G4.up-G4.was.up*size4)/zoom);const n=+starlit;for(const k of['night','air'])if(u[k])gl.uniform1f(u[k],n);if(u.clock)gl.uniform1f(u.clock,performance.now()/1000%3600);return u};
  // under a design that hides it, the heart is only there for its shadow: a small picture of it will do
  const both=!!(painted&&skin&&studio),gem=!!(painted&&!skin&&kind!==1&&studio),pose=()=>studio.frame(performance.now()/1000,w,h,{m:T,x:at[0]*zoom,y:at[1]*zoom,s:zoom,light:light(w,h)});if(gem||both){pose();gems4()}
  const hid=!!(laid()&&!skin&&studio?.hides()),less=hid?.25:1,w4=Math.ceil(w*less),h4=Math.ceil(h*less);gl.bindFramebuffer(gl.FRAMEBUFFER,space(w4,h4).f);
