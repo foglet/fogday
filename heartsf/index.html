@@ -484,11 +484,13 @@ vec4 drop(vec3 p){vec3 u=field(p.xy);float e=1.-exp(-FLAT),v,k;if(u.x>0.){k=FLAT
 float fres(float c,float r){float g=r*r-1.+c*c;if(g<=0.)return 1.;g=sqrt(g);float A=(g-c)/(g+c),B=(c*(g+c)-1.)/(c*(g-c)+1.);return .5*A*A*(1.+B*B);}
 vec3 back(vec2 s,float l){return textureLod(rear,cover(s,res.x/res.y,aR.x/aR.y),l).rgb;}
 float big,lumen;vec3 mean;   // lumen: how bright the scene is. In the dark the lamps and the rim stand out more, for there is little to bend
-// what the glass mirrors of the side you stand on: a room with windows and lamps all around, which stays where it is while the phone turns, so the gleam wanders over the heart. Where they are: rooms9()
-// win: across, up and toward each of them. cut4: half its width and height, its bars (1 upright, 2 a cross, -1 a round lamp), and how bright it is. top4: which way is up
+// what the glass mirrors of the side you stand on: a room with ribbons of light and round lamps all around, which stays where it is while the phone turns, so the gleam wanders over the heart. Where they are: rooms9()
+// win: across, up and toward each of them. cut4: half its length and height, how far it bows (-1: a round lamp), and how bright it is. top4: which way is up
 uniform mat3 win[5];uniform vec4 cut4[5];uniform vec3 top4;
-float pane4(int i,vec3 d){float k=dot(d,win[i][2]);if(k<.05)return 0.;vec4 s=cut4[i];vec2 r=vec2(dot(d,win[i][0]),dot(d,win[i][1]))/k;float R=s.z<0.?min(s.x,s.y):.05;vec2 q=abs(r)-s.xy+R;float a=1.-smoothstep(-.03,.03,length(max(q,0.))+min(max(q.x,q.y),0.)-R);
- if(s.z>.5)a*=smoothstep(.006,.030,abs(r.x));if(s.z>1.5)a*=smoothstep(.006,.030,abs(r.y));return a*s.w;}
+// a ribbon bows like the edge of a bowl, thins out to both ends, is crisp along its upper edge and fades away below. A bolder one has a thin line of light beside it
+float pane4(int i,vec3 d){float k=dot(d,win[i][2]);if(k<.05)return 0.;vec4 s=cut4[i];vec2 r=vec2(dot(d,win[i][0]),dot(d,win[i][1]))/k;if(s.z<0.)return(1.-smoothstep(-.35,.10,(length(r)-s.x)/s.x))*s.w;
+ float u=r.x/s.x,e=1.-u*u;if(e<=0.)return 0.;float h=s.y*pow(e,.8),y=r.y+s.z*(r.x*r.x-.4*s.x*s.x),a=(1.-smoothstep(h-.022,h+.012,y))*smoothstep(-h-.015,h*.55,y);
+ a+=.32*step(.12,s.y)*(1.-smoothstep(.006,.024,abs(y+s.y*1.55)))*smoothstep(.15,.7,e);return a*smoothstep(0.,.35,e)*s.w;}
 vec3 studio(vec3 d){float a=0.;for(int i=0;i<5;i++)a+=pane4(i,d);a=min(a,1.15)*(.72+.28*smoothstep(-.2,.9,dot(d,top4)));float c=smoothstep(-.1,1.,dot(d,top4))*smoothstep(-.4,.5,d.z);
  vec3 t=mix(vec3(1),mean/max(max(mean.r,max(mean.g,mean.b)),.05),.35*(1.-night)),s=t*(2.6*a+.42*c);
  if(night>0.)s+=(glow[0]*smoothstep(-.2,1.,dot(d.xy,hung.zw))+glow[1]*smoothstep(-.2,1.,-dot(d.xy,hung.zw)))*.34;return s;}
@@ -975,19 +977,19 @@ function colors9(no){const n=no&&uncode(no);if(!n)return FIRST9;let c=drawn9.get
  const A=R(185,350);let B;do B=R(185,350);while(Math.abs(A-B)<45);const pale=()=>any([R(.42,.52),R(.54,.66),R(.68,.8)]),t=R(0,6.283);
  c={reds:reds.flat(),flow,strew,glow:[tone9(A,R(.75,1),pale()),tone9(B,R(.75,1),pale()+.04),tone9(any([42,18,160,190,320,55]),R(.7,1),R(.6,.8))].flat(),hung:[R(0,6.283),R(0,6.283),Math.cos(t),Math.sin(t)]};
  if(drawn9.size>200)drawn9.clear();drawn9.set(n,c);return c}
-// the windows around a glass heart. Its number says where they are in the room, how large, and of what kind, and a number brings its own back. Two hearts are in one room, that of the first number, so they gleam alike, but not quite: each is in another place, and the second has small differences of its own.
+// the lights around a glass heart. Its number says where they are in the room, how large, and of what kind, and a number brings its own back. Two hearts are in one room, that of the first number, so they gleam alike, but not quite: each is in another place, and the second has small differences of its own.
 // The phone's turns move them, as in a real room. Where a page is not told of those, the side the scene's light comes from does, and so does the heart's place on the page. Those on the brighter side of the scene shine more
 const halls9=new Map(),held9=[1,0,0,0,0,-1,0,1,0];let faced9=0;
 function hall9(no,own=no){const key=no+'/'+own;let L=halls9.get(key);if(L)return L;if(own!==no){const q=row((uncode(own)||1)^0x5BD1E995),R=(a,b)=>a+q()*(b-a);
-  L=hall9(no).map(({at:[x,y,z],cut:[w,h,b,g]})=>{const az=Math.atan2(y,x)+R(.04,.11)*(q()<.5?-1:1),el=Math.asin(z)+R(-.07,.07),k=R(.88,1.12);return{at:[Math.cos(az)*Math.cos(el),Math.sin(az)*Math.cos(el),Math.sin(el)],cut:[w*k,h*(b<0?k:R(.9,1.1)),b,g*R(.9,1)]}});halls9.set(key,L);return L}
+  L=hall9(no).map(({at:[x,y,z],cut:[w,h,b,g],tilt})=>{const az=Math.atan2(y,x)+R(.04,.11)*(q()<.5?-1:1),el=Math.asin(z)+R(-.07,.07),k=R(.88,1.12);return{at:[Math.cos(az)*Math.cos(el),Math.sin(az)*Math.cos(el),Math.sin(el)],cut:[w*k,h*(b<0?k:R(.9,1.1)),b,g*R(.9,1)],tilt:tilt+R(-.06,.06)}});halls9.set(key,L);return L}
  const q=row(((no&&uncode(no))||1)^0x5BD1E995),R=(a,b)=>a+q()*(b-a),a0=R(0,6.283);
- L=Array.from({length:5},(_,i)=>{const t=q(),el=R(.30,.85),az=a0+i*1.2566+R(-.35,.35),[w,h,b,g]=t<.30?[R(.24,.38),R(.22,.32),2,1]:t<.5?[R(.22,.36),R(.20,.28),1,1]:t<.68?[R(.24,.40),R(.14,.24),0,.95]:t<.84?[R(.07,.12),R(.28,.42),0,.8]:[0,0,-1,1];
-  const o=b<0?R(.09,.17):0;return{at:[Math.cos(az)*Math.cos(el),Math.sin(az)*Math.cos(el),Math.sin(el)],cut:[w||o,h||o,b,g]}});
+ L=Array.from({length:5},(_,i)=>{const t=q(),el=R(.30,.85),az=a0+i*1.2566+R(-.35,.35),[w,h,b,g]=t<.30?[R(.46,.62),R(.12,.17),R(.5,.9),1]:t<.5?[R(.38,.54),R(.09,.13),R(.7,1.2),1]:t<.68?[R(.30,.44),R(.12,.16),R(.2,.5),.95]:t<.84?[R(.50,.70),R(.03,.055),R(.4,.9),.9]:[0,0,-1,1];
+  const o=b<0?R(.07,.13):0,tilt=b<0?0:R(-.55,.55);return{tilt,at:[Math.cos(az)*Math.cos(el),Math.sin(az)*Math.cos(el),Math.sin(el)],cut:[w||o,h||o,b,g]}});
  if(halls9.size>100)halls9.clear();halls9.set(key,L);return L}
 function rooms9(no,lamp,x){const now=performance.now(),f=1-Math.exp((faced9-now)/90);faced9=now;if(pose)for(let i=0;i<9;i++)held9[i]+=(pose[i]-held9[i])*f;
  const o=(screen.orientation?.angle??window.orientation??0)*Math.PI/180,c=Math.cos(o),s=Math.sin(o),yaw=x*.9-(pose?0:(lamp?.[0]||0)*1.6),cy=Math.cos(yaw),sy=Math.sin(yaw),unit=v=>{const l=Math.hypot(...v)||1;return v.map(a=>a/l)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
  const see=([a,b,d])=>{[a,b]=[a*cy-b*sy,a*sy+b*cy];const M=held9,X=M[0]*a+M[3]*b+M[6]*d,Y=M[1]*a+M[4]*b+M[7]*d;return unit([X*c-Y*s,X*s+Y*c,M[2]*a+M[5]*b+M[8]*d])},up=see([0,0,1]),win=[],cut=[];
- for(const p of hall9(other?.no4&&no?who?other.no4:no:no,no)){const z=see(p.at),a=unit(cross(up,z)),b=cross(z,a),l=lamp?Math.max(-1,Math.min(1,(z[0]*lamp[0]+z[1]*(lamp[1]-.3))*2.2)):0;win.push(...a,...b,...z);cut.push(p.cut[0],p.cut[1],p.cut[2],p.cut[3]*(.82+.22*l))}
+ for(const p of hall9(other?.no4&&no?who?other.no4:no:no,no)){const z=see(p.at),a0=unit(cross(up,z)),b0=cross(z,a0),C=Math.cos(p.tilt),D=Math.sin(p.tilt),a=a0.map((v,i)=>v*C+b0[i]*D),b=b0.map((v,i)=>v*C-a0[i]*D),l=lamp?Math.max(-1,Math.min(1,(z[0]*lamp[0]+z[1]*(lamp[1]-.3))*2.2)):0;win.push(...a,...b,...z);cut.push(p.cut[0],p.cut[1],p.cut[2],p.cut[3]*(.82+.22*l))}
  return{win,cut,up:unit([up[0]*.6,up[1]*.6+.5,up[2]*.6])}}
 // two hearts: the one behind first, and that picture is then the scene for the one in front, which so reflects it, or bends it if it is crystal
 let rest4=null;   // where the heart behind stands, for sign()
