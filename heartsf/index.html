@@ -885,12 +885,15 @@ setInterval(()=>{try{if(state!=='on'||busy||document.hidden||!alive()||cam.ready
 // A tap asks for the camera if it is off
 const pts=new Map();let trail=[],moved=0,cx=0,cy=0,ang=0,gap4=0,tapped=-1e4;
 const grip=()=>{const a=[...pts.values()];cx=a.reduce((s,p)=>s+p[0],0)/a.length;cy=a.reduce((s,p)=>s+p[1],0)/a.length;ang=a[1]?Math.atan2(a[1][1]-a[0][1],a[1][0]-a[0][0]):0;gap4=a[1]?Math.hypot(a[1][0]-a[0][0],a[1][1]-a[0][1]):0};
-cv.onpointerdown=e=>{if(document.activeElement===cap){cap.blur();return}   // while typing, a tap beside the message only puts the keyboard away
+// A phone does not always say that a finger has gone: then the heart would hang there, held by nobody, and the next finger would count as a second one. So whoever is no longer there is let go:
+// when a first finger comes down, when the last one has left, when the page goes out of sight, and when a finger has given no sign for eight seconds, which one that is there always does
+let sign8=0;const drop8=()=>{if(!pts.size)return;pts.clear();trail=[];clearTimeout(press);held=up5=false};
+cv.onpointerdown=e=>{sign8=performance.now();if(e.isPrimary)drop8();if(document.activeElement===cap){cap.blur();return}   // while typing, a tap beside the message only puts the keyboard away
  try{cv.setPointerCapture(e.pointerId)}catch{}if(!pts.size){moved=0;trail=[]}else{if(moved<6&&!up5&&pts.size===1){const[a]=pts.values();held=false;pick4((a[0]+e.clientX)/2,(a[1]+e.clientY)/2)}moved=99}if(!pts.size){held=false;pick4(e.clientX,e.clientY)}pts.set(e.pointerId,[e.clientX,e.clientY]);held=true;home=null;spin=[0,0,0];grip();
  clearTimeout(press);up5=false;if(pts.size>1)return;
  if(away4(e.clientX,e.clientY)<1.05)press=setTimeout(()=>{if(pts.size===1&&moved<6){up5=own=true;back4=false;knows();try{navigator.vibrate?.(12)}catch{}}},420)};
 cv.oncontextmenu=e=>e.preventDefault();
-cv.onpointermove=e=>{if(!pts.has(e.pointerId))return;const ox=cx,oy=cy,oa=ang,og=gap4;pts.set(e.pointerId,[e.clientX,e.clientY]);grip();const dx=cx-ox,dy=cy-oy;moved+=Math.hypot(dx,dy);
+cv.onpointermove=e=>{if(!pts.has(e.pointerId))return;sign8=performance.now();if(e.pointerType==='mouse'&&!e.buttons)return drop8();const ox=cx,oy=cy,oa=ang,og=gap4;pts.set(e.pointerId,[e.clientX,e.clientY]);grip();const dx=cx-ox,dy=cy-oy;moved+=Math.hypot(dx,dy);
  if(up5){put5(size4,at4[0]+dx/pane.clientWidth,at4[1]+dy/pane.clientWidth);return}if(moved<6)return;clearTimeout(press);
  const k=3.6/Math.min(pane.clientWidth,pane.clientHeight),two=pts.size>1||e.shiftKey,v=two?[0,0,0]:[dy*k,dx*k,0];if(two){back4=false;own=true;knows();const w=pane.clientWidth,g=geom(w,pane.clientHeight),s=pts.size>1&&og>20?gap4/og:1,n=Math.max(.35,Math.min(BIG,size4*s))/size4,r=pane.getBoundingClientRect(),X=(ox-r.left)/w-.5,Y=(oy-r.top-pane.clientHeight/2+g.up)/w;
   put5(size4*n,X+(at4[0]-X)*n+dx/w,Y+(at4[1]-Y)*n+dy/w)}   // what is between the fingers stays between them
@@ -901,6 +904,12 @@ cv.onpointerup=cv.onpointercancel=e=>{if(!pts.delete(e.pointerId))return;if(pts.
  setTimeout(tip,900);const a=trail.filter(t=>e.timeStamp-t[0]<90);if(!a.length)return;const T=Math.max((e.timeStamp-a[0][0])/1000,.03);spin=[0,1,2].map(i=>a.reduce((s,t)=>s+t[1][i],0)/T);
  const l=Math.hypot(...spin);spin=spin.map(c=>c*Math.min(30/(l||1),1+Math.min(1,Math.max(0,l-9)/12)))};
 
+for(const t of['pointerup','pointercancel'])addEventListener(t,e=>{if(pts.has(e.pointerId))cv.onpointerup(e)});   // one that ends somewhere else than on the picture
+// of the fingers the page knows, only those stay that are near one that is really there
+for(const t of['touchend','touchcancel'])document.addEventListener(t,e=>{const on=[...e.touches];if(!on.length)return drop8();if(pts.size<=on.length)return;const far=([x,y])=>Math.min(...on.map(f=>Math.hypot(f.clientX-x,f.clientY-y)));
+ for(const[id]of[...pts].sort((a,b)=>far(b[1])-far(a[1])).slice(0,pts.size-on.length))pts.delete(id);grip()},{capture:true,passive:true});
+addEventListener('blur',drop8);addEventListener('pagehide',drop8);document.addEventListener('visibilitychange',drop8);
+
 // A finger that comes down at the side of an iPhone's screen would start its swipe back to the page before, and a wide pinch easily does. The page takes those touches for itself, except on the buttons, the words and the link.
 // Fingers beside the frame count for the heart too, and so does a second one that comes down on the words
 {const mine=(e,also='')=>!e.target.closest?.('button,#ask'+also),only=',#caption,#grab,#ig';
@@ -908,7 +917,7 @@ cv.onpointerup=cv.onpointercancel=e=>{if(!pts.delete(e.pointerId))return;if(pts.
  document.addEventListener('touchmove',e=>{if(e.cancelable&&(e.touches.length>1||pts.size||drag5))e.preventDefault()},{passive:false,capture:true});
  // The words: a tap writes, a drag moves them. They click into place in the middle and where they were at first
  const grab=$('grab');let drag5=null,done5=-1e4;
- grab.addEventListener('pointerdown',e=>{if(drag5||e.button)return;const w=pane.clientWidth,h=pane.clientHeight,l=stand(w,h),t=text4;text4=[0,0];const o=stand(w,h);text4=t;drag5={id:e.pointerId,x:e.clientX,y:e.clientY,from:[l.x-o.x,l.y-o.y],on:false};try{grab.setPointerCapture(e.pointerId)}catch{}});
+ grab.addEventListener('pointerdown',e=>{if(drag5&&!e.isPrimary||e.button)return;const w=pane.clientWidth,h=pane.clientHeight,l=stand(w,h),t=text4;text4=[0,0];const o=stand(w,h);text4=t;drag5={id:e.pointerId,x:e.clientX,y:e.clientY,from:[l.x-o.x,l.y-o.y],on:false};try{grab.setPointerCapture(e.pointerId)}catch{}});
  grab.addEventListener('pointermove',e=>{const d=drag5;if(d?.id!==e.pointerId)return;const X=e.clientX-d.x,Y=e.clientY-d.y;if(!d.on){if(Math.hypot(X,Y)<6)return;if(pts.size){drag5=null;return}d.on=true;word=null}pick7(true);
   let x=d.from[0]+X,y=d.from[1]+Y;if(Math.abs(x)<7){x=0;if(Math.abs(y)<7)y=0}text4=[x/pane.clientWidth,y/pane.clientWidth]});
  for(const t of['pointerup','pointercancel'])grab.addEventListener(t,e=>{if(drag5?.id!==e.pointerId)return;done5=drag5.on?e.timeStamp:-1e4;drag5=null});
@@ -916,7 +925,7 @@ cv.onpointerup=cv.onpointercancel=e=>{if(!pts.delete(e.pointerId))return;if(pts.
  grab.addEventListener('click',e=>{if(e.timeStamp-done5<400)return;cap.focus();cap.setSelectionRange(cap.value.length,cap.value.length);cap.dispatchEvent(new Event('click'))});
  let word=null;   // a finger on the words or the link: it counts once another one joins it
  for(const t of['pointerup','pointercancel'])document.addEventListener(t,e=>{if(word?.pointerId===e.pointerId)word=null},true);
- document.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||!mine(e))return;if(word&&document.activeElement!==cap){const f=word;word=null;cv.onpointerdown(f)}
+ document.addEventListener('pointerdown',e=>{if(e.isPrimary)word=null;if(e.pointerType!=='touch'||!mine(e))return;if(word&&document.activeElement!==cap){const f=word;word=null;cv.onpointerdown(f)}
   if(e.target===cv)return;if(pts.size||mine(e,only))cv.onpointerdown(e);else word=e},true)}
 cv.addEventListener('wheel',e=>{e.preventDefault();if(!pts.size)pick4(e.clientX,e.clientY);back4=false;own=true;put5(size4*Math.exp(-Math.max(-60,Math.min(60,e.deltaY))*(e.ctrlKey?.01:.002)),...at4)},{passive:false});
 // How to move and resize it, said in the frame: after the first spin, or a while after the page has opened, once a visit. Whoever has done it once is not told again, on the same device
@@ -1162,6 +1171,7 @@ function vent(){const t=performance.now()/1000,out=starlit&&sky.near(t);if(!puff
 // The next frame is asked for first and a frame that goes wrong is let go by, so nothing can stop the heart
 function go(now){if(!window.still)requestAnimationFrame(go);try{step(now)}catch(e){console.error(e);home=null;spin=[0,0,0];turnq=[0,0,0,1]}}
 function step(now){if(![...turnq,...spin,sway.x,sway.y,sway.z,drift.x,drift.y,push.x,push.y].every(Number.isFinite)){turnq=[0,0,0,1];spin=[0,0,0];home=null;if(other){spare=other.bench;other=null;twin()}for(const o of[sway,drift,push])for(const k in o)o[k]=0}
+ if(pts.size&&now-sign8>8000&&!matchMedia('(pointer:fine)').matches)drop8();if(!pts.size)held=up5=false;if(other)other.held=other.up5=false;
  const lag=now-was;if(state==='on'&&!document.hidden&&lag<400){slow+=lag;if(++count===45){if(slow/count>38){if(fine>1)fine=1;else if(scale>.55){scale*=.8;fit()}}slow=count=0}}
  const dt=Math.max(0,Math.min(.05,(now-was)/1000));   // a page's first frame can be dated before its script endedwas=now;
  for(let i=other?2:1;i--;){if(!held){
