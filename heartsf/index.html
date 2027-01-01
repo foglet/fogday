@@ -411,23 +411,25 @@ void main(){o=face=vec4(0);vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;mean=texture
  if(abs(u.x)<1.2&&abs(u.y)<1.1){dim=clamp(.52/max(dot(mean,vec3(.3,.59,.11)),.02),.95,2.2);vec4 sum=vec4(0);vec3 way=vec3(0);
   for(int i=0;i<aa;i++){vec2 j=i==0?vec2(.125,.375):i==1?vec2(-.125,-.375):i==2?vec2(-.375,.125):vec2(.375,-.125);vec4 c=crystal(u+(aa==1?vec2(0):j)/zoom);sum+=vec4(min(c.rgb,1.)*c.a,c.a);way+=facet*c.a;}
   o=sum/float(aa);if(sum.a>0.&&dot(way,way)>.01)face=vec4(normalize(way)*.5+.5,1);}}`;
-// ---------- the glass heart: one smooth, clear piece, like a drop that has kept its shape. Kind 2, next to 0, the crystal, and 1, the pixel heart. It has the pixel heart's body, flatter in the middle and rounder at the rim,
+// ---------- the glass heart: one smooth, clear piece, like a drop that has kept its shape. Kind 2, next to 0, the crystal, and 1, the pixel heart. It has the pixel heart's body, rounder at the rim,
 // and bends what is behind it: a ray goes in, runs to the far side, out again and on to the picture
 const GLASS=FSP.split('// the camera view behind the heart as soft')[0]+`
-const float THICK=.40,FLAT=2.6;uniform float night;uniform int aa;uniform vec3 glow[3];uniform vec4 hung;
+const float THICK=.54,FLAT=.9;   // half the depth, and how flat the middle is: a full dome, so that it looks round seen straight on too
+uniform float night;uniform int aa;uniform vec3 glow[3];uniform vec4 hung;
 // like heart(), above 0 inside
 vec4 drop(vec3 p){vec3 u=field(p.xy);float e=1.-exp(-FLAT),v,k;if(u.x>0.){k=FLAT*exp(-FLAT*u.x)/e;v=(1.-exp(-FLAT*u.x))/e;}else{k=FLAT/e;v=k*u.x;}return vec4(u.yz*k,-2.*p.z/(THICK*THICK),v-p.z*p.z/(THICK*THICK));}
 float fres(float c,float r){float g=r*r-1.+c*c;if(g<=0.)return 1.;g=sqrt(g);float A=(g-c)/(g+c),B=(c*(g+c)-1.)/(c*(g-c)+1.);return .5*A*A*(1.+B*B);}
 vec3 back(vec2 s,float l){return textureLod(rear,cover(s,res.x/res.y,aR.x/aR.y),l).rgb;}
 float big,lumen;vec3 mean;   // lumen: how bright the scene is. In the dark the lamps and the rim stand out more, for there is little to bend
-// the lamps of a studio: a wide soft one above on the left, a strip low on the right, a faint one all along the top
-vec3 studio(vec3 d){float a=smoothstep(.80,.97,dot(d,normalize(vec3(-.55,.68,.48)))),b=smoothstep(.90,.985,dot(d,normalize(vec3(.62,-.66,.42)))),c=smoothstep(.2,1.,d.y);
- vec3 t=mix(vec3(1),mean/max(max(mean.r,max(mean.g,mean.b)),.05),.35*(1.-night)),s=t*(2.1*a+.5*b+.30*c);
+// the lamps of a studio: a large window above on the left with crisp edges, as polished glass shows them, a thin one beside it, a small bright bulb on the right, and a soft ceiling
+float pane4(vec3 d,vec3 at,vec2 size,float soft){vec3 z=normalize(at),x=normalize(cross(vec3(0,1,0),z)),y=cross(z,x);float k=dot(d,z);if(k<.05)return 0.;vec2 q=abs(vec2(dot(d,x),dot(d,y))/k)-size+.10;return 1.-smoothstep(-soft,soft,length(max(q,0.))+min(max(q.x,q.y),0.)-.10);}
+vec3 studio(vec3 d){float a=pane4(d,vec3(-.62,.66,.52),vec2(.34,.26),.035)*(.72+.28*smoothstep(-.2,.9,d.y))+.55*pane4(d,vec3(-.95,.16,.36),vec2(.11,.30),.03)+.9*pow(max(dot(d,normalize(vec3(.60,.62,.50))),0.),420.)*2.,c=smoothstep(-.1,1.,d.y)*smoothstep(-.4,.5,d.z);
+ vec3 t=mix(vec3(1),mean/max(max(mean.r,max(mean.g,mean.b)),.05),.35*(1.-night)),s=t*(2.6*a+.42*c);
  if(night>0.)s+=(glow[0]*smoothstep(-.2,1.,dot(d.xy,hung.zw))+glow[1]*smoothstep(-.2,1.,-dot(d.xy,hung.zw)))*.34;return s;}
 // what is mirrored: toward you the scene, soft, as it would stand in front, and the lamps. At the very rim light only grazes the glass and goes on almost straight, so there it shows what is right behind it, and the rim melts into the scene
 vec3 mirrored(vec3 p,vec3 d){vec3 f=vec3(0);float a=smoothstep(.0,.35,-d.z);if(a>0.)f=back((p.xy+d.xy*min((p.z+.5)/-d.z,1.2)+off)*zoom/res+.5,1.5);if(a>=1.)return f;return mix(back(vec2(.5)+vec2(-d.x,d.y)*.45,big-4.)*.8+studio(d),f,a);}
 // what is seen through it: the picture hangs a little behind the heart
-vec3 through(vec3 p,vec3 d){if(d.z>-.10)return mirrored(p,d)*.7;return back((p.xy+d.xy*min((p.z+1.15)/-d.z,3.)+off)*zoom/res+.5,.4);}
+vec3 through(vec3 p,vec3 d){if(d.z>-.10)return min(mirrored(p,d)*.6,.55);return back((p.xy+d.xy*min((p.z+1.15)/-d.z,3.)+off)*zoom/res+.5,.4);}
 bool hit(vec3 q,vec3 v,float px,out float t){vec3 k=vec3(1.,TOP+.0009,THICK)+6.*px,l0=(-k-q)/v,l1=(k-q)/v,lo=min(l0,l1),hi=max(l0,l1);t=max(max(lo.x,lo.y),lo.z);float end=min(min(hi.x,hi.y),hi.z),was=t;if(t>end)return false;
  for(int i=0;i<80;i++){vec4 h=drop(q+v*t);float g=dot(h.xyz,v),b=-h.w/max(length(h.xyz),.05);if(b<.0006){float a=was;if(b<-.0006)for(int j=0;j<8;j++){float m=(a+t)*.5;if(drop(q+v*m).w>0.)t=m;else a=m;}return true;}
   if(g>0.)b=min(-h.w/g,b*1.1);was=t;t+=clamp(b*.8,px*.5,.2);if(t>end)return false;}return false;}
@@ -436,7 +438,7 @@ float leave(vec3 p,vec3 d){float t=.004,was=0.;for(int i=0;i<44;i++){vec4 h=drop
 vec3 way;
 vec4 glass(vec2 u,float px){mat3 I=transpose(M);vec3 q=I*vec3(0,0,30.),v=I*normalize(vec3(u,-30.));v=mix(v,vec3(1e-6),lessThan(abs(v),vec3(1e-6)));float t;if(!hit(q,v,px,t))return vec4(0);
  vec3 p=q+v*t,n=normalize(-drop(p).xyz);if(dot(n,v)>-.01)n=normalize(n-v*(dot(n,v)+.01));way=M*n;
- const float N=1.42;float c=-dot(v,n),R=fres(c,N);vec3 col=R*mirrored(M*p,M*reflect(v,n))+studio(M*reflect(v,n))*(.08+.07*(1.-min(lumen*1.6,1.)));
+ const float N=1.42;float c=-dot(v,n),R=fres(c,N);vec3 col=R*mirrored(M*p,M*reflect(v,n))+studio(M*reflect(v,n))*(.20+.06*(1.-min(lumen*1.6,1.)));
  vec3 d=refract(v,n,1./N);float left=1.-R,far=0.;
  for(int i=0;i<3;i++){float l=leave(p,d);p+=d*l;far+=l;n=normalize(-drop(p).xyz);float e=dot(d,n);if(e<.01)n=normalize(n+d*(.01-e));e=dot(d,n);float k=fres(e,1./N);
   if(k<.98){vec3 s;for(int j=0;j<3;j++){vec3 o=refract(d,-n,N-.022+.022*float(j));if(dot(o,o)<.5)o=normalize(d-n*(e-.04));s[j]=through(M*p,M*o)[j];}col+=left*(1.-k)*s;}
@@ -446,13 +448,13 @@ vec4 glass(vec2 u,float px){mat3 I=transpose(M);vec3 q=I*vec3(0,0,30.),v=I*norma
  col*=exp(-far*vec3(.055,.048,.045));
  // The edge is a rounded wall, not a line. w: 0 where the glass faces you, 1 at the rim. From the middle outward first a dark band, where the wall bends the light away, then light from the lamps, which fades before the rim.
  // How wide and how bright it is depends on the way the wall faces: broad at the lower right, slimmer on the left, a trace at the top, almost none between
- float w=1.-c,g=length(way.xy);vec2 e=way.xy/max(g,.001);float A=smoothstep(.15,1.,dot(e,normalize(vec2(.55,-.83)))),B=smoothstep(.55,1.,dot(e,normalize(vec2(-.97,.22)))),C=smoothstep(.70,1.,dot(e,normalize(vec2(-.25,.97)))),lit=min(A+.62*B+.38*C,1.);
+ float w=1.-c,g=length(way.xy);vec2 e=way.xy/max(g,.001);float A=smoothstep(.15,1.,dot(e,normalize(vec2(.55,-.83)))),B=smoothstep(.55,1.,dot(e,normalize(vec2(-.97,.22)))),C=smoothstep(.70,1.,dot(e,normalize(vec2(-.25,.97)))),lit=min(.42*A+.50*B+.36*C,1.);
  col*=1.-(.20+.22*lit)*smoothstep(.10,.30,w)*(1.-smoothstep(.34,.62,w));
  float band=smoothstep(mix(.52,.26,lit),mix(.80,.56,lit),w)*(1.-smoothstep(.80,.99,w)*.85);
  col=1.-(1.-min(col,1.))*(1.-min(mix(vec3(.92,.94,1),mean/max(max(mean.r,max(mean.g,mean.b)),.05),.45*(1.-night))*band*lit*mix(.62,.50,min(lumen*2.,1.)),1.));
  // in the dark the lower part fills with a soft light
- col+=(1.-min(lumen*2.5,1.))*vec3(.15,.155,.175)*pow(clamp(.5-.55*u.y+.25*u.x,0.,1.),2.2);
- if(night>0.)col+=night*(vec3(.030,.036,.052)+.05*mix(glow[0],glow[1],.5+.5*way.x));
+ col+=(1.-min(lumen*2.5,1.))*vec3(.085,.09,.105)*pow(clamp(.5-.55*u.y+.25*u.x,0.,1.),2.2);
+ if(night>0.)col+=night*(vec3(.018,.022,.034)+.06*mix(glow[0],glow[1],.5+.5*way.x));
  return vec4(min(col,1.),1);}
 void main(){o=face=vec4(0);vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;if(abs(u.x)>1.15||abs(u.y)>1.05)return;float px=1./zoom;big=log2(max(aR.x,aR.y));mean=textureLod(rear,vec2(.5),12.).rgb;lumen=dot(mean,vec3(.3,.59,.11));
  vec4 sum=vec4(0);vec3 f=vec3(0);for(int i=0;i<aa;i++){vec2 j=i==0?vec2(.125,.375):i==1?vec2(-.125,-.375):i==2?vec2(-.375,.125):vec2(.375,-.125);vec4 c=glass(u+(aa==1?vec2(0):j)*px,px);sum+=c;f+=way*c.a;}
