@@ -436,9 +436,12 @@ vec4 drop(vec3 p){vec3 u=field(p.xy);float e=1.-exp(-FLAT),v,k;if(u.x>0.){k=FLAT
 float fres(float c,float r){float g=r*r-1.+c*c;if(g<=0.)return 1.;g=sqrt(g);float A=(g-c)/(g+c),B=(c*(g+c)-1.)/(c*(g-c)+1.);return .5*A*A*(1.+B*B);}
 vec3 back(vec2 s,float l){return textureLod(rear,cover(s,res.x/res.y,aR.x/aR.y),l).rgb;}
 float big,lumen;vec3 mean;   // lumen: how bright the scene is. In the dark the lamps and the rim stand out more, for there is little to bend
-// the lamps of a studio: a large window above on the left with crisp edges, as polished glass shows them, a thin one beside it, a small bright bulb on the right, and a soft ceiling
-float pane4(vec3 d,vec3 at,vec2 size,float soft){vec3 z=normalize(at),x=normalize(cross(vec3(0,1,0),z)),y=cross(z,x);float k=dot(d,z);if(k<.05)return 0.;vec2 q=abs(vec2(dot(d,x),dot(d,y))/k)-size+.10;return 1.-smoothstep(-soft,soft,length(max(q,0.))+min(max(q.x,q.y),0.)-.10);}
-vec3 studio(vec3 d){float a=pane4(d,vec3(-.62,.66,.52),vec2(.34,.26),.035)*(.72+.28*smoothstep(-.2,.9,d.y))+.55*pane4(d,vec3(-.95,.16,.36),vec2(.11,.30),.03)+.9*pow(max(dot(d,normalize(vec3(.60,.62,.50))),0.),420.)*2.,c=smoothstep(-.1,1.,d.y)*smoothstep(-.4,.5,d.z);
+// what the glass mirrors of the side you stand on: a room with windows and lamps all around, which stays where it is while the phone turns, so the gleam wanders over the heart. Where they are: rooms9()
+// win: across, up and toward each of them. cut4: half its width and height, its bars (1 upright, 2 a cross, -1 a round lamp), and how bright it is. top4: which way is up
+uniform mat3 win[5];uniform vec4 cut4[5];uniform vec3 top4;
+float pane4(int i,vec3 d){float k=dot(d,win[i][2]);if(k<.05)return 0.;vec4 s=cut4[i];vec2 r=vec2(dot(d,win[i][0]),dot(d,win[i][1]))/k;float R=s.z<0.?min(s.x,s.y):.05;vec2 q=abs(r)-s.xy+R;float a=1.-smoothstep(-.03,.03,length(max(q,0.))+min(max(q.x,q.y),0.)-R);
+ if(s.z>.5)a*=smoothstep(.006,.030,abs(r.x));if(s.z>1.5)a*=smoothstep(.006,.030,abs(r.y));return a*s.w;}
+vec3 studio(vec3 d){float a=0.;for(int i=0;i<5;i++)a+=pane4(i,d);a=min(a,1.15)*(.72+.28*smoothstep(-.2,.9,dot(d,top4)));float c=smoothstep(-.1,1.,dot(d,top4))*smoothstep(-.4,.5,d.z);
  vec3 t=mix(vec3(1),mean/max(max(mean.r,max(mean.g,mean.b)),.05),.35*(1.-night)),s=t*(2.6*a+.42*c);
  if(night>0.)s+=(glow[0]*smoothstep(-.2,1.,dot(d.xy,hung.zw))+glow[1]*smoothstep(-.2,1.,-dot(d.xy,hung.zw)))*.34;return s;}
 // what is mirrored: toward you the scene, soft, as it would stand in front, and the lamps. At the very rim light only grazes the glass and goes on almost straight, so there it shows what is right behind it, and the rim melts into the scene
@@ -798,6 +801,18 @@ function colors9(no){const n=no&&uncode(no);if(!n)return FIRST9;let c=drawn9.get
  const A=R(185,350);let B;do B=R(185,350);while(Math.abs(A-B)<45);const pale=()=>any([R(.42,.52),R(.54,.66),R(.68,.8)]),t=R(0,6.283);
  c={reds:reds.flat(),flow,strew,glow:[tone9(A,R(.75,1),pale()),tone9(B,R(.75,1),pale()+.04),tone9(any([42,18,160,190,320,55]),R(.7,1),R(.6,.8))].flat(),hung:[R(0,6.283),R(0,6.283),Math.cos(t),Math.sin(t)]};
  if(drawn9.size>200)drawn9.clear();drawn9.set(n,c);return c}
+// the windows around a glass heart. Its number says where they are in the room, how large, and of what kind, so no two hearts gleam alike and a number brings its own back.
+// The phone's turns move them, as in a real room. Where a page is not told of those, the side the scene's light comes from does, and so does the heart's place on the page. Those on the brighter side of the scene shine more
+const halls9=new Map(),held9=[1,0,0,0,0,-1,0,1,0];let faced9=0;
+function hall9(no){let L=halls9.get(no);if(L)return L;const q=row(((no&&uncode(no))||1)^0x5BD1E995),R=(a,b)=>a+q()*(b-a),a0=R(0,6.283);
+ L=Array.from({length:5},(_,i)=>{const t=q(),el=R(.30,.85),az=a0+i*1.2566+R(-.35,.35),[w,h,b,g]=t<.30?[R(.24,.38),R(.22,.32),2,1]:t<.5?[R(.22,.36),R(.20,.28),1,1]:t<.68?[R(.24,.40),R(.14,.24),0,.95]:t<.84?[R(.07,.12),R(.28,.42),0,.8]:[0,0,-1,1];
+  const o=b<0?R(.09,.17):0;return{at:[Math.cos(az)*Math.cos(el),Math.sin(az)*Math.cos(el),Math.sin(el)],cut:[w||o,h||o,b,g]}});
+ if(halls9.size>100)halls9.clear();halls9.set(no,L);return L}
+function rooms9(no,lamp,x){const now=performance.now(),f=1-Math.exp((faced9-now)/90);faced9=now;if(pose)for(let i=0;i<9;i++)held9[i]+=(pose[i]-held9[i])*f;
+ const o=(screen.orientation?.angle??window.orientation??0)*Math.PI/180,c=Math.cos(o),s=Math.sin(o),yaw=x*.9-(pose?0:(lamp?.[0]||0)*1.6),cy=Math.cos(yaw),sy=Math.sin(yaw),unit=v=>{const l=Math.hypot(...v)||1;return v.map(a=>a/l)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const see=([a,b,d])=>{[a,b]=[a*cy-b*sy,a*sy+b*cy];const M=held9,X=M[0]*a+M[3]*b+M[6]*d,Y=M[1]*a+M[4]*b+M[7]*d;return unit([X*c-Y*s,X*s+Y*c,M[2]*a+M[5]*b+M[8]*d])},up=see([0,0,1]),win=[],cut=[];
+ for(const p of hall9(no)){const z=see(p.at),a=unit(cross(up,z)),b=cross(z,a),l=lamp?Math.max(-1,Math.min(1,(z[0]*lamp[0]+z[1]*(lamp[1]-.3))*2.2)):0;win.push(...a,...b,...z);cut.push(p.cut[0],p.cut[1],p.cut[2],p.cut[3]*(.82+.22*l))}
+ return{win,cut,up:unit([up[0]*.6,up[1]*.6+.5,up[2]*.6])}}
 // two hearts: the one behind first, and that picture is then the scene for the one in front, which so reflects it, or bends it if it is crystal
 function draw(w,h,n4=fine){if(!other||!gl||!plain||gl.isContextLost())return draw1(w,h,n4);
  swap();try{draw1(w,h,n4);over4(cv.width,cv.height)}finally{swap()}
@@ -818,7 +833,7 @@ function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return
  // under a design that hides it, the heart is only there for its shadow: a small picture of it will do
  const both=!!(painted&&skin&&studio),gem=!!(painted&&!skin&&kind!==1&&studio),pose=()=>studio.frame(performance.now()/1000,w,h,{m:T,x:at[0]*zoom,y:at[1]*zoom,s:zoom,light:light(w,h)});if(gem||both){pose();gems4()}
  const hid=!!(laid()&&!skin&&studio?.hides()),less=hid?.25:1,w4=Math.ceil(w*less),h4=Math.ceil(h*less);gl.bindFramebuffer(gl.FRAMEBUFFER,space(w4,h4).f);
- let u=use(hearts[kind]);{const c=colors9(painted||skin?'':no4);if(u.reds){gl.uniform3fv(u.reds,c.reds);gl.uniform4f(u.flow,...c.flow);gl.uniform1f(u.strew,c.strew)}if(u.glow){gl.uniform3fv(u.glow,c.glow);gl.uniform4f(u.hung,...c.hung)}}if(hid){gl.uniform2f(u.res,w4,h4);gl.uniform1f(u.zoom,zoom*w4/w)}gl.viewport(0,0,w4,h4);gl.uniformMatrix3fv(u.M,false,T);if(u.aa)gl.uniform1i(u.aa,n4);if(u.dye)gl.uniform4f(u.dye,...(painted&&studio?studio.cover():[0,0,0,0]));gl.drawArrays(gl.TRIANGLES,0,3);
+ let u=use(hearts[kind]);{const c=colors9(painted||skin?'':no4);if(u.reds){gl.uniform3fv(u.reds,c.reds);gl.uniform4f(u.flow,...c.flow);gl.uniform1f(u.strew,c.strew)}if(u.glow){gl.uniform3fv(u.glow,c.glow);gl.uniform4f(u.hung,...c.hung)}}if(hid){gl.uniform2f(u.res,w4,h4);gl.uniform1f(u.zoom,zoom*w4/w)}gl.viewport(0,0,w4,h4);gl.uniformMatrix3fv(u.M,false,T);if(u.win){const q=rooms9(no4,light(w,h)?.lamp,at[0]*zoom/w);gl.uniformMatrix3fv(u.win,false,q.win);gl.uniform4fv(u.cut4,q.cut);gl.uniform3fv(u.top4,q.up)}if(u.aa)gl.uniform1i(u.aa,n4);if(u.dye)gl.uniform4f(u.dye,...(painted&&studio?studio.cover():[0,0,0,0]));gl.drawArrays(gl.TRIANGLES,0,3);
  // a pattern from /plexus takes the bare heart's place, so that a look from /maude is made of it. Some of the crystal still shows through
  if(both){room.lay??=make(HERE,OVER);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.DST_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.useProgram(room.lay.p);gl.uniform2f(room.lay.u.size,w,h);gl.uniform1f(room.lay.u.much,kind===1?1:.72);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])}
  // dots arrive in a sweep, as on /maude
