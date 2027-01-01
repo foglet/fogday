@@ -537,49 +537,47 @@ const FIVE5=[['#668cff','#ffc2dd','#7ee9cf','#fff3a6','#b28cff'],['#a48bff','#ff
 const tints5=no=>{const q=row(((no&&uncode(no))||1)^0x2C1B3C6D),L=FIVE5[q()*5|0].flatMap(rgb),a=-1.12+(q()-.5)*1.6,k=q()<.5?1:-1,n=q()*5|0;return{five:[...L.slice(n*3),...L.slice(0,n*3)],run:[Math.cos(a)*.56*k,Math.sin(a)*.56*k]}};
 // ---------- the cloud heart: kind 5. A real body of mist in the shape of this heart: a ray goes through it, and at every step there is some vapor, lit by the sun through the vapor before it. Thin parts shine, thick ones are gray, as in a cloud with the sun behind it.
 // No two are the same: the heart's number says where in an endless stretch of mist this heart is cut out, how large its puffs are, how torn its edges, how dense it is and where its sun stands. And it never stands still: it goes on changing slowly while it is looked at.
-// PUFFS fills a small block of mist once, which repeats without a seam. r: round puffs, large to small, g: the same but finer, b: a soft unevenness
+// PUFFS fills a small block of mist once, which repeats without a seam. r: round puffs, large to small, g: the same but finer, b: a soft unevenness, a: the large puffs alone, the billows
 const PUFFS=`#version 300 es
 precision highp float;uniform float deep;out vec4 o;
 vec3 h3(vec3 p,float n){p=mod(p,n);p=fract(p*vec3(.1031,.1030,.0973)+n*.0137);p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
 float puff(vec3 p,float n){p*=n;vec3 i=floor(p),f=p-i;float m=1.;for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){vec3 g=vec3(x,y,z),d=g+h3(i+g,n)-f;m=min(m,dot(d,d));}return 1.-sqrt(m);}
 float even(vec3 p,float n){p*=n;vec3 i=floor(p),f=p-i;f=f*f*(3.-2.*f);float v=0.;for(int k=0;k<8;k++){vec3 g=vec3(k&1,k>>1&1,k>>2);vec3 w=mix(1.-f,f,g);v+=w.x*w.y*w.z*h3(i+g,n).x;}return v;}
 void main(){vec3 p=vec3(gl_FragCoord.xy/64.,deep);float a=puff(p,4.),b=puff(p,8.),c=puff(p,16.),d=puff(p,24.);
- o=vec4(a*.58+b*.28+c*.14,b*.45+c*.33+d*.22,even(p,4.)*.55+even(p,8.)*.3+even(p,16.)*.15,1);}`,
+ o=vec4(a*.58+b*.28+c*.14,b*.45+c*.33+d*.22,even(p,4.)*.55+even(p,8.)*.3+even(p,16.)*.15,a*.80+b*.20);}`,
 MIST=`#version 300 es
 precision highp float;precision highp sampler3D;
-uniform vec2 res,off,aR;uniform float zoom,mir,night,clock,come,loose,art;uniform mat3 M;uniform sampler2D rear,gems,worn5,rim5;uniform sampler3D puffs;
+uniform vec2 res,off,aR;uniform float zoom,mir,night,clock,come,loose,rise;uniform mat3 M;uniform sampler2D rear,rim5;uniform sampler3D puffs;
 uniform vec3 from,sun,dawn;uniform vec4 sort5;   // from: where in the mist. sort5: the size of its puffs, how torn it is, how dense, and how soft
 layout(location=0)out vec4 o;const float R=.40,DEEP=.47,TOP=.8675;
-vec2 cover(vec2 uv,float a,float b){return(uv-.5)*vec2(mir,1)*(a>b?vec2(1,b/a):vec2(a/b,1))+.5;}
 // how far inside the outline a place is, below 0 outside
 float flat5(vec2 p){return(texture(rim5,vec2(abs(p.x)/1.5,(p.y+1.35)/2.7)).r-.5)*1.2;}
 // how far inside the whole body: rounded to the rim like a cushion
 float body5(vec3 p){float s=min(flat5(p.xy),R);return R-length(vec2(R-s,p.z*R/DEEP));}
+float lump;   // at the last place looked at: 0 deep between two billows, 1 on top of one
 float gone;   // 1 before it has gathered, 0 when it is there
 // the vapor at p. near: with its finest shreds
-float vapor(vec3 p,bool near,out float d){vec3 w=from+vec3(.010,-.004,.006)*clock;vec3 n=textureLod(puffs,p*.42*sort5.x+w,0.).rgb;
+float vapor(vec3 p,bool near,out float d){float veil=0.;p.y-=rise;vec3 w=from+vec3(.007,-.003,.004)*clock;vec3 m=textureLod(puffs,p*.80-w,0.).gbr-.5;vec4 n=textureLod(puffs,p*.46*sort5.x+w+m*vec3(.13,.16,.13),0.);   // m: the billows are bent, so that none is a ball
  d=body5(p+gone*(n.brg-.5)*.9);float out4=mix(.34,1.,smoothstep(-.80,-.15,p.y))*(1.-.5*smoothstep(.34,.0,abs(p.x))*smoothstep(.15,.5,p.y));   // less ragged at the tip and in the notch, so that it stays a heart
- d+=(n.r-.56)*(.37+.49*gone)*sort5.y*out4+.02;if(d<-.06-gone*.3)return 0.;
- if(near){vec3 f=textureLod(puffs,p*1.25*sort5.x+w.zxy*1.7+.37,0.).rgb;float thin=1.-smoothstep(.02,.26,d);d-=(1.-f.g)*(.15+.09*sort5.w+.10*loose)*thin+(f.b-.5)*.07*thin-.055;}
- return smoothstep(0.,mix(.05,.16,sort5.w)+.35*gone+.05*loose,d+gone*.12)*mix(.65,1.,n.b)*(1.-gone*.86);}
+ lump=smoothstep(.30,.78,n.a*.7+n.r*.3);d+=((n.a-.55)*.29+(n.r-.56)*(.20+.49*gone)+m.y*.10)*sort5.y*out4+.03;if(d<-.10-gone*.3)return 0.;
+ if(near){vec3 f=textureLod(puffs,p*.98+n.brg*.16+w.zxy*1.7+.37,0.).rgb;float thin=1.-smoothstep(.02,.24,d);d-=((1.-f.g)*(.17+.08*sort5.w+.12*loose)+(f.b-.5)*.20)*thin-.070;
+  // a breath of vapor beyond the edge, so thin that the scene shows through
+  veil=smoothstep(-.15,.04,d)*smoothstep(.44,.66,f.b*.7+n.b*.4)*(.035+.04*sort5.w);}
+ return(smoothstep(0.,mix(.08,.18,sort5.w)+.35*gone+.05*loose,d+gone*.12)*mix(.70,1.,n.b)+veil)*(1.-gone)*(1.-gone*.5);}
 void main(){o=vec4(0);vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;if(abs(u.x)>1.5||abs(u.y)>1.4||come<=0.)return;gone=1.-come;
  mat3 I=transpose(M);vec3 q=I*vec3(0,0,30),v=I*normalize(vec3(u,-30.));v=mix(v,vec3(1e-6),lessThan(abs(v),vec3(1e-6)));
  vec3 k=vec3(1.16,TOP+.14,.58)+.25*gone,l0=(-k-q)/v,l1=(k-q)/v,lo=min(l0,l1),hi=max(l0,l1);float t=max(max(lo.x,lo.y),lo.z),end=min(min(hi.x,hi.y),hi.z);if(t>end)return;
  vec3 S=I*sun,mean=textureLod(rear,vec2(.5),12.).rgb;float L=dot(mean,vec3(.2126,.7152,.0722));
- // the light: by day the color of the scene, among the stars the moon's, and a little of the number's own dawn in the shade
- vec3 tint=mix(mix(vec3(1),min(mean/max(L,.03),1.15),.10),vec3(.95,.97,1.),night),lit=tint*mix(mix(.72,1.06,smoothstep(.02,.35,L)),1.08,night),shade=mix(mix(vec3(.50,.53,.59),vec3(.50,.53,.59)*mean/max(L,.03),.35)*mix(.45,1.04,smoothstep(.02,.45,L)),vec3(.25,.28,.39),night);
- float T=1.,sig=mix(9.,20.,sort5.z),jit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));vec3 sum=vec3(0);t+=jit*.045;float first=-1.;
- for(int i=0;i<54;i++){vec3 p=q+v*t;float d,n=vapor(p,true,d),st=max(.040,-d*.55);
-  if(n>.004){if(first<0.)first=t;float h=0.,e;h+=vapor(p+S*.045,i<30&&T>.25,e)*.09;h+=vapor(p+S*.15,false,e)*.13;h+=vapor(p+S*.34,false,e)*.22;
-   float b=h*sig*.62,sunny=max(exp(-b*1.25),.60*exp(-b*.30)),deep=smoothstep(-.02,.30,body5(p)),up=.5+.5*(M*p).y;
-   vec3 c=shade*mix(1.16,.80,deep)*(.82+.30*up)+dawn*mix(.06,.17,night)*(1.-sunny)+lit*sunny*mix(1.,.66,deep)*mix(.80,.84,night);
-   float a=1.-exp(-n*sig*st);sum+=T*a*c;T*=1.-a;if(T<.02)break;}
+ // the light: pearl white, a little of the scene's own color in the shade, and hardly a trace of the number's dawn. It goes round inside the mist, so even the thickest part glows
+ vec3 tint=mix(mix(vec3(1),min(mean/max(L,.03),1.15),.10),vec3(1.,.995,.98),night),lit=tint*mix(mix(.72,1.06,smoothstep(.02,.35,L)),1.04,night),shade=mix(mix(vec3(.60,.61,.635),vec3(.60,.61,.635)*min(mean/max(L,.03),1.5),.20)*mix(.64,1.04,smoothstep(.02,.45,L)),vec3(.43,.445,.485),night);
+ float T=1.,sig=mix(11.,18.,sort5.z),jit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));vec3 sum=vec3(0);t+=jit*.045;
+ for(int i=0;i<54;i++){vec3 p=q+v*t;float d,n=vapor(p,true,d),st=max(.040,-d*.55),bil=lump;
+  if(n>.004){float h=0.,e;h+=vapor(p+S*.045,i<30&&T>.25,e)*.09;h+=vapor(p+S*.15,false,e)*.13;h+=vapor(p+S*.34,false,e)*.22;
+   float b=h*sig*.62,sunny=max(exp(-b*1.1),.62*exp(-b*.22)),deep=smoothstep(-.02,.30,body5(p)),up=.5+.5*(M*p).y;
+   vec3 c=shade*mix(1.16,.80,deep)*(.82+.30*up)+dawn*mix(.03,.07,night)*(1.-sunny)+lit*sunny*mix(1.,.62,deep)*mix(.80,.78,night);
+   c*=mix(.86,1.07,bil);float a=1.-exp(-n*sig*st);sum+=T*a*c;T*=1.-a;if(T<.02)break;}
   t+=st;if(t>end)break;}
  float a=1.-T;if(a<.004)return;a=min(a*1.02,1.);vec3 c=sum/max(1.-T,.01);
- // art is light that falls on the mist: every puff keeps its shape in it. Past the outline a puff has the color of the place on the outline next to it
- if(art>0.){vec3 p=q+v*(first+.03);float s=flat5(p.xy);if(s<.07){vec2 e=vec2(.03,0),g=vec2(flat5(p.xy+e)-flat5(p.xy-e),flat5(p.xy+e.yx)-flat5(p.xy-e.yx))/.06;p.xy+=g*min(.07-s,.3);}
-  p=M*p;vec2 e=clamp((p.xy*30./(30.-p.z)+off)*zoom/res+.5,vec2(.001),vec2(.999));vec4 g=art>1.5?vec4(textureLod(worn5,e,0.).rgb,1):textureLod(gems,e,0.);
-  vec3 w=g.rgb/max(g.a,.01);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(c,w*(.30+.95*l)+.10*l*l,min(g.a*1.1,1.)*.90);}
  float top=max(c.r,max(c.g,c.b));if(top>.80){float m=.80+.118*(1.-exp(-(top-.80)*3.5));c=mix(c*m/top,vec3(m),smoothstep(.80,1.15,top)*.75);}   // the brightest parts go over into white, #eaeaea, without a cast
  o=vec4(c*a,a);}`;
 // how far each place is from the outline: 0 at .6 outside, 1 at .6 inside. One half is enough
@@ -587,7 +585,7 @@ const rim5=()=>{const w=96,h=160,o=new Uint8Array(w*h),m=EDGE.length/2;for(let j
   for(let k=0;k<m;k++){const a=k*2,b=k+1<m?a+2:0,X=EDGE[a],Y=EDGE[a+1],dx=EDGE[b]-X,dy=EDGE[b+1]-Y;if((Y>y)!==(Y+dy>y)&&x<X+(y-Y)/dy*dx)odd=!odd;if(!b)continue;const t=Math.max(0,Math.min(1,((x-X)*dx+(y-Y)*dy)/(dx*dx+dy*dy)));n=Math.min(n,Math.hypot(x-X-t*dx,y-Y-t*dy))}
   o[j*w+i]=Math.max(0,Math.min(255,Math.round((.5+(odd?n:-n)/1.2)*255)))}return{w,h,o}};
 // what a number says about its cloud. dawn: the light in its shade among the stars, from rose to gold to blue
-const skies5=new Map(),sky5=no=>{let c=skies5.get(no);if(c)return c;const q=row(((no&&uncode(no))||1)^0x6E624EB7),R=(a,b)=>a+q()*(b-a),from=[q(),q(),q()],sort=[R(.78,1.45),R(.62,1.18),R(0,1),q()<.3?R(.55,1):R(0,.45)],a=R(.35,2.8),z=R(-.75,.75),l=Math.sqrt(1-z*z);
+const skies5=new Map(),sky5=no=>{let c=skies5.get(no);if(c)return c;const q=row(((no&&uncode(no))||1)^0x6E624EB7),R=(a,b)=>a+q()*(b-a),from=[q(),q(),q()],sort=[R(.80,1.25),R(.80,1.20),R(0,1),R(0,1)],a=R(.35,2.8),z=R(-.75,.75),l=Math.sqrt(1-z*z);
  c={from,sort,sun:[Math.cos(a)*l,Math.sin(a)*l,z],dawn:tone9([345,18,36,265,215][q()*5|0]+R(-10,10),R(.45,.85),R(.45,.62))};if(skies5.size>100)skies5.clear();skies5.set(no,c);return c};
 // ---------- setting the heart into the scene, so that it does not look pasted on. It hangs in the air, so nothing touches it and its shadow falls below.
 // SCENE reads the light from the camera picture: tint, the color of the light; ends, its darkest and brightest parts; lamp, the side it comes from; hard4, how hard it is: 0 for even, soft light, as under clouds or against a plain wall, 1 for strong light and dark with a side to it
@@ -638,7 +636,9 @@ ${SET.replace('/res;','/res;l-=log2(res.x/float(textureSize(sc,0).x));')}
 void main(){vec2 s=gl_FragCoord.xy/res,at=(s-.5)*vec2(mir,1)*(res.x/res.y>aR.x/aR.y?vec2(1,aR.x/aR.y*res.y/res.x):vec2(res.x/res.y*aR.y/aR.x,1))+.5;
  vec3 b=under(textureLod(rear,at,0.).rgb,s);
  // the dots of the twinkle heart, and in the dark the soft light around them
- if(dust>1.5){float l=max(0.,log2(float(textureSize(sc,0).x)/res.x))+.0;vec4 c=textureLod(sc,s,l);b=b*(1.-c.a)+c.rgb;o=vec4(min(b,1.),1);return;}   // the cloud: mist over the scene
+ if(dust>1.5){float l=max(0.,log2(float(textureSize(sc,0).x)/res.x))+.0;vec4 c=textureLod(sc,s,l);
+  vec3 h=soft(sc,s,log2(max(zoom*.09,1.)))*.6+soft(sc,s,log2(max(zoom*.22,1.)))*.4;b+=h*(1.-b)*.16*(1.-smoothstep(.15,.55,dot(b,vec3(.2126,.7152,.0722))));   // in the dark it gives off a faint light
+  b=b*(1.-c.a)+c.rgb;o=vec4(min(b,1.),1);return;}   // the cloud: mist over the scene
  if(dust>0.){vec4 c=textureLod(sc,s,0.),h=vec4(0);for(int i=0;i<3;i++){float l=log2(max(zoom*(i==0?.018:i==1?.05:.12),1.));h+=vec4(soft(sc,s,l),cut(s,l))*(i==2?.25:.38);}
   b+=h.rgb*(1.-b)*.75*(1.-smoothstep(.15,.5,dot(b,vec3(.2126,.7152,.0722))));b=b*(1.-c.a)+c.rgb;o=vec4(min(b,1.),1);return;}
  float a=hid>.5?0.:edge(s);if(a>0.){vec4 c=textureLod(sc,s,0.);if(c.a<.5)c=textureLod(sc,s,1.5);vec3 k=c.rgb/max(c.a,.01);
@@ -952,12 +952,15 @@ function draw(w,h,n4=fine){if(!other||!gl||!plain||gl.isContextLost())return dra
 // a design that otherwise lies over the page on a canvas of its own is put into the picture
 function gems4(){gl.activeTexture(gl.TEXTURE4);if(!jewels){jewels=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,jewels);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)}gl.bindTexture(gl.TEXTURE_2D,jewels);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,studio.canvas);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)}
 function over4(w,h){if(!studio||!laid())return;gems4();room.lay??=make(HERE,OVER);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(room.lay.p);gl.uniform2f(room.lay.u.size,w,h);gl.uniform1f(room.lay.u.much,1);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND)}
-// A look from /maude needs a whole heart to be made of. So for the twinkle heart and the cloud it is first put on the pixel heart, and that picture kept aside for the dots and the mist to take their colors from
+// A look from /maude needs a whole heart to be made of. So for the twinkle heart it is first put on the pixel heart, and that picture kept aside for the dots to take their colors from. The cloud wears no art
 const born5=[-1e4,-1e4],wear5=(...a)=>{const k=kind;kind=1;try{draw1(...a)}finally{kind=k}gl.activeTexture(gl.TEXTURE5);if(!worn5){worn5=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,worn5);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)}gl.bindTexture(gl.TEXTURE_2D,worn5);gl.copyTexImage2D(gl.TEXTURE_2D,0,gl.RGB,0,0,cv.width,cv.height,0)};
+// Another cloud: the one that is there rises and comes apart, and then the next one gathers in its place. old5: the number of the one that leaves, and since when
+const old5=[null,null],AWAY=1700,COMES=3600,drift5=still=>{const now=performance.now(),o=old5[who],e=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};if(o&&!still&&now-o.at<AWAY){const k=(now-o.at)/AWAY;return{no:o.no,come:1-e(k),rise:.16*k*k}}const k=calm||still?1:Math.min(1,(now-born5[who])/COMES);return{no:no4,come:e(k),rise:-.10*(1-e(k))}},
+ cloud4=()=>{picks++;const was=no4;bare();wear(null);renumber(fresh4(5,'bare'));if(calm)old5[who]=null;else{const o=old5[who],now=performance.now();if(o&&now-o.at<AWAY)born5[who]=o.at+AWAY;else{old5[who]={no:was,at:now};born5[who]=now+AWAY}}$('told').textContent='New cloud';marks()};
 // how far the dots are gathered, 0 to 1, and how far they have wandered off: 15 seconds to a breath, as on /twinkle. A fast spin throws them outward too. A sent picture has them gathered
 const gait5=still=>{const now=performance.now(),t=(now-born5[who])/1000,u=Math.max(0,t-2.5)%15,e=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};return{come:calm||still?1:Math.min(1,t/2.5),loose:calm||still?0:e((u-4.7)/3.3)*(1-e((u-8)/7))+Math.min(1.2,Math.hypot(...spin)*.06)}};
 // w, h: the size of the frame in it. The canvas is larger, by ext on every side
-function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return;if(!hearts[kind])ready(kind);if(kind>3&&skin)wear5(w,h,n4,scene);if(skin&&looks?.on!==skin)dress(skin);const iw=w,ih=h,G4=now4(w,h);{const k=w/(pane.clientWidth||w);w+=2*Math.round(ext.x*k);h+=2*Math.round(ext.y*k)}if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}zoom=G4.z;
+function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return;if(!hearts[kind])ready(kind);if(kind===4&&skin)wear5(w,h,n4,scene);if(skin&&looks?.on!==skin)dress(skin);const iw=w,ih=h,G4=now4(w,h);{const k=w/(pane.clientWidth||w);w+=2*Math.round(ext.x*k);h+=2*Math.round(ext.y*k)}if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}zoom=G4.z;
  // turn left and right, then nod, then lean
  const y=sway.y+nod+idle,n=sway.x,z=sway.z+lean,a=Math.cos(y),b=Math.sin(y),c=Math.cos(n),d=Math.sin(n),e=Math.cos(z),f=Math.sin(z),R=[a,d*b,-c*b,0,c,d,b,-d*a,c*a];
  for(let k=0;k<9;k+=3){const p=R[k],q=R[k+1];R[k]=e*p-f*q;R[k+1]=f*p+e*q}
@@ -965,11 +968,11 @@ function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return
  for(let c=0;c<3;c++)for(let r=0;r<3;r++)T.push(R[r]*Q[c*3]+R[r+3]*Q[c*3+1]+R[r+6]*Q[c*3+2]);
  const at=[.13*Math.tanh(drift.x/.13)+G4.x/zoom,.2*Math.tanh(drift.y/.2)+bob+G4.up/zoom],none=(q=>{at[0]=q[0]*iw/zoom;at[1]=-q[1]*iw/zoom})(hold5(at[0]*zoom/iw,-at[1]*zoom/iw,zoom/iw)),use=({p,u})=>{gl.useProgram(p);gl.uniform2f(u.res,w,h);gl.uniform1f(u.zoom,zoom);gl.uniform2f(u.off,...at);gl.uniform2f(u.aR,(scene||tex.rear).w,(scene||tex.rear).h);gl.uniform1f(u.mir,scene?1:mirror);if(u.high4)gl.uniform1f(u.high4,Math.max(0,Math.min(1,.35+(G4.up-G4.was.up)/ih/.5)));if(u.put)gl.uniform2f(u.put,G4.x/zoom,(G4.up-G4.was.up*size4)/zoom);const n=+starlit;for(const k of['night','air'])if(u[k])gl.uniform1f(u[k],n);if(u.clock)gl.uniform1f(u.clock,performance.now()/1000%3600);return u};
  // under a design that hides it, the heart is only there for its shadow: a small picture of it will do
- const dust=kind===4,fog=kind===5,airy=dust||fog,both=!!(painted&&skin&&studio&&!airy),gem=!!(painted&&!skin&&kind!==1&&studio),pose=()=>studio.frame(performance.now()/1000,w,h,{m:T,x:at[0]*zoom,y:at[1]*zoom,s:zoom,light:light(w,h)});if(gem||both){pose();gems4()}
+ const dust=kind===4,fog=kind===5,airy=dust||fog,both=!!(painted&&skin&&studio&&!airy),gem=!!(painted&&!skin&&kind!==1&&!fog&&studio),pose=()=>studio.frame(performance.now()/1000,w,h,{m:T,x:at[0]*zoom,y:at[1]*zoom,s:zoom,light:light(w,h)});if(gem||both){pose();gems4()}
  const hid=!!(laid()&&!skin&&studio?.hides()),less=hid?.25:fog?(n4===4?.7:fine>1?.5:.38):1,w4=Math.ceil(w*less),h4=Math.ceil(h*less);gl.bindFramebuffer(gl.FRAMEBUFFER,space(w4,h4).f);
  let u=use(hearts[kind]);{const c=colors9(painted||skin?'':no4);if(u.reds){gl.uniform3fv(u.reds,c.reds);gl.uniform4f(u.flow,...c.flow);gl.uniform1f(u.strew,c.strew)}if(u.glow){gl.uniform3fv(u.glow,c.glow);gl.uniform4f(u.hung,...c.hung)}}if(less<1){gl.uniform2f(u.res,w4,h4);gl.uniform1f(u.zoom,zoom*w4/w)}gl.viewport(0,0,w4,h4);gl.uniformMatrix3fv(u.M,false,T);if(u.win){const q=rooms9(no4,light(w,h)?.lamp,at[0]*zoom/w);gl.uniformMatrix3fv(u.win,false,q.win);if(u.cut4)gl.uniform4fv(u.cut4,q.cut);if(u.top4)gl.uniform3fv(u.top4,q.up)}if(u.aa)gl.uniform1i(u.aa,n4);if(u.dye)gl.uniform4f(u.dye,...(painted&&studio?studio.cover():[0,0,0,0]));if(dust){const q=hearts[4],g=gait5(n4===4),c=tints5(no4);gl.uniform1f(u.come,g.come);gl.uniform1f(u.loose,g.loose);gl.uniform1f(u.art,skin?2:gem?1:0);gl.uniform3fv(u.five,c.five);gl.uniform2f(u.run,...c.run);
   gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.bindVertexArray(q.v);gl.drawArrays(gl.POINTS,0,q.n);gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])}
- else if(fog){const g=gait5(n4===4),c=sky5(no4),l=light(w,h)?.lamp,s=starlit||!l?c.sun:(v=>{const n=Math.hypot(...v);return v.map(a=>a/n)})([l[0]*1.2+c.sun[0]*.5,l[1]+.35+c.sun[1]*.3,c.sun[2]*.8]);gl.uniform1f(u.come,g.come*g.come*(3-2*g.come));gl.uniform1f(u.loose,g.loose);gl.uniform1f(u.art,skin?2:gem?1:0);gl.uniform3fv(u.from,c.from);gl.uniform3fv(u.sun,s);gl.uniform3fv(u.dawn,c.dawn);gl.uniform4fv(u.sort5,c.sort);
+ else if(fog){const g=gait5(n4===4),m=drift5(n4===4),c=sky5(m.no),l=light(w,h)?.lamp,s=starlit||!l?c.sun:(v=>{const n=Math.hypot(...v);return v.map(a=>a/n)})([l[0]*1.2+c.sun[0]*.5,l[1]+.35+c.sun[1]*.3,c.sun[2]*.8]);gl.uniform1f(u.come,m.come);gl.uniform1f(u.rise,m.rise);gl.uniform1f(u.loose,g.loose);gl.uniform3fv(u.from,c.from);gl.uniform3fv(u.sun,s);gl.uniform3fv(u.dawn,c.dawn);gl.uniform4fv(u.sort5,c.sort);
   gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);gl.drawArrays(gl.TRIANGLES,0,3);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])}
  else gl.drawArrays(gl.TRIANGLES,0,3);
  // a pattern from /plexus takes the bare heart's place, so that a look from /maude is made of it. Some of the crystal still shows through
@@ -1210,7 +1213,7 @@ let until7=0,shut7=false;const pick7=on=>{until7=on?performance.now()+6000:0};
 document.addEventListener('pointerdown',e=>{shut7=performance.now()<until7;if(e.target===$('grab')){pick7(true);select(false)}else pick7(false)},true);
 let hung='';const badge=()=>{$('pencil').classList.toggle('sel',performance.now()<until7);if(!placed)return;if(held&&until6)select(true);$('two').classList.toggle('sel',performance.now()<until6);const{at,zoom,w,h}=placed,k=(pane.clientWidth||1)/w,W=w*k,H=h*k,lim=(v,a,b)=>Math.max(a,Math.min(b,v)),t=`translate(${(lim(W/2+(at[0]+.87)*zoom*k,20,W-20)-22).toFixed(1)}px,${(lim(H/2-(at[1]+.74)*zoom*k,34,H-20)-22).toFixed(1)}px)`;if(t!==hung)$('two').style.transform=hung=t};
 const twin=()=>{const b=$('two');b.dataset.n=other?2:1;b.setAttribute('aria-label',other?'Remove a heart':'Add a second heart');show4()};
-const twos=(again=0)=>{if(!gl||pts.size&&!again||mixing)return;let done8;const art7=!!(painted||skin);if(!again)select(true);puffs=[];heat=0;settle4=true;
+const twos=(again=0)=>{if(!gl||pts.size&&!again||mixing)return;let done8;const art7=!!(painted||skin)&&kind!==5;if(!again)select(true);puffs=[];heat=0;settle4=true;
  if(other){swap();spare=other.bench;other=null;spare.g?.glass();if(!own){aim4=[1,0,0];back4=true}front4()}
  else{if(own)who=at4[0]>0?1:0;else{who=0;aim4=PAIR[0];back4=true}
   const w=1-who,P=PAIR[w],b=spare||{};spare=null;other={turnq:[0,0,0,1],spin:[0,0,0],home:null,held:false,size4:.35,at4:[P[1],P[2]],back4:true,lift4:0,up5:false,who:w,own:false,aim4:P,bob:0,lean:0,idle:0,nod:0,kind,skin:null,since:0,painted:false,studio:b.g||null,bench:b,no4:''};swap();
@@ -1330,7 +1333,7 @@ const news=()=>{if(Presets.waiting&&!noted){noted=true;say('Your presets, not pu
 function bare(){if(!painted)return;painted=false;studio?.glass();lay()}
 // 0 the crystal heart, 1 the pixel heart, 2 the glass heart. 3 the diamond. 4 twinkle, the heart of dots. 5 the cloud. The icon goes round: pixel, crystal, glass, diamond, twinkle, cloud
 const KIND4=['crystal','pixel','glass','diamond','twinkle','cloud'],NEXT4=[2,0,3,4,5,1],plain4=()=>`Original ${KIND4[kind]} heart`;
-const marks=()=>{const b=$('kind'),up=t=>t[0].toUpperCase()+t.slice(1)+' heart',n=KIND4[NEXT4[kind]];b.dataset.kind=KIND4[kind];b.dataset.n=up(n);b.setAttribute('aria-label',up(KIND4[kind])+'. Switch to the '+n+' heart');$('art').setAttribute('aria-pressed',!!(painted||skin))};
+const marks=()=>{const b=$('kind'),up=t=>t[0].toUpperCase()+t.slice(1)+' heart',n=KIND4[NEXT4[kind]];b.dataset.kind=KIND4[kind];b.dataset.n=up(n);b.setAttribute('aria-label',up(KIND4[kind])+'. Switch to the '+n+' heart');const a=$('art'),t=kind===5?'New cloud':'New art';a.dataset.n=t;a.setAttribute('aria-label',t);a.setAttribute('aria-pressed',!!(painted||skin)&&kind!==5)};
 let mixing=false,settle4=false;   // settle4: this heart was picked or asked for by its number, so it stays
 
 
@@ -1345,7 +1348,7 @@ async function put4(n,again,auto){const at=picks,{sort}=plan(n),art=sort!=='look
 // a new heart of this sort, on the heart that is there
 const make4=async(sort,auto)=>{const at=picks;try{for(let i=0;i<150;i++)if(await put4(fresh4(kind,sort,i>50?1:0),i<149,auto))return}catch(e){if(at===picks&&sort!=='look')return make4('look',auto);console.error(e)}};
 setTimeout(()=>{if(gl&&!navigator.connection?.saveData)atWork().catch(()=>{})},3500);   // so that the first tap does not wait
-function choose(k){kind=k;if(k>3)born5[who]=performance.now();if(gl&&!gl.isContextLost())ready(k);$('told').textContent='';if(painted)lay();marks()}
+function choose(k){kind=k;if(k>3){born5[who]=performance.now();old5[who]=null}if(gl&&!gl.isContextLost())ready(k);$('told').textContent='';if(painted)lay();marks()}
 try{const k=JSON.parse(sessionStorage.kept||'null');sessionStorage.removeItem('kept');if(k){cap.value=lettersOnly(String(k[0])).slice(0,28);kind=[0,1,2,3,4,5].includes(+k[1])?+k[1]:1}}catch(e){}
 choose(kind);
 // the number in the address: that heart, there to stay. Without one, or with one that is none, the page opens on a plain heart with a new number: one of the six kinds, by chance
@@ -1384,7 +1387,8 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&$('cams').classList.contains
 // Out of six, in shuffled order: two networks and two patterns from /plexus, one pattern from /plexus seen through a look from /maude, and one look from /maude
 let turns=[];
 const another=async auto=>{if(!gl||mixing)return;mixing=true;try{await Presets.load();if(!turns.length){turns=['look','blend','design','design','net','net'];for(let i=5;i>0;i--){const j=Math.random()*(i+1)|0;[turns[i],turns[j]]=[turns[j],turns[i]]}}await make4(Presets.wand?turns.pop():'design',auto)}finally{marks();mixing=false}};
-$('art').onclick=()=>another(false);
+// On the cloud the wand brings another cloud, never art. Art that another heart had on stays in the number, and is there again in the next style, until the wand is used
+$('art').onclick=()=>kind===5?mixing||cloud4():another(false);
 // Left alone for thirty seconds, another of the six plain hearts comes by itself, in other colors, and again every thirty seconds until the screen is touched. Art comes only from the wand. Once a visitor has picked a heart, with the wand, the heart icon or a number in the address, it stays. Moving the phone is not touching it.
 // It waits while words are written, a photo is sent, the heart is held or still spinning, or the page is out of sight, and stays off for those who ask their device for less motion
 {const REST=30000;let quiet=performance.now();for(const b of[$('kind'),$('art')])b.addEventListener('click',()=>{settle4=true});const stir=()=>{quiet=performance.now()};for(const t of['pointerdown','pointermove','pointerup','wheel','keydown','input'])addEventListener(t,stir,{capture:true,passive:true});
