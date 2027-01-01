@@ -329,9 +329,11 @@ vec3 pixels(vec2 u){vec2 k=square(u),q=cover((k+off)*zoom/res+.5,res.x/res.y,aR.
 // flat blocks right up to the outline. Each is a shade lighter high up and a shade darker low down, so the heart stays visible against a plain wall or sky
 uniform vec4 dye;   // the main color of a design that covers the heart, so that no other color shows at its rim
 uniform float night,clock;   // while the starfield is up the squares glow red and twinkle, for the sky behind is almost black
+uniform vec3 reds[5];uniform vec4 flow;uniform float strew;   // the reds of this heart: dark, middle and light, and two more; which way they run over it; how far single squares go their own way. From colors9()
 vec3 shade(vec2 at){vec3 c=pixels(at);vec2 k=square(at);
  if(night>0.){vec2 g=floor((k+3.)/CELL);float h=fract(sin(dot(g,vec2(12.9898,78.233)))*43758.5453),f=.5+.5*sin(clock*(.8+h*1.8)+h*40.);
-  c=mix(c,mix(vec3(.92,.18,.29),mix(vec3(1,.32,.39),vec3(1,.61,.57),clamp(.5+k.y*.7-k.x*.25,0.,1.)),.35+.65*clamp(.5+k.y*.8,0.,1.))*(.62+.38*f*(.4+.6*h))+vec3(1,.85,.8)*pow(f,8.)*step(.86,h)*.45,night);}
+  float h9=fract(sin(dot(g,vec2(39.3468,11.135)))*24634.6345);vec3 own=mix(reds[0],mix(reds[1],reds[2],clamp(.5+dot(k,flow.xy),0.,1.)),.35+.65*clamp(.5+dot(k,flow.zw),0.,1.));own=mix(own,reds[min(int(h9*5.),4)],strew);
+  c=mix(c,own*(.62+.38*f*(.4+.6*h))+vec3(1,.85,.8)*pow(f,8.)*step(.86,h)*.45,night);}
  return mix(max(mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.2),0.)*(1.+.13*clamp(k.y-.25*k.x,-1.,1.)),dye.rgb,dye.a);}
 void main(){vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;o=face=vec4(0);
  vec3 ro=vec3(0,0,30.),d=normalize(vec3(u,-30.)); 
@@ -352,6 +354,7 @@ uniform float mir;vec2 cover(vec2 uv,float a,float b){return(uv-.5)*vec2(mir,1)*
 vec3 back(vec2 s,float l){float v=res.x/res.y;return textureLod(rear,cover(s,v,aR.x/aR.y),l).rgb;}
 vec3 mean;   // the camera picture's overall color
 uniform float night;   // 1 while the starfield is up
+uniform vec3 glow[3];uniform vec4 hung;   // the glow around this crystal among the stars: its three colors, and how it is turned. From colors9()
 float dim;   // how much a dark room is brightened inside the crystal
 // what light finds outside, going from p along d: the camera picture hung as a screen a little behind the heart, folding back in at its borders.
 // Toward you there is no picture, so there the same scene stands in, flipped, as fogday.com/cube does it
@@ -362,8 +365,8 @@ vec3 world(vec3 p,vec3 d){vec3 c;
  // three soft lamps around the heart. Split into colors, they give the crystal its fire
  float a=max(dot(d,vec3(-.52,.62,.587)),0.),b=max(dot(d,vec3(.74,.30,-.602)),0.),e=max(dot(d,vec3(-.60,-.52,-.608)),0.);
   vec3 lamp=mix(vec3(1),mean/max(max(mean.r,max(mean.g,mean.b)),.05),.45);   // lit by the room: the lamps take on its color
-  if(night>0.){float q=.5+.5*sin(d.x*5.2+d.y*3.1+.4),v=.5+.5*sin(d.y*6.3-d.x*2.4+1.2);   // among the stars there is little to reflect, so a rose, violet and gold glow is hung around it
-   c=c*.75+night*(vec3(1,.16,.34)*pow(q,2.5)*.75+vec3(.42,.24,1)*pow(v,3.)*.5+vec3(1,.74,.36)*pow(q*v,5.)*1.1);
+  if(night>0.){vec2 w=vec2(d.x*hung.z-d.y*hung.w,d.x*hung.w+d.y*hung.z);float q=.5+.5*sin(w.x*5.2+w.y*3.1+hung.x),v=.5+.5*sin(w.y*6.3-w.x*2.4+hung.y);   // among the stars there is little to reflect, so a glow is hung around it, at first rose, violet and gold
+   c=c*.75+night*(glow[0]*pow(q,2.5)*.75+glow[1]*pow(v,3.)*.5+glow[2]*pow(q*v,5.)*1.1);
    vec3 e2=vec3(max(dot(d,vec3(.35,.80,.49)),0.),max(dot(d,vec3(-.82,-.10,-.56)),0.),max(dot(d,vec3(.42,-.66,-.62)),0.));c+=night*(vec3(1,.92,.96)*pow(e2.x,120.)*2.+vec3(1,.8,.6)*pow(e2.y,90.)*1.6+vec3(.8,.9,1)*pow(e2.z,90.)*1.6);lamp=mix(lamp,vec3(1),night);}
  return c+lamp*(1.7*pow(a,70.)+1.2*pow(b,48.)+1.*pow(e,48.));}
 float fres(float c,float r){float g=r*r-1.+c*c;if(g<=0.)return 1.;g=sqrt(g);float A=(g-c)/(g+c),B=(c*(g+c)-1.)/(c*(g-c)+1.);return .5*A*A*(1.+B*B);}
@@ -716,6 +719,18 @@ function gauge(w,h){const n=tex.rear,src=n.src;if(!src)return null;const W0=src.
  const sum=[0,0,0],L=[.2126,.7152,.0722];let gx=0,gy=0,lo=1,hi=0;for(let j=0;j<8;j++)for(let i=0;i<8;i++){const o=(j*8+i)*4;let l=0;for(let c=0;c<3;c++){const q=d[o+c]/255;sum[c]+=q/64;l+=q*L[c]}gx+=((i+.5)/8-.5)*l;gy+=(.5-(j+.5)/8)*l;lo=Math.min(lo,l);hi=Math.max(hi,l)}
  const m=Math.max(sum[0]*L[0]+sum[1]*L[1]+sum[2]*L[2],.02),k=(q,a)=>Math.min(.8,Math.max(a,q/(64*m)*9)),x=k(gx,-.8),y=k(gy,-.3)+.45,l=Math.hypot(x,y,.85),e=Math.min(.8,Math.max(-1,Math.log2(Math.max(v>b?w/n.w:h/n.h,.5)))),f=Math.max(e,0);
  return{lamp:[x/l,y/l,.85/l],tint:sum.map(c=>Math.min(1.5,Math.max(.6,c/m))),near:Array.from({length:256},(_,i)=>d[i+224-64*(i>>5)]),ends:[lo,Math.max(hi,lo+.05)],worn:starlit?.12:1,soft:Math.sqrt(5*(.25*4**e+.25+.83*f))}}
+// Without the camera a bare heart has colors of its own, which its number gives: another mix of reds, or another crystal in the colors of a night sky. Shades, tints and the way they lie differ too.
+// A heart with art on it keeps the first colors, FIRST9, for the art is made of them and its number has to bring back the same picture
+const FIRST9={reds:[.92,.18,.29,1,.32,.39,1,.61,.57,1,.32,.39,1,.32,.39],flow:[-.25,.7,0,.8],strew:0,glow:[1,.16,.34,.42,.24,1,1,.74,.36],hung:[.4,1.2,1,0]},drawn9=new Map();
+const tone9=(h,s,l)=>[0,8,4].map(n=>{const k=(n+((h%360+360)%360)/30)%12;return l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1))});
+function colors9(no){const n=no&&uncode(no);if(!n)return FIRST9;let c=drawn9.get(n);if(c)return c;const q=row(n),R=(a,b)=>a+q()*(b-a),any=L=>L[q()*L.length|0];for(let i=0;i<3;i++)q();
+ // reds from crimson to scarlet, none of them orange. mood: how deep or how pale the whole of it is
+ const h=R(-15,3),mood=R(-1,1),a=R(0,6.283),f=R(.45,.9),reds=[tone9(h+R(-8,4),R(.72,.95),.36+mood*.1+R(-.05,.05)),tone9(h+R(-4,3),R(.8,1),.54+mood*.07+R(-.04,.04)),tone9(h+R(-10,8),R(.75,1),.74+mood*.08+R(-.05,.05)),
+  tone9(h+R(-14,0),R(.65,.9),R(.22,.34)),tone9(h+R(-10,9),R(.8,1),R(.78,.88))],flow=[Math.cos(a)*f,Math.sin(a)*f,Math.cos(a+R(-.6,.6))*.8,Math.sin(a+R(-.6,.6))*.8],strew=any([0,.15,.35,.6,.85]);
+ // two colors between turquoise and rose, well apart, and a spark of a third
+ const A=R(185,350);let B;do B=R(185,350);while(Math.abs(A-B)<45);const pale=()=>any([R(.42,.52),R(.54,.66),R(.68,.8)]),t=R(0,6.283);
+ c={reds:reds.flat(),flow,strew,glow:[tone9(A,R(.75,1),pale()),tone9(B,R(.75,1),pale()+.04),tone9(any([42,18,160,190,320,55]),R(.7,1),R(.6,.8))].flat(),hung:[R(0,6.283),R(0,6.283),Math.cos(t),Math.sin(t)]};
+ if(drawn9.size>200)drawn9.clear();drawn9.set(n,c);return c}
 // two hearts: the one behind first, and that picture is then the scene for the one in front, which so reflects it, or bends it if it is crystal
 function draw(w,h,n4=fine){if(!other||!gl||!plain||gl.isContextLost())return draw1(w,h,n4);
  swap();try{draw1(w,h,n4);over4(cv.width,cv.height)}finally{swap()}
@@ -736,7 +751,7 @@ function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return
  // under a design that hides it, the heart is only there for its shadow: a small picture of it will do
  const both=!!(painted&&skin&&studio),gem=!!(painted&&!skin&&kind===0&&studio),pose=()=>studio.frame(performance.now()/1000,w,h,{m:T,x:at[0]*zoom,y:at[1]*zoom,s:zoom,light:light(w,h)});if(gem||both){pose();gems4()}
  const hid=!!(laid()&&!skin&&studio?.hides()),less=hid?.25:1,w4=Math.ceil(w*less),h4=Math.ceil(h*less);gl.bindFramebuffer(gl.FRAMEBUFFER,space(w4,h4).f);
- let u=use(hearts[kind]);if(hid){gl.uniform2f(u.res,w4,h4);gl.uniform1f(u.zoom,zoom*w4/w)}gl.viewport(0,0,w4,h4);gl.uniformMatrix3fv(u.M,false,T);if(u.aa)gl.uniform1i(u.aa,n4);if(u.dye)gl.uniform4f(u.dye,...(painted&&studio?studio.cover():[0,0,0,0]));gl.drawArrays(gl.TRIANGLES,0,3);
+ let u=use(hearts[kind]);{const c=colors9(painted||skin?'':no4);if(u.reds){gl.uniform3fv(u.reds,c.reds);gl.uniform4f(u.flow,...c.flow);gl.uniform1f(u.strew,c.strew)}if(u.glow){gl.uniform3fv(u.glow,c.glow);gl.uniform4f(u.hung,...c.hung)}}if(hid){gl.uniform2f(u.res,w4,h4);gl.uniform1f(u.zoom,zoom*w4/w)}gl.viewport(0,0,w4,h4);gl.uniformMatrix3fv(u.M,false,T);if(u.aa)gl.uniform1i(u.aa,n4);if(u.dye)gl.uniform4f(u.dye,...(painted&&studio?studio.cover():[0,0,0,0]));gl.drawArrays(gl.TRIANGLES,0,3);
  // a pattern from /plexus takes the bare heart's place, so that a look from /maude is made of it. Some of the crystal still shows through
  if(both){room.lay??=make(HERE,OVER);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.DST_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.useProgram(room.lay.p);gl.uniform2f(room.lay.u.size,w,h);gl.uniform1f(room.lay.u.much,kind?1:.72);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])}
  // dots arrive in a sweep, as on /maude
