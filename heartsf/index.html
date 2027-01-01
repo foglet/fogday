@@ -531,7 +531,7 @@ void main(){o=face=vec4(0);vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off;if(abs(u.x)>
 // DUST places them. at: where a dot belongs. way: where it strays to, how round the heart is there, and a number of its own. Their colors run over the heart from the upper left to the lower right, five in a row
 const DUST=`#version 300 es
 precision highp float;layout(location=0)in vec3 at;layout(location=1)in vec4 way;layout(location=2)in vec2 own;
-uniform vec2 res,off,aR;uniform float zoom,mir,night,clock,come,loose,art,lost;uniform mat3 M;uniform vec3 five[5];uniform vec2 run;uniform sampler2D rear,gems,worn5;out vec4 c;out float soft5;
+uniform vec2 res,off,aR;uniform float zoom,mir,night,clock,come,loose,art,lost,apart,stray;uniform mat3 M;uniform vec3 five[5];uniform vec2 run;uniform sampler2D rear,gems,worn5;out vec4 c;out float soft5;
 vec2 cover(vec2 uv,float a,float b){return(uv-.5)*vec2(mir,1)*(a>b?vec2(1,b/a):vec2(a/b,1))+.5;}
 vec2 seen(vec3 p){p=M*p;return((p.xy*30./(30.-p.z)+off)*zoom)/res+.5;}
 void main(){float f=6.2832*own.x,q=1.-way.w;
@@ -541,7 +541,11 @@ void main(){float f=6.2832*own.x,q=1.-way.w;
  float k=clamp(come*1.5-own.y*.5,0.,1.);k=k*k*(3.-2.*k);p+=(1.-k)*(way.xyz*9.+vec3(.35*sin(at.y*5.+f*.3),.22*sin(at.x*6.+f),.3*cos(f)));
  // what a spin has thrown off is missing here, and drifts back in from outside once it slows
  float left=smoothstep(0.,.12,lost-fract(own.x*31.7+own.y*7.3));p+=left*way.xyz*7.;
- vec2 s=seen(p);vec3 z=M*p;float near=clamp(.5+z.z*.9,0.,1.);gl_Position=vec4(s*2.-1.,0,1);
+ vec2 s=seen(p);vec3 z=M*p;
+ // as on /twinkle: the whole heart drifts apart over the page and gathers again. A quarter of the dots stay in a wide ring about the middle, and one in eight never comes all the way back
+ {vec3 e=fract(own.xyx*vec3(91.7,57.3,37.1)+own.yxy*vec3(13.9,71.1,29.3));vec2 to=vec2(e.x,.70*e.y+.30*fract(e.x*13.1+e.z*5.7));if(e.z<.25){float a=6.2832*e.x;to=.5+vec2(cos(a),sin(a))*(.23+.255*e.y);}
+  float l=fract(own.x*17.3+own.y*41.9),g=l<.12?mix(.10,.29,l/.12)*stray:0.;s=mix(s,to,apart+(1.-apart)*g);}
+ float near=clamp(.5+z.z*.9,0.,1.);gl_Position=vec4(s*2.-1.,0,1);
  float t=clamp(.5+dot(at.xy,run)-at.z*.22,0.,1.)*4.;int i=min(int(t),3);vec3 a=mix(five[i],five[i+1],t-float(i));
  float r=.0031*mix(.8,1.2,near)*mix(.8,1.25,fract(own.x*7.)),shown=1.;
  // art lies in the dots: each has the color of the place in it where the dot belongs
@@ -1002,15 +1006,15 @@ function draw(w,h,n4=fine){rest4=null;if(!other||!gl||!plain||gl.isContextLost()
 function gems4(){gl.activeTexture(gl.TEXTURE4);if(!jewels){jewels=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,jewels);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)}gl.bindTexture(gl.TEXTURE_2D,jewels);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,studio.canvas);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)}
 function over4(w,h){if(!studio||!laid())return;gems4();room.lay??=make(HERE,OVER);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(room.lay.p);gl.uniform2f(room.lay.u.size,w,h);gl.uniform1f(room.lay.u.much,1);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND)}
 // A look from /maude needs a whole heart to be made of. So for the twinkle heart it is first put on the pixel heart, and that picture kept aside for the dots to take their colors from. The cloud wears no art
-const lost5=[0,0],born5=[-1e4,-1e4],wear5=(...a)=>{const k=kind;kind=1;try{draw1(...a)}finally{kind=k}gl.activeTexture(gl.TEXTURE5);if(!worn5){worn5=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,worn5);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)}gl.bindTexture(gl.TEXTURE_2D,worn5);gl.copyTexImage2D(gl.TEXTURE_2D,0,gl.RGB,0,0,cv.width,cv.height,0)};
+const lost5=[0,0],near5=[1,1],born5=[-1e4,-1e4],wear5=(...a)=>{const k=kind;kind=1;try{draw1(...a)}finally{kind=k}gl.activeTexture(gl.TEXTURE5);if(!worn5){worn5=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,worn5);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)}gl.bindTexture(gl.TEXTURE_2D,worn5);gl.copyTexImage2D(gl.TEXTURE_2D,0,gl.RGB,0,0,cv.width,cv.height,0)};
 // Another cloud: the one that is there rises and comes apart, and then the next one gathers in its place. old5: the number of the one that leaves, and since when
-const old5=[null,null],AWAY=1700,COMES=3600,drift5=still=>{const now=performance.now(),o=old5[who],e=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};if(o&&!still&&now-o.at<AWAY){const k=(now-o.at)/AWAY;return{no:o.no,come:1-e(k),rise:.16*k*k}}const k=calm||still?1:Math.min(1,(now-born5[who])/COMES);return{no:no4,come:e(k),rise:-.10*(1-e(k))}},
- cloud4=()=>{picks++;const was=no4;bare();wear(null);renumber(fresh4(5,'bare'));if(calm)old5[who]=null;else{const o=old5[who],now=performance.now();if(o&&now-o.at<AWAY)born5[who]=o.at+AWAY;else{old5[who]={no:was,at:now};born5[who]=now+AWAY}}$('told').textContent='New cloud';marks()};
-// A cloud that has been made larger, by an eighth or more, comes apart and gathers as another one. It waits until the fingers have let go or the wheel rests. Made smaller, it stays as it is
-let swell8=null;const swell=was=>{if(kind!==5||size4===was)return;if(swell8?.who!==who){clearTimeout(swell8?.wait);swell8={who,was}}clearTimeout(swell8.wait);
- const rest=()=>{if(pts.size>1){swell8.wait=setTimeout(rest,150);return}const q=swell8;swell8=null;if(q.who===who&&kind===5&&!mixing&&size4>=q.was*1.125)cloud4()};swell8.wait=setTimeout(rest,250)};
-// how far the dots are gathered, 0 to 1, and how far they have wandered off: 15 seconds to a breath, as on /twinkle. A fast spin throws them outward too. A sent picture has them gathered
-const gait5=still=>{const now=performance.now(),t=(now-born5[who])/1000,u=Math.max(0,t-2.5)%15,e=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};return{come:calm||still?1:Math.min(1,t/2.5),loose:calm||still?0:e((u-4.7)/3.3)*(1-e((u-8)/7))+Math.min(1.2,Math.hypot(...spin)*.06)}};
+const old5=[null,null],AWAY=1700,COMES=3600,drift5=still=>{const now=performance.now(),o=old5[who],e=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};if(o&&!still&&now-o.at<AWAY){const k=(now-o.at)/AWAY;return{no:o.no,come:o.from*(1-e(k)),rise:.16*k*k}}const k=calm||still?1:Math.min(1,(now-born5[who])/COMES);return{no:no4,come:e(k),rise:-.10*(1-e(k))}},
+ cloud4=()=>{picks++;const was=no4;bare();wear(null);renumber(fresh4(5,'bare'));if(calm)old5[who]=null;else{const o=old5[who],now=performance.now();if(o&&now-o.at<AWAY)born5[who]=o.at+AWAY;else{old5[who]={no:was,at:now,from:drift5().come};born5[who]=now+AWAY}}$('told').textContent='New cloud';marks()};
+// A cloud that is made larger or smaller drifts apart while it is being resized, and once that is over it gathers anew, as another cloud. The first few hundredths do not count, for fingers that only turn it are never quite still
+let swell8=null;const swell=was=>{if(kind!==5||size4===was)return;const now=performance.now();if(swell8?.who!==who){clearTimeout(swell8?.wait);swell8={who,was,off:false}}const q=swell8;clearTimeout(q.wait);q.wait=setTimeout(()=>{if(swell8===q)swell8=null},250);
+ if(!q.off&&!mixing&&Math.abs(Math.log(size4/q.was))>.06){q.off=true;cloud4()}if(q.off&&now<born5[who])born5[who]=Math.max(born5[who],now+250)};
+// how far the dots are gathered, 0 to 1, and how far they have wandered off: 15 seconds to a breath, as on /twinkle. apart: how far the twinkle heart has drifted over the page, stray: how far its stragglers are out. near5 calls them together while a hand is on the heart. A sent picture has them gathered
+const gait5=still=>{const now=performance.now(),t=(now-born5[who])/1000,u=Math.max(0,t-2.5)%15,e=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};return{come:calm||still?1:Math.min(1,t/2.5),...(a=>({loose:calm||still?0:(kind===4?0:a)+Math.min(1.2,Math.hypot(...spin)*.06),apart:calm||still?0:a*near5[who],stray:calm||still?0:(t>17.5?1:t>10.5?e((u-8)/7):0)*near5[who]}))(e((u-4.7)/3.3)*(1-e((u-8)/7)))}};
 // w, h: the size of the frame in it. The canvas is larger, by ext on every side
 function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return;if(!hearts[kind])ready(kind);if(kind===4&&skin)wear5(w,h,n4,scene);if(skin&&looks?.on!==skin)dress(skin);const iw=w,ih=h,G4=now4(w,h);{const k=w/(pane.clientWidth||w);w+=2*Math.round(ext.x*k);h+=2*Math.round(ext.y*k)}if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}zoom=G4.z;
  // turn left and right, then nod, then lean
@@ -1022,7 +1026,7 @@ function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return
  // under a design that hides it, the heart is only there for its shadow: a small picture of it will do
  const dust=kind===4,fog=kind===5,airy=dust||fog,both=!!(painted&&skin&&studio&&!airy),gem=!!(painted&&!skin&&kind!==1&&!fog&&studio),pose=()=>studio.frame(performance.now()/1000,w,h,{m:T,x:at[0]*zoom,y:at[1]*zoom,s:zoom,light:light(w,h)});if(gem||both){pose();gems4()}
  const hid=!!(laid()&&!skin&&studio?.hides()),less=hid?.25:fog?(n4===4?.7:fine>1?.5:.38):1,w4=Math.ceil(w*less),h4=Math.ceil(h*less);gl.bindFramebuffer(gl.FRAMEBUFFER,space(w4,h4).f);
- let u=use(hearts[kind]);{const c=colors9(painted||skin?'':no4);if(u.reds){gl.uniform3fv(u.reds,c.reds);gl.uniform4f(u.flow,...c.flow);gl.uniform1f(u.strew,c.strew)}if(u.glow){gl.uniform3fv(u.glow,c.glow);gl.uniform4f(u.hung,...c.hung)}}if(less<1){gl.uniform2f(u.res,w4,h4);gl.uniform1f(u.zoom,zoom*w4/w)}gl.viewport(0,0,w4,h4);gl.uniformMatrix3fv(u.M,false,T);if(u.win){const q=rooms9(no4,light(w,h)?.lamp,at[0]*zoom/w);gl.uniformMatrix3fv(u.win,false,q.win);if(u.cut4)gl.uniform4fv(u.cut4,q.cut);if(u.top4)gl.uniform3fv(u.top4,q.up)}if(u.aa)gl.uniform1i(u.aa,n4);if(u.dye)gl.uniform4f(u.dye,...(painted&&studio?studio.cover():[0,0,0,0]));if(dust){const q=hearts[4],g=gait5(n4===4),c=tints5(no4);gl.uniform1f(u.come,g.come);gl.uniform1f(u.loose,g.loose);gl.uniform1f(u.lost,lost5[who]);gl.uniform1f(u.art,skin?2:gem?1:0);gl.uniform3fv(u.five,c.five);gl.uniform2f(u.run,...c.run);
+ let u=use(hearts[kind]);{const c=colors9(painted||skin?'':no4);if(u.reds){gl.uniform3fv(u.reds,c.reds);gl.uniform4f(u.flow,...c.flow);gl.uniform1f(u.strew,c.strew)}if(u.glow){gl.uniform3fv(u.glow,c.glow);gl.uniform4f(u.hung,...c.hung)}}if(less<1){gl.uniform2f(u.res,w4,h4);gl.uniform1f(u.zoom,zoom*w4/w)}gl.viewport(0,0,w4,h4);gl.uniformMatrix3fv(u.M,false,T);if(u.win){const q=rooms9(no4,light(w,h)?.lamp,at[0]*zoom/w);gl.uniformMatrix3fv(u.win,false,q.win);if(u.cut4)gl.uniform4fv(u.cut4,q.cut);if(u.top4)gl.uniform3fv(u.top4,q.up)}if(u.aa)gl.uniform1i(u.aa,n4);if(u.dye)gl.uniform4f(u.dye,...(painted&&studio?studio.cover():[0,0,0,0]));if(dust){const q=hearts[4],g=gait5(n4===4),c=tints5(no4);gl.uniform1f(u.come,g.come);gl.uniform1f(u.loose,g.loose);gl.uniform1f(u.lost,lost5[who]);gl.uniform1f(u.art,skin?2:gem?1:0);gl.uniform1f(u.apart,g.apart);gl.uniform1f(u.stray,g.stray);gl.uniform3fv(u.five,c.five);gl.uniform2f(u.run,...c.run);
   gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.bindVertexArray(q.v);gl.drawArrays(gl.POINTS,0,q.n);gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])}
  else if(fog){const g=gait5(n4===4),m=drift5(n4===4),c=sky5(m.no),l=light(w,h)?.lamp,s=starlit||!l?c.sun:(v=>{const n=Math.hypot(...v);return v.map(a=>a/n)})([l[0]*1.2+c.sun[0]*.5,l[1]+.35+c.sun[1]*.3,c.sun[2]*.8]);gl.uniform1f(u.come,m.come);gl.uniform1f(u.rise,m.rise);gl.uniform1f(u.loose,g.loose);gl.uniform1f(u.lost,lost5[who]);gl.uniform3fv(u.from,c.from);gl.uniform3fv(u.sun,s);gl.uniform3fv(u.dawn,c.dawn);gl.uniform4fv(u.sort5,c.sort);
   gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);gl.drawArrays(gl.TRIANGLES,0,3);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])}
@@ -1203,6 +1207,7 @@ const pts=new Map();let trail=[],moved=0,cx=0,cy=0,ang=0,gap4=0,tapped=-1e4;
 const grip=()=>{const a=[...pts.values()];cx=a.reduce((s,p)=>s+p[0],0)/a.length;cy=a.reduce((s,p)=>s+p[1],0)/a.length;ang=a[1]?Math.atan2(a[1][1]-a[0][1],a[1][0]-a[0][0]):0;gap4=a[1]?Math.hypot(a[1][0]-a[0][0],a[1][1]-a[0][1]):0};
 // A phone does not always say that a finger has gone: then the heart would hang there, held by nobody, and the next finger would count as a second one. So whoever is no longer there is let go:
 // when a first finger comes down, when the last one has left, when the page goes out of sight, and when a finger has given no sign for eight seconds, which one that is there always does
+const HEAVY=2.2;let hand5={at:0,v:[0,0,0]};   // hand5: how fast the finger is turning it
 let sign8=0;const drop8=()=>{if(!pts.size)return;pts.clear();trail=[];clearTimeout(press);held=up5=false};
 cv.onpointerdown=e=>{sign8=performance.now();if(e.isPrimary)drop8();if(document.activeElement===cap){cap.blur();return}   // while typing, a tap beside the message only puts the keyboard away
  try{cv.setPointerCapture(e.pointerId)}catch{}if(!pts.size){moved=0;trail=[]}else{if(moved<6&&!up5&&pts.size===1){const[a]=pts.values();held=false;pick4((a[0]+e.clientX)/2,(a[1]+e.clientY)/2)}moved=99}if(!pts.size){held=false;pick4(e.clientX,e.clientY)}pts.set(e.pointerId,[e.clientX,e.clientY]);held=true;home=null;spin=[0,0,0];grip();
@@ -1214,11 +1219,13 @@ cv.onpointermove=e=>{if(!pts.has(e.pointerId))return;sign8=performance.now();if(
  const k=3.6/Math.min(pane.clientWidth,pane.clientHeight),two=pts.size>1||e.shiftKey,v=two?[0,0,0]:[dy*k,dx*k,0];if(two){back4=false;own=true;knows();const w=pane.clientWidth,g=geom(w,pane.clientHeight),s=pts.size>1&&og>20?gap4/og:1,n=Math.max(.35,Math.min(BIG,size4*s))/size4,r=pane.getBoundingClientRect(),X=(ox-r.left)/w-.5,Y=(oy-r.top-pane.clientHeight/2+g.up)/w,was=size4;
   put5(size4*n,X+(at4[0]-X)*n+dx/w,Y+(at4[1]-Y)*n+dy/w);swell(was)}   // what is between the fingers stays between them
  if(pts.size>1){let t=oa-ang;t-=6.28318*Math.round(t/6.28318);v[2]=t}
+ // dots and mist are heavy to turn: they follow a slow finger, and no flick gets them past about a third of a turn a second
+ if(kind>3){const q=Math.max(.004,Math.min(.05,(e.timeStamp-hand5.at)/1000)),r=Math.hypot(...v)/q,f=r>.01?HEAVY*Math.tanh(r/HEAVY)/r:1;v.forEach((c,i)=>v[i]=c*f);hand5={at:e.timeStamp,v:v.map(c=>c/q)}}
  turn(v);trail.push([e.timeStamp,v]);if(trail.length>24)trail.shift()};
 cv.onpointerup=cv.onpointercancel=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=false;clearTimeout(press);if(up5){up5=false;select(true);return}
  if(moved<6){if(e.type==='pointerup'){const on=away4(e.clientX,e.clientY)<1.05,plus=performance.now()<until6||shut7;if(bare6())bars(true);else{if(!on&&!plus&&$('ask').hidden&&performance.now()-folded>700)bars(false);select(on)}}if(e.type==='pointerup'&&e.timeStamp-tapped<350){homing();tapped=-1e4}else tapped=e.timeStamp;return}
  setTimeout(tip,900);const a=trail.filter(t=>e.timeStamp-t[0]<90);if(!a.length)return;const T=Math.max((e.timeStamp-a[0][0])/1000,.03);spin=[0,1,2].map(i=>a.reduce((s,t)=>s+t[1][i],0)/T);
- const l=Math.hypot(...spin);spin=spin.map(c=>c*Math.min(30/(l||1),1+Math.min(1,Math.max(0,l-9)/12)))};
+ const l=Math.hypot(...spin);spin=spin.map(c=>c*(kind>3?Math.min(1,HEAVY/(l||1)):Math.min(30/(l||1),1+Math.min(1,Math.max(0,l-9)/12))))};
 
 for(const t of['pointerup','pointercancel'])addEventListener(t,e=>{if(pts.has(e.pointerId))cv.onpointerup(e)});   // one that ends somewhere else than on the picture
 // of the fingers the page knows, only those stay that are near one that is really there
@@ -1503,21 +1510,21 @@ const smoke=(x,w,h)=>{const{z,up,x:X4}=now4(w,h);for(const p of puffs){const k=p
 let drops=[],due5=0,hues5=null,hued5=-1e4;
 // with art on, the dots that fly off take its colors: a small picture of the heart, read twice a second at most
 const dyed=()=>{const t=performance.now();if(t-hued5<500)return;hued5=t;try{dye5.drawImage(cv,ext.x/(W+2*ext.x)*cv.width,0,W/(W+2*ext.x)*cv.width,cv.height,0,0,24,24);hues5=dye5.getImageData(0,0,24,24).data}catch(e){hues5=null}},dye5=pen(24,24);
-function shed(dt){if(!calm)for(let n=other?2:1;n--;){if(kind>3){const l=Math.hypot(...spin),to=Math.min(.62,Math.max(0,l-1.5)*.055),was=lost5[who];lost5[who]=to>was?was+(to-was)*(1-Math.exp(-3.5*dt)):Math.max(to,was-.28*dt);
-  if(l>1.5){const dust=kind===4,L=cloud5.L??=cloud5(),pw=pane.clientWidth||1,ph=pane.clientHeight||1,G=now4(pw,ph),c=dust?tints5(no4):null,art=dust&&(painted||skin),day=behind(pw,ph,G.up);if(art)dyed();else hues5=null;
-   const[i,j,k,r]=turnq;due5+=Math.min(dust?900:700,(l-1.2)*(dust?95:80))*Math.min(1,G.z/pw*2.3)*dt;for(;due5>=1;due5--){if(drops.length>1600){due5=0;break}
+function shed(dt){if(!calm)for(let n=other?2:1;n--;){near5[who]+=((held?0:1)-near5[who])*(1-Math.exp(-dt*(held?5:.8)));if(kind>3){const turned=held?performance.now()-hand5.at<90?hand5.v:[0,0,0]:spin,l=Math.hypot(...turned),to=Math.min(.5,Math.max(0,l-.5)*.28),was=lost5[who];lost5[who]=to>was?was+(to-was)*(1-Math.exp(-3.5*dt)):Math.max(to,was-.28*dt);
+  if(l>.5){const dust=kind===4,L=cloud5.L??=cloud5(),pw=pane.clientWidth||1,ph=pane.clientHeight||1,G=now4(pw,ph),c=dust?tints5(no4):null,art=dust&&(painted||skin),day=behind(pw,ph,G.up);if(art)dyed();else hues5=null;
+   const[i,j,k,r]=turnq;due5+=(l-.4)*(dust?330:380)*Math.min(1,G.z/pw*2.3)*dt;for(;due5>=1;due5--){if(drops.length>1600){due5=0;break}
     const o=(Math.random()*L.length/9|0)*9,x=L[o],y=L[o+1],z=L[o+2],X=(1-2*(j*j+k*k))*x+2*(i*j-r*k)*y+2*(i*k+r*j)*z,Y=2*(i*j+r*k)*x+(1-2*(i*i+k*k))*y+2*(j*k-r*i)*z,Z=2*(i*k-r*j)*x+2*(j*k+r*i)*y+(1-2*(i*i+j*j))*z;
-    let u=spin[1]*Z-spin[2]*Y,v=spin[2]*X-spin[0]*Z;const a=Math.hypot(u,v),e=Math.hypot(X,Y)||1,q=(a?Math.min(2.8,a*.32)/a:0)*(.45+Math.random()*.75),out=.10+Math.random()*.25,f=G.z/pw;u=u*q+X/e*out;v=v*q+Y/e*out;
+    let u=turned[1]*Z-turned[2]*Y,v=turned[2]*X-turned[0]*Z;const a=Math.hypot(u,v),e=Math.hypot(X,Y)||1,q=(a?Math.min(2.8,a*.32)/a:0)*(.45+Math.random()*.75),out=.10+Math.random()*.25,f=G.z/pw;u=u*q+X/e*out;v=v*q+Y/e*out;
     const px=G.x/pw+X*f,py=-G.up/pw-(Y+bob)*f;let ink;
     if(dust){if(hues5){const at=((Math.max(0,Math.min(23,(py*pw/ph+.5)*24|0)))*24+Math.max(0,Math.min(23,(px+.5)*24|0)))*4,m=[hues5[at],hues5[at+1],hues5[at+2]],b=Math.max(30,...m);ink=m.map(n=>n/b*.9)}
       else{const t=Math.max(0,Math.min(1,.5+x*c.run[0]+y*c.run[1]-z*.22))*4,i=Math.min(3,t|0);ink=[0,1,2].map(n=>c.five[i*3+n]+(c.five[i*3+3+n]-c.five[i*3+n])*(t-i))}
       if(day)ink=ink.map(n=>n**3.4*.66)}
     else ink=day?[.80,.82,.86]:[.90,.91,.93];
-    drops.push({x:px,y:py,u:u*f,v:-v*f,s:dust?.7+Math.random()*.9:.6+Math.random()**2*2,a:dust?.95:.5+Math.random()*.45,ink:`rgb(${ink.map(n=>Math.round(n*255))})`,t:0,life:.9+Math.random()*(dust?1.7:1.3),g:starlit?0:dust?.05:.22})}}}
+    drops.push({x:px,y:py,u:u*f,v:-v*f,s:Math.max(.75/Math.min(2,devicePixelRatio||1),.0031*G.z*(.64+Math.random()*.86)*(art?1.45:1)*(starlit?1:1.35)),a:dust?.95:.5+Math.random()*.45,ink:`rgb(${ink.map(n=>Math.round(n*255))})`,t:0,life:.9+Math.random()*(dust?1.7:1.3),g:starlit?0:dust?.05:.22})}}}
   else lost5[who]=0;if(other)swap()}
  const k=Math.exp(-1.5*dt);for(const d of drops){d.t+=dt;d.u*=k;d.v=d.v*k+d.g*dt;d.x+=d.u*dt;d.y+=d.v*dt}if(drops.length)drops=drops.filter(d=>d.t<d.life)}
-// drawn with a short trail, as long as they are fast
-const spray=(x,w,h)=>{if(!drops.length)return;const k=w/(pane.clientWidth||w);x.save();x.lineCap='round';for(const d of drops){const q=d.t/d.life,X=w/2+d.x*w,Y=h/2+d.y*w;x.globalAlpha=d.a*Math.min(1,d.t*14)*(1-q)**1.2;x.strokeStyle=d.ink;x.lineWidth=2*d.s*k;x.beginPath();x.moveTo(X,Y);x.lineTo(X-d.u*w*.022-.01,Y-d.v*w*.022);x.stroke()}x.restore()};
+// each is as large as the dots the twinkle heart is made of
+const spray=(x,w,h)=>{if(!drops.length)return;const k=w/(pane.clientWidth||w);x.save();for(const d of drops){const q=d.t/d.life,X=w/2+d.x*w,Y=h/2+d.y*w;x.globalAlpha=d.a*Math.min(1,d.t*14)*(1-q)**1.2;x.fillStyle=d.ink;x.beginPath();x.arc(X,Y,d.s*k,0,6.2832);x.fill()}x.restore()};
 function vent(){const t=performance.now()/1000,out=starlit&&sky.near(t);if(!puffs.length&&!drops.length&&!sooty&&!out)return;const k=Math.min(2,devicePixelRatio||1),c=fumes.canvas,f=frame(),w=Math.round(f[4]*k),h=Math.round(f[5]*k);if(c.width!==w||c.height!==h){c.width=w;c.height=h}else fumes.clearRect(0,0,w,h);if(out)sky.fly(fumes,w,h,t,true,k);
  fumes.save();fumes.translate(f[0]*k,f[1]*k);smoke(fumes,f[2]*k,f[3]*k);spray(fumes,f[2]*k,f[3]*k);fumes.restore();sooty=out||puffs.length+drops.length>0}
 
