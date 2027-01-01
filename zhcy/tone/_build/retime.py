@@ -4,6 +4,7 @@
                              sees those (sentence, voice) pairs as missing and records them again, with SSML bookmarks
   python3 retime.py settle   for each stashed clip: if a new clip of the same sentence and voice was made, the old one
                              is dropped (git keeps it in history); if not (time ran out, a failed voice), it goes back
+  python3 retime.py todo     after stash: one line per folder, "deck<TAB>folder<TAB>voices<TAB>words", for tts.py
 
 Rule (2026-12-13): Azure clips may be replaced by new timed ones; old ones are removed only after the new one exists.
 Never touches Ondoku clips or own uploads (these folders hold only Azure sentence clips).
@@ -13,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 ECHO, TMP, FOLDERS = ROOT / "assets/echo", Path("/tmp/retime"), tuple(os.environ.get("RETIME_DIRS", "ox,px").split(","))
-WORD = os.environ.get("RETIME_WORD", "")   # only clips whose text contains this (lotus.yml's retime box)
+WORD = [w.strip() for w in os.environ.get("RETIME_WORD", "").split(",") if w.strip()] or [""]   # only clips whose text contains one of these (retime boxes)
 nfc = lambda s: unicodedata.normalize("NFC", s)
 key = lambda n: (n.split(".")[0], n[:-4].rsplit("_", 1)[-1])   # (sentence characters, voice)
 
@@ -31,7 +32,7 @@ def stash():
         t, out = timed(d), TMP / d
         out.mkdir(parents=True, exist_ok=True)
         for p in sorted((ECHO / d).glob("*.mp3")):
-            if nfc(p.name) not in t and WORD in key(nfc(p.name))[0]:
+            if nfc(p.name) not in t and any(w in key(nfc(p.name))[0] for w in WORD):
                 shutil.move(str(p), out / p.name); n += 1
     print(f"stashed {n} untimed clips")
 
@@ -48,5 +49,13 @@ def settle():
     print(f"replaced {dropped}, kept {back} (no new clip yet)")
 
 
+def todo():
+    for d in FOLDERS:
+        ks = [key(nfc(p.name)) for p in sorted((TMP / d).glob("*.mp3"))]
+        if ks:
+            deck = "sentences" if d == "ox" else "psentences" if d.startswith("px") else "tonepairs"
+            print(deck, d, ",".join(sorted({v for _, v in ks})), ",".join(sorted({w for w, _ in ks})), sep="\t")
+
+
 if __name__ == "__main__":
-    {"stash": stash, "settle": settle}[sys.argv[1]]()
+    {"stash": stash, "settle": settle, "todo": todo}[sys.argv[1]]()

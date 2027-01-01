@@ -7,6 +7,15 @@ name: Retime sentences
 
 on:
   workflow_dispatch:
+    inputs:
+      words:
+        description: "Only untimed clips containing these (comma-separated); blank = every ox and px sentence"
+        default: ""
+        type: string
+      dirs:
+        description: "With words: the folders under assets/echo to look in (cards zhN, sentences pxN)"
+        default: "zh36,zh47,px4"
+        type: string
   push:
     branches: [main]
     paths: [".github/workflows/retime.yml"]
@@ -42,8 +51,19 @@ jobs:
           AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
           AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
           TTS_MINUTES: "120"
+          RETIME_WORD: ${{ inputs.words }}
+          RETIME_DIRS: ${{ inputs.words && inputs.dirs || 'ox,px' }}
         run: |
           set -o pipefail
+          if [ -n "$RETIME_WORD" ]; then
+            python3 zhcy/tone/_build/retime.py stash
+            python3 zhcy/tone/_build/retime.py todo > /tmp/todo.tsv
+            while IFS=$'\t' read -r deck folder voices words; do
+              python3 zhcy/tone/_build/tts.py "$deck" "$folder" "$voices" "$words" < /dev/null 2>&1 | tee -a /tmp/tts.log || true
+            done < /tmp/todo.tsv
+            python3 zhcy/tone/_build/retime.py settle
+            exit 0
+          fi
           python3 zhcy/tone/_build/retime.py stash
           python3 zhcy/tone/_build/tts.py sentences ox "Xiaoxiao,Xiaorui,Xiaochen,Yunxi,Yunze,HsiaoChen-TW" 2>&1 | tee -a /tmp/tts.log || true
           python3 zhcy/tone/_build/tts.py psentences px "Xiaoxiao,Yunxi" 2>&1 | tee -a /tmp/tts.log || true
@@ -51,10 +71,13 @@ jobs:
 
       - name: Rebuild and push
         if: ${{ !cancelled() }}
+        env:
+          RETIME_DIRS: ${{ inputs.words && inputs.dirs || 'ox,px' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add -A assets/echo/ox assets/echo/px
+          IFS=, read -ra dirs <<< "$RETIME_DIRS"
+          for d in "${dirs[@]}"; do git add -A "assets/echo/$d"; done
           git diff --cached --quiet || git commit -m "Sentences: timed Azure voices replace untimed ones"
           if grep -qiE "failed|error|Traceback|cap " /tmp/tts.log 2>/dev/null; then
             tail -n 40 /tmp/tts.log > zhcy/tone/_build/retime_tts_log.txt

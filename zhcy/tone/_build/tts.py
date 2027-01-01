@@ -75,6 +75,13 @@ def per_char(text, ph, label):
     return out
 
 
+def bad_key(region):
+    """Azure answered 401: stop the whole run at once, with the real reason (::error:: shows it on the run's page)."""
+    print("::error title=Azure rejected the key (401)::Update AZURE_SPEECH_KEY and AZURE_SPEECH_REGION in the repo's "
+          "Actions secrets from Azure > your Speech resource > Keys and Endpoint, and check the subscription is Active.", flush=True)
+    raise SystemExit(f"Azure rejected the key for region '{region}' (HTTP 401). The voice names are not the problem.")
+
+
 def azure_say(text, label, path, key, region, ph=None, trad=None):
     """ph: a reading for a one-character card that has two ("huan 2" for 还, not hái), as Azure's sapi pinyin;
     zh-CN voices only. trad: the traditional form when the usual conversion is wrong (干 dry is 乾, not 幹)."""
@@ -105,6 +112,8 @@ def azure_say(text, label, path, key, region, ph=None, trad=None):
             path.write_bytes(data)
             return
         except urllib.error.HTTPError as e:
+            if e.code == 401:
+                bad_key(region)
             if e.code == 429 or e.code >= 500:  # throttled (F0 tier) or a hiccup: wait and retry
                 wait = int(e.headers.get("Retry-After") or 0) or 5 * (attempt + 1)
                 print(f"  {e.code}, waiting {wait}s")
@@ -154,6 +163,24 @@ def fill_marks(got, n):
     return out
 
 
+def marks_from(ref, ref_len, got, length):
+    """Every character's start in a clip that lost bookmarks, estimated from the same voice's reading without hints:
+    ref = all its starts (a list), ref_len and length = the two clips' seconds, got = the clip's own marks (index ->
+    seconds), which are kept as they are; the characters between them are placed in proportion."""
+    known = [(ref[i], got[i]) for i in sorted(got)]
+    pts = [(0.0, 0.0)] + [p for p in known if p[0] > 0] + [(ref_len, length)]
+    out = {}
+    for i, t in enumerate(ref):
+        if i in got:
+            out[i] = got[i]; continue
+        for (a, x), (b, y) in zip(pts, pts[1:]):
+            if a <= t <= b:
+                out[i] = x + (y - x) * (t - a) / ((b - a) or 1); break
+        else:
+            out[i] = length
+    return out
+
+
 def azure_say_marks(text, label, path, key, region, ph=None, trad=None):
     """Like azure_say (same voice, speed, pitch, Taiwan text and reading hint), but through the Speech SDK with an SSML
     bookmark before every character, so a page can light each character as it is spoken. Returns each character's
@@ -180,19 +207,38 @@ def azure_say_marks(text, label, path, key, region, ph=None, trad=None):
             if re.match(r"[\u3400-\u9fff]", ch):
                 say += f"<bookmark mark='{n}'/>"; n += 1
             say += escape(ch)
-    ssml = (f"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{vid[:5]}'><voice name='{vid}'>"
-            f"<prosody rate='{RATE}' pitch='{PITCH}'>{say}</prosody></voice></speak>")
+    wrap = lambda body: (f"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{vid[:5]}'><voice name='{vid}'>"
+                         f"<prosody rate='{RATE}' pitch='{PITCH}'>{body}</prosody></voice></speak>")
     cfg = sdk_.SpeechConfig(subscription=key, region=region)
     cfg.set_speech_synthesis_output_format(sdk_.SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3)
-    for attempt in range(6):
+
+    def speak(ssml):
         syn = sdk_.SpeechSynthesizer(speech_config=cfg, audio_config=None)   # None: keep the audio, play nothing
         got = {}
         syn.bookmark_reached.connect(lambda e: got.__setitem__(int(e.text), e.audio_offset / 1e7))
-        r = syn.speak_ssml_async(ssml).get()
+        return syn.speak_ssml_async(ssml).get(), got
+
+    for attempt in range(6):
+        r, got = speak(wrap(say))
         if r.reason == sdk_.ResultReason.SynthesizingAudioCompleted and len(r.audio_data) >= 512:
             if len(got) != n:
                 # Azure sometimes drops a bookmark next to a phoneme hint (不 bu 5, 一 yi 5: 你会不会游泳 gave 5 of 6,
                 # 2026-12-13). Up to two missing marks are filled from their neighbours; more is still an error.
+                if (len(got) < 2 or n - len(got) > 2) and isinstance(ph, list) and any(ph):
+                    # Hints on most characters (扛不住: kang 2, bu 5, zhu 4) lose nearly every bookmark (2027-01-01).
+                    # The hinted audio is kept; the missing starts come from a second reading without hints.
+                    plain, k = "", 0
+                    for ch in text:
+                        if re.match(r"[\u3400-\u9fff]", ch):
+                            plain += f"<bookmark mark='{k}'/>"; k += 1
+                        plain += escape(ch)
+                    r2, ref = speak(wrap(plain))
+                    if r2.reason == sdk_.ResultReason.SynthesizingAudioCompleted and len(ref) == n:
+                        secs = lambda a: len(a) * 8 / 48000   # 48 kbit/s constant
+                        print(f"  {vid}: {len(got)} of {n} bookmarks for {text}; the rest from a reading without hints")
+                        got = marks_from([ref[i] for i in range(n)], secs(r2.audio_data), got, secs(r.audio_data))
+                        path.write_bytes(r.audio_data)
+                        return [round(got[i], 3) for i in range(n)]
                 if n < 2 or len(got) < 2 or n - len(got) > 2:
                     raise RuntimeError(f"{vid}: {len(got)} of {n} bookmarks for {text}")
                 print(f"  {vid}: {len(got)} of {n} bookmarks for {text}; filling {n - len(got)}")
@@ -201,6 +247,8 @@ def azure_say_marks(text, label, path, key, region, ph=None, trad=None):
             return [round(got[i], 3) for i in range(n)]
         d = r.cancellation_details if r.reason == sdk_.ResultReason.Canceled else None
         msg = f"{r.reason} {d.reason if d else ''} {d.error_details if d else ''}"
+        if "(401)" in msg:
+            bad_key(region)
         print(f"  {vid}: {msg}, retrying"); time.sleep(5 * (attempt + 1))
     raise RuntimeError(f"{vid}: gave up on {text}: {msg}")
 
