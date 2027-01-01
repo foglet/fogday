@@ -511,6 +511,9 @@ void scene(float v){float b=aR.x/aR.y,l=log2(max((v>b?aR.x:aR.y*v)/8.,1.));vec3 
 SET=`uniform sampler2D form;uniform float worn,hang,air;flat in vec3 tint,lamp;flat in vec2 ends;flat in float hard4;
 vec3 soft(sampler2D t,vec2 s,float l){vec2 e=.5*exp2(l)/vec2(textureSize(t,0));return(textureLod(t,s+e,l).rgb+textureLod(t,s-e,l).rgb+textureLod(t,s+vec2(e.x,-e.y),l).rgb+textureLod(t,s+vec2(-e.x,e.y),l).rgb)*.25;}
 float cut(vec2 s,float l){vec2 e=.5*exp2(l)/res;return(textureLod(sc,s+e,l).a+textureLod(sc,s-e,l).a+textureLod(sc,s+vec2(e.x,-e.y),l).a+textureLod(sc,s+vec2(-e.x,e.y),l).a)*.25;}
+// art on the diamond is never paint on it but color in it: k, the stone, is seen through q, the art. Its white flashes, its dark facets and its prism colors all stay
+vec3 stain(vec3 k,vec3 q,float m){float v=max(q.r,max(q.g,q.b)),L=dot(k,vec3(.2126,.7152,.0722));vec3 f=mix(vec3(1),q/max(v,.001),smoothstep(.0,.25,v))*(.50+.50*v);
+ return mix(k,min(k*f*1.22+f*.05,1.)+(1.-f)*.62*smoothstep(.66,.97,L),m);}
 // how sharp the picture is: one of its own pixels, in pixels of the screen
 float grainy(){float v=res.x/res.y,b=aR.x/aR.y;return v>b?res.x/aR.x:res.y/aR.y;}
 float edge(vec2 s){return cut(s,clamp(log2(max(grainy(),.5)),-1.,.8));}   // the outline, no sharper than the picture
@@ -548,6 +551,7 @@ void main(){vec2 s=gl_FragCoord.xy/res,at=(s-.5)*vec2(mir,1)*(res.x/res.y>aR.x/a
   if(jewel>0.){vec4 f=textureLod(form,s,0.);vec2 e=f.a>.5?(f.xy*2.-1.)*.16*zoom/res:vec2(0);vec4 g=texture(gems,s+e),h=texture(gems,s);if(g.a<.6)g=h;
    float L=dot(k,vec3(.2126,.7152,.0722));vec3 q=g.rgb/max(g.a,.01);
    if(jewel>1.5)k=1.-(1.-min(mix(k,q*(.72+.35*L),min(g.a*1.05,.92)),1.))*(1.-.75*smoothstep(.30,.75,L)*min(k,1.));   // the glass heart: the design lies inside it, under the gleam of the lamps
+   else if(jewel<.8)k=stain(k,q,min(g.a*.9,.86));
    else k=mix(k,min(q*(.38+1.55*L),1.)+smoothstep(.62,1.,L)*.6+k*.10,min(g.a*1.1,1.));}
   b=set(b,min(k,1.),a,s,at);}
  if(jewel>.8){vec4 g=texture(gems,s);b=b*(1.-g.a*(1.-a))+g.rgb*(1.-a);}   // its glow, around the stone. The diamond has none
@@ -561,6 +565,7 @@ uniform sampler2D sc,rear;uniform vec2 res,off,aR;uniform float zoom;
 uniform float dot_,clean,cols,dm,sq,dir,front,band,wash,jit,sat,con,clear_,np,mode,ang,gain,hcon,light,inv,riley,shp,warh,wmix,mine,mpal,guil,gpat,gink,seu,smix,px_,prn,plight,plines,pstip,pacc,phat;
 uniform float tile,tsz,tang;uniform vec3 tink,tpap;
 uniform float stock,ssat,scon,warm,lift,mono,purple,grain,hal,film,famt,duo,grade,gamt,shift,glitch,leak,flare,streak,seed;
+uniform float gem4;   // 1 on the diamond
 uniform vec3 pal[10],bg,ink,paper,ssh,shi,duoA,duoB,pr[6],wc[36];
 flat in vec2 range;out vec4 o;
 const float TOP=.8675,TAU=6.28318;const vec3 LW=vec3(.2126,.7152,.0722);
@@ -685,11 +690,12 @@ vec3 lights(vec3 c,vec2 p){
   for(int i=0;i<5;i++){float k=i==0?.35:i==1?.7:i==2?1.2:i==3?1.6:2.,r=i==0?.09:i==1?.15:i==2?.05:i==3?.24:.1;c=scr(c,hue(.45+float(i)*.23)*.16*flare*ed(length(p-f*(1.-k))-r));}}
  if(streak>0.){float s=0.;for(int i=-5;i<6;i++){float v=clamp((lum(src(p+vec2(float(i)*.11,0),.045))-.6)/.4,0.,1.);s+=v*v*(1.-abs(float(i))/6.);}c=scr(c,vec3(.55,.8,1)*min(1.,streak*1.4)*s*.24);}return c;}
 void main(){vec2 s=gl_FragCoord.xy/res;px=1./zoom;vec2 at=cover(s,res.x/res.y,aR.x/aR.y);vec3 b=under(textureLod(rear,at,0.).rgb,s);
- vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off,p=u;float a=edge(s);
+ vec2 u=(gl_FragCoord.xy-.5*res)/zoom-off,p=u;float a=edge(s);if(gem4>0.&&a>0.){vec4 f=textureLod(form,s,0.);if(f.a>.5)p+=(f.xy*2.-1.)*.16;}   // every facet of a diamond shows another piece of it
  if(a>0.){wrap(s);float c=shift*.05;   // color fringes, and bands of the heart pushed sideways
   if(glitch>0.){float n=3.+floor(glitch*14.+.5);for(float i=0.;i<n;i++){float y=h1(vec2(i,30),15.)*1.8-.9,h=h1(vec2(i,31),15.);if(p.y<y&&p.y>y-max(.008,h*h*.2)){p.x-=(h1(vec2(i,32),15.)-.5)*glitch*.6;if(h1(vec2(i,33),15.)<.5)c+=glitch*.034;break;}}}
   vec3 r=tone(p);if(c>0.){r.r=tone(p-vec2(c,0)).r;r.b=tone(p+vec2(c,0)).b;}
-  b=set(b,lights(r,u),a,s,at);}
+  r=lights(r,u);if(gem4>0.){vec4 k=textureLod(sc,s,0.);if(k.a<.5)k=textureLod(sc,s,1.5);r=min(stain(k.rgb/max(k.a,.01),min(r,1.),.86),1.);}
+  b=set(b,r,a,s,at);}
  o=vec4(b,1);}`,LOOKV=`#version 300 es
 precision highp float;uniform sampler2D sc;uniform vec2 res,off;uniform float zoom;flat out vec2 range;
 ${SCENE}
@@ -859,9 +865,9 @@ function draw1(w,h,n4=fine,scene=null){if(!gl||!plain||gl.isContextLost())return
  const hid=!!(laid()&&!skin&&studio?.hides()),less=hid?.25:1,w4=Math.ceil(w*less),h4=Math.ceil(h*less);gl.bindFramebuffer(gl.FRAMEBUFFER,space(w4,h4).f);
  let u=use(hearts[kind]);{const c=colors9(painted||skin?'':no4);if(u.reds){gl.uniform3fv(u.reds,c.reds);gl.uniform4f(u.flow,...c.flow);gl.uniform1f(u.strew,c.strew)}if(u.glow){gl.uniform3fv(u.glow,c.glow);gl.uniform4f(u.hung,...c.hung)}}if(hid){gl.uniform2f(u.res,w4,h4);gl.uniform1f(u.zoom,zoom*w4/w)}gl.viewport(0,0,w4,h4);gl.uniformMatrix3fv(u.M,false,T);if(u.win){const q=rooms9(no4,light(w,h)?.lamp,at[0]*zoom/w);gl.uniformMatrix3fv(u.win,false,q.win);if(u.cut4)gl.uniform4fv(u.cut4,q.cut);if(u.top4)gl.uniform3fv(u.top4,q.up)}if(u.aa)gl.uniform1i(u.aa,n4);if(u.dye)gl.uniform4f(u.dye,...(painted&&studio?studio.cover():[0,0,0,0]));gl.drawArrays(gl.TRIANGLES,0,3);
  // a pattern from /plexus takes the bare heart's place, so that a look from /maude is made of it. Some of the crystal still shows through
- if(both){room.lay??=make(HERE,OVER);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.DST_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.useProgram(room.lay.p);gl.uniform2f(room.lay.u.size,w,h);gl.uniform1f(room.lay.u.much,kind===1?1:.72);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])}
+ if(both){room.lay??=make(HERE,OVER);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.DST_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.useProgram(room.lay.p);gl.uniform2f(room.lay.u.size,w,h);gl.uniform1f(room.lay.u.much,kind===1?1:kind===3?.45:.72);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])}
  // dots arrive in a sweep, as on /maude
- const t=calm?1:Math.min(1,(performance.now()-since)/1300);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE2);gl.generateMipmap(gl.TEXTURE_2D);gl.viewport(0,0,w,h);u=use(skin?looks:plain);if(u.hid)gl.uniform1f(u.hid,+hid);if(u.jewel)gl.uniform1f(u.jewel,gem?kind===3?.5:kind===2?2:1:0);gl.uniform1f(u.worn,skin?starlit?.12:1:0);gl.uniform1f(u.hang,skin?(kind===1?.5:.45):kind===1?.32:0);if(skin)gl.uniform1f(u.front,(skin.reveal||0)*t*(2-t)*(1+skin.jit+skin.band));gl.drawArrays(gl.TRIANGLES,0,3);
+ const t=calm?1:Math.min(1,(performance.now()-since)/1300);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE2);gl.generateMipmap(gl.TEXTURE_2D);gl.viewport(0,0,w,h);u=use(skin?looks:plain);if(u.hid)gl.uniform1f(u.hid,+hid);if(u.jewel)gl.uniform1f(u.jewel,gem?kind===3?.5:kind===2?2:1:0);if(u.gem4)gl.uniform1f(u.gem4,+(kind===3));gl.uniform1f(u.worn,skin&&kind!==3?starlit?.12:1:0);gl.uniform1f(u.hang,kind===3?0:skin?(kind===1?.5:.45):kind===1?.32:0);if(skin)gl.uniform1f(u.front,(skin.reveal||0)*t*(2-t)*(1+skin.jit+skin.band));gl.drawArrays(gl.TRIANGLES,0,3);
  if(studio&&laid())pose();
  placed={T,at,zoom,w:iw,h:ih};line4=stand(iw,ih)}
 // ---------- the handle, small, just outside the lower left side of the heart. It floats, leans and is sent with it, and fades out while the heart is turned away
