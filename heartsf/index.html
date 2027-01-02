@@ -1270,9 +1270,10 @@ const pts=new Map();let trail=[],moved=0,cx=0,cy=0,ang=0,gap4=0,tapped=-1e4;
 const grip=()=>{const a=[...pts.values()];cx=a.reduce((s,p)=>s+p[0],0)/a.length;cy=a.reduce((s,p)=>s+p[1],0)/a.length;ang=a[1]?Math.atan2(a[1][1]-a[0][1],a[1][0]-a[0][0]):0;gap4=a[1]?Math.hypot(a[1][0]-a[0][0],a[1][1]-a[0][1]):0};
 // A phone does not always say that a finger has gone: then the heart would hang there, held by nobody, and the next finger would count as a second one. So whoever is no longer there is let go:
 // when a first finger comes down, when the last one has left, when the page goes out of sight, and when a finger has given no sign for eight seconds, which one that is there always does
-// the twinkle heart is whole until somebody turns, moves or resizes it. Then it drifts apart, in 5 seconds, stays so while it is being moved, and takes 10 to gather again
-const APART=5,GATHER=10;
-const stir5=()=>{if(kind!==4)return;const o=blow5[who];o.left=Math.max(o.left,o.left?.4:APART)};
+// the twinkle heart is whole until somebody has spun it ten times. Moving and resizing do not count, nor does a turn of less than about 15 degrees. Then it drifts apart, in 5 seconds, stays so while it is being moved, and takes 10 to gather again. After that the count begins anew
+const APART=5,GATHER=10,SPINS=10;let turned8=0;   // turned8: how far this finger would have turned it if it were not heavy, so that a quick flick counts too
+const stir5=()=>{if(kind!==4)return;const o=blow5[who];if(o.left>0)o.left=Math.max(o.left,.4)},
+ spun5=()=>{if(kind!==4||turned8<.25)return;const o=blow5[who];if(o.left>0)return;o.n=(o.n||0)+1;if(o.n>=SPINS){o.n=0;o.left=APART}};
 const HEAVY=2.2;let hand5={at:0,v:[0,0,0]};   // hand5: how fast the finger is turning it
 // The cloud has weight: it does not stick to the finger but follows it, without swinging past, and once let go it goes on turning for a long while. owe5: how far it still has to turn to catch up with the finger. way5: which way each heart last went round
 let owe5=[0,0,0];const way5=[[0,0,0],[0,0,0]],heave=dt=>{const l=Math.hypot(...owe5)*2.5,f=l>HEAVY?HEAVY/l:1,k=1-Math.exp(-10*dt);spin=spin.map((c,i)=>c+(owe5[i]*2.5*f-c)*k);const v=spin.map(c=>c*dt);turn(v);owe5=owe5.map((c,i)=>c-v[i]);if(Math.hypot(...spin)>.15)way5[who]=[...spin]};
@@ -1280,7 +1281,7 @@ let sign8=0;const drop8=()=>{far7=arm7=false;from7=null;if(!pts.size)return;pts.
 // beside both hearts, with the camera on, is where the camera is zoomed
 const beside7=(x,y)=>{if(state!=='on'||away4(x,y)<1.05)return false;if(!other)return true;swap();const a=away4(x,y);swap();return a>=1.05};
 cv.onpointerdown=e=>{sign8=performance.now();if(e.isPrimary)drop8();if(document.activeElement===cap){cap.blur();return}   // while typing, a tap beside the message only puts the keyboard away
- try{cv.setPointerCapture(e.pointerId)}catch{}if(!pts.size){moved=0;trail=[]}else{if(moved<6&&!up5&&pts.size===1){const[a]=pts.values();held=false;far7=beside7(...a)&&beside7(e.clientX,e.clientY)&&beside7((a[0]+e.clientX)/2,(a[1]+e.clientY)/2);if(!far7)pick4((a[0]+e.clientX)/2,(a[1]+e.clientY)/2)}moved=99}if(!pts.size){held=false;pick4(e.clientX,e.clientY)}pts.set(e.pointerId,[e.clientX,e.clientY]);held=true;home=null;owe5=[0,0,0];if(kind!==5)spin=[0,0,0];grip();
+ try{cv.setPointerCapture(e.pointerId)}catch{}if(!pts.size){moved=turned8=0;trail=[]}else{if(moved<6&&!up5&&pts.size===1){const[a]=pts.values();held=false;far7=beside7(...a)&&beside7(e.clientX,e.clientY)&&beside7((a[0]+e.clientX)/2,(a[1]+e.clientY)/2);if(!far7)pick4((a[0]+e.clientX)/2,(a[1]+e.clientY)/2)}moved=99}if(!pts.size){held=false;pick4(e.clientX,e.clientY)}pts.set(e.pointerId,[e.clientX,e.clientY]);held=true;home=null;owe5=[0,0,0];if(kind!==5)spin=[0,0,0];grip();
  clearTimeout(press);up5=false;if(pts.size>1)return;
  if(away4(e.clientX,e.clientY)<1.05)press=setTimeout(()=>{if(pts.size===1&&moved<6){up5=own=true;back4=false;knows();try{navigator.vibrate?.(12)}catch{}}},420);
  else if(beside7(e.clientX,e.clientY)){arm7=sun7;press=setTimeout(()=>{if(pts.size===1&&moved<6&&state==='on'){far7=true;held=false;const on=!sun7;sunny(on);lock7(on);if(on){from7=null;slide7(e.clientX,e.clientY);shine7(e.clientX,e.clientY);from7.put=false}try{navigator.vibrate?.(12)}catch{}}},600)}};
@@ -1294,13 +1295,14 @@ cv.onpointermove=e=>{if(!pts.has(e.pointerId))return;sign8=performance.now();if(
   put5(size4*n,X+(at4[0]-X)*n+dx/w,Y+(at4[1]-Y)*n+dy/w);swell(was)}   // what is between the fingers stays between them
  if(pts.size>1){let t=oa-ang;t-=6.28318*Math.round(t/6.28318);v[2]=t}
  // dots and mist are heavy to turn: they follow a slow finger, and no flick gets them past about a third of a turn a second
+ if(!two)turned8+=Math.hypot(...v);
  if(kind===5){owe5=owe5.map((c,i)=>c+v[i]);return}
  if(kind>3){const q=Math.max(.004,Math.min(.05,(e.timeStamp-hand5.at)/1000)),r=Math.hypot(...v)/q,f=r>.01?HEAVY*Math.tanh(r/HEAVY)/r:1;v.forEach((c,i)=>v[i]=c*f);hand5={at:e.timeStamp,v:v.map(c=>c/q)}}
  turn(v);trail.push([e.timeStamp,v]);if(trail.length>24)trail.shift()};
 cv.onpointerup=cv.onpointercancel=e=>{if(!pts.delete(e.pointerId))return;if(pts.size){grip();return}held=false;clearTimeout(press);arm7=false;from7=null;if(far7){far7=false;up7=performance.now();return}if(up5){up5=false;select(true);return}
  if(moved<6){if(e.type==='pointerup'){const on=away4(e.clientX,e.clientY)<1.05,plus=performance.now()<until6||shut7;if(bare6())bars(true);else{if(!on&&!plus&&$('ask').hidden&&performance.now()-folded>700)bars(false);select(on)}}if(e.type==='pointerup'&&e.timeStamp-tapped<350){homing();tapped=-1e4}else tapped=e.timeStamp;return}
  if(kind===5){setTimeout(tip,900);return}   // it keeps the speed it has
- setTimeout(tip,900);const a=trail.filter(t=>e.timeStamp-t[0]<90);if(!a.length)return;const T=Math.max((e.timeStamp-a[0][0])/1000,.03);spin=[0,1,2].map(i=>a.reduce((s,t)=>s+t[1][i],0)/T);
+ setTimeout(tip,900);spun5();const a=trail.filter(t=>e.timeStamp-t[0]<90);if(!a.length)return;const T=Math.max((e.timeStamp-a[0][0])/1000,.03);spin=[0,1,2].map(i=>a.reduce((s,t)=>s+t[1][i],0)/T);
  const l=Math.hypot(...spin);spin=spin.map(c=>c*(kind>3?Math.min(1,HEAVY/(l||1)):Math.min(30/(l||1),1+Math.min(1,Math.max(0,l-9)/12))))};
 
 for(const t of['pointerup','pointercancel'])addEventListener(t,e=>{if(pts.has(e.pointerId))cv.onpointerup(e)});   // one that ends somewhere else than on the picture
