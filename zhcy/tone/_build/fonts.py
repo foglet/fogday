@@ -59,6 +59,7 @@ def main():
     cov = {
         "cao": cmap(glob.glob(str(NM / "@fontsource/liu-jian-mao-cao/files/*-400-normal.woff2"))),
         "xing": cmap(glob.glob(str(NM / "@fontsource/zhi-mang-xing/files/*-400-normal.woff2"))),
+        "ou": cmap([ZHCY_FONTS / "ouyang-stele-zhcy.woff2"]),
         "msz": cmap(glob.glob(str(NM / "@fontsource/ma-shan-zheng/files/*-400-normal.woff2"))),
         # GenSen and Maoken subsets (zhcy/fonts) are cut to include the tone characters, so these should stay empty.
         "yuan": cmap([ZHCY_FONTS / "gensen-rounded-l-zhcy.woff2"]),
@@ -70,8 +71,7 @@ def main():
         raise SystemExit(f"font packages not found under {NM}")
     gp = HERE / "font_gaps.json"
     gaps = json.loads(gp.read_text(encoding="utf-8"))
-    for k in ("ou", "kl"):   # fonts removed 2027-01-02
-        gaps.pop(k, None)
+    gaps.pop("kl", None)   # font removed 2027-01-02
     for k, c in cov.items():
         gaps[k] = "".join(sorted(x for x in chars if x not in c))
     gp.write_text(json.dumps(gaps, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
