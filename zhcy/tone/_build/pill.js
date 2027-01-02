@@ -251,7 +251,7 @@
     if(id !== null && edgeT){ if(Math.abs(soft - strip.scrollLeft) > 2) soft = strip.scrollLeft; soft += Math.sign(edgeT) * (160 + 420 * Math.abs(edgeT)) * dt; strip.scrollLeft = soft; place(); }
     let tx = p.x, ty = p.y, tw = p.w, th = p.h;
     if(at && p.on){ const r = at.getBoundingClientRect(), st = strip.getBoundingClientRect(), inRow = at.parentElement === row;
-      tw = inRow ? 62 : r.width; th = inRow ? 40 : r.height; ty = inRow ? st.top + st.height / 2 : r.top + r.height / 2;
+      tw = inRow ? 62 : r.width; th = inRow ? 30 : r.height; ty = inRow ? st.top + st.height / 2 : r.top + r.height / 2;
       tx = inRow && slid && id !== null && !owner ? Math.max(st.left + 25, Math.min(st.right - 25, px)) : r.left + r.width / 2; }
     if(!(at && p.on) && p.rest && p.rest.isConnected){ const r = p.rest.getBoundingClientRect(); tx = r.left + r.width / 2; ty = r.top + r.height / 2; }   // let go: it settles on the icon as it fades
     if(calm()){ p.sx = tx; p.sy = ty; p.vw = p.vh = 0; p.x = tx; p.y = ty; p.w = tw; p.h = th; p.vx = p.vy = 0; }
@@ -284,7 +284,7 @@
     if(Math.hypot(dx, dy) < 9) return; if(Math.abs(dx) < 1.3 * Math.abs(dy)){ band = null; return; }
     const b = nearest(band.x), c = b.getBoundingClientRect(); off = c.top + c.height / 2 - band.y;
     id = band.id; t0 = band.t; sx = dx0 = band.x; px = e.clientX; sy = dy0 = py = band.y + off; slid = rested = false; talk = false; edgeT = 0; eat = -1e9; armT = 0; trail = [[band.t, band.x]]; soft = strip.scrollLeft;
-    fromMenu = inMenu = false; owner = null; at = b; cap = ''; clearTimeout(offT); p.x = c.left + c.width / 2; p.y = c.top + c.height / 2; p.w = 48; p.h = 32; p.vx = p.vy = p.vw = p.vh = 0; p.sx = p.x; p.sy = p.y; p.rest = null;
+    fromMenu = inMenu = false; owner = null; at = b; cap = ''; clearTimeout(offT); p.x = c.left + c.width / 2; p.y = c.top + c.height / 2; p.w = 48; p.h = 26; p.vx = p.vy = p.vw = p.vh = 0; p.sx = p.x; p.sy = p.y; p.rest = null;
     p.on = true; H.classList.add('sliding'); go();
   };
   const mine = () => band && id !== null && id === band.id;
@@ -297,7 +297,7 @@
     id = e.pointerId; t0 = e.timeStamp; sx = px = dx0 = e.clientX; sy = py = dy0 = e.clientY; slid = rested = false; talk = false; edgeT = 0; eat = -1e9; armT = 0; trail = []; soft = strip.scrollLeft;
     fromMenu = inMenu = b.parentElement !== row; owner = FQ.contains(b) ? FQ : openOwner(); at = b; cap = ''; clearTimeout(offT);
     if(!fromMenu && owner !== b) owner = null;
-    const r = b.getBoundingClientRect(); p.x = r.left + r.width / 2; p.y = r.top + r.height / 2; p.w = fromMenu ? r.width : 48; p.h = fromMenu ? r.height : 32; p.vx = p.vy = p.vw = p.vh = 0; p.sx = p.x; p.sy = p.y; p.rest = null;   // it pops up under the finger
+    const r = b.getBoundingClientRect(); p.x = r.left + r.width / 2; p.y = r.top + r.height / 2; p.w = fromMenu ? r.width : 48; p.h = fromMenu ? r.height : 26; p.vx = p.vy = p.vw = p.vh = 0; p.sx = p.x; p.sy = p.y; p.rest = null;   // it pops up under the finger
     p.on = true; H.classList.add('sliding'); go(); if(!fromMenu) hover();
   }, true);
   addEventListener('pointermove', e => {
