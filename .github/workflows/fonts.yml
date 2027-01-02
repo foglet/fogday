@@ -1,4 +1,4 @@
-# Re-cuts the self-hosted /zhcy font subsets (zhcy/fonts/*-zhcy.woff2: Maoken, GenSen Rounded, LXGW WenKai, AR PL UKai,
+# Re-cuts the self-hosted /zhcy font subsets (zhcy/fonts/*-zhcy.woff2: Maoken, GenSen Rounded, LXGW WenKai, Noto Sans Black,
 # Fusion Pixel) so they hold every character on /zhcy and Tone Pairs; a missing glyph shows in the phone's system font,
 # mixing fonts inside a word. Downloads the full fonts, runs zhcy/_build/cut_fonts.py (report: zhcy/fonts/cut_fonts_report.txt),
 # refreshes the Tone Pairs font data, rebuilds both pages and pushes. It now runs on its own when characters are added
@@ -53,9 +53,9 @@ jobs:
         if: steps.check.outputs.new != '0'
         run: |
           pip install opencc pypinyin fonttools brotli jieba
-          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-arphic-ukai p7zip-full unzip
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk-extra p7zip-full unzip
           mkdir -p /tmp/fnt && cd /tmp/fnt && npm i -s lxgw-wenkai-webfont @fontsource/liu-jian-mao-cao@5.3.0 @fontsource/zhi-mang-xing@5.3.0 \
-            @fontsource/ma-shan-zheng@5.3.1 @fontsource/zcool-kuaile@5.3.0 @fontsource/bpmf-zihi-kai-std@5.3.2
+            @fontsource/ma-shan-zheng@5.3.1 @fontsource/bpmf-zihi-kai-std@5.3.2
 
       # Each source is optional: one that fails to download is reported and its subset left as it is.
       - name: Download source fonts
@@ -63,13 +63,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          S=/tmp/fontsrc; mkdir -p $S/pixel $S/maoken $S/gensen $S/lxgw $S/ukai
+          S=/tmp/fontsrc; mkdir -p $S/pixel $S/maoken $S/gensen $S/lxgw $S/noto
           gh release download 2026.09.25 -R TakWolf/fusion-pixel-font -D $S/pixel -p '*12px-proportional-otf*' || echo "pixel: download failed"
           gh release download -R maoken-fonts/MaokenAssortedSans -D $S/maoken -p '*' || echo "maoken: no release assets"
           ls $S/maoken | grep -qiE '\.(ttf|otf|zip|7z)$' || git clone -q --depth 1 https://github.com/maoken-fonts/MaokenAssortedSans $S/maoken/repo || echo "maoken: clone failed"
           gh release download -R ButTaiwan/gensen-font -D $S/gensen -p '*' || echo "gensen: download failed"
           gh release download -R lxgw/LxgwWenKai -D $S/lxgw -p 'LXGWWenKai-Regular.ttf' || echo "lxgw: download failed"
-          cp /usr/share/fonts/truetype/arphic/ukai.ttc $S/ukai/ || echo "ukai: not found"
+          cp /usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc $S/noto/ || echo "noto black: not found"
           # unpack archives (nested ones too)
           for pass in 1 2; do
             find $S -type f \( -iname '*.zip' -o -iname '*.7z' \) | while read -r z; do

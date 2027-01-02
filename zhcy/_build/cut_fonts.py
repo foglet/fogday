@@ -12,7 +12,7 @@ MaokenZhcy: its license reserves its own name).
 Run from the repo root:  python3 zhcy/_build/cut_fonts.py /path/to/sources
   sources: a folder searched recursively for the full fonts (any of .ttf .otf .ttc, unzipped):
     MaokenAssortedSans (SC) and MaokenAssortedSans TC, GenSenRounded2 TW L, LXGW WenKai Regular,
-    AR PL UKai CN (ukai.ttc), Fusion Pixel 12px proportional zh_hans and zh_hant.
+    Noto Sans CJK Black (NotoSansCJK-Black.ttc: its SC and TC faces), Fusion Pixel 12px proportional zh_hans and zh_hant.
   A font not found is left as it is and reported. Writes zhcy/fonts/cut_fonts_report.txt.
 Normally run by .github/workflows/fonts.yml, which downloads the sources. Then rebuild both pages.
 """
@@ -38,7 +38,8 @@ TARGETS = {
     "maoken-sans-tc-zhcy.woff2": (r"maoken\s*assorted\s*sans.*(\bTC\b|-TC)|猫啃什锦黑.*繁", None),
     "gensen-rounded-l-zhcy.woff2": (r"gensen\s*rounded\s*2\s*tw\s*l\b|gensenrounded2tw-l\b", None),
     "lxgw-wenkai-zhcy.woff2": (r"^lxgw\s*wenkai(\s*regular)?$|^lxgwwenkai-regular$", None),
-    "ar-pl-ukai-cn-zhcy.woff2": (r"^ar pl ukai cn$", None),
+    "noto-sans-black-sc-zhcy.woff2": (r"^noto sans cjk sc black$", None),
+    "noto-sans-black-tc-zhcy.woff2": (r"^noto sans cjk tc black$", None),
     "fusion-pixel-sc-zhcy.woff2": (r"fusion pixel 12px prop(ortional)? zh[-_]hans", None),
     "fusion-pixel-tc-zhcy.woff2": (r"fusion pixel 12px prop(ortional)? zh[-_]hant", None),
 }
@@ -108,15 +109,16 @@ def find(cands, pat, avoid):
 
 def cut(name, hit, want):
     dst = FONTS / name
-    old = TTFont(str(dst))
-    keep = cmap(old)
+    old = TTFont(str(dst)) if dst.exists() else None   # None: a font added to TARGETS, cut for the first time
+    keep = cmap(old) if old else set()
     label, p, i = hit
     ft = TTCollection(str(p)).fonts[i] if i is not None else TTFont(str(p))
     has = cmap(ft)
     use = sorted((want | keep) & has)
-    opt = subset.Options(); opt.flavor = "woff2"; opt.layout_features = ["*"]; opt.name_IDs = ["*"]; opt.notdef_outline = True
+    opt = subset.Options(); opt.flavor = "woff2"; opt.layout_features = [] if name.startswith("noto-") else ["*"]; opt.name_IDs = ["*"]; opt.notdef_outline = True
     sb = subset.Subsetter(opt); sb.populate(unicodes=[ord(c) for c in use]); sb.subset(ft)
-    ft["name"] = old["name"]   # keep the subset's own names (MaokenZhcy etc.)
+    if old:
+        ft["name"] = old["name"]   # keep the subset's own names (MaokenZhcy etc.)
     ft.flavor = "woff2"
     ft.save(str(dst))
     lost = sorted(keep - has)
@@ -146,7 +148,7 @@ def main():
     for name, (pat, avoid) in TARGETS.items():
         hit = find(cands, pat, avoid)
         if not hit:
-            missing = sorted(c for c in want - cmap(TTFont(str(FONTS / name))))
+            missing = sorted(c for c in want - (cmap(TTFont(str(FONTS / name))) if (FONTS / name).exists() else set()))
             REPORT.append(f"{name}: NO SOURCE FOUND, left as it is (lacks {len(missing)}: {''.join(missing[:80])})")
             continue
         cut(name, hit, want); done += 1

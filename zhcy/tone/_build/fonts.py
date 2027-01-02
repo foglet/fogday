@@ -6,7 +6,7 @@
    unicode-range of its @font-face in template.html.
 
 Needs the npm packages (any folder): npm i lxgw-wenkai-webfont @fontsource/liu-jian-mao-cao@5.3.0 @fontsource/zhi-mang-xing@5.3.0
-  @fontsource/ma-shan-zheng@5.3.1 @fontsource/zcool-kuaile@5.3.0
+  @fontsource/ma-shan-zheng@5.3.1
 and pip install fonttools brotli opencc.
 Run from the repo root: python3 zhcy/tone/_build/fonts.py /path/to/node_modules [/path/to/LXGWWenKai-Regular.ttf]
   then build.py. The .ttf is only needed when the webfont pieces lack a character (the script says which).
@@ -59,18 +59,19 @@ def main():
     cov = {
         "cao": cmap(glob.glob(str(NM / "@fontsource/liu-jian-mao-cao/files/*-400-normal.woff2"))),
         "xing": cmap(glob.glob(str(NM / "@fontsource/zhi-mang-xing/files/*-400-normal.woff2"))),
-        "ou": cmap([ZHCY_FONTS / "ar-pl-ukai-cn-zhcy.woff2"]),
         "msz": cmap(glob.glob(str(NM / "@fontsource/ma-shan-zheng/files/*-400-normal.woff2"))),
-        "kl": cmap(glob.glob(str(NM / "@fontsource/zcool-kuaile/files/*-400-normal.woff2"))),
         # GenSen and Maoken subsets (zhcy/fonts) are cut to include the tone characters, so these should stay empty.
         "yuan": cmap([ZHCY_FONTS / "gensen-rounded-l-zhcy.woff2"]),
         "mao": cmap([ZHCY_FONTS / "maoken-sans-zhcy.woff2", ZHCY_FONTS / "maoken-sans-tc-zhcy.woff2"]),
+        "nb": cmap([ZHCY_FONTS / "noto-sans-black-sc-zhcy.woff2", ZHCY_FONTS / "noto-sans-black-tc-zhcy.woff2"]),
         "px": cmap([ZHCY_FONTS / "fusion-pixel-sc-zhcy.woff2", ZHCY_FONTS / "fusion-pixel-tc-zhcy.woff2"]),
     }
-    if not all(cov[k] for k in ("cao", "xing", "msz", "kl")):
+    if not all(cov[k] for k in ("cao", "xing", "msz")):
         raise SystemExit(f"font packages not found under {NM}")
     gp = HERE / "font_gaps.json"
     gaps = json.loads(gp.read_text(encoding="utf-8"))
+    for k in ("ou", "kl"):   # fonts removed 2027-01-02
+        gaps.pop(k, None)
     for k, c in cov.items():
         gaps[k] = "".join(sorted(x for x in chars if x not in c))
     gp.write_text(json.dumps(gaps, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
